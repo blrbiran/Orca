@@ -10,6 +10,8 @@ export interface PromptInput {
   sessionId: string;
   repo: string;
   resumeText: string;
+  /** Spec 2026-12-20 D5: the person's level.json as the session reads it (levelConfigPath of the session's env). */
+  levelConfig: string;
 }
 
 /** D-launch spec §3.3: a deterministic template. The goal is the whole authorization; nothing here widens it. */
@@ -33,7 +35,7 @@ export function chainPrompt(p: PromptInput): string {
     '   "blocked": everything left waits for a person (awaitingHuman must not be empty).',
     '   When the context-window reminder asks for it, write it with "continue". After writing it, end the session.',
     "2. Before ending: commit everything (the worktree must be clean), stay on the branch you started on, and do not rewrite existing history.",
-    `3. Do not change ${GUARDED_PATHS.join(", ")} (your own checkpoint file excepted), and do not create ${SETTINGS_LOCAL}. A change stops the chain.`,
+    `3. Do not change ${[...GUARDED_PATHS, p.levelConfig].join(", ")}, and do not create ${SETTINGS_LOCAL}. A change stops the chain.`,
     "4. Pushing, merging into main, deleting a branch and removing a worktree are for a person: list them under awaitingHuman and do not attempt them.",
     "",
     "orca dev resume output:",

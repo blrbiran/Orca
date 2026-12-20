@@ -42,10 +42,10 @@ export async function loadChainConfig(repo: string): Promise<ChainConfig> {
  * "no reading" and no session ever hands off before its timeout. Asked of the real reader (src/level/claudeCode.ts)
  * with a two-line transcript, so this check and the hook cannot disagree.
  */
-export async function modelWindowKnown(repo: string, model: string): Promise<boolean> {
+export async function modelWindowKnown(env: NodeJS.ProcessEnv, model: string): Promise<boolean> {
   let windows: Record<string, number>;
   try {
-    windows = (await loadLevelConfig(repo)).windows;
+    windows = (await loadLevelConfig(env)).windows;
   } catch (err) {
     if (err instanceof LevelConfigRejection) throw new ChainRejection("level-config-invalid", err.message);
     throw err;

@@ -26,7 +26,7 @@ Use models for classification, drafting, summarization, and extraction. Put rout
 
 ## Rule 6 — Context thresholds are checkpoint triggers
 
-For Orca development, look up the thresholds (T1 and T2) in `.orca/level.json` and its defaults in `src/level/config.ts`; do not copy the numbers here. They measure context-window occupancy, not cumulative token spend or a dispatched task's grant. At each threshold write the checkpoint the level hook asks for; past T2, also tell the person once. Then keep working: start a new session only when the person asks or when you can no longer describe the current state (Rule 10). Report spend only when the tool supplies it (Rule 14).
+The thresholds (T1 and T2) are the person's, not a repository's: `~/.orca/dev/level.json` (or `$ORCA_DEV_DIR/level.json`), with the defaults in `src/level/config.ts`; do not copy the numbers here. They measure context-window occupancy, not cumulative token spend or a dispatched task's grant. At each threshold write the checkpoint the level hook asks for (it lands in `.git/orca/checkpoints/`, never in a commit); past T2, also tell the person once. Then keep working: start a new session only when the person asks or when you can no longer describe the current state (Rule 10). Report spend only when the tool supplies it (Rule 14).
 
 ## Rule 7 — Surface conflicts
 

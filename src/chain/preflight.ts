@@ -1,3 +1,4 @@
+import { levelConfigPath } from "../level/config.js";
 import { access, constants, realpath, stat } from "node:fs/promises";
 import { delimiter, join } from "node:path";
 import { type ChainStartArgs, ChainStartSchema } from "./args.js";
@@ -87,8 +88,8 @@ export async function preflight(raw: unknown, deps: PreflightDeps): Promise<Pref
     throw new ChainRejection("tsx-missing", `${join(repo, "node_modules", ".bin", "tsx")} does not exist: install or link node_modules in ${repo} first`);
   }
   const config = await loadChainConfig(repo);
-  if (!(await modelWindowKnown(repo, config.model))) {
-    throw new ChainRejection("model-window-unknown", `orca dev level knows no window for model ${config.model}: use a [1m] model or add it to .orca/level.json windows`);
+  if (!(await modelWindowKnown(deps.env, config.model))) {
+    throw new ChainRejection("model-window-unknown", `orca dev level knows no window for model ${config.model}: use a [1m] model or add it to the windows of ${levelConfigPath(deps.env)}`);
   }
   const gate = await deps.gateCheck(repo);
   if (!gate.ok) throw new ChainRejection(gate.code ?? "gate-check-failed", gate.reason);

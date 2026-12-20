@@ -70,12 +70,14 @@ describe("readClaudeCodeTranscript (D spec 2.1, 3.1, 9)", () => {
     );
   });
 
-  it("skips a torn final line still being appended, but a malformed line in the middle is no reading", () => {
+  it("skips a torn final line still being appended, but a malformed line after the last call is no reading", () => {
     const good = jsonl([modelRow("claude-opus-5[1m]"), usageRow(U(1, 0, 0, 0))]);
     expect(readClaudeCodeTranscript(`${good}{"type":"assist`, SESSION, {}).kind).toBe("reading");
-    expect(readClaudeCodeTranscript(`${good}{"type":"assist\n${jsonl([usageRow(U(2, 0, 0, 0))])}`, SESSION, {})).toEqual(
+    expect(readClaudeCodeTranscript(`${good}{"type":"assist\n${jsonl([{ type: "user", sessionId: SESSION }])}`, SESSION, {})).toEqual(
       none("transcript line 3 is not JSON"),
     );
+    // Spec 2026-12-20 D6 (stated): read from the end, a malformed line before the last call is never parsed.
+    expect(readClaudeCodeTranscript(`${good}{"type":"assist\n${jsonl([usageRow(U(2, 0, 0, 0))])}`, SESSION, {})).toMatchObject({ kind: "reading", promptTokens: 2 });
 
     // Correction 1, E2-2: a line that is valid JSON but not an object (e.g. `null`) is no reading, not a crash.
     expect(readClaudeCodeTranscript(`${good}null\n`, SESSION, {})).toEqual(none("transcript line 3 is not an object"));
@@ -97,7 +99,7 @@ describe("readClaudeCodeTranscript (D spec 2.1, 3.1, 9)", () => {
   it("a model with no known window is no reading, never an assumed million (spec 3.1)", () => {
     const text = jsonl([modelRow("claude-opus-5"), usageRow(U(1, 0, 0, 0))]);
     expect(readClaudeCodeTranscript(text, SESSION, {})).toEqual(
-      none("no window size known for model claude-opus-5; add it to .orca/level.json windows"),
+      none("no window size known for model claude-opus-5; add it to the windows of the person's level.json (ORCA_DEV_DIR, default ~/.orca/dev)"),
     );
   });
 
@@ -105,6 +107,13 @@ describe("readClaudeCodeTranscript (D spec 2.1, 3.1, 9)", () => {
     const other = "ffffffff-0000-4000-8000-000000000000";
     const text = jsonl([modelRow("claude-opus-5[1m]"), usageRow(U(1, 0, 0, 0), { sessionId: other })]);
     expect(readClaudeCodeTranscript(text, SESSION, {})).toEqual(none(`transcript line 2 belongs to session ${other}, not ${SESSION}`));
+  });
+
+  // C8. Mutation: accept the first marker hit -> the tool-result row is taken as the model and refused, red.
+  it("a \"type\":\"model\" marker inside another row after the real attachment is passed over", () => {
+    const toolRow = { type: "user", sessionId: SESSION, toolUseResult: { type: "model", note: "not an attachment" } };
+    const text = jsonl([modelRow("claude-opus-5"), usageRow(U(3, 0, 0, 0)), toolRow]);
+    expect(readClaudeCodeTranscript(text, SESSION, { "claude-opus-5": 200_000 })).toMatchObject({ kind: "reading", windowTokens: 200_000, promptTokens: 3 });
   });
 
   it("before any call, or without a model attachment, there is no reading", () => {

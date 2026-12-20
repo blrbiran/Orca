@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { levelHookClaudeCode } from "../../src/level/hook.js";
-import { ORCA_IDENTITY, git } from "../../src/scheduler/gitExec.js";
+import { git } from "../../src/scheduler/gitExec.js";
 import { isolateChainEnv } from "../helpers/chainEnv.js";
 import { checkpointFixture, putCheckpoint } from "../helpers/checkpoint.js";
 import { tempRepo } from "../helpers/tempRepo.js";
@@ -26,11 +26,9 @@ async function setup(prompt: number) {
   return { repo, transcriptPath, stdin, command };
 }
 const context = (stdout: string): string => JSON.parse(stdout).hookSpecificOutput.additionalContext;
-async function commitCheckpoint(repo: string, value: unknown): Promise<string> {
-  const path = await putCheckpoint(repo, "orca-dev-0a1b2c3d.json", value);
-  await git(repo, ["add", "--", ".orca/checkpoints/orca-dev-0a1b2c3d.json"]);
-  await git(repo, [...ORCA_IDENTITY, "commit", "-q", "-m", "checkpoint"]);
-  return path;
+/** Spec 2026-12-20 D5: an exit checkpoint is the session's file in the store, written at HEAD (or an ancestor). */
+async function commitCheckpoint(repo: string, value: Record<string, unknown>): Promise<string> {
+  return putCheckpoint(repo, "orca-dev-0a1b2c3d.json", { ...value, head: (await git(repo, ["rev-parse", "HEAD"])).trim() });
 }
 
 describe("orca dev level in a chain session (D-launch spec §3.2)", () => {
@@ -82,7 +80,7 @@ describe("orca dev level in a chain session (D-launch spec §3.2)", () => {
     );
   });
 
-  it("H6 an exit checkpoint only in the worktree does not count (read from HEAD)", async () => {
+  it("H6 an exit checkpoint written on a commit HEAD does not contain does not count", async () => {
     const s = await setup(330_000);
     await putCheckpoint(s.repo, "orca-dev-0a1b2c3d.json", checkpointFixture({ chain: { status: "continue", why: "w" } }));
     expect(context(await levelHookClaudeCode(s.stdin))).toBe(`orca level: 330000 of 1000000 tokens (T1 330000, T2 450000). ${ASK} ${s.command}`);

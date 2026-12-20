@@ -5,7 +5,7 @@ import { SESSION } from "./transcript.js";
 
 export function checkpointFixture(overrides: Partial<Checkpoint> = {}): Checkpoint {
   return {
-    v: 1,
+    v: 2,
     runId: "orca-dev-0a1b2c3d",
     runtime: "claude-code",
     sessionRef: SESSION,
@@ -16,12 +16,16 @@ export function checkpointFixture(overrides: Partial<Checkpoint> = {}): Checkpoi
     open: [],
     awaitingHuman: [],
     measurements: [],
+    worktreeChanges: 0,
     ...overrides,
   };
 }
 
+/** Spec 2026-12-20 D1: the checkpoint store of a plain (non-linked) repository: `<repo>/.git/orca/checkpoints`. */
+export const storeOf = (repo: string): string => join(repo, ".git", "orca", "checkpoints");
+
 export async function putCheckpoint(repo: string, name: string, value: unknown): Promise<string> {
-  const dir = join(repo, ".orca", "checkpoints");
+  const dir = storeOf(repo);
   await mkdir(dir, { recursive: true });
   const path = join(dir, name);
   await writeFile(path, typeof value === "string" ? value : JSON.stringify(value));

@@ -33,11 +33,13 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function checkpoint(step, withChain) {
   const runId = `orca-dev-${sid.slice(0, 8)}`;
-  const rel = `.orca/checkpoints/${runId}.json`;
+  // Spec 2026-12-20 D1: the store in the common git directory; nothing is committed.
+  const store = join(git("rev-parse", "--path-format=absolute", "--git-common-dir"), "orca", "checkpoints");
+  const file = join(store, `${runId}.json`);
   const head = git("rev-parse", "HEAD");
   const now = new Date().toISOString();
   const cp = {
-    v: 1,
+    v: 2,
     runId,
     runtime: "claude-code",
     sessionRef: sid,
@@ -49,11 +51,10 @@ function checkpoint(step, withChain) {
     awaitingHuman: step.awaitingHuman ?? [],
     measurements: (step.measurements ?? []).map((m) => ({ command: m.command, exitCode: m.exitCode, commit: head, observedAt: now, outputPath: "/nonexistent/fake.txt" })),
     ...(withChain ? { chain: { status: step.status, why: step.why ?? `fake ${step.status}` } } : {}),
+    worktreeChanges: 0,
   };
-  mkdirSync(".orca/checkpoints", { recursive: true });
-  writeFileSync(rel, `${JSON.stringify(cp, null, 2)}\n`);
-  git("add", "--", rel);
-  git("commit", "-q", "-m", `chore(checkpoint): ${runId}`, "--", rel);
+  mkdirSync(store, { recursive: true, mode: 0o700 });
+  writeFileSync(file, `${JSON.stringify(cp, null, 2)}\n`, { mode: 0o600 });
 }
 
 for (const step of scenario.steps ?? []) {

@@ -2,10 +2,12 @@ import { randomUUID } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { exitCheckpointAtHead } from "../checkpoint/covering.js";
+import { exitCheckpoint } from "../checkpoint/covering.js";
 import { type ResumeOutcome, resumeOutcome } from "../checkpoint/resume.js";
+import { repoPaths } from "../checkpoint/store.js";
+import { levelConfigPath } from "../level/config.js";
 import { EXIT_CODES, type ResumeResult, type SessionFacts, type Stop, decideBeforeSession, decideNext, decideResume } from "./decide.js";
-import { currentBranch, guardedChanges, headOf, isAncestor, progressCommits, worktreeClean } from "./facts.js";
+import { currentBranch, guardedChanges, headOf, isAncestor, levelConfigDigest, progressCommits, worktreeClean } from "./facts.js";
 import { chainGit } from "./git.js";
 import { checkGate } from "./gateCheck.js";
 import { KILL_GRACE_MS, type LaunchRequest, type SessionResult, launchClaudeCode } from "./launch/claudeCode.js";
@@ -29,7 +31,7 @@ export interface ChainDeps extends PreflightDeps {
   launch: (req: LaunchRequest) => Promise<SessionResult>;
   /** In-process always (spec §2, review 1); injectable only so a criterion can make it throw (W32). */
   /** `env`: the dispatched-run variables the checkpoint's measurements run with (review I1). */
-  resume: (opts: { repo: string; env: Record<string, string> }) => Promise<ResumeOutcome>;
+  resume: (opts: { repo: string; env: Record<string, string>; checkpointPath?: string }) => Promise<ResumeOutcome>;
   notify: (title: string, body: string) => Promise<string | null>;
   out: (text: string) => void;
   err: (text: string) => void;
@@ -172,6 +174,9 @@ async function runSessions(
   flags: { signalled: boolean },
 ): Promise<{ stop: Stop; label: string }> {
   const { repo, chainId } = pre;
+  // Spec 2026-12-20 D1/D3: the checkpoint store, and from session 2 on the file the chain itself recorded -- never
+  // "the newest", which another worktree or a forged date could supply.
+  const { store } = await repoPaths(repo, chainGit);
   let spent = 0;
   const latched = { value: false };
   for (let n = 1; ; n += 1) {
@@ -190,7 +195,12 @@ async function runSessions(
     let resumed: ResumeResult;
     try {
       // Review I1 (session b37f7ce9): a measurement is a command a session recorded; it runs as the chain, as the sessions do.
-      resumed = await deps.resume({ repo, env: dispatchedEnv({ runId: chainId, personDir: await chainPersonDir(repo, chainId) }) });
+      const previous = record.sessions.at(-1)?.exitCheckpoint ?? null;
+      resumed = await deps.resume({
+        repo,
+        env: dispatchedEnv({ runId: chainId, personDir: await chainPersonDir(repo, chainId) }),
+        ...(previous === null ? {} : { checkpointPath: join(store, previous) }),
+      });
     } catch (err) {
       resumed = { crashed: err instanceof Error ? err.message : String(err) };
     }
@@ -199,6 +209,7 @@ async function runSessions(
 
     const sessionId = deps.newSessionId();
     const startHead = await headOf(repo);
+    const levelBefore = await levelConfigDigest(deps.env);
     const startedAt = deps.now().toISOString();
     const result = await deps.launch({
       repo,
@@ -213,7 +224,7 @@ async function runSessions(
       // session's cleanup cannot reach it, and never the person's own ~/.orca/person. The panel's dispatched-person
       // directory is not used: `orca dev chain start` runs with no panel state in reach (the panel too starts it detached).
       personDir: await chainPersonDir(repo, chainId),
-      prompt: chainPrompt({ chainId, n, goal: record.goal, sessionId, repo, resumeText: r.text }),
+      prompt: chainPrompt({ chainId, n, goal: record.goal, sessionId, repo, resumeText: r.text, levelConfig: levelConfigPath(deps.env) }),
       claudeBin: deps.claudeBin,
       baseEnv: deps.env,
       graceMs: deps.graceMs,
@@ -225,7 +236,7 @@ async function runSessions(
     });
     latched.value = latched.value || (await stopRequested(repo, chainId));
 
-    const exit = await exitCheckpointAtHead(repo, sessionId);
+    const exit = await exitCheckpoint(repo, store, sessionId, chainGit);
     const facts: SessionFacts = {
       outcome: result.outcome,
       costUsd: result.costUsd,
@@ -234,7 +245,7 @@ async function runSessions(
         exit.kind === "found"
           ? { status: exit.checkpoint.chain.status, why: exit.checkpoint.chain.why, awaitingHuman: exit.checkpoint.awaitingHuman.map((a) => `[${a.kind}] ${a.what}`) }
           : null,
-      guardedChanged: await guardedChanges(repo, startHead, sessionId),
+      guardedChanged: await guardedChanges(repo, startHead, { before: levelBefore, after: await levelConfigDigest(deps.env) }),
       worktreeClean: await worktreeClean(repo),
       descendsFromStart: await isAncestor(repo, startHead),
       onStartBranch: (await currentBranch(repo)) === pre.branch,
@@ -256,7 +267,7 @@ async function runSessions(
       exitCode: result.outcome.kind === "exited" ? result.outcome.exitCode : null,
       subtype: result.subtype,
       costUsd: result.costUsd,
-      exitCheckpoint: exit.kind === "found" ? exit.relPath : null,
+      exitCheckpoint: exit.kind === "found" ? exit.fileName : null,
       chain: exit.kind === "found" ? exit.checkpoint.chain : null,
       commits: facts.newCommits,
       leftoverProcesses: result.leftoverProcesses,

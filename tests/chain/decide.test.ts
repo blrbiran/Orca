@@ -100,7 +100,7 @@ describe("decideNext: D-launch spec §4.2, one row each", () => {
   it("R12 the session limit reached ⇒ max-sessions", () => {
     expect(decideNext(base({ sessionsRun: 5 }))).toEqual(stop("max-sessions", "limit"));
   });
-  it("R13 no commit outside .orca/checkpoints ⇒ no-progress", () => {
+  it("R13 no commit that changes a file ⇒ no-progress", () => {
     expect(decideNext(base({ newCommits: 0 }))).toEqual(stop("no-progress", "limit"));
   });
   it("otherwise ⇒ continue", () => {

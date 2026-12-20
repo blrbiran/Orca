@@ -1,5 +1,5 @@
-import { join } from "node:path";
-import { exitCheckpointAtHead, findCovering } from "../checkpoint/covering.js";
+import { exitCheckpoint, findCovering } from "../checkpoint/covering.js";
+import { repoPaths } from "../checkpoint/store.js";
 import { git } from "../scheduler/gitExec.js";
 import { orcaCommand } from "./invocation.js";
 import { readLevel } from "./readLevel.js";
@@ -35,12 +35,12 @@ async function hookBody(stdinText: string): Promise<string> {
   // so a session that moved into another repository would otherwise be handed that repository's
   // checkpoint commands (Rule 16). The stdin cwd is only the fallback when the variable is absent.
   const start = process.env.CLAUDE_PROJECT_DIR || input.cwd;
-  const repo = await git(start, ["rev-parse", "--show-toplevel"]).then(
-    (out) => out.trim(),
-    () => start,
-  );
-  const { input: reading, thresholds } = await readLevel(repo, input.sessionRef, input.transcriptPath);
-  const { covering, problems } = await findCovering(repo, input.sessionRef);
+  // Spec 2026-12-20 D1/N4: the worktree and the checkpoint store from one git call.
+  const paths = await repoPaths(start, git).catch(() => null);
+  if (paths === null) return inject([`orca level: no reading — ${start} is not inside a git repository`]);
+  const { repo, store } = paths;
+  const { input: reading, thresholds } = await readLevel(process.env, input.sessionRef, input.transcriptPath);
+  const { covering, problems } = await findCovering(store, input.sessionRef);
   // D-launch spec §3.2: the supervisor sets ORCA_CHAIN_ID on `claude`; hooks inherit it (verified live, spec §8.3).
   const chainId = process.env.ORCA_CHAIN_ID;
   const inChain = chainId !== undefined && chainId !== "";
@@ -49,8 +49,8 @@ async function hookBody(stdinText: string): Promise<string> {
     ` where the draft is a file outside the repository shaped like ${inChain ? CHAIN_DRAFT_SHAPE : DRAFT_SHAPE}`;
   let chain: ChainMode | undefined;
   if (inChain) {
-    const exit = await exitCheckpointAtHead(repo, input.sessionRef);
-    chain = { exitCheckpointPath: exit.kind === "found" ? join(repo, exit.relPath) : null };
+    const exit = await exitCheckpoint(repo, store, input.sessionRef);
+    chain = { exitCheckpointPath: exit.kind === "found" ? exit.path : null };
   }
   const decision = decide(reading, thresholds, covering, command, chain);
 

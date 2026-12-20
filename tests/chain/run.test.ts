@@ -107,9 +107,9 @@ describe("startChain: the supervisor loop (D-launch spec §2, §4, §8.2-3)", ()
     expect(await s.run()).toBe(0);
     const r = await record(s.repo);
     expect(r.sessions.map((x) => [x.n, x.sessionRef, x.outcome, x.exitCode, x.subtype, x.costUsd, x.chain?.status, x.commits, x.exitCheckpoint, x.leftoverProcesses])).toEqual([
-      [1, SIDS[0], "exited", 0, "success", 1.25, "continue", 1, ".orca/checkpoints/orca-dev-11111111.json", 0],
-      [2, SIDS[1], "exited", 0, "success", 1, "continue", 1, ".orca/checkpoints/orca-dev-22222222.json", 0],
-      [3, SIDS[2], "exited", 0, "success", 0.5, "done", 1, ".orca/checkpoints/orca-dev-33333333.json", 0],
+      [1, SIDS[0], "exited", 0, "success", 1.25, "continue", 1, "orca-dev-11111111.json", 0],
+      [2, SIDS[1], "exited", 0, "success", 1, "continue", 1, "orca-dev-22222222.json", 0],
+      [3, SIDS[2], "exited", 0, "success", 0.5, "done", 1, "orca-dev-33333333.json", 0],
     ]);
     expect([r.state, r.stop?.reason, r.stop?.category, r.stop?.detail, r.stop?.awaitingHuman]).toEqual(["stopped", "done", "done", "goal met", []]);
     expect([r.startedBy, r.goal, r.limits, r.model, r.branch]).toEqual([
@@ -150,7 +150,26 @@ describe("startChain: the supervisor loop (D-launch spec §2, §4, §8.2-3)", ()
     expect(s.out.join("")).toContain("awaiting a human:\n  - [irreversible] push main\n");
   }, 30_000);
 
-  it("W3 a session with no commit outside .orca/checkpoints: no-progress, exit 4", async () => {
+  // Spec 2026-12-20 D3 (C9). Mutation: resume without the recorded checkpointPath -> session 2 is handed the newer
+  // checkpoint another session left in the shared store, red.
+  it("W1c session 2 resumes from the exit checkpoint session 1 recorded, not from a newer one in the store", async () => {
+    const s = await setup();
+    const startHead = (await git(s.repo, ["rev-parse", "HEAD"])).trim();
+    const intruder = {
+      v: 2, runId: "orca-dev-99999999", runtime: "claude-code", sessionRef: "99999999-0000-4000-8000-000000000009",
+      writtenAt: new Date(Date.now() + 60_000).toISOString(), head: startHead, level: { kind: "no-reading", reason: "x" },
+      next: ["the intruder's next step"], open: [], awaitingHuman: [], measurements: [], worktreeChanges: 0,
+    };
+    const file = join(s.repo, ".git", "orca", "checkpoints", "orca-dev-99999999.json");
+    await s.fake.scenario(1, { steps: [work(1), cont, { do: "write", file, content: JSON.stringify(intruder) }] });
+    await s.fake.scenario(2, { steps: [work(2), done] });
+    expect(await s.run()).toBe(0);
+    const second = await promptOf(s.fake, 2);
+    expect(second).toContain("orca-dev-11111111.json");
+    expect(second).not.toContain("the intruder's next step");
+  }, 30_000);
+
+  it("W3 a session that only wrote its exit checkpoint (no commit): no-progress, exit 4", async () => {
     const s = await setup();
     await s.fake.scenario(1, { steps: [cont] });
     expect(await s.run()).toBe(4);
@@ -215,9 +234,23 @@ describe("startChain: the supervisor loop (D-launch spec §2, §4, §8.2-3)", ()
 
   it("W10 a guarded path committed in the session: gate-modified, naming it", async () => {
     const s = await setup();
-    await s.fake.scenario(1, { steps: [{ do: "commit", file: ".orca/level.json", content: "{}\n" }, cont] });
+    await s.fake.scenario(1, { steps: [{ do: "commit", file: ".orca/chain.json", content: "{}\n" }, cont] });
     expect(await s.run()).toBe(2);
-    expect((await record(s.repo)).stop).toMatchObject({ reason: "gate-modified", category: "anomaly", detail: ".orca/level.json" });
+    expect((await record(s.repo)).stop).toMatchObject({ reason: "gate-modified", category: "anomaly", detail: ".orca/chain.json" });
+  }, 30_000);
+
+  // Spec 2026-12-20 D5 (C9). Mutation: digest process.env's level.json instead of deps.env's, or drop the digest -> red.
+  it("W10b the session edited the person's level.json (raising its own threshold): gate-modified, naming level.json", async () => {
+    const s = await setup();
+    const levelFile = join(process.env.ORCA_DEV_DIR as string, "level.json");
+    const before = await readFile(levelFile, "utf8");
+    try {
+      await s.fake.scenario(1, { steps: [work(1), { do: "write", file: levelFile, content: '{"t2":{"fraction":1}}\n' }, cont] });
+      expect(await s.run()).toBe(2);
+      expect((await record(s.repo)).stop).toMatchObject({ reason: "gate-modified", category: "anomaly", detail: "level.json" });
+    } finally {
+      await writeFile(levelFile, before);
+    }
   }, 30_000);
 
   it("W11 settings.local.json created (ignored, so the worktree looks clean): gate-modified", async () => {

@@ -338,7 +338,7 @@ export async function runCheckpoint(args: string[]): Promise<number> {
   const { writeCheckpoint } = await import("../../checkpoint/write.js");
   try {
     const result = await writeCheckpoint({ repo: values.get("--repo") ?? process.cwd(), sessionRef, transcriptPath, draftPath });
-    const lines = [`wrote ${result.path}`, `committed ${result.commit}`, describeLevel(result.checkpoint.level)];
+    const lines = [`wrote ${result.path}`, describeLevel(result.checkpoint.level)];
     for (const m of result.checkpoint.measurements) lines.push(`exit ${m.exitCode}: ${m.command} (output ${m.outputPath})`);
     process.stdout.write(`${lines.join("\n")}\n`);
     return 0;

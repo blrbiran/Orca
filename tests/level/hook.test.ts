@@ -9,12 +9,10 @@ import { runCli } from "../helpers/runCli.js";
 import { tempRepo } from "../helpers/tempRepo.js";
 import { SESSION, jsonl, modelRow, usageRow } from "../helpers/transcript.js";
 
+/** Spec 2026-12-20 D1: the config is the person's (ORCA_DEV_DIR, set per test below), not the repository's. */
 async function setup(prompt: number, config?: unknown) {
   const repo = await tempRepo();
-  if (config !== undefined) {
-    await mkdir(join(repo, ".orca"));
-    await writeFile(join(repo, ".orca", "level.json"), JSON.stringify(config));
-  }
+  if (config !== undefined) await writeFile(join(process.env.ORCA_DEV_DIR as string, "level.json"), JSON.stringify(config));
   const transcriptPath = join(await mkdtemp(join(tmpdir(), "orca-transcript-")), "t.jsonl");
   await writeFile(transcriptPath, jsonl([modelRow("claude-opus-5[1m]"), usageRow({ input: prompt, cacheRead: 0, cacheCreation: 0, output: 0 })]));
   const stdin = JSON.stringify({ session_id: SESSION, transcript_path: transcriptPath, cwd: repo, hook_event_name: "PostToolUse" });
@@ -32,11 +30,15 @@ describe("orca dev level --hook claude-code (D spec 3 delivery shim, 4)", () => 
   // Final review I2: the hook reads CLAUDE_PROJECT_DIR. A session running these tests may have it set
   // (Claude Code exports it to hook commands), so every test starts without it and restores it after.
   let previousProjectDir: string | undefined;
-  beforeEach(() => {
+  let previousDevDir: string | undefined;
+  beforeEach(async () => {
     previousProjectDir = process.env.CLAUDE_PROJECT_DIR;
     delete process.env.CLAUDE_PROJECT_DIR;
+    previousDevDir = process.env.ORCA_DEV_DIR;
+    process.env.ORCA_DEV_DIR = await mkdtemp(join(tmpdir(), "orca-dev-"));
   });
   afterEach(() => {
+    process.env.ORCA_DEV_DIR = previousDevDir;
     if (previousProjectDir === undefined) delete process.env.CLAUDE_PROJECT_DIR;
     else process.env.CLAUDE_PROJECT_DIR = previousProjectDir;
   });
@@ -75,24 +77,22 @@ describe("orca dev level --hook claude-code (D spec 3 delivery shim, 4)", () => 
     expect(text).toBe("orca level: no reading — hook input lacks session_id, transcript_path or cwd");
   });
 
-  it("says there is no reading, naming the file, when the repository config is invalid", async () => {
+  it("says there is no reading, naming the file, when the person's config is invalid", async () => {
     const s = await setup(1, { t1: "x" });
-    expect(context(await levelHookClaudeCode(s.stdin)).startsWith("orca level: no reading — .orca/level.json")).toBe(true);
+    expect(context(await levelHookClaudeCode(s.stdin)).startsWith(`orca level: no reading — ${join(process.env.ORCA_DEV_DIR as string, "level.json")}`)).toBe(true);
   });
 
   it("reports an unreadable checkpoint even below T1", async () => {
     const s = await setup(1);
-    const bad = await putCheckpoint(s.repo, "bad.json", "{");
+    const bad = await putCheckpoint(s.repo, "orca-dev-0a1b2c3d.json", "{");
     expect(context(await levelHookClaudeCode(s.stdin)).startsWith(`orca level: unreadable checkpoint ${bad}: `)).toBe(true);
 
-    // Final review I1: a throw inside the hook (readdir on a checkpoints path that is a file: ENOTDIR) is
-    // injected as a missing reading, never propagated to leave the agent with nothing (D spec 4).
+    // Final review I1: a store path that is a file (ENOTDIR) is reported, never propagated to leave the agent with
+    // nothing (D spec 4).
     const t = await setup(1);
-    await mkdir(join(t.repo, ".orca"));
-    await writeFile(join(t.repo, ".orca", "checkpoints"), "");
-    expect(context(await levelHookClaudeCode(t.stdin))).toBe(
-      `orca level: no reading — ENOTDIR: not a directory, scandir '${join(t.repo, ".orca", "checkpoints")}'`,
-    );
+    await mkdir(join(t.repo, ".git", "orca"));
+    await writeFile(join(t.repo, ".git", "orca", "checkpoints"), "");
+    expect(context(await levelHookClaudeCode(t.stdin))).toContain(`orca level: unreadable checkpoint ${join(t.repo, ".git", "orca", "checkpoints", "orca-dev-0a1b2c3d.json")}: ENOTDIR`);
   });
 
   it("says there is no reading, naming the path, when the transcript cannot be read", async () => {
@@ -103,17 +103,17 @@ describe("orca dev level --hook claude-code (D spec 3 delivery shim, 4)", () => 
 
   it("resolves the repository from CLAUDE_PROJECT_DIR, not from a stdin cwd the session moved into (final review I2)", async () => {
     const project = await setup(330_000);
-    // The other repository's config is invalid: reading it instead of the project's would be a missing reading.
-    const elsewhere = await setup(330_000, { t1: "x" });
+    const elsewhere = await setup(330_000);
+    // The other repository's checkpoint covers the band: reading its store instead of the project's would be silent.
+    await putCheckpoint(elsewhere.repo, "orca-dev-0a1b2c3d.json", checkpointFixture());
     process.env.CLAUDE_PROJECT_DIR = project.repo;
     const stdin = JSON.stringify({ session_id: SESSION, transcript_path: project.transcriptPath, cwd: elsewhere.repo });
     expect(context(await levelHookClaudeCode(stdin))).toContain(`'--repo' '${project.repo}' '--session'`);
-    // The project's checkpoint covers the band (silent); read from the other repository, its invalid config would speak.
     await putCheckpoint(project.repo, "orca-dev-0a1b2c3d.json", checkpointFixture());
     expect(await levelHookClaudeCode(stdin)).toBe("");
   });
 
-  it("without CLAUDE_PROJECT_DIR resolves the repository from the stdin cwd: its top level, or the cwd itself outside git", async () => {
+  it("without CLAUDE_PROJECT_DIR resolves the repository from the stdin cwd: its top level; outside git there is no reading", async () => {
     const s = await setup(330_000);
     const sub = join(s.repo, "sub");
     await mkdir(sub);
@@ -121,7 +121,7 @@ describe("orca dev level --hook claude-code (D spec 3 delivery shim, 4)", () => 
     expect(context(await levelHookClaudeCode(fromSub))).toContain(`'--repo' '${s.repo}' '--session'`);
     const outside = await realpath(await mkdtemp(join(tmpdir(), "orca-not-a-repo-")));
     const fromOutside = JSON.stringify({ session_id: SESSION, transcript_path: s.transcriptPath, cwd: outside });
-    expect(context(await levelHookClaudeCode(fromOutside))).toContain(`'--repo' '${outside}' '--session'`);
+    expect(context(await levelHookClaudeCode(fromOutside))).toBe(`orca level: no reading — ${outside} is not inside a git repository`);
   });
 
   it("through the real process: exits 0 with the injection on stdout, and refuses another runtime with 1", async () => {

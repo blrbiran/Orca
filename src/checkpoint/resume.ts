@@ -1,11 +1,13 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { git } from "../scheduler/gitExec.js";
 import { runMeasurement } from "./measure.js";
-import { CHAIN_RECORDS_DIR, CHECKPOINT_DIR, type Checkpoint, CheckpointRejection, CheckpointSchema, describeLevel } from "./schema.js";
+import { onThisLine, readCheckpointFile } from "./covering.js";
+import { CHAIN_RECORDS_DIR, type Checkpoint, CheckpointRejection, describeLevel } from "./schema.js";
+import { FUTURE_TOLERANCE_MS, repoPaths } from "./store.js";
 
 /**
  * D spec 5 step 4 and 9 item 3: the start-of-session check a person used to paste as a brief.
@@ -19,18 +21,26 @@ import { CHAIN_RECORDS_DIR, CHECKPOINT_DIR, type Checkpoint, CheckpointRejection
  * `opts.env` (review I1, session b37f7ce9): variables the measurements run with over the inherited ones -- the chain
  * supervisor's ORCA_DISPATCHED_RUN and ORCA_PERSON_DIR; `orca dev resume` passes none.
  */
-export async function resume(opts: { repo: string; checkpointPath?: string; git?: typeof git; env?: Record<string, string> }): Promise<{ text: string; exitCode: 0 | 2 }> {
+export async function resume(opts: { repo: string; checkpointPath?: string; git?: typeof git; env?: Record<string, string>; now?: () => Date }): Promise<{ text: string; exitCode: 0 | 2 }> {
   const runGit = opts.git ?? git;
-  const repo = (await runGit(opts.repo, ["rev-parse", "--show-toplevel"])).trim();
-  // An explicit --checkpoint is read as the file it names. A located checkpoint is read from its commit,
-  // so uncommitted edits or residue in the worktree are never presented as the committed checkpoint.
-  const located = opts.checkpointPath === undefined ? await latestCheckpoint(repo, runGit) : undefined;
-  const path = located === undefined ? (opts.checkpointPath as string) : join(repo, located.file);
-  const cp = await readCheckpoint(path, () =>
-    located === undefined ? readFile(path, "utf8") : runGit(repo, ["show", `${located.sha}:${located.file}`]),
-  );
+  const { repo, store } = await repoPaths(opts.repo, runGit);
+  // Spec 2026-12-20 D3: an explicit --checkpoint (and the chain, which always names the file) is read as given; else the
+  // newest checkpoint written on HEAD's line of history, so another branch's or worktree's newer one is never taken.
+  const skipped: string[] = [];
+  let path: string;
+  let cp: Checkpoint;
+  if (opts.checkpointPath !== undefined) {
+    path = opts.checkpointPath;
+    const read = await readCheckpointFile(path);
+    if (read.kind === "absent") throw new CheckpointRejection("checkpoint-invalid", `${path} cannot be read: it does not exist`);
+    if (read.kind === "unreadable") throw new CheckpointRejection("checkpoint-invalid", `${path}: ${read.reason}`);
+    cp = read.checkpoint;
+  } else {
+    ({ path, checkpoint: cp } = await latestCheckpoint(repo, store, runGit, (opts.now ?? (() => new Date()))(), skipped));
+  }
   const out: string[] = [
     `checkpoint: ${path}`,
+    ...skipped.map((note) => `skipped: ${note}`),
     `run ${cp.runId}, session ${cp.sessionRef}, written ${cp.writtenAt}, ${describeLevel(cp.level)}`,
     "next:",
     ...cp.next.map((item, i) => `  ${i + 1}. ${item}`),
@@ -41,12 +51,15 @@ export async function resume(opts: { repo: string; checkpointPath?: string; git?
   const since = await runGit(repo, ["log", "--oneline", `${cp.head}..HEAD`]).catch((err: Error) => `(cannot list: ${err.message.trim()})\n`);
   out.push(`commits since ${cp.head.slice(0, 7)}:`, ...(since.trim() === "" ? ["  (none)"] : since.trimEnd().split("\n").map((l) => `  ${l}`)));
 
-  const changed = await runGit(repo, ["diff", "--name-only", cp.head, "HEAD", "--", ".", `:(exclude)${CHECKPOINT_DIR}`, `:(exclude)${CHAIN_RECORDS_DIR}`]).then(
+  const changed = await runGit(repo, ["diff", "--name-only", cp.head, "HEAD", "--", ".", `:(exclude)${CHAIN_RECORDS_DIR}`]).then(
     (text) => text.split("\n").filter((l) => l !== ""),
     (err: Error) => err,
   );
-  const freshness =
-    changed instanceof Error ? `unknown (${changed.message.trim()})` : changed.length === 0 ? "fresh" : `stale (${changed.length} file(s) changed since)`;
+  const reasons = [
+    ...(changed instanceof Error ? [] : changed.length > 0 ? [`${changed.length} file(s) changed since`] : []),
+    ...(cp.worktreeChanges > 0 ? [`written with ${cp.worktreeChanges} uncommitted path(s)`] : []),
+  ];
+  const freshness = changed instanceof Error ? `unknown (${changed.message.trim()})` : reasons.length === 0 ? "fresh" : `stale (${reasons.join("; ")})`;
   out.push(`measurements (${freshness}):`);
   let exitCodeChanged = false;
   if (cp.measurements.length === 0) out.push("  (none)");
@@ -65,36 +78,37 @@ export async function resume(opts: { repo: string; checkpointPath?: string; git?
   return { text: `${out.join("\n")}\n`, exitCode: exitCodeChanged ? 2 : 0 };
 }
 
-async function latestCheckpoint(repo: string, runGit: typeof git): Promise<{ sha: string; file: string }> {
-  const sha = (await runGit(repo, ["log", "-1", "--format=%H", "--", CHECKPOINT_DIR])).trim();
-  if (sha === "") throw new CheckpointRejection("no-checkpoint", `no commit reachable from HEAD touches ${CHECKPOINT_DIR}`);
-  const files = (await runGit(repo, ["diff-tree", "--root", "--no-commit-id", "--name-only", "-r", sha, "--", CHECKPOINT_DIR]))
-    .split("\n")
-    .filter((l) => l !== "");
-  if (files.length !== 1) {
-    throw new CheckpointRejection(
-      "ambiguous-checkpoint",
-      `commit ${sha.slice(0, 7)} touches ${files.length} checkpoint files (${files.join(", ")}); name one with --checkpoint`,
-    );
-  }
-  return { sha, file: files[0] };
-}
-
-async function readCheckpoint(path: string, load: () => Promise<string>): Promise<Checkpoint> {
-  let raw: unknown;
+/**
+ * Spec 2026-12-20 D3: newest `writtenAt` first (file name breaks a tie), skipping files dated beyond FUTURE_TOLERANCE_MS,
+ * the first whose head HEAD contains. An unreadable file is named in `skipped`, never hides a readable one.
+ */
+async function latestCheckpoint(repo: string, store: string, runGit: typeof git, now: Date, skipped: string[]): Promise<{ path: string; checkpoint: Checkpoint }> {
+  let names: string[];
   try {
-    raw = JSON.parse(await load());
+    names = (await readdir(store)).filter((name) => name.endsWith(".json"));
   } catch (err) {
-    throw new CheckpointRejection("checkpoint-invalid", `${path} cannot be read as JSON: ${(err as Error).message}`);
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    names = [];
   }
-  const parsed = CheckpointSchema.safeParse(raw);
-  if (!parsed.success) {
-    throw new CheckpointRejection(
-      "checkpoint-invalid",
-      `${path}: ${parsed.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ")}`,
-    );
+  const candidates: Array<{ path: string; checkpoint: Checkpoint; at: number }> = [];
+  for (const name of names) {
+    const path = join(store, name);
+    const read = await readCheckpointFile(path);
+    if (read.kind === "unreadable") skipped.push(`${path}: ${read.reason}`);
+    if (read.kind !== "ok") continue;
+    const at = Date.parse(read.checkpoint.writtenAt);
+    if (at > now.getTime() + FUTURE_TOLERANCE_MS) {
+      skipped.push(`${path}: written ${read.checkpoint.writtenAt}, in the future`);
+      continue;
+    }
+    candidates.push({ path, checkpoint: read.checkpoint, at });
   }
-  return parsed.data;
+  candidates.sort((a, b) => b.at - a.at || (b.path < a.path ? -1 : b.path > a.path ? 1 : 0));
+  for (const c of candidates) {
+    if (await onThisLine(repo, c.checkpoint.head, runGit)) return c;
+  }
+  const notes = skipped.length > 0 ? `; skipped: ${skipped.join("; ")}` : "";
+  throw new CheckpointRejection("no-checkpoint", `no checkpoint in ${store} was written on HEAD's line of history${notes}`);
 }
 
 async function publishStatus(repo: string, runGit: typeof git): Promise<string> {

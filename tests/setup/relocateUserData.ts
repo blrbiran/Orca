@@ -32,6 +32,9 @@ process.env.ORCA_LAUNCH_AGENTS_DIR = join(relocated, "LaunchAgents");
 process.env.ORCA_SYSTEMD_USER_DIR = join(relocated, "systemd-user");
 process.env.ORCA_SERVICE_LABEL = "dev.orca.panel.test";
 process.env.ORCA_SERVICE_UNIT = "orca-panel-test";
+// Spec 2026-12-20-dev-checkpoints-outside-repo D1 (review S7): the person's level.json. A criterion that forgets reads
+// an empty relocated directory (the defaults), never the person's own thresholds.
+process.env.ORCA_DEV_DIR = join(relocated, "dev");
 
 /**
  * ⚠️ The relocation above is NOT a guard on its own, and saying it was is how this got missed once.

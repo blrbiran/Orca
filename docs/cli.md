@@ -727,16 +727,20 @@ working; past T2 (45%, 450,000 on 1M) it is told to write a checkpoint, tell the
 person asks for a new session. Once a checkpoint covers the current band the hook says nothing more; when the level
 cannot be read it is told so on every call.
 
-- `orca dev checkpoint write --session <id> --transcript <path> --draft <file>` writes and commits
-  `.orca/checkpoints/<run-id>.json`. The agent's draft carries judgment only (next steps, open items, what waits
-  for a human, which commands to measure); the level, HEAD and every measurement's exit code are measured by the command.
-- `orca dev resume` starts the next session from the latest checkpoint reachable from HEAD and re-measures everything
-  that may have changed, including publish state from `git ls-remote`.
-- Thresholds and model window sizes can be set in `.orca/level.json`; that file lives in the repository and is
-  unrelated to the per-user `~/.orca` store. A threshold is either tokens (`"t1": 330000`) or a window share
-  (`"t1": {"fraction": 0.33}`); a configured key replaces its default.
+- `orca dev checkpoint write --session <id> --transcript <path> --draft <file>` writes
+  `<git common dir>/orca/checkpoints/<run-id>.json` (0600; shared by every worktree of the repository, never committed
+  or pushed). The agent's draft carries judgment only (next steps, open items, what waits for a human, which commands
+  to measure); the level, HEAD, the number of uncommitted paths and every measurement's exit code are measured by the
+  command. A dirty worktree is recorded, not refused; a measurement that changes the worktree's content is refused.
+- `orca dev resume` starts the next session from the newest checkpoint written on HEAD's line of history (another
+  branch's is never taken; one dated in the future is skipped) and re-measures everything that may have changed,
+  including publish state from `git ls-remote`.
+- Thresholds and model window sizes are the person's: `~/.orca/dev/level.json` (`ORCA_DEV_DIR` moves it), read by
+  every repository whose `.claude/settings.json` runs the hook (Orca, ccmem and ccloop). A threshold is either tokens
+  (`"t1": 330000`) or a window share (`"t1": {"fraction": 0.33}`); a configured key replaces its default.
 
-Design: `docs/superpowers/specs/2026-09-17-checkpoint-handoff-design.md`.
+Design: `docs/superpowers/specs/2026-09-17-checkpoint-handoff-design.md`; where checkpoints and the config live:
+`docs/superpowers/specs/2026-12-20-dev-checkpoints-outside-repo-design.md`.
 
 ## Tier 0 gate
 

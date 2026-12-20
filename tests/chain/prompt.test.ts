@@ -8,7 +8,8 @@ const INPUT = {
   goal: "Add a comment to\nthree files, one per commit.",
   sessionId: "22222222-0000-4000-8000-000000000002",
   repo: "/work/orca-clone",
-  resumeText: "checkpoint: /work/orca-clone/.orca/checkpoints/orca-dev-11111111.json\nrun orca-dev-11111111, session 11111111-0000-4000-8000-000000000001\n",
+  resumeText: "checkpoint: /work/orca-clone/.git/orca/checkpoints/orca-dev-11111111.json\nrun orca-dev-11111111, session 11111111-0000-4000-8000-000000000001\n",
+  levelConfig: "/home/p/.orca/dev/level.json",
 };
 
 describe("chainPrompt (D-launch spec §3.3)", () => {
@@ -26,6 +27,9 @@ describe("chainPrompt (D-launch spec §3.3)", () => {
   it("PR3 lists every guarded path and ends with the resume output", () => {
     const p = chainPrompt(INPUT);
     for (const path of GUARDED_PATHS) expect(p).toContain(path);
+    // Spec 2026-12-20 D5: the person's level.json is guarded too, and no checkpoint file is excepted any more.
+    expect(p).toContain(INPUT.levelConfig);
+    expect(p).not.toContain("checkpoint file excepted");
     expect(p).toContain(".claude/settings.local.json");
     expect(p.endsWith(`orca dev resume output:\n${INPUT.resumeText}`)).toBe(true);
   });

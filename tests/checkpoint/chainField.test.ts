@@ -13,7 +13,7 @@ import { runCli } from "../helpers/runCli.js";
 import { NOW, checkpointSession, writeTranscript } from "../helpers/session.js";
 import { SESSION } from "../helpers/transcript.js";
 
-const FILE = ".orca/checkpoints/orca-dev-0a1b2c3d.json";
+const FILE = ".git/orca/checkpoints/orca-dev-0a1b2c3d.json";
 const head = async (repo: string): Promise<string> => (await git(repo, ["rev-parse", "HEAD"])).trim();
 const write = (s: { repo: string; transcriptPath: string; draftPath: string }) =>
   writeCheckpoint({ repo: s.repo, sessionRef: SESSION, transcriptPath: s.transcriptPath, draftPath: s.draftPath, now: NOW });

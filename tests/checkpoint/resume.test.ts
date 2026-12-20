@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { resume, resumeOutcome } from "../../src/checkpoint/resume.js";
 import { writeCheckpoint } from "../../src/checkpoint/write.js";
-import { ORCA_IDENTITY, git } from "../../src/scheduler/gitExec.js";
+import { git } from "../../src/scheduler/gitExec.js";
 import { isolateChainEnv } from "../helpers/chainEnv.js";
 import { checkpointFixture, putCheckpoint } from "../helpers/checkpoint.js";
 import { runCli } from "../helpers/runCli.js";
@@ -50,16 +50,12 @@ describe("resume (D spec 5 step 4, 9 item 3)", () => {
     expect(out.stdout).toContain("\n  - [irreversible] push main\n");
   });
 
-  it("the checkpoint's own commit does not make its measurements stale", async () => {
+  it("fresh right after writing; written on a dirty tree it is stale and says why", async () => {
     const s = await written({ next: ["n"], measure: ["true"] });
     expect((await resume({ repo: s.repo })).text).toContain("measurements (fresh):\n");
-
-    // Final review M1: a located checkpoint is read from its commit. An uncommitted edit to the file in the
-    // worktree must not be presented as the committed checkpoint.
-    await writeFile(s.path, JSON.stringify({ ...s.checkpoint, next: ["uncommitted edit"] }));
-    const text = (await resume({ repo: s.repo })).text;
-    expect(text).toContain("\nnext:\n  1. n\nopen:\n");
-    expect(text).not.toContain("uncommitted edit");
+    await writeFile(join(s.repo, "stray.txt"), "x");
+    await writeCheckpoint({ repo: s.repo, sessionRef: SESSION, transcriptPath: s.transcriptPath, draftPath: s.draftPath, now: NOW });
+    expect((await resume({ repo: s.repo })).text).toContain("measurements (stale (written with 1 uncommitted path(s))):\n");
   });
 
   it("exits 2 naming the measurement whose exit code changed", async () => {
@@ -81,27 +77,47 @@ describe("resume (D spec 5 step 4, 9 item 3)", () => {
     await writeCheckpoint({ repo, sessionRef: SESSION, transcriptPath: s.transcriptPath, draftPath: s.draftPath, now: NOW });
     await commitFile(repo, "b.txt", "b\n", "after the checkpoint");
     // E6-2: the ls-remote success sentence, against a real local bare repo (never a network remote, GC4).
-    expect((await resume({ repo })).text).toContain("; local ahead 2, behind 0 (measured now by ls-remote)\n");
+    expect((await resume({ repo })).text).toContain("; local ahead 1, behind 0 (measured now by ls-remote)\n");
   });
 
-  it("refuses two checkpoint files in the latest checkpoint commit, naming --checkpoint", async () => {
+  // C2. Mutation: drop the ancestor test -> the other branch's newer checkpoint is taken, red.
+  it("takes the newest checkpoint written on HEAD's line of history, shared across worktrees, never another branch's", async () => {
     const repo = await tempRepo();
-    const headSha = (await git(repo, ["rev-parse", "HEAD"])).trim();
-    await putCheckpoint(repo, "orca-dev-0a1b2c3d.json", checkpointFixture({ head: headSha }));
-    await putCheckpoint(repo, "orca-dev-ffffffff.json", checkpointFixture({ head: headSha, runId: "orca-dev-ffffffff" }));
-    await git(repo, ["add", "--", ".orca"]);
-    await git(repo, [...ORCA_IDENTITY, "commit", "-q", "-m", "two at once"]);
-    await expect(resume({ repo })).rejects.toMatchObject({ code: "ambiguous-checkpoint" });
-    await expect(resume({ repo })).rejects.toThrow("--checkpoint");
+    const base = (await git(repo, ["rev-parse", "HEAD"])).trim();
+    await putCheckpoint(repo, "orca-dev-11111111.json", checkpointFixture({ runId: "orca-dev-11111111", head: base, writtenAt: "2026-09-17T01:00:00.000Z", next: ["on main"] }));
+    await git(repo, ["switch", "-q", "-c", "side"]);
+    await commitFile(repo, "side.txt", "s\n", "side work");
+    const side = (await git(repo, ["rev-parse", "HEAD"])).trim();
+    await putCheckpoint(repo, "orca-dev-22222222.json", checkpointFixture({ runId: "orca-dev-22222222", head: side, writtenAt: "2026-09-17T02:00:00.000Z", next: ["on side"] }));
+    expect((await resume({ repo, now: NOW })).text).toContain("\n  1. on side\n");
+    await git(repo, ["switch", "-q", "main"]);
+    expect((await resume({ repo, now: NOW })).text).toContain("\n  1. on main\n");
+    // A linked worktree of the same repository reads the same store.
+    const linked = join(await mkdtemp(join(tmpdir(), "orca-linked-")), "wt");
+    await git(repo, ["worktree", "add", "-q", linked, "side"]);
+    expect((await resume({ repo: linked, now: NOW })).text).toContain("\n  1. on side\n");
   });
 
-  it("with --checkpoint reads the named file even when the latest commit is ambiguous", async () => {
+  // C3. Mutation: no future skip -> the forged file wins, red.
+  it("skips a future-dated and names an unreadable file, and breaks a writtenAt tie by file name", async () => {
+    const repo = await tempRepo();
+    const head = (await git(repo, ["rev-parse", "HEAD"])).trim();
+    await putCheckpoint(repo, "orca-dev-aaaaaaaa.json", checkpointFixture({ runId: "orca-dev-aaaaaaaa", head, writtenAt: "2026-09-17T01:00:00.000Z", next: ["a"] }));
+    await putCheckpoint(repo, "orca-dev-bbbbbbbb.json", checkpointFixture({ runId: "orca-dev-bbbbbbbb", head, writtenAt: "2026-09-17T01:00:00.000Z", next: ["b"] }));
+    await putCheckpoint(repo, "orca-dev-cccccccc.json", checkpointFixture({ runId: "orca-dev-cccccccc", head, writtenAt: "2099-01-01T00:00:00.000Z", next: ["forged"] }));
+    const bad = await putCheckpoint(repo, "orca-dev-dddddddd.json", "{");
+    const text = (await resume({ repo, now: NOW })).text;
+    expect(text).toContain("\n  1. b\n");
+    expect(text).toContain(`skipped: ${bad}: not JSON`);
+    expect(text).toContain("in the future");
+    expect(text).not.toContain("forged");
+  });
+
+  it("with --checkpoint reads the named file, not the newest", async () => {
     const repo = await tempRepo();
     const headSha = (await git(repo, ["rev-parse", "HEAD"])).trim();
-    const first = await putCheckpoint(repo, "orca-dev-0a1b2c3d.json", checkpointFixture({ head: headSha, next: ["the named one"] }));
-    await putCheckpoint(repo, "orca-dev-ffffffff.json", checkpointFixture({ head: headSha, runId: "orca-dev-ffffffff" }));
-    await git(repo, ["add", "--", ".orca"]);
-    await git(repo, [...ORCA_IDENTITY, "commit", "-q", "-m", "two at once"]);
+    const first = await putCheckpoint(repo, "orca-dev-0a1b2c3d.json", checkpointFixture({ head: headSha, next: ["the named one"], writtenAt: "2026-09-17T00:00:00.000Z" }));
+    await putCheckpoint(repo, "orca-dev-ffffffff.json", checkpointFixture({ head: headSha, runId: "orca-dev-ffffffff", writtenAt: "2026-09-17T02:00:00.000Z" }));
     const text = (await resume({ repo, checkpointPath: first })).text;
     expect(text).toContain(`checkpoint: ${first}\n`);
     expect(text).toContain("\n  1. the named one\n");
@@ -133,8 +149,6 @@ describe("resume (D spec 5 step 4, 9 item 3)", () => {
         measurements: [{ command: `git push origin main; touch ${outside}/ran`, exitCode: 0, commit: sha, observedAt: "2026-09-17T00:00:00.000Z", outputPath: "/nonexistent/1.txt" }],
       }),
     );
-    await git(repo, ["add", "--", ".orca"]);
-    await git(repo, [...ORCA_IDENTITY, "commit", "-q", "-m", "checkpoint"]);
     await expect(resume({ repo })).rejects.toMatchObject({ code: "measurement-gated" });
     expect(existsSync(join(outside, "ran"))).toBe(false);
   });
@@ -142,7 +156,8 @@ describe("resume (D spec 5 step 4, 9 item 3)", () => {
   it("through the real process a refusal is one stderr line and exit 1 (unchanged by D-launch)", async () => {
     const repo = await tempRepo();
     const out = await runCli(["dev", "resume", "--repo", repo]);
-    expect([out.code, out.stdout, out.stderr]).toEqual([1, "", "rejected: no-checkpoint: no commit reachable from HEAD touches .orca/checkpoints\n"]);
+    expect([out.code, out.stdout]).toEqual([1, ""]);
+    expect(out.stderr).toMatch(/^rejected: no-checkpoint: no checkpoint in .*\/\.git\/orca\/checkpoints was written on HEAD's line of history\n$/);
   });
 
   it("a chain record commit does not make the measurements stale (D-launch spec §4.4, review M4)", async () => {
@@ -154,11 +169,8 @@ describe("resume (D spec 5 step 4, 9 item 3)", () => {
 
   it("resumeOutcome turns a named refusal into a value and passes success through (D-launch spec §2, review 1)", async () => {
     const repo = await tempRepo();
-    expect(await resumeOutcome({ repo })).toEqual({
-      exitCode: 1,
-      text: "",
-      rejection: { code: "no-checkpoint", message: "no commit reachable from HEAD touches .orca/checkpoints" },
-    });
+    const refused = await resumeOutcome({ repo });
+    expect([refused.exitCode, refused.text, refused.rejection?.code]).toEqual([1, "", "no-checkpoint"]);
     const s = await written({ next: ["n"] });
     const ok = await resumeOutcome({ repo: s.repo });
     expect([ok.exitCode, ok.rejection]).toEqual([0, null]);

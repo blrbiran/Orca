@@ -10,6 +10,11 @@ export const GATE_HOOK_TIMEOUT_S = 10;
 // .claude/settings.json (tests/gate/hookCommand.test.ts).
 export const LEVEL_HOOK_COMMAND =
   '"$CLAUDE_PROJECT_DIR"/node_modules/.bin/tsx "$CLAUDE_PROJECT_DIR"/src/cli.ts dev level --hook claude-code || { rc=$?; echo "orca level: no reading — hook command failed (exit $rc)" >&2; exit 2; }';
+// Spec 2026-12-20-dev-checkpoints-outside-repo D7: the level hook of a repository that runs Orca's installed CLI instead
+// of its own source (ccmem, ccloop). Copied verbatim into their .claude/settings.json; tests/level/pathHookCommand.test.ts
+// runs it. A machine without `orca` on PATH gets nothing; a failing `orca` is reported like LEVEL_HOOK_COMMAND's.
+export const PATH_LEVEL_HOOK_COMMAND =
+  'command -v orca >/dev/null 2>&1 || exit 0; orca dev level --hook claude-code || { rc=$?; echo "orca level: no reading — hook command failed (exit $rc)" >&2; exit 2; }';
 // Tier 0 gate spec §12: the UserPromptSubmit side of the push grant. Never blocks a prompt: a failed tsx is answered by
 // the `|| echo`, whose own status (0) is the hook's; a prompt without "push" in any case never starts tsx.
 export const PROMPT_HOOK_COMMAND =

@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-export const CHECKPOINT_DIR = ".orca/checkpoints";
 /** D-launch spec §6.1: chain records, committed by `orca dev chain` only. Here so resume can exclude them (review M4). */
 export const CHAIN_RECORDS_DIR = ".orca/chains";
 export const AWAITING_KINDS = ["irreversible", "tied-evidence", "named-authorization", "ccloop-change"] as const;
@@ -59,9 +58,9 @@ const MeasurementSchema = z
   .object({ command: Text, exitCode: z.number().int(), commit: Sha, observedAt: z.string().datetime(), outputPath: Text })
   .strict();
 
-export const CheckpointSchema = z
+const CheckpointObject = z
   .object({
-    v: z.literal(1),
+    v: z.literal(2),
     runId: z.string().regex(/^orca-dev-[0-9a-f]{8}$/),
     runtime: z.literal("claude-code"),
     sessionRef: Text,
@@ -73,10 +72,18 @@ export const CheckpointSchema = z
     awaitingHuman: z.array(Awaiting),
     measurements: z.array(MeasurementSchema),
     chain: ChainMarkSchema.optional(),
+    // Spec 2026-12-20 D2: paths `git status --porcelain --untracked-files=all` listed when it was written. A checkpoint
+    // no longer needs a clean tree, so this says whether `head` alone describes what was measured.
+    worktreeChanges: z.number().int().nonnegative(),
   })
-  .strict()
-  .superRefine(chainRules);
-export type Checkpoint = z.infer<typeof CheckpointSchema>;
+  .strict();
+
+/** Spec 2026-12-20 D2: a v1 file was written on a clean tree by construction; it reads as v2 with no changes. */
+const fromV1 = (raw: unknown): unknown =>
+  typeof raw === "object" && raw !== null && (raw as { v?: unknown }).v === 1 ? { ...raw, v: 2, worktreeChanges: 0 } : raw;
+
+export const CheckpointSchema = z.preprocess(fromV1, CheckpointObject.superRefine(chainRules));
+export type Checkpoint = z.infer<typeof CheckpointObject>;
 export type LevelRecord = Checkpoint["level"];
 
 export class CheckpointRejection extends Error {

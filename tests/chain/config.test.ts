@@ -24,12 +24,17 @@ describe(".orca/chain.json (D-launch spec §2.2-4, §4.2, §5.1-5)", () => {
     expect(await loadChainConfig(await repoWith({ "chain.json": '{"model":"m"}' }))).toEqual({ model: "m", sessionTimeoutMin: 360 });
     expect(await loadChainConfig(await repoWith({ "chain.json": '{"model":"m","sessionTimeoutMin":90}' }))).toEqual({ model: "m", sessionTimeoutMin: 90 });
   });
-  it("CF4 a model has a window when orca dev level would find one: the [1m] suffix, or .orca/level.json windows", async () => {
-    const bare = await repoWith({});
+  it("CF4 a model has a window when orca dev level would find one: the [1m] suffix, or the person's level.json windows", async () => {
+    const devWith = async (text?: string): Promise<NodeJS.ProcessEnv> => {
+      const dir = await mkdtemp(join(tmpdir(), "orca-chain-dev-"));
+      if (text !== undefined) await writeFile(join(dir, "level.json"), text);
+      return { ORCA_DEV_DIR: dir };
+    };
+    const bare = await devWith();
     expect(await modelWindowKnown(bare, "claude-opus-5[1m]")).toBe(true);
     expect(await modelWindowKnown(bare, "claude-haiku-4-5-20251001")).toBe(false);
-    const listed = await repoWith({ "level.json": '{"windows":{"claude-haiku-4-5-20251001":200000}}' });
+    const listed = await devWith('{"windows":{"claude-haiku-4-5-20251001":200000}}');
     expect(await modelWindowKnown(listed, "claude-haiku-4-5-20251001")).toBe(true);
-    await expect(modelWindowKnown(await repoWith({ "level.json": "{" }), "m")).rejects.toMatchObject({ code: "level-config-invalid" });
+    await expect(modelWindowKnown(await devWith("{"), "m")).rejects.toMatchObject({ code: "level-config-invalid" });
   });
 });

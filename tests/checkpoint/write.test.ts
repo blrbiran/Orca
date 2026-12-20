@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,7 +10,8 @@ import { runCli } from "../helpers/runCli.js";
 import { NOW, checkpointSession, writeTranscript } from "../helpers/session.js";
 import { SESSION } from "../helpers/transcript.js";
 
-const FILE = ".orca/checkpoints/orca-dev-0a1b2c3d.json";
+// Spec 2026-12-20 D1: the store in the common git directory, never the worktree.
+const FILE = ".git/orca/checkpoints/orca-dev-0a1b2c3d.json";
 const head = async (repo: string): Promise<string> => (await git(repo, ["rev-parse", "HEAD"])).trim();
 const write = (s: { repo: string; transcriptPath: string; draftPath: string }) =>
   writeCheckpoint({ repo: s.repo, sessionRef: SESSION, transcriptPath: s.transcriptPath, draftPath: s.draftPath, now: NOW });
@@ -18,34 +19,37 @@ const write = (s: { repo: string; transcriptPath: string; draftPath: string }) =
 describe("writeCheckpoint (D spec 5 step 2, 9 item 1)", () => {
   isolateChainEnv();
 
-  it("writes what the code measured and commits exactly that one file", async () => {
+  // C1. Mutation: commit the file again -> HEAD moves and the porcelain listing changes, red.
+  it("writes what the code measured into the store, 0600 in a 0700 directory, and commits nothing", async () => {
     const s = await checkpointSession(400_000, { next: ["finish task 6"], measure: ["true", "exit 3"] });
     const before = await head(s.repo);
     const result = await write(s);
     const stored = JSON.parse(await readFile(join(s.repo, FILE), "utf8"));
     expect(result.path).toBe(join(s.repo, FILE));
+    expect(stored.v).toBe(2);
     expect(stored.head).toBe(before);
+    expect(stored.worktreeChanges).toBe(0);
     expect(stored.level).toEqual({ kind: "reading", level: 400_001, windowTokens: 1_000_000, t1: 330_000, t2: 450_000, band: 1 });
     expect(stored.measurements.map((m: { command: string; exitCode: number; commit: string }) => [m.command, m.exitCode, m.commit])).toEqual([
       ["true", 0, before],
       ["exit 3", 3, before],
     ]);
     expect(stored.next).toEqual(["finish task 6"]);
-    expect((await git(s.repo, ["show", "--name-only", "--format=", "HEAD"])).trim()).toBe(FILE);
-    expect(result.commit).toBe(await head(s.repo));
-    expect(await git(s.repo, ["status", "--porcelain"])).toBe("");
+    expect(await head(s.repo)).toBe(before);
+    expect(await git(s.repo, ["status", "--porcelain", "--untracked-files=all"])).toBe("");
+    expect(statSync(join(s.repo, FILE)).mode & 0o777).toBe(0o600);
+    expect(statSync(join(s.repo, ".git", "orca", "checkpoints")).mode & 0o777).toBe(0o700);
+  });
 
-    // E5-3: checkpoint-commit-refused / exit 5 — the temp repo's own .git/hooks/pre-commit refuses the
-    // commit. The temp repo resolves core.hooksPath to the default .git/hooks (no global hooksPath is
-    // configured on this machine, confirmed by probing a throwaway `git init` before writing this test),
-    // so installing the hook there is effective for this repo only. The file is left written, not committed
-    // — the same residue `orca dev correct`'s exit 5 leaves (schema.ts CheckpointRejection default exitCode 1,
-    // this path passes 5 explicitly).
-    const refused = await checkpointSession(400_000, { next: ["n"] });
-    await writeFile(join(refused.repo, ".git", "hooks", "pre-commit"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
-    await expect(write(refused)).rejects.toMatchObject({ code: "checkpoint-commit-refused", exitCode: 5 });
-    expect(existsSync(join(refused.repo, FILE))).toBe(true);
-    expect(await git(refused.repo, ["status", "--porcelain"])).not.toBe("");
+  it("C1: a dirty worktree is written and counted, not refused", async () => {
+    const s = await checkpointSession(400_000, { next: ["n"] });
+    await writeFile(join(s.repo, "stray.txt"), "x");
+    await writeFile(join(s.repo, "other.txt"), "y");
+    const before = await head(s.repo);
+    await write(s);
+    const stored = JSON.parse(await readFile(join(s.repo, FILE), "utf8"));
+    expect(stored.worktreeChanges).toBe(2);
+    expect(await head(s.repo)).toBe(before);
   });
 
   it("keeps each measurement's whole output where the checkpoint says", async () => {
@@ -55,13 +59,12 @@ describe("writeCheckpoint (D spec 5 step 2, 9 item 1)", () => {
     expect(await readFile(stored.measurements[0].outputPath, "utf8")).toBe("measured-output\nto-stderr\n");
   });
 
-  it("refuses a dirty worktree and writes nothing", async () => {
-    const s = await checkpointSession(400_000, { next: ["n"] });
-    await writeFile(join(s.repo, "stray.txt"), "x");
-    const before = await head(s.repo);
-    await expect(write(s)).rejects.toMatchObject({ code: "dirty-worktree" });
-    expect(existsSync(join(s.repo, ".orca"))).toBe(false);
-    expect(await head(s.repo)).toBe(before);
+  // C5. Mutation: compare the porcelain listing instead of the content digest -> the second case passes, red.
+  it("refuses a measurement that edits an already-modified file, by content", async () => {
+    const s = await checkpointSession(400_000, { next: ["n"], measure: ["echo more >> modified.txt"] });
+    await writeFile(join(s.repo, "modified.txt"), "first\n");
+    await expect(write(s)).rejects.toMatchObject({ code: "measurement-dirtied-worktree" });
+    expect(existsSync(join(s.repo, FILE))).toBe(false);
   });
 
   it("refuses a measurement that dirties the worktree and writes nothing", async () => {
@@ -102,18 +105,14 @@ describe("writeCheckpoint (D spec 5 step 2, 9 item 1)", () => {
     expect(stored.level.reason).toContain("/nonexistent/t.jsonl");
   });
 
-  it("a later write in the same session replaces the file in a new commit, at the new band", async () => {
+  it("a later write in the same session replaces the file, at the new band", async () => {
     const s = await checkpointSession(400_000, { next: ["n"] });
     await write(s);
-    // E5-1: leave an uncommitted checkpoint file in the checkpoint dir before the second write — the
-    // residue a refused commit (exit 5) leaves. The dirty-worktree filter must still let this second
-    // write through, or a session that hit exit 5 once could never retry.
-    await writeFile(join(s.repo, FILE), "not committed\n");
     await writeTranscript(s.transcriptPath, 460_000);
     await write(s);
     const stored = JSON.parse(await readFile(join(s.repo, FILE), "utf8"));
     expect(stored.level.band).toBe(2);
-    expect((await git(s.repo, ["log", "--format=%H", "--", ".orca/checkpoints"])).trim().split("\n")).toHaveLength(2);
+    expect((await git(s.repo, ["log", "--format=%H"])).trim().split("\n")).toHaveLength(1);
   });
 
   it("through the real process: prints where it wrote and exits 0; a rejection exits 1 by name", async () => {
@@ -122,10 +121,10 @@ describe("writeCheckpoint (D spec 5 step 2, 9 item 1)", () => {
     const ok = await runCli(args);
     expect(ok.code).toBe(0);
     expect(ok.stdout.startsWith(`wrote ${join(s.repo, FILE)}\n`)).toBe(true);
-    await writeFile(join(s.repo, "stray.txt"), "x");
-    const refused = await runCli(args);
+    expect(ok.stdout).not.toContain("committed");
+    const refused = await runCli([...args.slice(0, 6), "session-x", ...args.slice(7)]);
     expect(refused.code).toBe(1);
-    expect(refused.stderr.startsWith("rejected: dirty-worktree: ")).toBe(true);
+    expect(refused.stderr.startsWith("rejected: session-ref-unusable: ")).toBe(true);
   });
 
   it("refuses a measurement the Tier 0 gate blocks without running it, after running the ones before it (Tier 0 gate spec 6.4)", async () => {
