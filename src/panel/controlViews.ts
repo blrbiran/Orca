@@ -2530,12 +2530,16 @@ function preexistingFailuresView(store: ControlStore, groupId: string, body: unk
  * already read: estimates are immutable and none is created after confirm, so nothing is stored. A finite group, or one
  * with no such estimate, gets none (its applied estimate is the ceiling the budget editor shows).
  */
-function deriveExpectations(store: ControlStore, groupId: string, view: Pick<GroupViewV1, "ledger" | "plan" | "estimates" | "workItems" | "expectationModel">, snapshot: GroupReadSnapshot): void {
+function deriveExpectations(store: ControlStore, groupId: string, view: Pick<GroupViewV1, "ledger" | "plan" | "estimates" | "workItems" | "expectationModel" | "estimateHistory" | "costReference">, snapshot: GroupReadSnapshot): void {
   // Tester follow-up G spec §2.2 / tester #740: an expectation-model group has expectations whatever its limit, and they
   // are taskExpectation's -- the alerts' own -- not a second computation with a constant floor.
   if (view.expectationModel === true) {
     const works = view.workItems.map((item) => ({ item, work: { ...(decodedValue(snapshot.decodeWork(item.taskId)) as Record<string, unknown> | null ?? {}), taskId: item.taskId } }));
-    const expectations = groupTaskExpectations(store, groupId, works.map(({ work }) => work));
+    // Review S1: before confirm nothing is frozen yet; an editable proposal's view previews the reference confirm would
+    // freeze from the history it already read (estimateHistory), so it does not say "no expectation" falsely.
+    const preview = view.costReference === undefined && view.estimateHistory?.medianTokens != null
+      ? { tokens: view.estimateHistory.medianTokens, activeMs: null, n: view.estimateHistory.sampleCount } : undefined;
+    const expectations = groupTaskExpectations(store, groupId, works.map(({ work }) => work), preview);
     for (const { item, work } of works) {
       const expectation = expectations.get(work);
       // Spec 2026-12-21-task-cost-reference-design.md D4: an expectation here is a person's amount or the group's frozen

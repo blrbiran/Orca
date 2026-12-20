@@ -314,8 +314,9 @@ describe("the group view derives each task's expectation (§7 items 2, 4; criter
       const service = new WebControlService(h.deps);
       const estimateId = await h.requestEstimate(service);
       await readyEstimate(h, service, estimateId, "c");
-      // mutation: read the estimate again -> {tokens: 1.5M, estimateId}, red
-      expect(expectedOf(h, "c")).toBeUndefined();
+      // Before confirm the editable view previews the reference confirm will freeze (review S1), never the estimate.
+      // mutation: read the estimate again -> estimateId set, red
+      expect(expectedOf(h, "c")).toEqual({ tokens: SUGGESTED.tokens, source: "history", estimateId: null, stale: false, usedTokens: 0 });
       await service.confirm(h.command("confirm", { ...await h.confirmPayload(), budgetMode: "soft" }));
       // mutation: drop the derivation -> undefined, red
       expect(expectedOf(h, "c")).toEqual({ tokens: SUGGESTED.tokens, source: "history", estimateId: null, stale: false, usedTokens: 0 });

@@ -68,6 +68,24 @@ describe("over the expectation (spec §2.4)", { timeout: 120_000 }, () => {
     } finally { await t.h.dispose(); }
   });
 
+  it("never marks a task over while it is under the expectation its views show (review S3)", async () => {
+    seq = 0;
+    const { t, runId } = await group(true);
+    try {
+      const work = JSON.parse(String(t.h.store.db.prepare("SELECT body FROM work_items WHERE group_id='g' AND id='a'").get()!.body));
+      delete work.tokenIntent;
+      t.h.store.db.prepare("UPDATE work_items SET body=? WHERE group_id='g' AND id='a'").run(JSON.stringify(work));
+      const body = JSON.parse(String(t.h.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body));
+      t.h.store.db.prepare("UPDATE groups SET body=? WHERE id='g'").run(JSON.stringify({ ...body, costReference: { tokens: 300_000, activeMs: null, n: 5 } }));
+      // 3x a 300k median, but under the 1M expectation the views show.
+      book(t, runId, 900_000);
+      // mutation: drop the `cost.tokens <= expectation.tokens` check -> a row at 900k "over" 300k, red
+      expect(rows(t)).toEqual([]);
+      book(t, runId, 1_200_000);
+      expect(rows(t).map(row => row.body)).toEqual([{ usedTokens: 1_200_000, expectationTokens: M, ratio: 1.2 }]);
+    } finally { await t.h.dispose(); }
+  });
+
   it("a second booking over it writes no second row", async () => {
     seq = 0;
     const { t, runId } = await group(true);

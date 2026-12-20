@@ -130,6 +130,24 @@ describe("this repository's history beside the estimate, before confirm (#173/#2
     } finally { await h.dispose(); }
   });
 
+  it("a group confirmed before any reference was kept keeps the 1M default; a group not yet confirmed has none (review S2)", async () => {
+    const h = await webFixture(undefined, [TASK]);
+    try {
+      const work = () => JSON.parse(String(h.store.db.prepare("SELECT body FROM work_items WHERE group_id='g' AND id='c'").get()!.body));
+      // Editable, no history: nothing frozen, nothing to preview.
+      expect(taskExpectation(h.store, "g", work())).toBeNull();
+      const service = new WebControlService(h.deps);
+      expect(await service.confirm(h.command("confirm", { ...await h.confirmPayload(), budgetMode: "soft" }))).toMatchObject({ result: { kind: "confirmed" } });
+      // A new group stores costReference: null -- no expectation.
+      expect(taskExpectation(h.store, "g", work())).toBeNull();
+      const group = JSON.parse(String(h.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body));
+      delete group.costReference;
+      h.store.db.prepare("UPDATE groups SET body=? WHERE id='g'").run(JSON.stringify(group));
+      // mutation: drop the legacy rule -> null (a running task would lose its pause line), red
+      expect(taskExpectation(h.store, "g", work())).toEqual({ tokens: M, source: "default" });
+    } finally { await h.dispose(); }
+  });
+
   it("samples the newest 50 qualifying tasks (F4)", async () => {
     const h = await webFixture(undefined, [TASK]);
     try {

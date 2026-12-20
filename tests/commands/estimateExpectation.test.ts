@@ -20,7 +20,7 @@ async function unlimited() {
 const ready = (w: Awaited<ReturnType<typeof unlimited>>) => {
   (w.state.view as Record<string, unknown>).estimates = [{ estimateId: "est-9", estimateVersion: 1, state: "ready", stale: false,
     output: { schema: "budget-estimate-v1", planHash: w.state.view.plan.planHash, tasks: [{ taskId: "t1", work: { tokens: 180_000, activeMs: 1, attempts: 1, sessions: 1 } }], goalReviewReserve: null } }];
-  Object.assign(w.state.view.workItems[0]!, { expected: { tokens: 180_000, estimateId: "est-9", stale: false, usedTokens: 0 } });
+  Object.assign(w.state.view.workItems[0]!, { expected: { tokens: 180_000, source: "estimate", estimateId: "est-9", stale: false, usedTokens: 0 } });
 };
 const SHOWS = [["group", "show", "g-alpha"], ["proposal", "show", "g-alpha"]];
 
@@ -53,7 +53,7 @@ describe("group show puts usage beside the expectation (§7 item 4; criterion 7,
   const withExpectation = async (usedTokens: number | null) => {
     const w = await unlimited();
     (w.state.view.workItems[0] as Record<string, unknown>).lineageRunIds = ["run-1"];
-    (w.state.view.workItems[0] as Record<string, unknown>).expected = { tokens: 1000, estimateId: "est-9", stale: false, usedTokens };
+    (w.state.view.workItems[0] as Record<string, unknown>).expected = { tokens: 1000, source: "estimate", estimateId: "est-9", stale: false, usedTokens };
     return (await cli(["group", "show", "g-alpha"], w.dir)).stdout;
   };
   it("3.2x when the task used 3.2 times its expectation", async () => {

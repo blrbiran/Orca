@@ -79,7 +79,7 @@ export function progressText(progress: WorkItemProgressV1 | null | undefined): s
  * Budget defaults spec 2026-11-11 §7 item 4: an estimate's work tokens as an expectation (a group with no token limit), and
  * once there is usage, how far it went: "expected 1.5M · used 4.8M (×3.2)", or "used unknown". Shown, never enforced.
  */
-export function expectedText(expected: { tokens: number; usedTokens: number | null; stale?: boolean; source?: "intent" | "history" | "estimate" }): string {
+export function expectedText(expected: { tokens: number; usedTokens: number | null; stale?: boolean; source?: "intent" | "history" | "default" | "estimate" }): string {
   // Spec 2026-12-21-task-cost-reference-design.md D4: an expectation-model group's expectation says where it came from.
   const from = expected.source === "history" ? i18n.t("control.progress.expectedHistory") : expected.source === "intent" ? i18n.t("control.progress.expectedIntent") : "";
   const base = i18n.t("control.progress.expected", { expected: shortTokens(expected.tokens) }) + from + (expected.stale === true ? i18n.t("control.progress.expectedStale") : "");

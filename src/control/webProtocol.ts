@@ -2226,7 +2226,7 @@ export const workItemViewSchema = z
     // expectation (estimateId null) and an estimate's is floored at 1M.
     // Spec 2026-12-21-task-cost-reference-design.md D4: where the expectation came from -- a person's amount, the group's
     // frozen history reference (expectation-model groups), or the newest ready estimate (a legacy unlimited group only).
-    expected: z.object({ tokens: safeInteger.nonnegative(), source: z.enum(["intent", "history", "estimate"]), estimateId: idSchema.nullable(), stale: z.boolean(), usedTokens: safeInteger.nonnegative().nullable() }).strict().optional(),
+    expected: z.object({ tokens: safeInteger.nonnegative(), source: z.enum(["intent", "history", "default", "estimate"]), estimateId: idSchema.nullable(), stale: z.boolean(), usedTokens: safeInteger.nonnegative().nullable() }).strict().optional(),
     // Tester follow-up G spec §2.3-§2.5: the task's budget state in an expectation-model group -- a person's hard cap, its
     // first booking over the expectation, a pause waiting for a decision, a stop decided on it, a wait at the group cap.
     // Absent when the task has none of them.

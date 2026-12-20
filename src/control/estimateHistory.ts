@@ -32,7 +32,8 @@ export function repoTaskHistory(store: ControlStore, groupId: string): RepoTaskH
   const repoId = own === undefined ? null : groupRepoIdOf(JSON.parse(String(own.body)) as Record<string, unknown>);
   const spent: Array<{ tokens: number; ms: number }> = [];
   if (repoId !== null) {
-    groups: for (const row of store.db.prepare("SELECT id, body FROM groups WHERE id<>? ORDER BY rowid DESC").all(groupId)) {
+    // Newest groups first, each group's newest tasks first; `iterate` reads group rows only until the sample is full.
+    groups: for (const row of store.db.prepare("SELECT id, body FROM groups WHERE id<>? ORDER BY rowid DESC").iterate(groupId)) {
       let body: Record<string, unknown>;
       try { body = JSON.parse(String(row.body)) as Record<string, unknown>; } catch { continue; } // its own reads name it
       if (groupRepoIdOf(body) !== repoId || Object.hasOwn(body, "systemDebug")) continue;
@@ -43,7 +44,7 @@ export function repoTaskHistory(store: ControlStore, groupId: string): RepoTaskH
         try { list.push(JSON.parse(String(r.body))); } catch { list.push({ unknown: { work: true } }); } // unreadable: its total is not known
         runs.set(String(r.work_item_id), list);
       }
-      for (const w of store.db.prepare("SELECT id, body FROM work_items WHERE group_id=? ORDER BY rowid").all(String(row.id))) {
+      for (const w of store.db.prepare("SELECT id, body FROM work_items WHERE group_id=? ORDER BY rowid DESC").all(String(row.id))) {
         let work: { kind?: unknown; status?: unknown };
         try { work = JSON.parse(String(w.body)) as typeof work; } catch { continue; }
         const taskRuns = runs.get(String(w.id)) ?? [];
@@ -72,7 +73,9 @@ export function costReferenceOf(group: unknown): CostReference | null {
   const body = group as { costReference?: unknown; expectationFloorTokens?: unknown } | null;
   const stored = body?.costReference as Partial<CostReference> | null | undefined;
   if (stored !== undefined && stored !== null && typeof stored === "object" && typeof stored.tokens === "number" && Number.isSafeInteger(stored.tokens) && stored.tokens > 0) {
-    return { tokens: stored.tokens, activeMs: typeof stored.activeMs === "number" ? stored.activeMs : null, n: typeof stored.n === "number" ? stored.n : null };
+    // A malformed time or count reads as unknown rather than failing the view's schema (review M5).
+    const whole = (value: unknown, min: number): number | null => typeof value === "number" && Number.isSafeInteger(value) && value >= min ? value : null;
+    return { tokens: stored.tokens, activeMs: whole(stored.activeMs, 0), n: whole(stored.n, 1) };
   }
   if (stored === null) return null;
   const floor = body?.expectationFloorTokens;

@@ -236,7 +236,7 @@ export function unestimatedLines(groupId: string, source: UnestimatedSource, opt
   return [...tasks.map((a) => `task ${a.ownerId}: tokens: unlimited (${state})`), path];
 }
 /** What a view's `expected` says (webProtocol.ts). */
-type ExpectedView = { tokens: number; source: "intent" | "history" | "estimate"; estimateId: string | null; stale: boolean; usedTokens?: number | null };
+type ExpectedView = { tokens: number; source: "intent" | "history" | "default" | "estimate"; estimateId: string | null; stale: boolean; usedTokens?: number | null };
 const NO_EXPECTATION = "no expectation: fewer than 3 finished tasks in this repository, and no amount set by a person";
 
 /**
@@ -247,6 +247,7 @@ const NO_EXPECTATION = "no expectation: fewer than 3 finished tasks in this repo
 function expectationProvenance(e: ExpectedView): string {
   if (e.source === "intent") return `expected ${e.tokens} tokens from the amount a person set`;
   if (e.source === "history") return `expected ${e.tokens} tokens from this repository's finished tasks (their median, at least 1,000,000)`;
+  if (e.source === "default") return `expected ${e.tokens} tokens: the 1,000,000 default of a group confirmed before this repository's history was kept`;
   return `expected ${e.tokens} tokens from estimate ${e.estimateId}${e.stale ? " (stale)" : ""}`;
 }
 

@@ -21,9 +21,24 @@ export function expectationModelApplies(group: unknown): boolean {
 
 /** The group's frozen cost reference (estimateHistory.ts costReferenceOf), read from its stored body. */
 export function groupCostReference(store: ControlStore, groupId: string): CostReference | null {
+  return expectationBaseOf(store, groupId).reference;
+}
+
+/**
+ * What a group's expectations rest on: its frozen reference, and whether it is a group confirmed before any reference was
+ * kept (neither `costReference` nor `expectationFloorTokens`, but a confirmed proposal). Such a group had
+ * max(1M, estimate) as each task's expectation; it keeps the 1M default for it, so a running task does not lose its pause
+ * line (review S2). A group not yet confirmed is not one: its reference is frozen at confirm.
+ */
+function expectationBaseOf(store: ControlStore, groupId: string): { reference: CostReference | null; legacyDefault: boolean } {
   const row = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
-  if (row === undefined) return null;
-  try { return costReferenceOf(JSON.parse(String(row.body))); } catch { return null; }
+  if (row === undefined) return { reference: null, legacyDefault: false };
+  let body: Record<string, unknown>;
+  try { body = JSON.parse(String(row.body)) as Record<string, unknown>; } catch { return { reference: null, legacyDefault: false }; }
+  const reference = costReferenceOf(body);
+  if (reference !== null || Object.hasOwn(body, "costReference") || Object.hasOwn(body, "expectationFloorTokens")) return { reference, legacyDefault: false };
+  const proposal = store.db.prepare("SELECT json_extract(body,'$.state') AS state FROM budget_proposals WHERE group_id=?").get(groupId);
+  return { reference: null, legacyDefault: proposal?.state === "confirmed" };
 }
 
 export const tokenIntentSchema = z.object({
@@ -62,7 +77,7 @@ export function hardCapOf(work: unknown): number | null {
   return intent !== null && intent.hard ? intent.tokens : null;
 }
 
-export interface TaskExpectation { tokens: number; source: "intent" | "history" }
+export interface TaskExpectation { tokens: number; source: "intent" | "history" | "default" }
 
 /**
  * Spec 2026-12-21-task-cost-reference-design.md D2 (#718; supersedes follow-up G §2.2's estimate-derived expectation): a
@@ -79,15 +94,17 @@ export function taskExpectation(store: ControlStore, groupId: string, work: { ta
 /** Tester #740: every listed task's expectation under taskExpectation's one rule, reading the group's reference once. */
 export function groupTaskExpectations<W extends { taskId: string | null }>(store: ControlStore, groupId: string, works: readonly W[], known?: CostReference | null): Map<W, TaskExpectation | null> {
   const out = new Map<W, TaskExpectation | null>();
-  // A caller holding the group's parsed body passes its reference, so a polled card reads no row.
-  let reference: CostReference | null | undefined = known;
+  // A caller holding the reference passes it (the polled card from the parsed body; the editable view its preview), so
+  // no row is read; otherwise it is read once, with the legacy rule.
+  let base: { reference: CostReference | null; legacyDefault: boolean } | undefined = known === undefined ? undefined : { reference: known, legacyDefault: false };
   for (const work of works) {
     const intent = tokenIntentOf(work);
     if (intent !== null && intent.hard) { out.set(work, null); continue; }
     if (intent !== null && (intent.provenance === "human" || intent.provenance === "system")) { out.set(work, { tokens: intent.tokens, source: "intent" }); continue; }
     if (work.taskId === null) { out.set(work, null); continue; }
-    if (reference === undefined) reference = groupCostReference(store, groupId);
-    out.set(work, reference === null ? null : { tokens: Math.max(EXPECTATION_FLOOR_TOKENS, reference.tokens), source: "history" });
+    base ??= expectationBaseOf(store, groupId);
+    out.set(work, base.reference !== null ? { tokens: Math.max(EXPECTATION_FLOOR_TOKENS, base.reference.tokens), source: "history" }
+      : base.legacyDefault ? { tokens: EXPECTATION_FLOOR_TOKENS, source: "default" } : null);
   }
   return out;
 }
