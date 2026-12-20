@@ -53,7 +53,16 @@ executable used during `orca panel install`.
 
 After updating a source checkout, run `npm ci` and `npm run build`. `orca status` identifies a stale Web bundle or a
 ccloop build that differs from the lockfile. For a service running from the checkout, restart it to load the rebuilt
-files. For a service using a release artifact, build and select the new artifact before restarting. See [release commands](docs/cli.md#orca-release).
+files. For a service using a release artifact, deploy the new build:
+
+```sh
+npm run build && orca release build && orca release use --artifact newest
+```
+
+`release use` snapshots the control store, switches the release and restarts a running panel on it (`--no-restart`
+switches only). The `orca` command is always this checkout's build; until the panel runs the same build, `orca status`
+says so (`service-code: this checkout's build ... is not deployed`) and a command that needs a route the panel lacks
+says the panel runs a different Orca build. See [release commands](docs/cli.md#orca-release).
 Without the link, run every command from the Orca checkout as
 
 ```sh
