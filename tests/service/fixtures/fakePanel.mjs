@@ -1,4 +1,4 @@
-// A stand-in for `node dist/cli.js panel run --service`: serves the summary on a socket and writes panel.json.
+// A stand-in for `node dist/cli.js panel run --service`: serves the health read on a socket and writes panel.json.
 import { spawnSync } from "node:child_process";
 import { renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -8,7 +8,7 @@ const dir = process.env.ORCA_PANEL_DIR;
 const socketPath = join(dir, "s.sock");
 const startTime = spawnSync("ps", ["-o", "lstart=", "-p", String(process.pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } }).stdout.trim();
 const server = createServer((req, res) => {
-  res.writeHead(req.url === "/api/control/summary" ? 200 : 404, { "content-type": "application/json" });
+  res.writeHead(req.url === "/api/control/health" ? 200 : 404, { "content-type": "application/json" });
   res.end("{}");
 });
 server.listen(socketPath, () => {

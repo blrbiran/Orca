@@ -15,8 +15,13 @@ export async function identifyPanel(panelJsonFile: string): Promise<Identity> {
   const panel = read.body;
   try {
     if (panel.socketPath !== null) {
-      const answer = await requestOverSocket({ socketPath: panel.socketPath, method: "GET", path: "summary", client: "cli:orca-service-status", timeoutMs: 5_000 });
-      return answer.status === 200 ? { answering: true, panel } : { answering: false, panel, reason: `summary answered ${answer.status}` };
+      // One-build spec 2026-12-20 D5': liveness asks the bounded health read (store PRAGMAs and counters), never the
+      // summary, which derives every group (~1 MB at 200 archived groups) -- and waitForPanel asks every 200 ms. A panel
+      // too old to have the route still answered the request: route-not-found is an answer.
+      const answer = await requestOverSocket({ socketPath: panel.socketPath, method: "GET", path: "health", client: "cli:orca-service-status", timeoutMs: 5_000 });
+      if (answer.status === 200) return { answering: true, panel };
+      const code = (answer.body as { error?: { code?: unknown } } | null)?.error?.code;
+      return answer.status === 404 && code === "route-not-found" ? { answering: true, panel } : { answering: false, panel, reason: `health answered ${answer.status}` };
     }
     const response = await fetch(`${panel.url}/`, { signal: AbortSignal.timeout(5_000) });
     return response.status === 200 ? { answering: true, panel } : { answering: false, panel, reason: `GET / answered ${response.status}` };

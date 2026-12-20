@@ -18,8 +18,10 @@ afterEach(async () => {
   while (roots.length) await rm(roots.pop()!, { recursive: true, force: true });
 });
 async function root() { const r = await mkdtemp(join(tmpdir(), "id-")); roots.push(r); return r; }
+const asked: string[] = [];
 const answering = (status: number) => (req: IncomingMessage, res: ServerResponse) => {
-  res.writeHead(req.url === "/api/control/summary" || req.url === "/" ? status : 404, { "content-type": "application/json" });
+  asked.push(req.url ?? "");
+  res.writeHead(req.url === "/api/control/health" || req.url === "/" ? status : 404, { "content-type": "application/json" });
   res.end("{}");
 };
 async function socketPanel(dir: string, status = 200): Promise<string> {
@@ -32,16 +34,33 @@ async function socketPanel(dir: string, status = 200): Promise<string> {
 const body = (socketPath: string | null, url = "http://127.0.0.1:1") => ({ pid: 1, startTime: "s", url, socketPath, version: "0.1.0" });
 
 describe("identify (spec §5: liveness is a request, never the pid alone)", () => {
-  it("answers when the socket panel.json names serves the summary", async () => {
+  // One-build spec D5' / A8. Mutation: ask `summary` again -> the fake answers 404 "{}" (not route-not-found) -> red.
+  it("answers when the socket panel.json names serves the health read, and never asks for the summary", async () => {
     const r = await root();
+    asked.length = 0;
     writePanelJson(join(r, "panel.json"), body(await socketPanel(r)));
+    expect((await identifyPanel(join(r, "panel.json"))).answering).toBe(true);
+    expect(asked).toEqual(["/api/control/health"]);
+  });
+
+  // A panel older than the health route answered: route-not-found is a liveness answer. Mutation: drop the 404 case -> red.
+  it("a socket that answers 404 route-not-found is answering", async () => {
+    const r = await root();
+    const path = join(r, "old.sock");
+    const server: Server = createHttp((_req, res) => {
+      res.writeHead(404, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: { code: "route-not-found", message: "no", commandRevision: null, evidenceIds: [], retryable: false } }));
+    });
+    await new Promise<void>((done) => server.listen(path, done));
+    servers.push(server);
+    writePanelJson(join(r, "panel.json"), body(path));
     expect((await identifyPanel(join(r, "panel.json"))).answering).toBe(true);
   });
 
   it("a panel that answers with an error status is not answering, over the socket and over the url", async () => {
     const r = await root();
     writePanelJson(join(r, "panel.json"), body(await socketPanel(r, 503)));
-    expect(await identifyPanel(join(r, "panel.json"))).toMatchObject({ answering: false, reason: "summary answered 503" });
+    expect(await identifyPanel(join(r, "panel.json"))).toMatchObject({ answering: false, reason: "health answered 503" });
     const server = createHttp(answering(503));
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     servers.push(server);
