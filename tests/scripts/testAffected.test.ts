@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -102,7 +102,13 @@ beforeAll(() => {
   git(template, "init", "-q", "-b", "main");
   git(template, "add", "-A");
   git(template, "commit", "-q", "-m", "base");
-  symlinkSync(realModules, join(template, "node_modules"));
+  // The real packages, but not the real vitest results cache (node_modules/.vite): it records how long this checkout's
+  // own tests took, and a fixture path that is also a real test path (tests/control/artifactReclaim.test.ts) was
+  // deferred as slow whenever a loaded machine had recorded it over 30 s -- seven rows red on main on 2026-12-20.
+  const modules = join(tempRoot(), "node_modules");
+  mkdirSync(modules);
+  for (const entry of readdirSync(realModules)) if (entry !== ".vite") symlinkSync(join(realModules, entry), join(modules, entry));
+  symlinkSync(modules, join(template, "node_modules"));
 });
 
 // A fresh copy of the template on a work branch; the change under test is committed there, and main is the base.
@@ -123,9 +129,8 @@ function affected(repo: string, args: string[], env: Record<string, string> = {}
 const selected = (out: string) => out.split("\n").filter((l) => /^ {2}(root|web) \S+ <- /.test(l)).map((l) => l.trim().split(" <- ")[0]).sort();
 
 // The rows below are `npm test`'s (human ruling 2026-11-24: the changed part, per patch set and per merge; the wide tier
-// and its transitive `related` selection are gone). The template links the real node_modules, whose vitest results cache
-// names none of these fixture paths, so nothing here is deferred by duration; the deferral rows are in
-// testAffectedTiers.test.ts.
+// and its transitive `related` selection are gone). The template links the real packages without their vitest results
+// cache, so nothing here is deferred by duration; the deferral rows are in testAffectedTiers.test.ts.
 function dry(repo: string, args: string[] = ["--base", "main"]) {
   const r = affected(repo, ["--dry-run", ...args]);
   expect(r.code, r.out).toBe(0);
