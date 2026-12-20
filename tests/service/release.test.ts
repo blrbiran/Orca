@@ -384,6 +384,13 @@ describe("release use takes the store snapshot a rollback needs (#725)", () => {
     expect(before?.storeSnapshot).toBe(forward.body.storeSnapshot);
   });
 
+  // One-build spec 2026-12-20 D3 / A3. Mutation: resolve `newest` to the oldest release (or to `current`) -> red.
+  it("--artifact newest selects the release packaged last", async () => {
+    const w = await world();
+    expect((await w.run(w.a.dir)).body.current).toBe(w.a.dir);
+    expect((await w.run("newest")).body.current).toBe(w.b.dir);
+  });
+
   it("a snapshot that fails refuses the switch and leaves current as it was", async () => {
     const w = await world();
     await w.run(w.a.dir);

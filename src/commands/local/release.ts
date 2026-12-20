@@ -6,7 +6,7 @@ import { EntryRejection } from "../../entry/envelope.js";
 import { resolveStateDir } from "../../entry/stateDir.js";
 import { ServiceRejection } from "../../service/rejection.js";
 import { buildReleaseArtifact, currentRelease, listReleases, switchCurrentRelease, verifyReleaseArtifact } from "../../service/release.js";
-import { pruneReleases, releasePruneLines } from "../../service/releaseRetention.js";
+import { newestRelease, pruneReleases, releasePruneLines } from "../../service/releaseRetention.js";
 import { servicePaths } from "../../service/paths.js";
 import { manifestPathFor, snapshotStore } from "../../control/storeSnapshot.js";
 import { pruneStoreCopies } from "../../control/ownedStorage.js";
@@ -109,9 +109,12 @@ export async function runReleaseVerify(args: ParsedArgs, io: CommandIo): Promise
 
 export async function runReleaseUse(args: ParsedArgs, io: CommandIo): Promise<number> {
   const requested = typeof args.flags.artifact === "string" ? args.flags.artifact : undefined;
-  if (requested === undefined) throw new EntryRejection("release-artifact-required", "orca release use needs --artifact <dir or current|previous>");
+  if (requested === undefined) throw new EntryRejection("release-artifact-required", "orca release use needs --artifact <dir or newest|current|previous>");
   const root = releaseRoot(io.env);
-  const target = requested === "current" || requested === "previous"
+  // One-build spec 2026-12-20 D3: `newest` is the retention rule's own order (packaging time), so a deploy needs no path
+  // copied from `release build`'s output.
+  const target = requested === "newest" ? newestRelease(root)
+    : requested === "current" || requested === "previous"
     ? (() => { const link = join(root, requested); return existsSync(link) ? readFileSync(link, "utf8").trim() : null; })()
     : requested;
   if (target === null) throw new EntryRejection("release-none-current", `there is no '${requested}' release under ${root}`);

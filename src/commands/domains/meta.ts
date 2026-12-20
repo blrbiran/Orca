@@ -164,7 +164,7 @@ export const META_ROWS: CommandDef[] = [
   {
     domain: "release", action: "use", summary: "snapshot the control store, then point the deploy slot at a verified artifact (keeps the displaced one as previous); run orca panel restart to take it",
     positionals: [], flags: [
-      { name: "artifact", type: "string", required: true, summary: "a release directory, or current|previous" },
+      { name: "artifact", type: "string", required: true, summary: "a release directory, or newest|current|previous (newest: the one packaged last)" },
       { name: "skip-store-snapshot", type: "boolean", summary: "switch without the store snapshot the switch otherwise takes first (a full disk, a store too damaged to copy)" },
     ], access: "panel-local",
     mapsTo: { kind: "local", load: async () => (await import("../local/release.js")).runReleaseUse },
