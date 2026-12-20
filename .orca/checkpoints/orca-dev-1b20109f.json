@@ -1,0 +1,39 @@
+{
+  "v": 1,
+  "runId": "orca-dev-1b20109f",
+  "runtime": "claude-code",
+  "sessionRef": "1b20109f-ca5d-4218-999d-9a9b662a9e0f",
+  "writtenAt": "2026-12-20T02:40:50.366Z",
+  "head": "ce8de10572a96293007d56cb5f2fa427ac36d6ca",
+  "level": {
+    "kind": "reading",
+    "level": 332305,
+    "windowTokens": 1000000,
+    "t1": 330000,
+    "t2": 700000,
+    "band": 1
+  },
+  "next": [
+    "Orca worktree Orca-wt/1220-store-copies (branch fix/store-copies-one-kind): finish spec 2026-12-20-store-copies-one-kind rev2 implementation -- status.ts store copies line, README/docs/cli.md, test rewrites (C1-C13), gate, mutations, merge, release build/use/panel restart",
+    "#646/#716 browser latency measurement; #708 living-doc refs",
+    "handoffs in three repos, push four repos (allow-push given this session)"
+  ],
+  "open": [
+    "ccmem #754 migrate --dry-run merged to ccmem main locally (full suite 2007/2007), not pushed yet"
+  ],
+  "awaitingHuman": [
+    {
+      "kind": "named-authorization",
+      "what": "one sudo ln for ccmem bin + ccmem install claude; Codex /hooks re-approve; orca auth login; archived-group evidence retention; three old branches branch -D"
+    }
+  ],
+  "measurements": [
+    {
+      "command": "cd Orca-wt/1220-store-copies && TMPDIR=/tmp ORCA_CCLOOP_BIN=/private/tmp/orca-pin-ccloop-1218/dist/cli.js npm test -- --base main",
+      "exitCode": 1,
+      "commit": "ce8de10572a96293007d56cb5f2fa427ac36d6ca",
+      "observedAt": "2026-12-20T02:40:50.302Z",
+      "outputPath": "/var/folders/nb/068k_scs4gzgclcp66f9hys40000gn/T/orca-checkpoint-orca-dev-1b20109f-IBL1CP/1.txt"
+    }
+  ]
+}
