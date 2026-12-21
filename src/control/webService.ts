@@ -2384,7 +2384,7 @@ export class WebControlService {
           const mark = readSystemDebugMark(group);
           if (mark !== null && group.status === "draft") {
             if (mark.settled !== null) throw new ControlError("group-closed", "system-debug-settled");
-            if (command.actorId !== ORCHESTRATION_ACTOR || (mark.source.kind === "model-review" && review === undefined))
+            if (mark.source.kind === "model-review" && (command.actorId !== ORCHESTRATION_ACTOR || review === undefined))
               throw new ControlError("group-state-invalid", "system-debug-owned");
           }
           const reviewSource = mark?.source.kind === "model-review" ? mark.source : null;

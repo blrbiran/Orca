@@ -3125,7 +3125,10 @@ export async function readSelectionPreview(
     }
   };
   const rolePreviews = { worker: await rolePreview("worker"), estimator: await rolePreview("estimator") };
-  const parsed = agentSelectionPreviewSchema.safeParse({ schema: "orca-agent-selection-preview-v1", groupId, ...resolved, rolePreviews });
+  const slots = resolved.slots.map(({ key, slot, taskId, outcome, warning }) => ({
+    key, slot, taskId, outcome, ...(warning === undefined ? {} : { warning }),
+  }));
+  const parsed = agentSelectionPreviewSchema.safeParse({ schema: "orca-agent-selection-preview-v1", groupId, ...resolved, slots, rolePreviews });
   if (!parsed.success) return blocked(`agent-preview:${parsed.error.issues[0]?.path.join(".")}:${parsed.error.issues[0]?.message}`);
   return parsed.data;
 }
