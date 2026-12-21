@@ -60,14 +60,14 @@ describe("D9 migration preservation", () => {
       expect(added.map((t) => store.db.prepare(`SELECT count(*) AS n FROM ${t}`).get()!.n)).toEqual([0, 0, 0, 0]);
     } finally { store.close(); await rm(root, { recursive: true, force: true }); }
   });
-  it("refuses future schema30 before changing the database bytes", async () => {
+  it("refuses a newer schema before changing the database bytes", async () => {
     const root = await mkdtemp(join(tmpdir(), "s11-")), dir = join(root, "s");
     try {
       (await openControlStore({ stateDir: dir })).close(); const db = new DatabaseSync(join(dir, "control.sqlite"));
       // Ruling 2026-12-06 (schema 27 -> 28, the undelivered-queue indexes): one past the current constant, so the arm
       // keeps proving that a FUZZED-AHEAD store is refused rather than that today's own schema is. Moved to 30 with 28 -> 29
       // (spec 2026-12-21 D3).
-      db.prepare("UPDATE meta SET value='30' WHERE key='schemaVersion'").run(); db.close();
+      db.prepare("UPDATE meta SET value=? WHERE key='schemaVersion'").run(String(Number(schemaVersion) + 1)); db.close();
       const before = await readFile(join(dir, "control.sqlite"));
       await expect(openControlStore({ stateDir: dir })).rejects.toThrow("control-schema-unsupported");
       expect(await readFile(join(dir, "control.sqlite"))).toEqual(before);

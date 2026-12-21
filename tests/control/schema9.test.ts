@@ -66,13 +66,13 @@ describe("schema 8 to 9 (issue-fixes spec §5.2, ruling H5)", () => {
   });
 
   // One-way (as 7 to 8 was): a store from a later build is refused, byte for byte unchanged.
-  it("refuses a version-30 store and leaves its bytes unchanged", async () => {
+  it("refuses a newer store schema and leaves its bytes unchanged", async () => {
     const dir = await stateDir();
     (await openControlStore({ stateDir: dir })).close();
     const raw = new DatabaseSync(join(dir, "control.sqlite"));
     // Ruling 2026-12-06 (schema 27 -> 28, the undelivered-queue indexes): this arm names a version one past the current
     // one; it must move with the constant, or it asserts that the CURRENT schema is refused. Moved to 30 with 28 -> 29.
-    raw.prepare("UPDATE meta SET value='30' WHERE key='schemaVersion'").run();
+    raw.prepare("UPDATE meta SET value=? WHERE key='schemaVersion'").run(String(Number(schemaVersion) + 1));
     raw.close();
     const bytes = await readFile(join(dir, "control.sqlite"));
     await expect(openControlStore({ stateDir: dir })).rejects.toThrow("control-schema-unsupported");
