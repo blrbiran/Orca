@@ -114,6 +114,22 @@ process.stdout.write(JSON.stringify({ version: "orca-run-memory-v1", project_key
     expect(produced.bundle?.text).not.toContain("global memory");
   });
 
+  it("drops the whole export when a nondefault token budget admits an over-size bundle", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "orca-bundle-over-size-"));
+    roots.push(cwd);
+    const bin = join(cwd, "ccmem.mjs");
+    writeFileSync(bin, `#!/usr/bin/env node
+const project_key = "github.com/acme/synthetic";
+process.stdout.write(JSON.stringify({ version: "orca-run-memory-v1", project_key, exported_at: 1, memories: [{
+  id: 11, scope: "project", project_key, type: "rule", content: "x".repeat(8200), pinned: 0,
+  source: "user_explicit", trust_score: 0.5, tags: null, created_at: 1, updated_at: 1,
+}] }));
+`, { mode: 0o700 });
+    // Removing the final byte cap would return a bundle even though ccloop could not accept it.
+    const produced = await produceMemoryBundle({ ccmemBin: bin, cwd, env: { ORCA_CCMEM_TASK_RECALL: "0", PATH: process.env.PATH }, budgetTokens: 3000 });
+    expect(produced).toEqual({ bundle: null, error: "too-large" });
+  });
+
   it("omits optional run memory from a legacy ccmem that silently ignores the freshness flag", async () => {
     const root = mkdtempSync(join(tmpdir(), "orca-bundle-legacy-"));
     roots.push(root);
