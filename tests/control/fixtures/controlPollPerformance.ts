@@ -63,7 +63,11 @@ function checked(value: any) { if (value && "error" in value) throw new Error(JS
 function command(store: ControlStore, groupId: string, verb: RawAuthorityCommandV1["verb"], payload: unknown): any {
  return {schema:"orca-raw-command-v1",commandId:`${groupId}-${verb}`,expectedRevision:Number(store.db.prepare("SELECT revision FROM groups WHERE id=?").get(groupId)?.revision ?? 0),actorId:"human",verb,target:{kind:"group",groupId},payload};
 }
-export async function buildControlPollFixture(options: {liveGroups:number;archivedGroups:number;tasksPerGroup:number;now:number},temporaryNamespace?:string): Promise<ControlPollFixture> {
+/**
+ * `otherRepoArchivedGroups` (#716): archived groups of a second repository ("other-repo"), imported after the first
+ * repository's, so a history page of "repo" walks past them first.
+ */
+export async function buildControlPollFixture(options: {liveGroups:number;archivedGroups:number;tasksPerGroup:number;now:number;otherRepoArchivedGroups?:number},temporaryNamespace?:string): Promise<ControlPollFixture> {
  const root=performanceRoot(), repo=join(root,"repo");
  await assertTemporaryFixtureRoot(root,temporaryNamespace);
  // Setup never resets an existing dataset or deletes an env-selected path.
@@ -82,7 +86,7 @@ export async function buildControlPollFixture(options: {liveGroups:number;archiv
  // Ruling (session 86352010): 「这次批准改写所有必要的判据。」 D4 (session 3cfc2e73) queues an explicit start at the
  // running-group cap (default 3, schema max 64); every live group here holds a current run, so the cap is the live count.
  if(options.liveGroups>3)checked(service.setOrchestrationSettings({schema:"orca-raw-command-v1",commandId:"cap",expectedRevision:0,actorId:"human",verb:"set-orchestration-settings",target:{kind:"orchestration"},payload:{maxRunningGroups:options.liveGroups}} as never));
- const liveGroupIds=Array.from({length:options.liveGroups},(_,i)=>`live-${String(i).padStart(3,"0")}`), archivedGroupIds=Array.from({length:options.archivedGroups},(_,i)=>`archive-${String(i).padStart(3,"0")}`);
+ const liveGroupIds=Array.from({length:options.liveGroups},(_,i)=>`live-${String(i).padStart(3,"0")}`), archivedGroupIds=[...Array.from({length:options.archivedGroups},(_,i)=>`archive-${String(i).padStart(3,"0")}`),...Array.from({length:options.otherRepoArchivedGroups??0},(_,i)=>`other-${String(i).padStart(3,"0")}`)];
  try {
  const planTasks=[];
  for(const task of dagTasks(options.tasksPerGroup)) {
@@ -121,7 +125,7 @@ export async function buildControlPollFixture(options: {liveGroups:number;archiv
  }
  await writeFile(planPath,JSON.stringify({targetRepo:repo,ccloopBin:"/bin/true",runsDir:root,workBranch:"orca/work",policy:"local-merge",ledgerMode:"out-of-repo",goal:"ship",successConditions:["passes"],tasks:planTasks.slice(0,1)}),{mode:0o600});
  for(const groupId of archivedGroupIds) {
-  const cmd:ImportCommand={schema:"orca-raw-command-v1",commandId:`${groupId}-import`,expectedRevision:0,actorId:"human",verb:"import-plan",target:{kind:"group",groupId},payload:{groupId,repoId:"repo",planId:"archive-plan"}};
+  const cmd:ImportCommand={schema:"orca-raw-command-v1",commandId:`${groupId}-import`,expectedRevision:0,actorId:"human",verb:"import-plan",target:{kind:"group",groupId},payload:{groupId,repoId:groupId.startsWith("other-")?"other-repo":"repo",planId:"archive-plan"}};
   const prepared=await prepareEstimatorSlot({store,profileRouter:router},cmd,frozen);
   checked(importControlPlan({...deps,estimatorSlot:prepared.outcome,estimatorObservation:()=>({profile:frozen,observed:snapshot.profile.capabilities,probeFailureCode:null,resolution:prepared.observation.resolution})},cmd));
   checked(service.archiveGroup(command(store,groupId,"archive-group",{})));
