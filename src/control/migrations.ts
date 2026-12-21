@@ -6,6 +6,7 @@ import { INSTALL_DEBUG_PARENT_INDEX_SQL } from "./systemDebugMark.js";
 import { setCommitted, subtract } from "./budgetBalance.js";
 import { ControlError } from "./errors.js";
 import { amountSchema } from "./schema.js";
+import { installInactiveCommitmentsIndex } from "./spendCommitmentSql.js";
 
 // 29 → 30 is a data-format fence. New claims may hold fewer group attempts than their raw grant; v29 cannot book or release them.
 export const schemaVersion = "30";
@@ -471,6 +472,7 @@ export const readPathIndexes = `${INSTALL_DEBUG_PARENT_INDEX_SQL};
 CREATE INDEX IF NOT EXISTS groups_done_candidates ON groups(id) WHERE ${doneCandidateSql};
 CREATE INDEX IF NOT EXISTS runs_streak ON runs(${streakSql.installation}, ${streakSql.ended}) WHERE ${streakRowsSql};
 CREATE INDEX IF NOT EXISTS runs_active ON runs(active) WHERE active=1;
+${installInactiveCommitmentsIndex}
 CREATE INDEX IF NOT EXISTS runs_by_group ON runs(group_id);
 CREATE INDEX IF NOT EXISTS recovery_blockers_by_group ON recovery_blockers(group_id);
 CREATE INDEX IF NOT EXISTS runs_checkpoint_conflict ON runs(active) WHERE active=0 AND json_valid(body) AND json_extract(body,'$.drive.blockedReason')='checkpoint-id-conflict';
