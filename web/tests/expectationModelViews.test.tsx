@@ -12,10 +12,10 @@ import { workItem } from "./fixtures/board.js";
 /**
  * Tester follow-up G spec §2.3-§2.5, §10.3 (Part B, O6), the Web half. A task over its expectation shows an amber hint and
  * nothing to press; a task at its pause line offers Continue (with an optional note) and Stop, which send
- * usage-pause-decide exactly; a task at the group cap names the top-up; the budget editor's Hard cap switch adds
- * `hard: true` to that task's work tokens, only in an expectation-model group. Named mutations, each seen red: show the
- * hint for a hard-capped task (no expectation) -> "over its expectation" red; send the note on Stop -> "Stop sends" red;
- * drop the expectationModel gate on the switch -> "a legacy group" red.
+ * usage-pause-decide exactly; a task at the group cap explains its verified top-up or why it is waiting (#718 D3/D4).
+ * The budget editor's Hard cap switch adds `hard: true` to that task's work tokens, only in an expectation-model group.
+ * Named mutations, each seen red: show the hint for a hard-capped task (no expectation) -> "over its expectation" red;
+ * send the note on Stop -> "Stop sends" red; drop the expectationModel gate on the switch -> "a legacy group" red.
  */
 afterEach(cleanup);
 const NONE = { hardCapTokens: null, overExpectation: null, usagePause: null, usageStopped: null, groupCapStop: null };
@@ -63,11 +63,32 @@ describe("a task's budget state (spec §2.4, §2.5)", () => {
     expect(screen.queryByTestId("budget-restarts-fresh")).toBeNull();
   });
 
-  it("at the group cap: says to raise the limit; the Problems list holds paused and capped tasks only", () => {
-    show({ ...NONE, groupCapStop: { runId: "run-a", at: 1, observedTokens: 2_900_000 } });
-    expect(screen.getByTestId("budget-group-cap").textContent).toContain("Raise the group's token limit");
-    const items = [workItem({ taskId: "a", budgetState: { ...NONE, groupCapStop: { runId: "r", at: 1, observedTokens: 1 } } }), workItem({ taskId: "b", budgetState: { ...NONE, overExpectation: { at: 1, usedTokens: 2, expectationTokens: 1 } } }), workItem({ taskId: "c" })];
-    expect(budgetWaiting({ workItems: items }).map(item => item.taskId)).toEqual(["a"]);
+  const capped = { ...NONE, groupCapStop: { runId: "run-a", at: 1, observedTokens: 2_900_000 } };
+
+  // #718 D3/D4 updates the original §2.5 criterion: a group-limit command and scope require a verified raise.
+  it("at the group cap: names what the verified raise funds", () => {
+    show({ ...capped, next: ["orca group set-limit g --limit 4000000 --as-person"], raiseScope: "parked-tasks" });
+    expect(screen.getByTestId("budget-group-cap").textContent).toContain("this run used 2.9M");
+    expect(screen.getByTestId("budget-group-cap-scope").textContent).toContain("The suggested raise continues the parked tasks only");
+  });
+
+  it("at the group cap: reports an automatic wait without asking for a raise", () => {
+    const detail = "Other work still holds budget. Orca will recheck funding when that work settles.";
+    show({ ...capped, budgetWaitDetail: detail });
+    expect(screen.getByTestId("budget-group-cap").textContent).toContain("this run used 2.9M");
+    expect(screen.getByTestId("budget-wait-detail").textContent).toBe(detail);
+    expect(screen.queryByTestId("budget-group-cap-scope")).toBeNull();
+    expect(screen.queryByText(/raise the group's token limit/i)).toBeNull();
+  });
+
+  it("the Problems list holds only paused and capped tasks", () => {
+    const items = [
+      workItem({ taskId: "a", status: "blocked", budgetState: capped }),
+      workItem({ taskId: "b", budgetState: { ...NONE, overExpectation: { at: 1, usedTokens: 2, expectationTokens: 1 } } }),
+      workItem({ taskId: "c" }),
+      workItem({ taskId: "d", status: "blocked", budgetState: { ...NONE, usagePause: { line: 10, multiple: 1, usedTokens: 11, expectationTokens: 10, runId: "run-d", at: 1 } } }),
+    ];
+    expect(budgetWaiting({ workItems: items }).map(item => item.taskId)).toEqual(["a", "d"]);
   });
 });
 
