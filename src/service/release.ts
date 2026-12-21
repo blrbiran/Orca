@@ -6,6 +6,7 @@ import { basename, join, relative, resolve, sep } from "node:path";
 import { ServiceRejection } from "./rejection.js";
 import { checkDist } from "./config.js";
 import { syncDirectory } from "../control/paths.js";
+import { estimateMigrationBlockers, estimateMigrationRefusal, type EstimateMigrationBlocker } from "../control/migrations.js";
 import { copyProductionClosure, copyRuntimeAssets } from "./runtimeAssets.js";
 import { appendReleaseHistory, newestRelease, withReleaseLock } from "./releaseRetention.js";
 
@@ -260,6 +261,13 @@ export function switchCurrentRelease(releaseRoot: string, targetDir: string, opt
     if (live !== null && manifest.storeSchemaVersion < live) {
       throw new ServiceRejection("release-store-schema-incompatible", `${targetDir} migrates to schema ${manifest.storeSchemaVersion}; the live store is at ${live} and cannot be opened by it`);
     }
+    // Review S1: a target that would migrate the live store is refused here when that migration would be (migrations.ts
+    // estimateMigrationBlockers, the rule the store's own open applies) -- before the snapshot, the pointers and the
+    // restart, so the person finishes the work on the release that can, instead of a panel that refuses to boot.
+    if (live !== null && manifest.storeSchemaVersion > live) {
+      const blockers = liveStoreMigrationBlockers(options.liveStoreStateDir);
+      if (blockers.length > 0) throw new ServiceRejection("control-migration-refused", `nothing was switched: ${estimateMigrationRefusal(blockers).detail}`);
+    }
   }
   // Rev2 R1/R2: the store snapshot, after the checks and outside the lock (a large VACUUM INTO outlasts the lock's
   // wait); none when the target is already current (nothing is displaced).
@@ -317,6 +325,15 @@ function liveStoreSchema(stateDir: string): number | null {
     try { return Number(connection.prepare("SELECT value FROM meta WHERE key='schemaVersion'").get()?.value ?? 0) || null; }
     finally { connection.close(); }
   } catch { return null; }
+}
+
+/** What keeps the live store from migrating (the store's own rule), read-only; none when it cannot be opened. */
+function liveStoreMigrationBlockers(stateDir: string): EstimateMigrationBlocker[] {
+  const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
+  let connection: InstanceType<typeof DatabaseSync>;
+  try { connection = new DatabaseSync(join(stateDir, "control.sqlite"), { readOnly: true }); } catch { return []; }
+  try { return estimateMigrationBlockers(connection); }
+  finally { connection.close(); }
 }
 
 export const ACTIVATION_SCHEMA = "orca-release-activation-v1";

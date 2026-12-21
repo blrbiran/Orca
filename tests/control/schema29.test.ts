@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -147,28 +148,71 @@ describe("schema 29 (spec 2026-12-21 D3)", () => {
   });
 
   // mutation: drop the refusal -> the store opens at 29 and the running estimate's row is gone -> red
+  // Review S1: refused by the read-only probe before the migration snapshot, so a service restarting a refused panel every
+  // 10 s leaves no store copy per attempt. mutation: drop the probe's check (the migration still refuses) -> the snapshot
+  // seam is called and a copy lands in the state directory -> red
+  // Review S2: a blocked run is named with its blockedReason. mutation: drop the reason from the detail -> red
   it.each([
     ["an active estimate run", (db: DatabaseSync) => {
       db.prepare("INSERT INTO estimates(group_id,id,estimate_version,state,body) VALUES ('g','estimate-1',1,'ready','{}')").run();
       db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES ('run-est','g','estimate-1',1,1,?)").run(JSON.stringify({ runId: "run-est", phase: "estimate", estimateId: "estimate-1" }));
-    }],
-    ["a running estimate", (db: DatabaseSync) => { db.prepare("INSERT INTO estimates(group_id,id,estimate_version,state,body) VALUES ('g','estimate-1',1,'running','{}')").run(); }],
-    ["an estimate whose start is unknown", (db: DatabaseSync) => { db.prepare("INSERT INTO estimates(group_id,id,estimate_version,state,body) VALUES ('g','estimate-1',1,'start-unknown','{}')").run(); }],
-  ] as const)("refuses to migrate a store with %s, naming its group, and leaves it at 28", async (_label, write) => {
+    }, /group g: estimate run run-est \(active\)/],
+    ["a blocked estimate run", (db: DatabaseSync) => {
+      db.prepare("INSERT INTO estimates(group_id,id,estimate_version,state,body) VALUES ('g','estimate-1',1,'running','{}')").run();
+      db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES ('run-est','g','estimate-1',1,1,?)").run(JSON.stringify({ runId: "run-est", phase: "estimate", estimateId: "estimate-1", state: "blocked", drive: { blockedAt: "C", blockedReason: "estimate-usage-unknown:omp-stalled" } }));
+    }, /group g: estimate run run-est \(blocked: estimate-usage-unknown:omp-stalled\)/],
+    ["a running estimate", (db: DatabaseSync) => { db.prepare("INSERT INTO estimates(group_id,id,estimate_version,state,body) VALUES ('g','estimate-1',1,'running','{}')").run(); }, /group g: estimate estimate-1 running/],
+    ["an estimate whose start is unknown", (db: DatabaseSync) => { db.prepare("INSERT INTO estimates(group_id,id,estimate_version,state,body) VALUES ('g','estimate-1',1,'start-unknown','{}')").run(); }, /group g: estimate estimate-1 start-unknown/],
+  ] as const)("refuses to migrate a store with %s, naming it, before any snapshot, and leaves it at 28", async (_label, write, named) => {
     const h = await webFixture(profileSnapshot());
     downgradeTo28(h, write);
     try {
-      const refused = await reopen(h).then((store) => { store.close(); return null; }, (error: unknown) => error);
+      const before = readdirSync(stateDir(h)).sort();
+      let snapshots = 0;
+      const refused = await openControlStore({ stateDir: stateDir(h), snapshotStore: (() => { snapshots++; throw new Error("no snapshot expected"); }) as never })
+        .then((store) => { store.close(); return null; }, (error: unknown) => error);
       expect(refused).toBeInstanceOf(ControlError);
       expect((refused as ControlError).code).toBe("control-migration-refused");
-      expect((refused as ControlError).detail).toMatch(/an estimate is running in group g;/);
-      expect((refused as ControlError).detail).toMatch(/wait for it to finish or stop the group, then deploy again/);
+      expect((refused as ControlError).detail).toMatch(named);
+      expect((refused as ControlError).detail).toMatch(/let it finish, settle a blocked one \(orca recovery retry --run <run> --acknowledge charge-remaining-grant\) or stop the group \(orca group stop-handoff <group>\), then deploy again/);
+      expect((refused as ControlError).detail).toMatch(/roll back first: orca release use --artifact previous/);
+      expect(snapshots).toBe(0);
+      expect(readdirSync(stateDir(h)).sort()).toEqual(before);
+      // And through the default snapshot: still no copy in the state directory.
+      await expect(reopen(h)).rejects.toMatchObject({ code: "control-migration-refused" });
+      expect(readdirSync(stateDir(h)).sort()).toEqual(before);
       const db = new DatabaseSync(join(stateDir(h), "control.sqlite"), { readOnly: true });
       try {
         expect(version(db)).toBe("28");
         expect(tableExists(db)).toBe(true);
         expect(db.prepare("SELECT count(*) AS n FROM estimates").get()!.n).toBe(1);
       } finally { db.close(); }
+    } finally { await rm(h.root, { recursive: true, force: true }); }
+  });
+
+  // Review M5: a queued estimate whose grant cannot go back to its group's reserve is a named refusal (consistent with S1),
+  // not a TypeError or an anonymous recovery-blocked out of the middle of the migration.
+  // mutation: drop the queued-row checks from estimateMigrationBlockers -> TypeError / recovery-blocked, red
+  it.each([
+    ["its group has no budget proposal", (db: DatabaseSync) => { queueEstimate(db, "g"); db.prepare("DELETE FROM budget_proposals WHERE group_id='g'").run(); }, /group g: queued estimate estimate-q: its group has no budget proposal/],
+    ["its proposal has no reserve allocation", (db: DatabaseSync) => {
+      queueEstimate(db, "g");
+      const proposal = JSON.parse(String(db.prepare("SELECT body FROM budget_proposals WHERE group_id='g'").get()!.body));
+      proposal.allocations = proposal.allocations.filter((a: { ownerKind: string }) => a.ownerKind !== "reserve");
+      db.prepare("UPDATE budget_proposals SET body=? WHERE group_id='g'").run(JSON.stringify(proposal));
+    }, /group g: queued estimate estimate-q: its group's budget proposal has no reserve allocation/],
+    // (A missing group the store's foreign keys rule out; a body that does not parse is the same refusal.)
+    ["group body does not parse", (db: DatabaseSync) => { queueEstimate(db, "g"); db.prepare("UPDATE groups SET body='{' WHERE id='g'").run(); }, /group g: queued estimate estimate-q: its group is missing or unreadable/],
+  ] as const)("refuses a queued estimate whose %s, naming the group, and leaves the store at 28", async (_label, write, named) => {
+    const h = await webFixture(profileSnapshot());
+    downgradeTo28(h, write);
+    try {
+      const refused = await reopen(h).then((store) => { store.close(); return null; }, (error: unknown) => error);
+      expect(refused).toBeInstanceOf(ControlError);
+      expect((refused as ControlError).code).toBe("control-migration-refused");
+      expect((refused as ControlError).detail).toMatch(named);
+      const db = new DatabaseSync(join(stateDir(h), "control.sqlite"), { readOnly: true });
+      try { expect(version(db)).toBe("28"); } finally { db.close(); }
     } finally { await rm(h.root, { recursive: true, force: true }); }
   });
 });

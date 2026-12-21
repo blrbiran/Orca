@@ -339,6 +339,42 @@ describe("release use resolves the live store like the restore path (#644)", () 
 });
 
 /**
+ * Spec 2026-12-21-retire-estimate-history-forecast-design.md D3 (review S1): a target that would migrate the live store 28 ->
+ * 29 while an estimate is still in progress is refused at the switch, by the rule the store's own open applies
+ * (migrations.ts estimateMigrationBlockers): nothing is switched, snapshotted or restarted, and the refusal names the run.
+ */
+describe("release use refuses a switch whose migration the store would refuse (review S1)", () => {
+  it("names the blocked estimate run and leaves the selection, the snapshots and the panel alone", async () => {
+    const { checkout, releases } = fixture();
+    const first = buildReleaseArtifact(checkout, releases);
+    switchCurrentRelease(releases, first.dir);
+    const target = buildSecondArtifact(checkout, releases);
+    const stateDir = join(checkout, "..", "live-state");
+    (await openControlStore({ stateDir })).close();
+    const { DatabaseSync } = await import("node:sqlite");
+    const db = new DatabaseSync(join(stateDir, "control.sqlite"));
+    try {
+      db.exec("PRAGMA foreign_keys=OFF");
+      db.exec("CREATE TABLE estimates(group_id TEXT NOT NULL REFERENCES groups(id), id TEXT NOT NULL, estimate_version INTEGER NOT NULL, state TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY(group_id,id), UNIQUE(group_id,estimate_version)) STRICT");
+      db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES ('run-est','g','estimate-1',1,1,?)")
+        .run(JSON.stringify({ runId: "run-est", phase: "estimate", state: "blocked", drive: { blockedAt: "C", blockedReason: "estimate-usage-unknown:omp-stalled" } }));
+      db.prepare("UPDATE meta SET value='28' WHERE key='schemaVersion'").run();
+    } finally { db.close(); }
+    const before = readdirSync(stateDir).sort();
+    const { runReleaseUse } = await import("../../src/commands/local/release.js");
+    const io = { stdout: () => {}, stderr: () => {}, env: { HOME: join(checkout, ".."), ORCA_PANEL_DIR: join(checkout, "..") }, cwd: checkout, stdinIsTTY: false };
+    let restarts = 0;
+    // mutation: drop the preflight in switchCurrentRelease -> the switch succeeds (current moves, a snapshot is taken), red
+    await expect(runReleaseUse({ global: { controlStateDir: stateDir, json: true }, flags: { artifact: target.dir } } as never, io as never,
+      { restart: async () => { restarts++; return 0; } }))
+      .rejects.toMatchObject({ code: "control-migration-refused", message: expect.stringMatching(/^nothing was switched: 28 -> 29: .*group g: estimate run run-est \(blocked: estimate-usage-unknown:omp-stalled\)/) });
+    expect(currentRelease(releases)).toBe(first.dir);
+    expect(readdirSync(stateDir).sort()).toEqual(before);
+    expect(restarts).toBe(0);
+  });
+});
+
+/**
  * Release-snapshot spec 2026-12-19 rev2 (#725): `release use` snapshots the live store itself; a one-step rollback, and
  * only that, prints the restore of the snapshot taken before the release being rolled back went live.
  */
