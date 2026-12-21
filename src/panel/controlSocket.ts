@@ -8,6 +8,7 @@ import { CLIENT_HEADER, CLIENT_PATTERN, DISPATCHED_RUN_HEADER } from "../control
 import type { Principal } from "./permissions.js";
 import type { PanelAuth } from "./auth.js";
 import type { CliLoginRequests } from "./cliLogin.js";
+import { ORPHAN_PLAN_TOKEN } from "../control/orphanGc.js";
 
 /** CLI v2 spec §15.5: the person token header. Sent by the CLI only with --as-person. */
 export const PERSON_TOKEN_HEADER = "x-orca-person-token";
@@ -125,15 +126,17 @@ function registerOrphanReclaimRoute(app: Express, deps: ControlReadApiDeps): voi
       return;
     }
     const body = (req.body ?? {}) as Record<string, unknown>;
-    // `expectFk` (an older CLI's #666 list) is still accepted and ignored: the panel removes those rows at its open (R4.5).
-    const known = ["olderThanDays", "includeUncleaned", "groupId", "expect", "expectFk"];
-    const expectValid = Array.isArray(body.expect) && body.expect.every((entry) => typeof entry === "object" && entry !== null
-      && typeof (entry as { groupId?: unknown }).groupId === "string" && Number.isSafeInteger((entry as { revision?: unknown }).revision));
+    const known = ["olderThanDays", "includeUncleaned", "groupId", "ifPlan"];
+    if (typeof body === "object" && !Array.isArray(body) && body.ifPlan === undefined && Array.isArray(body.expect)
+      && (body.expectFk === undefined || (Array.isArray(body.expectFk) && body.expectFk.every(Number.isSafeInteger)))) {
+      sendControlError(res, 409, "orphan-plan-required", "use a matching Orca CLI: run `orca gc --orphans` and use the apply command from its preview");
+      return;
+    }
     if (typeof body !== "object" || Array.isArray(body) || Object.keys(body).some((key) => !known.includes(key))
       || !integerAtLeast0(body.olderThanDays) || (body.includeUncleaned !== undefined && typeof body.includeUncleaned !== "boolean")
-      || (body.groupId !== undefined && typeof body.groupId !== "string") || !expectValid
-      || (body.expectFk !== undefined && !(Array.isArray(body.expectFk) && body.expectFk.every((rowid) => Number.isSafeInteger(rowid))))) {
-      sendControlError(res, 400, "query-invalid", "gc/orphans takes { olderThanDays: integer >= 0, includeUncleaned?: boolean, groupId?: string, expect: [{ groupId, revision }] }");
+      || (body.groupId !== undefined && (typeof body.groupId !== "string" || body.groupId.trim() === ""))
+      || typeof body.ifPlan !== "string" || !ORPHAN_PLAN_TOKEN.test(body.ifPlan)) {
+      sendControlError(res, 400, "query-invalid", "gc/orphans requires olderThanDays, the preview's ifPlan, and optional includeUncleaned and groupId");
       return;
     }
     const options = {
@@ -141,7 +144,7 @@ function registerOrphanReclaimRoute(app: Express, deps: ControlReadApiDeps): voi
       ...(body.includeUncleaned === true ? { includeUncleaned: true } : {}),
       ...(typeof body.groupId === "string" ? { groupId: body.groupId } : {}),
     };
-    deps.service.reclaimOrphans(options, body.expect as Array<{ groupId: string; revision: number }>).then(
+    deps.service.reclaimOrphans(options, body.ifPlan).then(
       (result) => { res.json({ schema: "orca-gc-orphans-v1", ...result }); },
       (error: unknown) => {
         const code = (error as { code?: unknown } | null)?.code;

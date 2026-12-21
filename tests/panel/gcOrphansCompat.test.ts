@@ -1,6 +1,5 @@
-// Spec 2026-12-18-orphan-gc-design.md R4.5 (#670): an older CLI still sends `expectFk` with `gc --orphans --apply`; the
-// panel accepts it and ignores it (the open removes those rows), and still refuses a malformed one. Its answer keeps
-// `fkRepair: []` because the older CLI's formatter reads its length.
+// Ruling (#670, 2026-12-22): the explicit destructive route requires a preview token. The old `expectFk` payload
+// can carry an unreviewed, newly calculated selection, so even its well-formed variant must stop before the service.
 import { mkdtemp, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,8 +13,8 @@ const h = createHarness();
 afterAll(() => h.dispose());
 const { panelFixture } = createOverviewFixtures(h);
 
-describe("gc/orphans and an older CLI's expectFk (#670 R4.5)", () => {
-  it("accepts and ignores a valid expectFk, refuses a malformed one, and answers fkRepair: []", async () => {
+describe("gc/orphans and an older CLI's expectFk (#670 preview binding)", () => {
+  it("refuses the old destructive request before calling reclaim, even with a valid expectFk", async () => {
     const { panel } = await panelFixture();
     const calls: unknown[][] = [];
     const service = {
@@ -29,12 +28,10 @@ describe("gc/orphans and an older CLI's expectFk (#670 R4.5)", () => {
     if (!("close" in bound)) throw new Error(`socket not bound: ${bound.code}: ${bound.detail}`);
     try {
       const body = { olderThanDays: 30, expect: [{ groupId: "g", revision: 1 }] };
-      // Mutation: drop "expectFk" from the accepted keys -> 400 query-invalid, red.
       const old = await overSocket(socketPath, "POST", "/api/control/gc/orphans", { "x-orca-client": "cli" }, { ...body, expectFk: [3, 4] });
-      expect(old.status).toBe(200);
-      expect(JSON.parse(old.text)).toMatchObject({ schema: "orca-gc-orphans-v1", fkRepair: [] });
-      expect(calls).toEqual([[{ olderThanDays: 30 }, [{ groupId: "g", revision: 1 }]]]);
-      // Mutation: stop validating expectFk -> 200, red.
+      expect(old.status).toBe(409);
+      expect(JSON.parse(old.text)).toMatchObject({ error: { code: "orphan-plan-required" } });
+      expect(calls).toEqual([]);
       const malformed = await overSocket(socketPath, "POST", "/api/control/gc/orphans", { "x-orca-client": "cli" }, { ...body, expectFk: ["x"] });
       expect(malformed.status).toBe(400);
       expect(JSON.parse(malformed.text)).toMatchObject({ error: { code: "query-invalid" } });

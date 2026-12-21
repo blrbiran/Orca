@@ -1,9 +1,10 @@
 import { createRequire } from "node:module";
-import { lstatSync, readdirSync, realpathSync, unlinkSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, realpathSync, unlinkSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { applyArtifactReclaim, dryRunArtifactReclaim, scanContentSync, type ArtifactItem, type ArtifactReclaimResult } from "./artifactReclaim.js";
-import { gcControl, GcRefusal, type GcItem, type GcResult, type GcSkip } from "./gc.js";
+import { gcControl, GcRefusal, type GcItem, type GcResult, type GcSkip, type GcWorktreeEntry } from "./gc.js";
 import { runDirectories } from "./diskUsage.js";
 import { ORPHAN_RECLAIM_META_PREFIX, readAutoState } from "./orphanMeta.js";
 import { readOrchestrationSettings } from "./orchestration.js";
@@ -59,6 +60,7 @@ export interface OrphanGcLogEntry {
 
 export interface OrphanGcResult {
   dryRun: boolean;
+  ifPlan?: string;
   registry: { mode: "file"; path: string; keys: number };
   /** Dry run: what an apply would delete. Apply: what it deleted. */
   groups: OrphanPlannedGroup[];
@@ -66,7 +68,7 @@ export interface OrphanGcResult {
   skippedByReason: Array<{ reason: string; count: number }>;
   rows: Record<string, number>;
   retained: Record<string, number>;
-  files: { items: GcItem[]; bytes: number };
+  files: { items: GcItem[]; bytes: number; registrations?: GcWorktreeEntry[] };
   artifacts: { items: ArtifactItem[]; bytes: number };
   /** Spec R4.5: always empty, kept for an older CLI that reads its length; the repair runs at the store's open. */
   fkRepair: [];
@@ -133,6 +135,48 @@ interface Planner {
 
 interface FullPlan { plan: OrphanPlan; artifacts: ArtifactReclaimResult | null; files: GcResult | null }
 
+export const ORPHAN_PLAN_TOKEN = /^orphan-v1-[0-9a-f]{64}$/;
+const changedPlan = () => new GcRefusal("orphan-plan-changed", "the orphan reclaim plan changed; nothing was removed. Run the same preview again and use its new command.");
+const uniqueKeys = (values: readonly string[]) => [...new Set(values)].sort();
+
+function databaseIdentity(path: string): string {
+  return statStamp(path, false);
+}
+
+function statStamp(path: string, mutable: boolean): string {
+  try {
+    const { dev, ino, birthtimeNs, mtimeNs, ctimeNs, size } = lstatSync(path, { bigint: true });
+    return mutable ? `${dev}:${ino}:${birthtimeNs}:${mtimeNs}:${ctimeNs}:${size}` : `${dev}:${ino}:${birthtimeNs}`;
+  } catch { throw changedPlan(); }
+}
+
+function fileKey(item: GcItem | GcWorktreeEntry): string {
+  return "kind" in item
+    ? JSON.stringify([item.kind, item.runId, item.path, item.worktree, statStamp(item.path, false)])
+    : JSON.stringify(["registration", item.runId, item.repo, item.path, item.orphan, statStamp(item.repo, false)]);
+}
+
+function fileSelection(items: readonly GcItem[], registrations: readonly GcWorktreeEntry[]): string[] {
+  return uniqueKeys([...items.map(fileKey), ...registrations.map(fileKey)]);
+}
+
+function groupSelection(groups: readonly OrphanPlannedGroup[]): string[] {
+  return uniqueKeys(groups.map(group => JSON.stringify([group.groupId, group.repoId, group.revision, group.archivedAt,
+    ...[group.runs, group.flows, group.handoffs].map(uniqueKeys)])));
+}
+
+function artifactSelection(db: Planner["db"], items: readonly ArtifactItem[]): Map<string, string> {
+  const rows = db.prepare("SELECT id, hash FROM artifacts WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id")
+    .all(JSON.stringify(items.map(item => item.artifactId)));
+  if (rows.length !== items.length) throw changedPlan();
+  return new Map(rows.map(row => [String(row.id), String(row.hash)]));
+}
+
+function planToken(p: Pick<Planner, "stateDir" | "registry" | "options">, database: string, groups: readonly string[], files: readonly string[], artifacts: ReadonlyMap<string, string>): string {
+  return `orphan-v1-${createHash("sha256").update(JSON.stringify(["orphan-v1", realpathSync(p.stateDir), database, p.registry.path,
+    p.options.olderThanDays, p.options.groupId ?? null, p.options.includeUncleaned === true, groups, files, [...artifacts]])).digest("hex")}`;
+}
+
 /** Spec §3 predicate 5: every held group is held by name before the scan (so what it ties to is held too). */
 function seedHolds(held: Map<string, { reason: string; detail?: string }>, hold: ReadonlySet<string>): void {
   for (const id of hold) held.set(id, { reason: "held" });
@@ -177,7 +221,8 @@ async function planFully(p: Planner): Promise<FullPlan> {
     const files = await gcControl({ stateDir: p.stateDir, apply: false, olderThanDays: 0, keepLast: 0, now: p.now, groupIds: selected, absentRepositories: true, noAgeFloor: true,
       ...(p.options.includeUncleaned === true ? { includeUncleaned: true } : {}), ...(p.repoResolver === undefined ? {} : { repoResolver: p.repoResolver }) });
     for (const skip of files.skipped) holdForFile(p.held, skip, selected);
-    if (p.held.size === before || round >= 8) return { plan, artifacts, files };
+    if (p.held.size === before) return { plan, artifacts, files };
+    if (round >= 8) throw new GcRefusal("orphan-plan-unsettled", "orphan reclaim did not settle its holds; no deletion was authorized");
   }
 }
 
@@ -220,15 +265,16 @@ function summarize(skipped: readonly OrphanSkip[]): Array<{ reason: string; coun
   return [...counts].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
 }
 
-function resultOf(dryRun: boolean, registry: OrphanRegistry, full: FullPlan, lastPass: OrphanGcLogEntry | null, applied?: { groups: OrphanPlannedGroup[]; files: GcItem[]; artifacts: ArtifactItem[]; exportPath: string | null; rows: Record<string, number>; skipped: OrphanSkip[] }): OrphanGcResult {
+function resultOf(dryRun: boolean, registry: OrphanRegistry, full: FullPlan, lastPass: OrphanGcLogEntry | null, applied?: { groups: OrphanPlannedGroup[]; files: GcItem[]; registrations: GcWorktreeEntry[]; artifacts: ArtifactItem[]; exportPath: string | null; rows: Record<string, number>; skipped: OrphanSkip[] }): OrphanGcResult {
   const files = applied?.files ?? full.files?.planned ?? [];
+  const registrations = applied?.registrations ?? full.files?.unregisterPlanned ?? [];
   const artifacts = applied?.artifacts ?? full.artifacts?.planned ?? [];
   const skipped = applied?.skipped ?? full.plan.skipped;
   return {
     dryRun, registry: { mode: registry.mode, path: registry.path, keys: registry.keys.size },
     groups: applied?.groups ?? full.plan.planned, skipped, skippedByReason: summarize(skipped),
     rows: applied?.rows ?? full.plan.rows, retained: full.plan.retained,
-    files: { items: files, bytes: files.reduce((sum, item) => sum + item.bytes, 0) },
+    files: { items: files, bytes: files.reduce((sum, item) => sum + item.bytes, 0), ...(registrations.length === 0 ? {} : { registrations }) },
     artifacts: { items: artifacts, bytes: artifacts.reduce((sum, item) => sum + item.bytes, 0) },
     fkRepair: [], notRepaired: full.plan.notRepaired,
     exportPath: applied?.exportPath ?? null, lastPass, holdMissing: [],
@@ -247,6 +293,7 @@ export async function dryRunOrphansAt(stateDirPath: string, options: OrphanGcOpt
   catch (error) { throw new GcRefusal("control-store-unreadable", `${dbPath}: ${(error as Error).message}`); }
   try {
     db.exec("PRAGMA busy_timeout=5000");
+    const database = databaseIdentity(dbPath);
     const recorded = recordedRegistry(db);
     if (recorded === null) throw new GcRefusal("registry-source-unknown", "no file-mode panel has recorded its projects file in this store; start the panel in file mode (orca panel) once, then run this again. A store only ever served by `--repo` panels is never reclaimable");
     const registry = registryKeysOf(recorded.path);
@@ -254,11 +301,15 @@ export async function dryRunOrphansAt(stateDirPath: string, options: OrphanGcOpt
     const settings = orphanSettingsOf(db);
     const held = new Map<string, { reason: string; detail?: string }>();
     seedHolds(held, settings.hold);
-    const full = await planFully({ db, stateDir, registry, options, now, held, runTouched: await runTouchedAt(stateDir), ...(repoResolver === undefined ? {} : { repoResolver }) });
+    const planner = { db, stateDir, registry, options, now, held, runTouched: await runTouchedAt(stateDir), ...(repoResolver === undefined ? {} : { repoResolver }) };
+    const full = await planFully(planner);
+    if (databaseIdentity(dbPath) !== database) throw changedPlan();
+    const ifPlan = planToken(planner, database, groupSelection(full.plan.planned), fileSelection(full.files?.planned ?? [], full.files?.unregisterPlanned ?? []),
+      artifactSelection(db, full.artifacts?.planned ?? []));
     const state = readAutoState(db);
     const auto = { ttlDays: settings.ttlDays, lastPass: state.lastPass === null ? null : { completedAt: state.lastPass.completedAt, deleted: state.lastPass.deleted, note: state.lastPass.note },
       open: state.open !== null, failure: state.failure };
-    return { ...resultOf(true, registry, full, readOrphanLog(db).at(-1) ?? null), holdMissing: holdMissingOf(db, settings.hold), auto };
+    return { ...resultOf(true, registry, full, readOrphanLog(db).at(-1) ?? null), ifPlan, holdMissing: holdMissingOf(db, settings.hold), auto };
   } finally { db.close(); }
 }
 
@@ -280,14 +331,18 @@ export interface OrphanApplyDeps {
  * under the gate against a freshly read registry: run trees and workspaces first; exclusive artifacts only for groups whose
  * files all went; then the rows. Callers serialise (WebControlService.serializeGc).
  */
-export async function applyOrphanReclaim(deps: OrphanApplyDeps, options: OrphanGcOptions, expect: ReadonlyArray<{ groupId: string; revision: number }>): Promise<OrphanGcResult> {
+export async function applyOrphanReclaim(deps: OrphanApplyDeps, options: OrphanGcOptions, approval: string | ReadonlyArray<{ groupId: string; revision: number }>): Promise<OrphanGcResult> {
   const { store } = deps;
   const now = options.now ?? Date.now();
-  const expected = new Map(expect.map((entry) => [entry.groupId, entry.revision]));
+  const token = typeof approval === "string" ? approval : null;
+  let expected = typeof approval === "string" ? null : new Map(approval.map((entry) => [entry.groupId, entry.revision]));
+  const dbPath = join(store.stateDir, "control.sqlite");
+  const database = token === null ? null : databaseIdentity(dbPath);
   const held = new Map<string, { reason: string; detail?: string }>();
   const settings = orphanSettingsOf(store.db);
   const expectHolds = () => {
     seedHolds(held, orphanSettingsOf(store.db).hold);
+    if (expected === null) return;
     for (const row of store.db.prepare("SELECT id, revision FROM groups").all() as Array<{ id: unknown; revision: unknown }>) {
       const id = String(row.id), seen = expected.get(id);
       if (seen === undefined) { if (!held.has(id)) held.set(id, { reason: "not-in-dry-run" }); }
@@ -299,41 +354,114 @@ export async function applyOrphanReclaim(deps: OrphanApplyDeps, options: OrphanG
     expectHolds();
     return new Set(replan(store.db, deps.registry(), options, now, held).planned.map((group) => group.groupId).filter((id) => kept.has(id)));
   };
+  const initialRegistry = deps.registry();
+  const localChanges = store.db.prepare("SELECT total_changes() AS value");
+  const foreignChanges = store.db.prepare("PRAGMA data_version");
+  const stamp = () => JSON.stringify([databaseIdentity(dbPath), localChanges.get()?.value, foreignChanges.get()?.data_version,
+    statStamp(realpathSync(initialRegistry.path), true), deps.pinned.size]);
+  let plannedAt = token === null ? null : stamp();
+  const unchanged = (): boolean => {
+    if (plannedAt === null) return true;
+    try { store.assertOwner(); return stamp() === plannedAt; } catch { return false; }
+  };
   expectHolds();
   const runTouched = await runTouchedAt(store.stateDir);
-  const planner: Planner = { db: store.db, stateDir: store.stateDir, registry: deps.registry(), options, now, held, pinned: deps.pinned, runTouched,
+  const planner: Planner = { db: store.db, stateDir: store.stateDir, registry: initialRegistry, options, now, held, pinned: deps.pinned, runTouched,
     ...(deps.repoResolver === undefined ? {} : { repoResolver: deps.repoResolver }) };
   const first = await planFully(planner);
+  const firstGroups = token === null ? [] : groupSelection(first.plan.planned);
+  const firstFiles = token === null ? [] : fileSelection(first.files?.planned ?? [], first.files?.unregisterPlanned ?? []);
+  const firstArtifacts = token === null ? new Map<string, string>() : artifactSelection(store.db, first.artifacts?.planned ?? []);
+  const allowedFiles = new Set(firstFiles);
+  const stoppedByChange = new Set<string>();
+  const authorizeFiles = (items: readonly GcItem[], registrations: readonly GcWorktreeEntry[]) => deps.gate(() => {
+    if (!unchanged()) throw changedPlan();
+    const registry = deps.registry();
+    const current = replan(store.db, registry, options, now, held);
+    if (planToken({ ...planner, registry }, database!, groupSelection(current.planned),
+      fileSelection(items, registrations), firstArtifacts) !== token) throw changedPlan();
+  });
+  if (token !== null) {
+    if (!unchanged() || planToken(planner, database!, firstGroups, firstFiles, firstArtifacts) !== token) throw changedPlan();
+    expected = new Map(first.plan.planned.map(group => [group.groupId, group.revision]));
+  }
   let selected = new Set(first.plan.planned.map((group) => group.groupId));
   let artifacts: ArtifactItem[] = [];
   const files: GcItem[] = [];
+  const registrations: GcWorktreeEntry[] = [];
   const stop = () => { if (deps.stopped?.() === true) throw new GcRefusal("orphan-reclaim-stopped", "the panel is stopping; the next pass resumes"); };
   if (selected.size > 0) {
     stop();
     // Files first (review S3): no --force; a dirty worktree holds its group, and its artifacts stay with its rows.
     selected = deps.gate(() => recheck(selected));
+    const ownerOfRun = new Map(first.plan.planned.flatMap(group => group.runs.map(id => [id, group.groupId] as const)));
+    const mayRemove = (item: GcItem | GcWorktreeEntry): boolean => {
+      const owner = ownerOfRun.get(item.runId);
+      if (owner === undefined || stoppedByChange.has(owner)) return false;
+      try {
+        if (deps.gate(() => unchanged() && allowedFiles.has(fileKey(item)))) return true;
+      } catch { /* a draining service cannot authorize more file effects */ }
+      stoppedByChange.add(owner);
+      return false;
+    };
     const removed = await gcControl({ stateDir: store.stateDir, apply: true, olderThanDays: 0, keepLast: 0, now, groupIds: selected, absentRepositories: true, noAgeFloor: true,
+      ...(token === null ? {} : { authorize: authorizeFiles, mayRemove }),
       ...(options.includeUncleaned === true ? { includeUncleaned: true } : {}), ...(deps.repoResolver === undefined ? {} : { repoResolver: deps.repoResolver }) });
     files.push(...removed.removed);
+    registrations.push(...removed.unregistered);
     for (const skip of removed.skipped) holdForFile(held, skip, selected);
     // Then the exclusive artifacts of the groups whose files all went, re-planned under the gate.
     const touchedNow = await runTouchedAt(store.stateDir);
     for (const [runId, at] of runTouched) if (!touchedNow.has(runId)) touchedNow.set(runId, at);
     selected = deps.gate(() => {
+      // A skipped file can make its owner's artifact a new retained reader of another planned group.
+      // Never proceed with the earlier content closure after this kind of partial file stage.
+      const partialFiles = token !== null && (removed.skipped.length > 0 || stoppedByChange.size > 0);
+      if (!unchanged() || partialFiles) {
+        for (const id of selected) if (!held.has(id)) held.set(id, { reason: partialFiles ? "file-stage-partial" : "changed-since-plan" });
+        return new Set<string>();
+      }
+      if (token !== null && first.plan.planned.some(group => selected.has(group.groupId)
+        && group.runs.some(id => ["runs", "workspaces"].some(kind => existsSync(join(`${store.stateDir}.${kind}`, id)))))) {
+        for (const id of selected) if (!held.has(id)) held.set(id, { reason: "file-changed-since-plan" });
+        return new Set<string>();
+      }
       const ok = recheck(selected);
+      if (token !== null && ok.size !== selected.size) {
+        for (const id of selected) if (!held.has(id)) held.set(id, { reason: "file-stage-partial" });
+        return new Set<string>();
+      }
       if (ok.size === 0) return ok;
       const namedBy = new Map<string, Set<string>>();
+      let effectsChanged = false;
       const reclaimed = applyArtifactReclaim(store, { groupIds: ok, olderThanDays: 0, keepLast: 0, now, pinned: deps.pinned, runTouched: touchedNow, namedBy,
-        ...(options.includeUncleaned === true ? { includeUncleaned: true } : {}) });
+        ...(options.includeUncleaned === true ? { includeUncleaned: true } : {}) }, token === null ? undefined : hashes => {
+        effectsChanged = [...hashes].some(([id, hash]) => firstArtifacts.get(id) !== hash);
+        return !effectsChanged;
+      });
       artifacts = reclaimed.removed;
+      if (effectsChanged) for (const id of ok) held.set(id, { reason: "artifact-changed-since-plan" });
       if (reclaimed.scan.incomplete !== null) for (const id of ok) if (!held.has(id)) held.set(id, { reason: "artifact-scan-incomplete", detail: reclaimed.scan.incomplete });
       holdForKeptArtifacts(held, ok, reclaimed.skipped, namedBy);
-      return new Set([...ok].filter((id) => !held.has(id)));
+      if (token !== null && artifacts.length > 0) {
+        try { plannedAt = stamp(); } catch { plannedAt = ""; } // The next step reports partial effects.
+      }
+      const survivors = new Set([...ok].filter((id) => !held.has(id)));
+      if (token !== null && survivors.size !== ok.size) {
+        for (const id of survivors) held.set(id, { reason: "artifact-stage-partial" });
+        return new Set<string>();
+      }
+      return survivors;
     });
   }
   stop();
   // Re-plan under the gate (R2.6) and delete what still qualifies, with the export and the record, in one transaction.
   return deps.gate(() => {
+    if (!unchanged()) {
+      const skipped = [...first.plan.skipped, ...first.plan.planned.map(group => ({ groupId: group.groupId, repoId: group.repoId, reason: "changed-since-plan" }))];
+      return { ...resultOf(false, initialRegistry, first, readOrphanLog(store.db).at(-1) ?? null,
+        { groups: [], files, registrations, artifacts, exportPath: null, rows: {}, skipped }), holdMissing: [] };
+    }
     expectHolds();
     const registry = deps.registry();
     // Review N2: a group this plan would add that the earlier steps did not keep is held, and the plan re-made, so what it
@@ -355,16 +483,16 @@ export async function applyOrphanReclaim(deps: OrphanApplyDeps, options: OrphanG
       groups: groups.map((group) => [group.groupId, group.repoId, group.archivedAt]), held: Object.fromEntries(summarize(skipped).map((s) => [s.reason, s.count])),
       workspaceBytes, runBytes, artifactBytes: artifacts.reduce((sum, item) => sum + item.bytes, 0) };
     if (groups.length === 0) {
-      return { ...resultOf(false, registry, { plan, artifacts: null, files: null }, readOrphanLog(store.db).at(-1) ?? null, { groups: [], files, artifacts, exportPath: null, rows: {}, skipped }), holdMissing: holdMissingOf(store.db, settings.hold) };
+      return { ...resultOf(false, registry, { plan, artifacts: null, files: null }, readOrphanLog(store.db).at(-1) ?? null, { groups: [], files, registrations, artifacts, exportPath: null, rows: {}, skipped }), holdMissing: holdMissingOf(store.db, settings.hold) };
     }
     const keys = orphanKeysOf(groups);
     const deletion = exportAndDeleteOrphanRows(store, keys, now, (exportPath) => {
       entry.exportPath = exportPath;
       writeRecord(store, entry);
     });
-    pruneExports(store.stateDir, now, exportKeepMs(settings.ttlDays));
+    if (token === null) pruneExports(store.stateDir, now, exportKeepMs(settings.ttlDays));
     return { ...resultOf(false, registry, { plan, artifacts: null, files: null }, entry,
-      { groups, files, artifacts, exportPath: deletion.exportPath, rows: deletion.rows, skipped }), holdMissing: holdMissingOf(store.db, settings.hold) };
+      { groups, files, registrations, artifacts, exportPath: deletion.exportPath, rows: deletion.rows, skipped }), holdMissing: holdMissingOf(store.db, settings.hold) };
   });
 }
 

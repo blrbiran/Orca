@@ -18,7 +18,8 @@ export const META_ROWS: CommandDef[] = [
     domain: "gc", action: null,
     summary: "reclaim disk from settled runs in archived groups: <stateDir>.runs/<runId> and <stateDir>.workspaces/<runId>, and with --include-artifacts the stored artifacts only they name; dry run by default",
     positionals: [], flags: [
-      { name: "apply", type: "boolean", summary: "actually delete (default: print what would be removed and how much it would free)" },
+      { name: "apply", type: "boolean", summary: "actually delete (default: print what would be removed and how much it would free). With --orphans, reuse the dry run's --if-plan token" },
+      { name: "if-plan", type: "string", summary: "with --orphans --apply only: require the exact plan shown by a previous preview with the same options and control store" },
       { name: "older-than", type: "integer", summary: "keep runs, and groups whose last run ended, within this many days (default 30; 0 = no age floor)" },
       { name: "keep-last", type: "integer", summary: "keep the newest N runs regardless of age" },
       { name: "include-uncleaned", type: "boolean", summary: "also reclaim runs whose driver never finished its cleanup (marked in the plan; every other guard still holds). Run trees only: it does not touch artifacts" },
@@ -32,7 +33,7 @@ export const META_ROWS: CommandDef[] = [
     ], access: "panel-local",
     mapsTo: { kind: "local", load: async () => (await import("../local/gc.js")).runGc },
     exitCodes: { 0: "the plan ran (dry run, or applied)", 1: "refused here: no control store, or it cannot be read; with --include-artifacts --apply, no panel running (nothing removed)", 2: "--include-artifacts --apply or --orphans --apply: the panel refused (nothing removed)" },
-    examples: ["orca gc", "orca gc --older-than 7 --keep-last 3", "orca gc --apply --group my-group", "orca gc --apply --include-uncleaned --older-than 30", "orca gc --include-artifacts", "orca gc --include-records", "orca gc --include-artifacts --apply", "orca gc --orphans", "orca gc --orphans --apply", "orca gc --json"], format: () => "",
+    examples: ["orca gc", "orca gc --older-than 7 --keep-last 3", "orca gc --apply --group my-group", "orca gc --apply --include-uncleaned --older-than 30", "orca gc --include-artifacts", "orca gc --include-records", "orca gc --include-artifacts --apply", "orca gc --orphans", "orca gc --orphans --apply --if-plan <preview-token>", "orca gc --json"], format: () => "",
   },
   {
     domain: "doctor", action: null, summary: "status's checks plus slower ones (agent CLIs on the service PATH, ~/.orca modes, stale sockets), with one fix line per failure (read-only)",

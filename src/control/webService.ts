@@ -514,12 +514,12 @@ export class WebControlService {
    * #670 orphan GC (spec §4.2): `orca gc --orphans --apply`. The apply keeps only the groups (and #666 rows) the person's
    * dry run listed at the same revision. Review S2: the registry is read inside the serialised section, at every step.
    */
-  async reclaimOrphans(options: import("./orphanGc.js").OrphanGcOptions, expect: ReadonlyArray<{ groupId: string; revision: number }>): Promise<import("./orphanGc.js").OrphanGcResult> {
+  async reclaimOrphans(options: import("./orphanGc.js").OrphanGcOptions, ifPlan: string): Promise<import("./orphanGc.js").OrphanGcResult> {
     return this.serializeGc(async () => {
       const { applyOrphanReclaim } = await import("./orphanGc.js");
       const { publishedArtifactIds } = await import("./archive.js");
       const repoPaths = new Map((this.deps.listRepositories?.() ?? []).map((repo) => [repo.repoId, repo.path] as const));
-      return applyOrphanReclaim({ store: this.store, registry: () => this.deps.orphanRegistry!(), gate: (fn) => this.mutate(fn), pinned: publishedArtifactIds(), repoResolver: (repoId) => repoPaths.get(repoId) ?? null }, options, expect);
+      return applyOrphanReclaim({ store: this.store, registry: () => this.deps.orphanRegistry!(), gate: (fn) => this.mutate(fn), pinned: publishedArtifactIds(), repoResolver: (repoId) => repoPaths.get(repoId) ?? null }, options, ifPlan);
     });
   }
   async reclaimArtifacts(options: import("./artifactReclaim.js").ArtifactReclaimOptions): Promise<import("./artifactReclaim.js").ArtifactReclaimResult> {

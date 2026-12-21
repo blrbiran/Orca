@@ -510,7 +510,12 @@ function planArtifactReclaim(input: ArtifactPlanInput, finishRead?: () => void):
       let by: Hold | null;
       if (spec === undefined || spec.kind === "global") by = { reason: `held-by:${table}` };
       else if (spec.kind === "outbox") by = outboxHold(raw, u, ofRun, ofGroup);
-      else if (table === "commands") by = commandHold(raw, u, ofGroup);
+      else if (table === "commands") {
+        // A scoped orphan pass cannot start reclamation from a receipt with no live group owner.
+        const owner = String(raw.group_id ?? "");
+        if (input.groupIds !== undefined && owner !== "" && (owner.startsWith("@") || !u.groups.has(owner))) continue;
+        by = commandHold(raw, u, ofGroup);
+      }
       else by = ownedHold(spec, raw, ofOwner, table);
       const keys = new Set<string>();
       for (const [column, value] of Object.entries(raw)) {
@@ -583,7 +588,7 @@ function planArtifactReclaim(input: ArtifactPlanInput, finishRead?: () => void):
     // Tester #724: a row whose bytes are already gone protects nothing, whoever names it; every view resolves an absent row
     // as missing evidence, as it does absent bytes (archive.ts evidenceRowState, #723), so the row goes in the plan and
     // doctor's warning about it has an exit. A pinned id is not gone (R2.3): it falls through to `live` below.
-    if (bytesGone(size, id, input.pinned)) { planned.push({ artifactId: id, bytes: 0, dataMissing: true }); hashes.set(id, hash); continue; }
+    if (input.groupIds === undefined && bytesGone(size, id, input.pinned)) { planned.push({ artifactId: id, bytes: 0, dataMissing: true }); hashes.set(id, hash); continue; }
     const by = live.get(id);
     if (by !== undefined) { skipped.push({ artifactId: id, bytes: size.bytes, ...by }); continue; }
     if (!reached.has(id)) { skipped.push({ artifactId: id, bytes: size.bytes, reason: "unreferenced" }); continue; }
@@ -731,8 +736,11 @@ export function removeArtifacts(store: Pick<ControlStore, "db" | "stateDir" | "t
  * The panel's half, called inside its admission gate: re-plan from the store as it is now (synchronously, so no write of
  * this process interleaves), then remove each planned directory and, after them, its row (removeArtifacts).
  */
-export function applyArtifactReclaim(store: ControlStore, input: Omit<ArtifactPlanInput, "db" | "stateDir">): ArtifactReclaimResult {
+export function applyArtifactReclaim(store: ControlStore, input: Omit<ArtifactPlanInput, "db" | "stateDir">, authorize?: (hashes: ReadonlyMap<string, string>) => boolean): ArtifactReclaimResult {
   const plan = planArtifactReclaim({ ...input, db: store.db, stateDir: store.stateDir });
+  if (authorize !== undefined && !authorize(plan.hashes)) {
+    return resultOf(plan, false, [], plan.planned.map(({ artifactId, bytes }) => ({ artifactId, bytes, reason: "changed-since-plan" })));
+  }
   const { removed, failed } = removeArtifacts(store, plan.planned.map((item) => ({ ...item, hash: plan.hashes.get(item.artifactId)! })), { recursive: true });
   return resultOf(plan, false, removed, failed);
 }

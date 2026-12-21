@@ -706,3 +706,7 @@ longer compares registry digests:
 - R5.d **Nits.** Every R3.3 reference in `orphanAuto.ts`/`orphanMeta.ts`/`orphanGc.ts` comments goes. `passes >= 3`
   *bounds* (not guards) a forward clock jump: deletion still needs about two more real days. The doctor's reclaim date
   (`firstSeenAt + TTL`) is now right except when the panel was down for days (it ignores the 3-pass term); no change.
+
+## R6. Correction (2026-12-22, #670): explicit apply requires its reviewed plan
+
+The earlier CLI recomputed the selection on `--apply`, so even a correctly repeated scope could apply to groups absent from the preview. Follow `2026-12-22-orphan-preview-binding-design.md` for the explicit path. The CLI supplies `--if-plan` from an actual preview with the same options; the panel matches its full scoped plan before narrowing it. This replaces the R4.5 acceptance of a legacy destructive request without that token. The compatibility field `fkRepair: []` remains. Automatic TTL reclaim keeps its own internal plan and existing expiry policy; explicit apply does not implicitly prune older exports.

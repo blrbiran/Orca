@@ -65,6 +65,9 @@ export interface GcOptions {
   now?: number;
   /** A group's repoId → its registered path, for runs that recorded no `drive.targetRepo` (the projects file). */
   repoResolver?: (repoId: string) => string | null;
+  /** Explicit orphan reclaim binds the completed discovery before anything is removed. */
+  authorize?: (items: readonly GcItem[], registrations: readonly GcWorktreeEntry[]) => void;
+  mayRemove?: (item: GcItem | GcWorktreeEntry) => boolean;
 }
 
 export interface GcItem { runId: string; kind: "runs" | "workspaces"; path: string; bytes: number; worktree: boolean; uncleaned?: boolean }
@@ -302,11 +305,9 @@ export async function gcControl(options: GcOptions): Promise<GcResult> {
 
   const planned: Plan[] = [];
   const skipped: GcSkip[] = [];
-  const groupOfRun = new Map<string, string>();
-  for (const candidate of candidates) if (candidate.run.groupId !== "") groupOfRun.set(candidate.runId, candidate.run.groupId);
   const groupIdOf = (runId: string): { groupId?: string } => {
-    const groupId = groupOfRun.get(runId);
-    return groupId === undefined ? {} : { groupId };
+    const groupId = runs.get(runId)?.groupId;
+    return groupId === undefined || groupId === "" ? {} : { groupId };
   };
   for (const candidate of candidates) {
     if (candidate.skip !== undefined) { skipped.push({ runId: candidate.runId, path: null, ...groupIdOf(candidate.runId), ...candidate.skip }); continue; }
@@ -370,7 +371,9 @@ export async function gcControl(options: GcOptions): Promise<GcResult> {
       if (plannedRuns.has(entry.runId)) { unregisterPlanned.push({ runId: entry.runId, repo, path: entry.path, orphan: false }); continue; }
       // An orphan: its run directory is gone (one still on disk is a run gc has not reclaimed; its worktree is live).
       if (byName.has(entry.runId) || existsSync(entry.path)) continue;
-      if (options.groupId !== undefined && runs.get(entry.runId)?.groupId !== options.groupId) continue;
+      const owner = runs.get(entry.runId)?.groupId;
+      if (options.groupId !== undefined && owner !== options.groupId) continue;
+      if (options.groupIds !== undefined && (owner === undefined || !options.groupIds.has(owner))) continue;
       unregisterPlanned.push({ runId: entry.runId, repo, path: entry.path, orphan: true });
     }
   }
@@ -379,7 +382,14 @@ export async function gcControl(options: GcOptions): Promise<GcResult> {
   const removed: GcItem[] = [];
   const unregistered: GcWorktreeEntry[] = [];
   if (apply) {
+    options.authorize?.(planned.map(({ item }) => item), unregisterPlanned);
+    const keptNow = (item: GcItem | GcWorktreeEntry): boolean => {
+      if (options.mayRemove?.(item) !== false) return false;
+      skipped.push({ runId: item.runId, path: item.path, ...groupIdOf(item.runId), reason: "changed-since-plan" });
+      return true;
+    };
     for (const plan of planned) {
+      if (keptNow(plan.item)) continue;
       try {
         if (plan.worktreeRepo !== null) {
           // No --force: a dirty worktree's refusal is git's own, and is the skip below (the workspace is kept).
@@ -397,6 +407,7 @@ export async function gcControl(options: GcOptions): Promise<GcResult> {
     for (const entry of unregisterPlanned) {
       // A runs directory that was not removed keeps its worktrees registered (they are still on disk).
       if (!entry.orphan && !removedRuns.has(entry.runId)) continue;
+      if (keptNow(entry)) continue;
       // Without --force, `git worktree remove` deletes a worktree that still exists; only a missing one is unregistered.
       if (existsSync(entry.path)) { skipped.push({ runId: entry.runId, path: entry.path, ...groupIdOf(entry.runId), reason: "worktree-still-present" }); continue; }
       try {
