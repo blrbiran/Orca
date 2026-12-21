@@ -145,7 +145,7 @@ describe("the standalone Orca memory evaluator", () => {
       Buffer.from('{"id":1,"ranked":true,"goal":"'), Buffer.from([0xff]), Buffer.from('","export":{"kind":"unavailable"}}\n'),
     ])],
     ["missing LF", () => JSON.stringify({ id: 1, ranked: false, export: { kind: "unavailable" } })],
-    ["invalid base64", () => frame({ id: 1, ranked: false, export: { kind: "stdout", base64: "???=" } })],
+    ["invalid base64", () => frame({ id: 1, ranked: false, export: { kind: "stdout", base64: "Y?I=" } })],
     ["noncanonical base64", () => frame({ id: 1, ranked: false, export: { kind: "stdout", base64: "YR==" } })],
     ["wrong field type", () => frame({ id: 1, ranked: true, goal: 7, export: { kind: "unavailable" } })],
     ["unknown export field", () => frame({ id: 1, ranked: false, export: { kind: "unavailable", extra: 7 } })],
