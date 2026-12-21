@@ -65,7 +65,22 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-12-18 压缩（协调会话 `c371d66d`）：`3.最新` 原样保留；其下 95 个「3.上一轮」小节（2026-11-14 → 12-18；另有 4 个当时也标作「3.最新」的旧节），以及更早已压过的 3.前几轮、3.0、3.L…3.B、3.A、3.3，合并成 §3.B「仍成立的结论」（按主题，每条带 spec／提交主题行／会话出处）。删去的是过程：门与测试计数、变异清单、付费明细、push／repin／清理请求、worktree 与日志路径、各轮「已本地合入／已推」状态；被后来轮次取代或现查为假的说法不再带下（例：旧 round 删除「阻在不可变回退包」、自动续跑候选 `work/2026-12-17-reusable-capacity-a`、「Board/Requirements 仍用原 reader」、`taskResultPaired` 的固定环境红、ccmem 矛盾审计 700 次／周的旧规模）。压缩时无法廉价核实的保留并标「未现核」。原文：在 `git log --oneline -- docs/handoff/handoff.md` 里找主题行 `docs(handoff): condense section three into topic conclusions and fold old awaiting-human items` 的那一笔，取它的**父提交**里的本文（§十）。§3.1／§3.2 原样保留（只改了指向已删小节的引用），§3.4 只留门的规则。
 
-### 3.最新（2026-12-21 第七轮，会话 `ad3b363e`）—— 测试者台账第六十二轮：任务预期改由仓库历史给出、「超出预期」与成本离群用同一条规则（#718 B1）；ccmem 的 PATH 命令跟随 current，安装不再需要 sudo（#686）
+### 3.最新（2026-12-21 第八轮，会话 `e0f05c56`）—— 测试者台账第六十三轮：退役 LLM 估算步骤、一条历史预测给组定价（#718 B2+）；产品读的读预算进 `npm test`（#646/#716）；测试快照不再遍历 release
+
+- **人裁（本会话）**：全按 agent 建议走（含两处推翻旧裁定：B2 不等测试者跑 B1 就做；`estimates` 表删除）；授权改写判据、必要付费真跑（**本轮未用**）、本地合入、推四仓；`orca auth login` 与 #717/#718 真实 cap 停现场改到下一会话；`test-affected` 的 package.json 选择优化放下一会话（见 §4.0）。
+- **#718 B2+（Orca 已快进 main 并部署）**：spec `2026-12-21-retire-estimate-history-forecast-design.md` rev2（独立复审 rev1：3 阻断 9 应修 7 小，全部采纳，§8），plan 同名；B1 spec §6 追加具名更正。实现由子 agent 分四段（预测／服务端与 CLI／Web 与生成物／迁移），整体独立代码复审 0 阻断 2 应修 7 小，修 8 条（M6 原说法不对，改核正确的不变量；M7 不改：导入时多一次有界历史读，与确认时相同）。
+  - **估算步骤没有了**：任何导入都不再跑估算调用、不写估算行、不排 `budget-estimate` 唤醒；`ESTIMATE_GRANT` 退出默认额度（新组非 token 限额少 30 min／1 attempt／1 session；`legacyCarry`／`stripped` 组 token 限额也少 1M 加 20%）。删了 `orca group estimate`、`orca group apply-estimate`、`src/shared/budgetSuggestions.ts`、估算单次调用目的、估算停泊／重试／修复／超额增长、自动确认条件 7、schedules 规则 8、`estimate-in-flight` 等；面板删了建议列、采用、重新估算、估算列表、组级 estimator 槽。**保留**（spec D2，名字照旧，改名记为 §7 债）：所有单次调用的 `budget-estimate` 工作类型、面板默认 estimator profile／`estimateMode`、操作员级 estimator 偏好（需求澄清用）、`profiles.estimator`、历史 run 的 `phase: "estimate"`、outbox 的 `estimate-*` 记录（可读不写）。服务端仍接受 `proposal-set-agent` 的 `estimator` 槽与 `rolePreviews.estimator`（协议改动，未动）。
+  - **一条预测**（`src/control/costForecast.ts`，`taskForecast`／`forecastNeed`）：确认时冻结的参照多了 `meanTokens`（≥5 个任务才有）；任务预测＝人设的数 → 本组已完成任务（≥3）的均值 → 仓库均值 → 仓库中位数；已超出的按已用两倍；未知用量的任务按已知部分作下界。组需要＝已用＋未完成任务的余量＋handoff 分配＋未用的 goal-review。出现在 `group import` 结果（选上限处）、`proposal show`／`group confirm`／`group show` 的 forecast 行、面板预算编辑器与组页、组视图与卡片的 `forecast` 字段（`expectation.expectedTokens` 语义不变；已完成／归档组的卡片不带 forecast）。上限低于它时 `limitCheck` 提示 `limit-below-forecast`（只提示）。撞组上限时唯一的 `set-limit` 取 `max(requiredLimit, forecastNeed)`，`raiseScope` 说明是「预计完成整组」还是「只让停泊任务继续」。
+  - **迁移 28→29**：释放排队估算的额度（`budgetBalance.ts` `setCommitted`，与 `moveCommitment` 同一规则）、遗留 `budget-estimate` 唤醒标已投递、删估算 spend-cap 阻塞、`DROP TABLE estimates`。**有估算 run 在跑（活跃、阻塞或行状态 running／start-unknown）时拒绝**（`control-migration-refused`，点名组与 run 及阻塞原因，给出结算／停组／回退命令）：在打开库的只读探针里、写快照之前就拒；`orca release use` 切换前也预检，拒绝时不切换、不拍快照、不重启。开发机部署前现查：4 个估算都是 ready、无在跑。
+  - **如实记**：F5 回放（测试者 `blocker-dogfood-20261217-1` 的实测成本、上限 4.5M、参照中位数 1.85M）里人工抬限从只看停泊任务时的 12 次降到 3 次，没到计划的「≤2」；拿到同组已完成任务均值后最多再抬一次（spec 性质成立）。原因是尾部任务 12.7M 远高于仓库中位数。参照只采 `done` 任务、偏低（spec §7 债）。
+- **#646/#716（Orca 已快进 main）**：`tests/panel/readBudgets.test.ts` 用真实读路由、生产成员索引模式量产品实际轮询的读并进 `npm test`；删 `scripts/check-read-budgets.mts`（只在 `npm run gate` 跑、量的是产品不用的 `/summary`）。open-groups／overview／work-health-v2 在 12 与 60 个归档组时 SQL 与组体解析相同；单项目 group-history／task-history 一页在 12 或 36 个本项目归档组外加 24 个排在前面的他项目归档组时 SQL 相同（#716）。现测：生产模式 open-groups 4 与 120 个归档组都是 64 条 SQL，旧全量模式 61→177。`group-list-current` 仍逐组现读（有意：清单不信可能过期的投影），开发机 0.22 s，未改。变异 3 条全红。
+- **测试快照（Orca 已快进 main）**：`tests/setup/relocateUserData.ts` 的 Rule 17 快照对 `panel/releases` 只记顶层条目（release 只读不再写，#725）。开发机 `~/.orca` 105,314 个文件里 99,559 个在 releases 下，一次快照 2.0–3.0 s → 24–44 ms（各 3 次，负载约 26）；此前负载高时 afterAll 60 s 超时让大批「断言全绿」的文件报红（本轮一次门 149 个、一次延后 60 个）。
+- **门**：读预算分支 `--base main` exit 1 只有钩子超时、0 断言红 → `--rerun-failed` 149/149（**重跑**）；延后 473 个直接跑 413 过、60 钩子超时 → 重跑 57+3 全过（**重跑**）。快照分支门 exit 0（571 文件），延后 651 直接跑 650 过、1 个 `groupAcceptanceJudged` driver 等待超时（负载 18）单跑 4/4（**重跑**）。预测分支：第一次门 exit 0（root 117、web 231），延后 608 直接跑 608/608；复审修复后门 exit 1：`controlPollPerformance` 2 红（M3 修复让摘要解码了不该碰的 run，**真回归**，改为只解码计划任务的 run 后过）；再跑门 exit 0（root 647 文件 5,464 过 9 跳、web 231 文件 1,916 过），延后 90 直接跑 90/90。三支都是快进，合入后树与验过的提交相同，沿用门结果。变异：预测 22 条、服务端 8 条、Web/迁移 13 条、复审修复各条，均在 clone 副本里打红，还原后 diff 0 字节。
+- **面板**：`npm run build` → `orca release build`（`2af21d6a4550-2026-12-21T09-46-01-823Z`，与上一个共享 6569 文件 162.3M）→ `orca release use --artifact newest`（快照 `control-2026-12-21T09-46-15-979Z.snapshot`，自己重启到 pid 66249）。previous `3a83bde82081-…`。`orca status`：schema 29、除 `work`（真实组在等人）外全 ok；`group show` 读回旧组「no history in this repository yet」。回退：`orca release use --artifact previous`（恢复迁移前快照）。
+- **事故（如实记）**：①写 T1 检查点时把完整的门命令写进了草稿的 `measure`，检查点工具真的在主检出上跑了一遍门（exit 0），与别的门叠加把负载推到 70+；`measure` 只放轻量命令。②读预算分支的门在跑时改了检出（修 fixture），那次门作废重跑。
+- **worktree**：本轮三支 Orca 分支均已合入，不带 force 删除，分支 `-d`。clone 副本在会话 scratchpad。
+
+### 3.上一轮（2026-12-21 第七轮，会话 `ad3b363e`）—— 测试者台账第六十二轮：任务预期改由仓库历史给出、「超出预期」与成本离群用同一条规则（#718 B1）；ccmem 的 PATH 命令跟随 current，安装不再需要 sudo（#686）
 
 - **人裁（本会话）**：全按 agent 建议走；授权改写判据、必要付费真跑（**本轮未用**；#717/#718 真实现场改到下一会话，需人先 `orca auth login`）、本地合入、推四仓。
 - **#718 方向（agent 提出，人同意）**：LLM 给的每任务 token 估算没有信号——测试者 `views-dogfood-20261218-1` 6 个任务 Spearman −0.03（实际/估算 5–30×），开发机 4 组 11 个任务 −0.13（只读 SQL 现算）；按历史中位数作预期反而更准。人原先裁的「按账本校准、LLM 只判相对大小」被数据否定，改为 B1；B2（整体退役估算步骤，约 1,200 行 `estimate*` 模块）写进 spec §6、待人在测试者跑过 B1 一轮后再裁。
@@ -81,22 +96,11 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 - **未做（下一会话）**：#717/#718 真实 cap 停现场（要人先 `orca auth login`，约 2M token 的小 fan-out 组，一次验 #717、#718 与 B1）。B2 待裁。
 - **worktree**：Orca、ccmem 各一支，均已合入，不带 force 删除，分支 `-d`。门、变异、合后门的 clone 在会话 scratchpad。
 
-### 3.上一轮（2026-12-20 第六轮，会话 `63ee0d51`）—— 测试者台账第六十轮：命令行与面板的版本差被点名、部署一条命令（#646 根因）；#709 帮助文本
+### 3.上一轮（2026-12-20 第六轮，会话 `63ee0d51`）—— 已压成结论（2026-12-21 第八轮，会话 `e0f05c56`；原文取本次提交的父提交）
 
-- **人裁（本会话）**：全按 agent 建议走；授权改写判据、必要付费真跑（**本轮未用**）、本地合入、推四仓。
-- **方向（agent 提出，人同意；实现前经独立复审改向）**：#646 剩下的 `/summary` 是「命令行（检出，`npm link`）与面板（release）是两个版本」的后果——命令行为「较旧面板」留了约 9 处 `route-not-found` 时回退到 `/summary` 或逐组遍历的路径，测试者因此一直量到 1 MB。rev1 提出「`orca` 命令直接跑当前 release」，独立复审给出 3 个阻断（旧 release 不认识委派、ccmem/ccloop 的水位 hook 在 release 里没有 `tsx`/`src`、「检出」会被混成两种意思），rev2 撤回：**`orca` 仍是检出；版本差要短、要被点名、一条命令可修**。
-- **Orca 已快进 main**（spec／plan `2026-12-20-one-installed-build-design.md`，两轮独立复审：rev1 3 阻断 9 应修 4 小，rev2 0 阻断 6 应修 4 小，全部采纳，记录在 spec §8/§9）：
-  - `orca release use`：面板在跑、且跑的不是目标 release 时，用**目标 release 自己的** `dist/cli.js panel restart` 子进程重启（输出走 stderr，`--json` 带 `restart` 字段，失败 exit 1 并给 `orca panel restart`）；面板停着就不启动；`--no-restart` 只切换。新增 `--artifact newest`。**部署＝`npm run build && orca release build && orca release use --artifact newest`**。
-  - 命令行删掉全部「较旧面板」回退（`group-ids`／`resolve-ids`／group revision／`runs/:id`／`runs/:id/group`／`group-list`／`group-list-current`／status 的 V1 与 summary 路径）。面板缺路由时保留它的 404 与 exit 2，并在命令行自己的 session read 里加一句「the panel runs a different Orca build than this command -- orca status names both」（raw `control get`、MCP 不加）。`group list --full` 删除；面板 `GET /api/control/work-health`（V1）删除；doctor 与 status 同读 `work-health-v2`（doctor 的 panel 行改为 `N current groups; history not checked`）。
-  - `identifyPanel`（`panel status`、install/restart 每 200 ms 的确认轮询）改读 `GET health`，不再读 `/summary`；旧面板的 route-not-found 算「在答」。
-  - `orca status`：选了 release 时按 `dist/build-info.json` 的 `treeSha256` 比检出与 release（不比 builtAt），不同就 `warn service-code: this checkout's build … is not deployed` 并给部署命令；Web 检查在 release 模式下的修法也改成部署。
-  - Web：删 `OPEN_READ=false` 与 `scopedTasksHistory=false` 两条生产从不走的路径（`fetchControlSummary`、`summary` reducer 事件、Tasks 旧 group-history 遍历）；共享的 group-history 遍历测试改从 Board 驱动，reducer 与轮询测试改用 `/open-groups`。
-  - **产品路径不再读 `/summary`**；它留作测试的完整状态读（43 个测试文件）。命令测试的假面板（`tests/commands/fixtures/fakePanel.ts`）按真面板语义从 canned summary 回答这些窄读路由。
-  - #709 判据 4：`orca dev checkpoint write` 的帮助与生成文档改为「写入 `<git common dir>/orca/checkpoints`，不提交」。
-- **门**：#709 分支 `--base main` exit 0（10 文件 56 过），延后 1 文件直接跑 3/3。#646 分支 `--base main` exit 1：2 红（假面板模拟层，修后 88/88）；延后 44 文件直接跑 6 红 → 4 个夹具缺口修后 85/85，`servicePanel` 2 红在负载 35–41 下、单跑 7/7（**重跑，不是门**）。合入后 `git clone --local` 的 main `npm ci` 后 `--base 89d5c59b1` exit 0（选 308：root 1,800 过 2 跳、web 1,063 过），延后 3 文件都在合前直接跑过。变异 8 条全红（clone 副本，还原后 diff 0）。真 launchd：`ORCA_SERVICE_REAL=1 npx vitest run tests/service/realSmoke.test.ts` 2/2（A→B→previous 都由 `release use` 自己重启）。
-- **面板（新流程）**：`npm run build` → `orca release build`（与上一个共享 6623 文件 164.6M）→ `orca release use --artifact newest`（快照 `control-2026-12-20T13-51-10-372Z.snapshot`，自己重启到 pid 7701）。运行制品 `9df9743adba7-2026-12-20T13-50-53-744Z`，previous `d75ca5c0a33a-…`，schema 28 无变更。部署前 `orca status` 报 `this checkout's build 9df9743adba7 is not deployed`，部署后除 `work`（真实组在等人）外全 ok。
-- **事故（如实记）**：#709 的变异第一次直接在 worktree 里做，用 `git checkout` 还原时连修复一起还原了；重打修复后，之后的变异都在 `git clone --local` 副本里做（Rule 15）。
-- **worktree**：两支都已合入，不带 force 删除，分支 `-d`。门、变异、合后门的 clone 在会话 scratchpad。
+- 命令行（检出，`npm link`）与面板（release）是两个版本：命令行不再为「较旧面板」留回退，面板缺路由时报「the panel runs a different Orca build」；`orca status` 按 `dist/build-info.json` 的 `treeSha256` 比检出与 release，不同就给部署命令。部署＝`npm run build && orca release build && orca release use --artifact newest`（`release use` 用目标 release 自己的 `panel restart` 重启在跑的面板；`--no-restart` 只切换）。spec `2026-12-20-one-installed-build-design.md`。
+- 产品路径不读 `/summary`（只留作测试的完整状态读）；`group list --full` 与 V1 `work-health` 已删。`identifyPanel` 读 `GET health`。
+- 教训：变异只在 `git clone --local` 副本里做（那轮在 worktree 里用 `git checkout` 还原时连修复一起还原了）。
 
 ### 3.上一轮（2026-12-20 第五轮，会话 `26f94fae`）—— 已压成结论（2026-12-21 第七轮，会话 `ad3b363e`；原文取本次提交的父提交）
 
@@ -285,7 +289,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 - **#648**：`status`／`group list` 文本或 `--fields` JSON 走 socket-only 紧凑投影、复用 V1 校验；只有老端 `404 route-not-found` 回退一次；截断回复明确报错。（`feat(cli): compact group list responses over the control socket (#648)`、`fix(control): keep work health socket-only and reject truncated replies (#648)`）
 - **opt-in 路由**：`/open-groups` 含 `removedGroupIds` 与损坏 mark 诊断；`/group-history` 是 BINARY keyset、每页 ≤128 组＋1 lookahead。open 增量游标 `(epoch, generation, changeSeq)`，generation 取 `PRAGMA data_version`（`src/control/openCursor.ts`）；Web 2 s tick 读 `/open-groups`，开关 `OPEN_READ`（`web/src/controlState.ts`，现 true）（spec `2026-12-08-open-group-deltas-design.md`）。陷阱：`archiveGroup.ts` 会标记 body 未改的来源组、`recordPrune.ts` 可更新 canonical snapshot ⇒ 不能把 `projectionSeq` 当全部诊断的水位；不能拿全局 `changeSeq` 与组 `projectionSeq` 比（未现核）。
 - **membership 索引**：设置 `orchestrationSettings.membershipIndex`（缺省开，显式 off／读不出算关；`orca orchestration set --membership-index on|off`）；health 的 `membershipRead` 报 tri-state `configured` 与当前生效的 `readMode`（#671：每次读现读设置，改设置不需重启，`restartRequired` 已删）；关掉后 dirty 每组最多一行，重新打开时排空；退出走离线 `orca control membership-exit`（默认预览，`--apply` 只在 rollback-journal 库、服务锁内单事务）。旧 GC 会把未知表上的组判为 held（`docs/research/2026-12-05-membership-rollback-results.md`）。
-- **读路径去平方**：请求级只读 memo `src/control/readScope.ts`（写事务 BEGIN 前丢作用域；`readScope` 必须保持零依赖叶子）；`scripts/check-read-budgets.mts` 按 SQL 次数／JSON parse 次数钉 detail／summary／health 不随历史增长（`npm run gate` 末段）；`readConfirmedTaskExecution` 每次同步读只验一次组；`/api/control/health` 是有界读。
+- **读路径去平方**：请求级只读 memo `src/control/readScope.ts`（写事务 BEGIN 前丢作用域；`readScope` 必须保持零依赖叶子）；读预算现在是 `tests/panel/readBudgets.test.ts`（随 `npm test`，按 SQL 次数／组体解析次数钉 detail、acceptance、health 与产品实际轮询的 open-groups／overview／work-health-v2／history 页不随历史增长；2026-12-21 会话 `e0f05c56` 取代 `scripts/check-read-budgets.mts`）；`readConfirmedTaskExecution` 每次同步读只验一次组；`/api/control/health` 是有界读。
 - **#645**：group body 写入与投影失效同事务；debug 组开／结算同事务更新自身与来源组投影；savepoint 回滚后投影登记保留。
 - **#672/#674**：pump 两次扫描排除已保留的终态组（`perf(control): exclude retained terminal groups from two pump scans (#672 #674)`）；bench 量真实 `projectTargets`。**#649**：driver `SCAN runs` 当时判不必加索引；预览与旧 round 执行拆开；生产 pump 已提取；close 时退役并排空 runtime pump；混合访问次序冻结。pump 修复只覆盖 runtime pump，完整请求所有权等另证（spec `2026-12-05-panel-lifecycle-ownership-design.md`，未现核后续）。**#650**：`IS NOT NULL` 要稀疏部分索引，多数行满足的 `IS NULL` 加索引也不会有界。
 - **schema 28** 给 `outbox`／`scheduler_wakes` 加 `WHERE delivered=0` 部分索引（判据看查询计划，不看墙钟）；读路径部分索引在 `migrations.ts` `readPathIndexes`，开库时幂等创建。
@@ -492,7 +496,9 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 ### 4.0 接手顺序（2026-12-10 会话 `c6ce913e` 的最新状态以 §3.最新为准）
 
-**当前入口（2026-12-21 第七轮，会话 `ad3b363e`）**：先看 §3.最新。待人的事见 §八 第一条。下一步建议：①人先 `orca auth login`，然后跑一个约 2M token 的小 fan-out 组（组上限设紧），一次读回 #717 自动续跑、#718 组级一次抬限与 B1 的新预期／离群标记（这次人已同意必要付费真跑，下一会话需重新确认）；②测试者按本轮转发意见复测或改判（#686 无 sudo `ccmem install`、#718 新判据、#646/#716 改成 curl 量窄读、#670/#696 关闭、#697/#699/#700/#701 改延后）；③12-22 之后 `orca status --disk` 的 releases 应明显下降（#725）；④12-26 之后 ccmem S1 观察周报告（#698/#742/#743）；⑤B2（退役估算步骤）待人在测试者跑过 B1 一轮后裁，spec `2026-12-21-task-cost-reference-design.md` §6。
+**当前入口（2026-12-21 第八轮，会话 `e0f05c56`）**：先看 §3.最新。待人的事见 §八 第一条。下一步建议：①人先 `orca auth login`，然后跑一个约 2M token 的小 fan-out 组（组上限设得比 forecast 低），一次读回 #717 自动续跑、组级一次抬限、新的 `forecastNeed`／`raiseScope` 与 `limit-below-forecast`（付费需重新确认）；②`scripts/test-affected.mjs` 把整个 `package.json` 当全局输入，只改脚本行也全选（本轮 473 个慢文件进延后、直接跑 52 分钟）：改为只在依赖相关字段（dependencies／devDependencies／overrides／engines 等）变化时全选，用「只改脚本」与「改依赖」两种 diff 比选中数验收（人同意放这一会话做）；③测试者按本轮转发意见复测或改判（#718 新判据、#646/#716/#670 关闭、#648 改已修、#743 待 S1 数据）；④12-22 之后读 `orca status --disk` 的 releases（#725）；⑤12-26 之后 ccmem S1 观察周报告（#698/#742/#743）。
+
+**历史入口（2026-12-21 第七轮，会话 `ad3b363e`）**：先看 §3.最新。待人的事见 §八 第一条。下一步建议：①人先 `orca auth login`，然后跑一个约 2M token 的小 fan-out 组（组上限设紧），一次读回 #717 自动续跑、#718 组级一次抬限与 B1 的新预期／离群标记（这次人已同意必要付费真跑，下一会话需重新确认）；②测试者按本轮转发意见复测或改判（#686 无 sudo `ccmem install`、#718 新判据、#646/#716 改成 curl 量窄读、#670/#696 关闭、#697/#699/#700/#701 改延后）；③12-22 之后 `orca status --disk` 的 releases 应明显下降（#725）；④12-26 之后 ccmem S1 观察周报告（#698/#742/#743）；⑤B2（退役估算步骤）待人在测试者跑过 B1 一轮后裁，spec `2026-12-21-task-cost-reference-design.md` §6。
 
 **历史入口（2026-12-20 第六轮，会话 `63ee0d51`）**：先看 §3.最新。待人的事见 §八 第一条。下一步建议：①测试者按本轮转发意见复测或改判（#646 判据改写、#709 帮助、#626/#629 拉 syncskill 新代码复跑、#670/#725 现读）；②部署现在是 `npm run build && orca release build && orca release use --artifact newest`，`release use` 会自己重启面板；③人一次 `sudo ln` 后 `ccmem install`＋Codex `/hooks` 重新批准；④12-22～12-23 之后 `orca status --disk` 的 releases 应明显下降（旧整份拷贝过 3 天窗口；新 release 只独占约 3–19 个文件）；⑤#717/#718 要人先 `orca auth login`；⑥ccmem S1 观察周 12-26 后出报告（S2 apply、#698/#742/#743）；⑦#718 的估算偏低（实际/估算 12.5×）要按本机账本校准，需要测试者先导出「估算对实际」数据再写 spec。
 
@@ -734,6 +740,12 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-12-18 压缩（会话 `c371d66d`）：000 条原样；更早各条（00、00a、0、0a、1 …）只留仍未了结的，合并成下面的 00 条与编号 2–14（编号沿用旧文，删掉的号不补）。各轮 push 请求均已了结（2026-12-18 四仓本地 main＝`origin/main`），三个泄露密钥已轮换。更早两次压缩（2026-11-11、10-18）删过的见 git 历史。
 
+00000000000000000. **会话 `e0f05c56`（2026-12-21 第八轮）待人**：
+   - **下一会话要人先做**：`orca auth login`（person token 12-17 过期），之后 agent 才能做 #717/#718 的真实 cap 停现场（约 2M token，付费需再确认）。
+   - **知情**：①LLM 估算步骤已整体退役（`orca group estimate`／`apply-estimate` 不再存在），控制库 schema 29 已删 `estimates` 表；有估算在跑时 `orca release use` 会拒绝切换并点名。②组的预计花费现在由 forecast 行给出（导入、proposal show、group confirm、group show、面板），撞上限时给的那条 `set-limit` 取「完成整组的预计」与「让停泊任务继续的最小值」的较大者。③面板与 CLI 实际轮询的读现在由 `npm test` 里的读预算门保证不随归档组增长。
+   - **待人裁（可选）**：「estimator」相关名字（默认 profile、`--estimator-profile`、`estimateMode`、`budget-estimate` 工作类型、`profiles.estimator`）是否另做一次改名（spec §7 债；需配置／参数别名期）。
+   - **仍待人**：Codex `/hooks` 重新批准 ccmem hook；三支旧分支 `branch -D`（`fix/1219-settings-patch`、`fix/1219-store-hygiene`、`fix/724-artifact-row-repair`）。
+   - **转给测试者的意见**已在会话结尾给人。
 0000000000000000. **会话 `ad3b363e`（2026-12-21 第七轮）待人**：
    - **下一会话要人先做**：`orca auth login`（person token 12-17 过期），之后 agent 才能做 #717/#718 的真实 cap 停现场（约 2M token，下一会话再确认付费）。
    - **知情**：①任务的 token 预期不再来自 LLM 估算，改为确认时冻结的本仓历史中位数（≥1M），没有历史就没有预期也没有暂停线；「超出预期」与 Problems 的成本离群同一条规则，3× 才标（人设的数按 1×）。②ccmem 的 `/usr/local/bin/ccmem` 不用再 sudo 改：PATH 上的 ccmem 自动跟随 current；开发机已无 sudo 跑过 `ccmem install`，六个面都经过 current。

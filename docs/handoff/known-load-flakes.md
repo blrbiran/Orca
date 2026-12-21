@@ -232,6 +232,7 @@ web 测试默认超时现为 15 s（`web/vite.config.ts`），上表 web 两条�
 | Orca › `tests/control/handoffE2E.test.ts`（`afterAll` hook 10 s 超时；H2 wait timed out；H5 `['collected','collected']`）、`multiDirLandingD`「swaps nothing…」(`'C'` vs `'D'`) | 负载 20–60 时红；单跑 18/18 绿 |
 | Orca › `driverReconcile`／`driverReconcileN`（`ENOTEMPTY`、deadline）、`multiDirDue`、`schedulerBridge`（30 s）、`panel/chainsApi` C1（500）、`flow/startForm`（timeout／`fetch failed`／ECONNRESET）、`taskResultPaired`（revision） | 负载 28–150 时红；单跑两边全绿；`startForm` 在未改动 main 的 fresh clone 上也红过 |
 | Orca › `tests/setup/relocateUserData.ts` 报真实 `~/.orca` 被写 | **不是测试写的**：是 7777 的 launchd 服务在跑时自己写 `control.sqlite`／日志；持有者 pid 可查（`lsof`） |
+| Orca › `tests/setup/relocateUserData.ts` 的 afterAll `Hook timed out in 60000ms`（断言全绿、整文件报红） | **已修**（2026-12-21 会话 `e0f05c56`，`test(setup): the Rule 17 snapshot records built releases by their top-level entries`）：快照曾逐个遍历只读的 `panel/releases`（开发机约 10 万个文件，一次 2–3 s），负载高时超时；现在只记顶层条目（24–44 ms）。若再出现，先看 `~/.orca` 里是否又有别的大目录被逐个遍历 |
 | ccloop › `savedResultRecovery.native`（`ENOTEMPTY`、worker did not seal、30 s）、`phasesCompleted`、`setupRunLoop` continuation、`endToEnd`、`ompPhase` grandchild、`cli`／`endToEnd`（main clone 软链依赖时两边都挂） | 负载 40–110；与未改动 main clone 交替单跑，两边同形 |
 | Orca › `tests/control/criteriaBaseRun.test.ts`「a restart while the re-run is in flight restores the workspace and runs it again」(`blocked` vs `landed`) | **新形状 n＝1**：repin 门全量负载约 20 时红；新旧 ccloop pin 交替单跑 4/4 绿 |
 
