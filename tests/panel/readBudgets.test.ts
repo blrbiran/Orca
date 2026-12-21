@@ -98,7 +98,8 @@ describe("read budgets: what the panel and the CLI poll never grows with archive
   let few: Served, many: Served;
   beforeAll(async () => {
     // `few` has a page's worth of this repository's archived groups; `many` has three times that, and another
-    // repository's archived groups newer than all of them -- the ones a "repo" history page walks past first (#716).
+    // repository's archived groups whose ids sort before all of them -- history pages walk groups in id order, so a "repo"
+    // page passes those first (#716).
     few = await serve(await fixtureOf({ liveGroups: 2, archivedGroups: 12, tasksPerGroup: 5, now: 1791518400000 }));
     many = await serve(await fixtureOf({ liveGroups: 2, archivedGroups: 36, otherRepoArchivedGroups: 24, tasksPerGroup: 5, now: 1791518400000 }));
   }, 120_000);
