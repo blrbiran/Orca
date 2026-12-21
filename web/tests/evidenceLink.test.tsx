@@ -55,7 +55,7 @@ const view: GroupViewV1 = { ...GROUP_VIEW_DEFAULTS,
   allocations: [{ ownerKind: "task", ownerId: "a", bucket: "work", state: "active", amount: amount(3_000_000), fieldProvenance: provenance }],
   // Seam B (human ruling 2026-09-24, named under ruling 88): targetVersion is one positive safe integer from plan to wire.
   workItems: [{ ...WORK_ITEM_DEFAULTS, taskId: "a", status: "active", dependencyTaskIds: [], targetVersion: 1, configHash: "d".repeat(64), originalContractHash: "e".repeat(64), derivedContractHash: "f".repeat(64), currentRunId: RUN, pendingRunId: null, lineageRunIds: [RUN] }],
-  estimates: [],
+  
   runs: [{ ...RUN_DEFAULTS, runId: RUN, taskId: "a", estimateId: null, generation: 1, state: "running", phase: "work", claimOrdinal: 1, providerAttemptOrdinal: 1, profile: { profileId: "all", profileHash: "b".repeat(64) }, used: amount(1_000_000), remaining: amount(2_000_000), failureCode: null, evidenceIds: ["ev-1"] }],
   checkpoints: [], handoffRequests: [], stop: null,
   recoveryBlockers: [{ scope: "run", code: "attempt-outcome-unknown", runId: RUN, evidenceIds: ["ev-1"] }],

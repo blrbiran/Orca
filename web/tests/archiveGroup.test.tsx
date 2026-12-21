@@ -105,7 +105,7 @@ describe("archiving from the group view (spec §6.3)", () => {
   });
 });
 
-// Final review M1: archive-group refuses (archiveGroup.ts refuseArchive) while an estimate call runs, while a stop other
+// Final review M1: archive-group refuses (archiveGroup.ts refuseArchive) while a stop other
 // than a pause has not settled into handoff-complete or handoff-partial, while an integration conflict is being resolved,
 // and while any run is active. Each case below is one of those guards; the button is offered only where none applies.
 describe("Archive group is offered only where the server accepts archive-group (final review M1)", () => {
@@ -120,8 +120,6 @@ describe("Archive group is offered only where the server accepts archive-group (
     const base = view([]);
     return { ...base, stop: { mode, state, frozenRunIds: [], acceptedAt: null, deadlineAt: null }, summary: { ...base.summary, stopMode: mode, stopState: state } };
   };
-  const estimate = (state: GroupViewV1["estimates"][number]["state"]): GroupViewV1["estimates"][number] =>
-    ({ estimateId: "est-1", estimateVersion: 1, state, profile: { profileId: "all", profileHash: "b".repeat(64) }, mode: "soft", requestHash: null, outputHash: null, output: null, reasonCode: null });
   const integration = (state: NonNullable<GroupViewV1["integration"]>["state"]): NonNullable<GroupViewV1["integration"]> =>
     ({ scheme: { delivery: "push-branch", trigger: "task", target: "main", remote: "origin" }, schemeHash: "h", frozen: true, state, reason: null, lastIntegrated: null, integratedCommit: null, pr: null });
 
@@ -130,12 +128,6 @@ describe("Archive group is offered only where the server accepts archive-group (
     expect(offered(view([], [run({ state: "landed" })]))).toBe(false);
     expect(offered(view([], [run({ state: "blocked", blockedReason: "terminal:failed", outcome: "failed", stopReason: "Error: x" })]))).toBe(false);
     expect(offered(view([], [run({ state: "settled-unrecoverable" }), run({ runId: "run-b", state: "settled-failed" }), run({ runId: "run-c", state: "failed-before-provider" })]))).toBe(true);
-  });
-
-  it("hides it while an estimate call is running or its start is unknown", () => {
-    expect(offered({ ...view([]), estimates: [estimate("running")] })).toBe(false);
-    expect(offered({ ...view([]), estimates: [estimate("start-unknown")] })).toBe(false);
-    expect(offered({ ...view([]), estimates: [estimate("ready")] })).toBe(true);
   });
 
   it("hides it while a handoff or shutdown stop is still settling or unresolved, and offers it once it settled completely or partially", () => {
@@ -179,14 +171,9 @@ describe("the group detail's order (spec §6.5)", () => {
   });
 });
 
-// A group that is still being set up carries every editor the page has: the budget (with a model's suggestions and an edit
-// in hand), the agent selection, the loop plan, labels, and an integration in conflict. Archived, none of them acts.
+// A group that is still being set up carries every editor the page has: the budget (with an edit in hand), the agent selection, the loop plan, labels, and an integration in conflict. Archived, none of them acts.
 const human = { provenance: "human", estimateId: null } as const;
 const provenance = { tokens: human, activeMs: human, attempts: human, sessions: human };
-const SUGGESTION = {
-  schema: "budget-estimate-v1" as const, planHash: "a".repeat(64), goalReviewReserve: amount(15), groupRationale: "small",
-  tasks: [{ taskId: "a", complexity: "M" as const, confidence: "high" as const, work: { tokens: 3_000, activeMs: 45_000, attempts: 2, sessions: 1 }, handoff: amount(30), rationale: "r", assumptions: [] }],
-};
 const AGENTS: AgentsViewV1 = { schema: "orca-agents-view-v1", installations: [{ id: "claude", kind: "claude", defaults: { model: "m", contextWindow: "agent-default" }, contextOptions: ["agent-default"], version: "1" }] };
 const claude = { agent: "claude", model: "m", contextWindow: "agent-default" } as const;
 const PREVIEW: AgentSelectionPreviewV1 = {
@@ -206,7 +193,6 @@ const setup = (): GroupViewV1 => {
       { ownerKind: "task", ownerId: "a", bucket: "work", state: "draft-encumbered", amount: amount(2_000), fieldProvenance: provenance },
       { ownerKind: "task", ownerId: "a", bucket: "handoff", state: "draft-encumbered", amount: amount(20), fieldProvenance: provenance },
     ],
-    estimates: [{ estimateId: "est-1", estimateVersion: 1, state: "ready", profile: { profileId: "all", profileHash: "b".repeat(64) }, mode: "soft", requestHash: "c".repeat(64), outputHash: "d".repeat(64), output: SUGGESTION, reasonCode: null }],
     integration: { scheme: { delivery: "push-branch", trigger: "task", target: "main", remote: "origin" }, schemeHash: "h", frozen: true, state: "conflict", reason: null, lastIntegrated: null, integratedCommit: null, pr: null },
   };
 };
@@ -222,7 +208,7 @@ describe("an archived group takes no edit anywhere on the page (spec §6.3)", ()
     fireEvent.click(screen.getAllByRole("button", { name: "a" })[0]!);
     const names = allRegionActions();
     for (const expected of [
-      /^use \d+ for/, /^Apply row/, /^Apply all/, /^Set limit/, /^Save proposal/, /^Re-estimate/, /^Confirm task plan/, /^Save integration/, /^Retry integration/, /^Resolve with an agent/,
+      /^Set limit/, /^Save proposal/, /^Confirm task plan/, /^Save integration/, /^Retry integration/, /^Resolve with an agent/,
       /^Re-read agent/, /^Set group worker agent/, /^Set agent for task a/, /^Change plan/, /^Remove x/, /^Restore plan labels/,
     ]) {
       expect(names.some((name) => expected.test(name)), String(expected)).toBe(true);

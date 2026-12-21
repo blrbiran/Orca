@@ -30,7 +30,7 @@ const view: GroupViewV1 = { ...GROUP_VIEW_DEFAULTS,
   ledger: { groupLimit: amount(9_000), used: amount(0), committedRemaining: amount(3_000), explicitUnallocatedReserve: amount(6_000), budgetDeficit: { tokens: 0, activeMs: 0, attempts: 0, sessions: 0 }, usageUnknown: false, unmeteredRuns: 0 },
   allocations: [{ ownerKind: "task", ownerId: "a", bucket: "work", state: "draft-encumbered", amount: amount(3_000), fieldProvenance: provenance }],
   workItems: [{ ...WORK_ITEM_DEFAULTS, taskId: "a", status: "draft", dependencyTaskIds: [], targetVersion: 1, configHash: null, originalContractHash: "e".repeat(64), derivedContractHash: null, currentRunId: null, pendingRunId: null, lineageRunIds: [] }],
-  estimates: [], runs: [], checkpoints: [], handoffRequests: [], stop: null, recoveryBlockers: [], recentCommandIds: [],
+  runs: [], checkpoints: [], handoffRequests: [], stop: null, recoveryBlockers: [], recentCommandIds: [],
 };
 
 afterEach(cleanup);

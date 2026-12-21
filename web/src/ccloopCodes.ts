@@ -43,16 +43,16 @@ export function peerExitReason(rest: string): { code: string; detail: string } {
 }
 
 const ESTIMATOR_REJECTED = "agent-selection-rejected:estimator:";
-const CALL_FAILED = "estimate-call-failed:";
-/** An estimate's reason that carries a ccloop code (§4.3 estimator slot, §4.5 failed call); null for any other, and null when the words would only repeat the code shown beside them. */
-export function explainEstimateReason(reasonCode: string): string | null {
-  if (reasonCode.startsWith(ESTIMATOR_REJECTED)) {
-    // Issue #73: requirement open writes a failed probe's ccloop stderr after the code (`<code>: <detail>`).
-    const { code, detail } = codeAndDetail(reasonCode.slice(ESTIMATOR_REJECTED.length));
-    return explainBesideCode(code) === null ? null : explainCcloopCode(code, detail);
-  }
-  if (reasonCode.startsWith(CALL_FAILED)) return explainBesideCode(reasonCode.slice(CALL_FAILED.length));
-  return null;
+/**
+ * Issue #73: requirement open's refused estimator selection that carries a ccloop code (§4.3 estimator slot), explained
+ * with the failed probe's detail; null for any other reason, and null when the words would only repeat the code shown
+ * beside them. (The retired estimate step's `estimate-call-failed:` reasons left with it, spec 2026-12-21 D1.)
+ */
+export function explainEstimatorRejection(reasonCode: string): string | null {
+  if (!reasonCode.startsWith(ESTIMATOR_REJECTED)) return null;
+  // Issue #73: requirement open writes a failed probe's ccloop stderr after the code (`<code>: <detail>`).
+  const { code, detail } = codeAndDetail(reasonCode.slice(ESTIMATOR_REJECTED.length));
+  return explainBesideCode(code) === null ? null : explainCcloopCode(code, detail);
 }
 
 /** src/control/estimatorCompatibility.ts EstimatorCompatibilityReason: the codes Orca's own estimator check refuses with. */

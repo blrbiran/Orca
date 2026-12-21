@@ -7,7 +7,7 @@ import type {
  ThemePref } from "../theme.js";
 import type { ChainStopCategory, CorrectionKind, DecisionKind, DecisionObservation, DecisionScope, MetricsNoteCode } from "../types.js";
 import type {
-  ActivityKindV1, AgentSlotV1, AllocationViewV1, AmountDimensionV1, BudgetEstimateV1, CapabilityViewV1, EstimateViewV1, FieldProvenanceV1, GroupSummaryV1, GroupViewV1, HandoffRequestViewV1, ProvenanceSourceV1, RecoveryViewV1, RequirementViewV1, RunViewV1, WorkItemProgressV1, WorkItemViewV1,
+  ActivityKindV1, AgentSlotV1, AllocationViewV1, AmountDimensionV1, CapabilityViewV1, ConfirmPayloadV1, FieldProvenanceV1, GroupSummaryV1, GroupViewV1, HandoffRequestViewV1, ProvenanceSourceV1, RecoveryViewV1, RequirementViewV1, RunViewV1, WorkItemProgressV1, WorkItemViewV1,
 } from "../controlTypes.js";
 
 /** The Chinese resource's type: the same key set, every value widened to string (spec §2). */
@@ -84,15 +84,7 @@ const requestState = {
   "request-pending": "request-pending", latched: "latched", collecting: "collecting", "settled-recoverable": "settled-recoverable",
   "settled-restartable": "settled-restartable", "settled-unrecoverable": "settled-unrecoverable", "settled-failed": "failure conservatively settled", "outcome-unknown": "outcome-unknown",
 } as const satisfies Record<HandoffRequestViewV1["state"], string>;
-const estimateState = {
-  queued: "queued", running: "running", "start-unknown": "start-unknown", ready: "ready", failed: "failed", interrupted: "interrupted",
-  "blocked-capability": "blocked-capability", "input-too-large": "input-too-large", withdrawn: "withdrawn",
-} as const satisfies Record<EstimateViewV1["state"], string>;
-/** Estimate usable-answer spec, correction of 2026-10-20: why a queued estimate was withdrawn (reasonCode `estimate-withdrawn:<reason>`). */
-const estimateWithdrawnReason = {
-  "group-started": "the group had started", "proposal-confirmed": "the proposal was confirmed", superseded: "a newer estimate replaced it",
-} as const;
-const budgetMode = { strict: "strict", soft: "soft" } as const satisfies Record<EstimateViewV1["mode"], string>;
+const budgetMode = { strict: "strict", soft: "soft" } as const satisfies Record<ConfirmPayloadV1["budgetMode"], string>;
 const blockerScope = { global: "global", group: "group", run: "run" } as const satisfies Record<RecoveryViewV1["blockers"][number]["scope"], string>;
 const progressStep = {
   queued: "queued", plan: "plan", execute: "execute", verify: "verify", succeeded: "succeeded", blocked_waiting_human: "blocked_waiting_human",
@@ -122,15 +114,12 @@ const activityKind = {
 } as const satisfies Record<ActivityKindV1, string>;
 
 const proposalState = { editable: "editable", confirmed: "confirmed" } as const satisfies Record<GroupViewV1["proposal"]["state"], string>;
-const ownerKind = { estimate: "estimate", task: "task", "goal-review": "goal-review", reserve: "reserve" } as const satisfies Record<AllocationViewV1["ownerKind"], string>;
+const ownerKind = { task: "task", "goal-review": "goal-review", reserve: "reserve" } as const satisfies Record<AllocationViewV1["ownerKind"], string>;
 const bucket = { work: "work", handoff: "handoff", review: "review", reserve: "reserve" } as const satisfies Record<AllocationViewV1["bucket"], string>;
 const allocationState = {
   "draft-encumbered": "draft-encumbered", confirmed: "confirmed", active: "active", held: "held", continuing: "continuing", retrying: "retrying", terminal: "terminal", unknown: "unknown",
 } as const satisfies Record<AllocationViewV1["state"], string>;
 const dimension = { tokens: "tokens", activeMs: "activeMs", attempts: "attempts", sessions: "sessions" } as const satisfies Record<AmountDimensionV1, string>;
-type EstimatedTask = BudgetEstimateV1["tasks"][number];
-const complexity = { S: "S", M: "M", L: "L", XL: "XL" } as const satisfies Record<EstimatedTask["complexity"], string>;
-const confidence = { low: "low", medium: "medium", high: "high" } as const satisfies Record<EstimatedTask["confidence"], string>;
 const handoffControl = { durable: "durable", "phase-end": "phase-end", unavailable: "unavailable" } as const satisfies Record<CapabilityViewV1["handoffControl"], string>;
 const handoffExecution = {
   "mechanical-in-run-v1": "mechanical-in-run-v1", "model-assisted-v1": "model-assisted-v1",
@@ -320,7 +309,7 @@ export const en = {
       confirmWaits: {
         limited: "Has a token limit, so Orca does not confirm it.",
         "delivery-scheme": "Delivers by a scheme a person approves.",
-        "defaults-missing": "Orca cannot confirm it without estimator defaults.",
+        "defaults-missing": "Orca cannot confirm it without a default agent profile.",
         "proposal-not-editable": "Has a budget proposal Orca cannot confirm.",
         "already-attempted": "Orca's automatic confirm was refused.",
         "correction-debug": "A debug group: check its write set first.",
@@ -581,14 +570,14 @@ export const en = {
       title: "Import a plan",
       entry: "Import a plan…",
       close: "Close",
-      noEstimator: "No estimator profile is configured. You can import a plan without an estimate; review its default budget before confirmation. To run estimates, restart with --estimator-profile and --estimate-mode.",
+      noEstimator: "No default agent profile is configured. You can still import a plan; choose its budget mode and profiles before confirmation, or restart the panel with --estimator-profile and --estimate-mode to set the defaults.",
       noRepository: "No trusted repository and plan are configured for this panel.",
       noPlan: "No plan is configured for this repository, so nothing can be imported into it.",
       noPlanAnywhere: "No plan to import yet: save one to the plan library from a group or a requirement split, import a plan file, or register a tracked plan file below.",
       notUnderControl: "This project is not under task control: restart the panel with --repo for it to import plans here.",
       plan: "Plan",
       repository: "Repository",
-      summary: "{{repository}} · {{plan}} · estimate mode {{mode}}",
+      summary: "{{repository}} · {{plan}} · budget mode {{mode}}",
       notConfigured: "not configured",
       button: "Import plan",
       registerLabel: "Register a plan file in this repository (path relative to the repository; the file must be tracked by git)",
@@ -617,8 +606,6 @@ export const en = {
       unknown: "not in the groups this page has read",
     },
     group: {
-      estimateOverGrant: "Estimate run {{runId}} used {{used}} {{dimension}}, over its grant of {{grant}}. It was not stopped and the group was not blocked; the estimate is advice only.",
-      estimateDeficit: "An estimate run went over this group's token limit by {{deficit}}. Raise the limit (proposed group limit) to continue; other changes are refused until then.",
       blockedBanner: "This group is blocked: run {{runId}} went over its {{dimension}} grant ({{used}} of {{grant}}). No new step starts in it, and preparation changes are refused.",
       runOverGrant: "Run {{runId}} used {{used}} {{dimension}}, over its grant of {{grant}}. This group has no token limit, so it was not blocked; its other tasks keep running.",
       region: "Control group {{groupId}}",
@@ -685,13 +672,6 @@ export const en = {
       handoffRequests: "Handoff requests",
       handoffLine: "{{requestId}} · run {{runId}} · {{state}} · deadline {{deadline}}",
       handoffEvidence: " · evidence {{ids}}",
-      estimates: "Estimates",
-      estimateLine: "{{estimateId}} · v{{version}} · {{state}} · {{mode}} profile {{profileId}} {{hash}}",
-      estimateRepaired: "repaired: {{codes}}",
-      estimateRetryOf: "retry of v{{version}}",
-      estimateRetriedAs: "retried as v{{version}}",
-      estimateRetrySkipped: "retry skipped: {{code}}",
-      estimateWithdrawn: "withdrawn: {{reason}}",
       waiting: "Waiting for the ledger to answer: {{commands}}",
       dispatch: "Execution controls",
       continuableWork: "Continuable work",
@@ -768,7 +748,6 @@ export const en = {
       tokensUnlimited: "{{used}} tokens used · unlimited ceiling",
       tokensUnknown: "tokens unknown",
       expected: "expected {{expected}} tokens",
-      expectedStale: " (estimate stale)",
       expectedHistory: " (this repository's typical task)",
       expectedIntent: " (set by a person)",
       expectedUsed: "{{base}} · used {{used}} (×{{ratio}})",
@@ -1475,9 +1454,8 @@ export const en = {
   },
   budget: {
     checklist: { title: "Before confirming" },
-    blocker: { deficit: "This group is over its limit; raise the group limit before confirming.", toLimit: "Go to the group limit", profiles: "Choose a budget mode and agent profiles, or set the defaults in Settings.", selections: "Every agent slot must resolve; see Agent selection above, or check installation and defaults in", owner: "This group has a delivery scheme (push or PR); only an owner can confirm it.", draft: "Fix the highlighted values first.", none: "Nothing blocks confirming.", estimate: "Waiting for the running estimate to finish.", ownAgent: "Orca confirms only with the group's own agent choice; your personal default agent does not count. Set the group worker above, or confirm by hand." },
+    blocker: { deficit: "This group is over its limit; raise the group limit before confirming.", toLimit: "Go to the group limit", profiles: "Choose a budget mode and agent profiles, or set the defaults in Settings.", selections: "Every agent slot must resolve; see Agent selection above, or check installation and defaults in", owner: "This group has a delivery scheme (push or PR); only an owner can confirm it.", draft: "Fix the highlighted values first.", none: "Nothing blocks confirming.", ownAgent: "Orca confirms only with the group's own agent choice; your personal default agent does not count. Set the group worker above, or confirm by hand." },
     autoConfirm: { pending: "Token use is unlimited, so Orca confirms and starts this group on its own once nothing above blocks it.", refused: "Orca's automatic confirm was refused: {{reason}}. Fix it and edit the proposal to try again, or confirm by hand.", integration: "A group with a delivery scheme needs an owner's confirm, so it is not confirmed automatically." },
-    noEstimator: "no estimator configured",
     executionProfiles: "Execution profiles",
     budgetMode: "Budget mode",
     profile: { worker: "Worker profile", handoff: "Handoff profile", goalReview: "Goal review profile" },
@@ -1496,17 +1474,12 @@ export const en = {
     softCeilingWarning: "A running provider request can exceed a finite token limit before the next observation; Codex may not stop until a phase ends.",
     contextUnavailable: "Context hand-off acts only under a worker profile that observes context in realtime: at the threshold the run hands off and its task continues from there (at most 3 times in a row). The threshold is optional.",
     handoffBlocked: "profile {{profileId}}: handoff control {{control}} · handoff execution {{execution}} · work bound to it is not dispatched (claim-capability-unavailable)",
-    th: { owner: "owner", bucket: "bucket", state: "state", suggestion: "suggestion" },
+    th: { owner: "owner", bucket: "bucket", state: "state" },
     changeInCard: " Change it in the plan card",
-    useFor: "use {{value}} for {{owner}} {{bucket}} {{dimension}}",
-    use: "use {{value}}",
-    applyRowFor: "Apply row {{owner}} {{bucket}}",
-    applyRow: "Apply row",
     expected: "expected {{value}} (not a limit: the group has no token limit)",
     expectedModel: "expected {{value}} (not a limit: the group's token limit is the only hard line)",
     hardCap: "Hard cap (the amount typed becomes this task's ceiling)",
     hardCapValue: "hard cap {{value}}",
-    staleEstimate: "This estimate predates a plan change; estimate again to update the suggestions",
     // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: the group view's costReference and forecast (GroupForecast.tsx).
     forecast: {
       reference: "This repository: a task usually costs {{median}} tokens (median of {{n}} finished tasks).",
@@ -1522,17 +1495,6 @@ export const en = {
         "intent-only": "from the amounts persons set",
       },
     },
-    // Tester #173/#224/#266 (follow-up L): the group view's estimateHistory.
-    history: {
-      median: "Finished tasks of other groups in this repository used a median of {{median}} tokens each (n={{n}}, every run of a task).",
-      tooFew: "Too few finished tasks in this repository to compare the estimates with ({{n}}; at least {{minimum}} needed).",
-      task: "Task {{taskId}}: estimate {{estimate}} tokens, {{ratio}}× that median.",
-      unestimated: "Task {{taskId}}: not estimated.",
-    },
-    attemptsRaised: "Task {{taskId}}: the estimate said {{estimated}} work attempt(s); applying it sets {{applied}}, as an applied estimate sets at least {{min}}.",
-    applyAll: "Apply all suggestions",
-    rationale: "Estimate rationale ({{estimateId}})",
-    rationaleLine: "{{taskId}} · {{complexity}} · confidence {{confidence}} · {{rationale}}",
     groupLimit: "Group limit",
     setLimit: "Set limit",
     handoffAt: "Hand off at context tokens (optional; blank keeps it unset)",
@@ -1544,7 +1506,6 @@ export const en = {
     usageUnknown: " · usage unknown",
     usageIncomplete: " · usage incomplete: {{count}} run(s) released unmetered",
     save: "Save proposal",
-    reestimate: "Re-estimate",
     confirm: "Confirm task plan",
     confirmStartsNote: "Confirming starts this group on its own as soon as a slot is free.",
     confirmHold: "Confirm only, don't run yet",
@@ -1687,7 +1648,6 @@ export const en = {
     groupSlot: "Group {{slot}}",
     setGroup: "Set group {{slot}} agent",
     clearGroup: "Clear group {{slot}} agent",
-    estimatorNote: " Used from the next re-estimate on; like any proposal change it moves the proposal version.",
     taskLayer: "Task {{taskId}}",
     setTask: "Set agent for task {{taskId}}",
     clearTask: "Clear agent for task {{taskId}}",
@@ -2622,17 +2582,17 @@ export const en = {
     refused: "Orca's estimator check refused this agent: {{reasons}}",
     reason: {
       "selection-unavailable": "ccloop could not resolve this agent selection.",
-      "single-call-unavailable": "This agent and model cannot make the single call an estimate needs in the current estimate mode.",
-      "preflight-unavailable": "The estimator profile has no estimate preflight.",
-      "instruction-unknown": "The estimator profile names estimate instructions this Orca does not know.",
+      "single-call-unavailable": "This agent and model cannot make the single call a requirement needs in the current budget mode.",
+      "preflight-unavailable": "The estimator profile has no single-call preflight.",
+      "instruction-unknown": "The estimator profile names single-call instructions this Orca does not know.",
       "model-not-in-catalog": "The chosen model is not in the agent's catalog: {{detail}}. Choose a listed model (set the model in agent preferences or on the group).",
       "context-unavailable": "The model's context window is unknown. This usually means the model is not in the agent's catalog (for codex, a third-party model that `codex debug models` does not list); choose a model the agent lists.",
       // #105: the catalog lists the model but gives no window; ccloop's installation field fills it.
       "context-unreported": "The agent's catalog lists this model but reports no context window for it (common with a third-party codex provider). Declare the window on this installation: set `declaredContextWindow` (the model's context window, in tokens) in the agent installation table (by default ~/.orca/agents.json); ccloop uses it only when the catalog gives no window.",
       "usage-unavailable": "The agent cannot report how many tokens a call used.",
-      "budget-unavailable": "The agent cannot enforce the estimate's budget as the current estimate mode needs.",
+      "budget-unavailable": "The agent cannot enforce the call's budget as the current budget mode needs.",
       "handoff-unavailable": "The agent has no durable handoff.",
-      "request-bound-unavailable": "The agent cannot prove a token bound on the request, which strict estimate mode needs.",
+      "request-bound-unavailable": "The agent cannot prove a token bound on the request, which strict budget mode needs.",
     },
   },
   debugRepro,
@@ -2770,8 +2730,8 @@ export const en = {
   },
   enums: {
     theme, decisionKind, decisionScope, decisionVerdict, correctionKind, chainStopCategory,
-    groupState, roundState, draftState, requirementScope, requirementClarity, exportState, stopMode, stopState, workStatus, runPhase, runState, requestState, estimateState, estimateWithdrawnReason, budgetMode, blockerScope, progressStep, activityKind,
-    proposalState, ownerKind, bucket, allocationState, dimension, complexity, confidence, handoffControl, handoffExecution, budgetEnforcement, fieldProvenance,
+    groupState, roundState, draftState, requirementScope, requirementClarity, exportState, stopMode, stopState, workStatus, runPhase, runState, requestState, budgetMode, blockerScope, progressStep, activityKind,
+    proposalState, ownerKind, bucket, allocationState, dimension, handoffControl, handoffExecution, budgetEnforcement, fieldProvenance,
     agentSlot, selectionSource,
   },
 } as const;
@@ -2879,7 +2839,7 @@ export const enErrors: Record<string, string> = {
   "live-note-queue-full": "Task {{detail}} already has 16 notes waiting; wait until they are delivered.",
   "handoff-not-found": "That run left no handoff record.",
   "control-capability-unsupported": "A required capability is not supported: {{detail}}",
-  "control-estimator-unconfigured": "The panel has no estimator profile configured. Restart it with an estimator profile to run estimates.",
+  "control-estimator-unconfigured": "The panel has no default agent profile configured. Restart it with --estimator-profile to make requirement calls.",
   "control-evidence-unavailable": "Evidence is not available.",
   "control-internal-error": "The control plane failed internally ({{detail}}). Retry; if it repeats, read the panel's log.",
   "control-invalid-stop": "The stop request is not valid.",
@@ -2899,7 +2859,6 @@ export const enErrors: Record<string, string> = {
   "dependency-not-done": "A task this one depends on is not done yet. Wait for it to finish.",
   "duplicate-proposal-target": "The proposal names the same target twice: {{detail}}",
   "duplicate-task-id": "A task id appears twice: {{detail}}",
-  "estimate-advisory-in-unlimited-group": "This group has no token limit, so an estimate's task work is its expectation, not a ceiling. To cap a task, enter its tokens yourself.",
   "hard-cap-legacy-group": "A hard cap on a task exists only in groups created after the budget change; in this group a task's tokens are already its ceiling.",
   "hard-cap-needs-tokens": "A hard cap needs a token amount for the task's work.",
   "usage-pause-not-waiting": "This task is not waiting for a decision at its pause line.",
@@ -2908,9 +2867,6 @@ export const enErrors: Record<string, string> = {
   "requirement-full-suite-unset": "The requirement names a full suite ({{detail}}) that no task runs, and this project sets no full-suite command, so acceptance would never run it. Set it (orca check set integration-check --command '{{detail}}' --as-person), or go on without it (orca requirement accept / orca group confirm with --without-full-suite).",
   "limit-below-allocations": "The group's token limit is below its goal-review and handoff allocations, which it pays first. Raise the limit, or confirm again accepting the shortfall (orca group confirm --accept-shortfall).",
   "usage-pause-group-headroom": "The group has too little left to move this task's pause line above what it has used. Raise the group's token limit (orca group set-limit) first.",
-  "estimate-advisory-in-expectation-group": "In this group an estimate's task work is its expectation, not a ceiling. To cap a task, enter its tokens yourself and turn on Hard cap.",
-  "estimate-in-flight": "An estimate is already running for this group. Wait for it to finish, then try again.",
-  "estimate-stale": "This estimate predates a change to a loop plan, so its suggestions no longer apply. Choose \"Re-estimate\".",
   "execution-identity-conflict": "The execution's identity conflicts with the recorded one.",
   "execution-policy-unrepresentable": "The execution policy cannot be expressed: {{detail}}",
   "grant-amendment-unsupported": "A task has already started, so the proposal can no longer change.",
@@ -2954,7 +2910,7 @@ export const enErrors: Record<string, string> = {
   "group-review-budget-unavailable": "The group's review budget is not enough.",
   "group-execution-pending": "This group is already starting or running; a second start is not needed.",
   "group-state-invalid": "The group's current state does not allow this command. Only the buttons its view shows apply now.",
-  "proposal-confirmed": "The proposal is already confirmed, so an estimate could no longer change it.",
+  "proposal-confirmed": "The proposal is already confirmed, so it can no longer be changed this way.",
   "group-stopped": "The group is stopped. Resume it before sending this command.",
   "handoff-budget-unavailable": "There is not enough budget for the handoff.",
   "handoff-grant-insufficient": "The handoff's grant is not enough.",
@@ -3347,7 +3303,7 @@ export const enErrors: Record<string, string> = {
   "estimate-request-missing": "This estimate has no frozen request, so it cannot run.",
   // Spec 2026-10-27 single-call unknown usage §5 O4: the call is settled by charging its grant, then it retries.
   "requirement-usage-unknown": "This requirement call's usage is unknown; charge the call's grant to settle it, then it retries.",
-  "estimate-usage-unknown": "This estimate call's usage is unknown; charge the call's grant to settle it, then it retries.",
+  "estimate-usage-unknown": "This estimate call's usage was left unknown; the estimate step is retired, so it is not retried.",
   "repository-path": "The group's repository path could not be resolved. Check that the repository is still registered and exists, then choose \"Retry run\".",
   // Dir-requirements spec §9.3: a dir group's A2 found no work branch in the vault.
   "dir-base-missing": "The group's starting snapshot of the folder is missing (an Orca fault), so the task was not started.",
@@ -3373,12 +3329,12 @@ export const enErrors: Record<string, string> = {
 export const enCcloopErrors: Record<string, string> = {
   "omp-model-catalog-unavailable": "omp could not list its model catalog ({{detail}}). Check that omp is installed and starts, then retry.",
   "omp-model-catalog-invalid": "omp's model catalog could not be read ({{detail}}).",
-  "omp-single-call-cap-exceeded": "omp's catalog now caps this model's output above the bound this call was prepared with, so the call was refused before it started. Retry: a retry or a new estimate recomputes the bound from the current catalog.",
+  "omp-single-call-cap-exceeded": "omp's catalog now caps this model's output above the bound this call was prepared with, so the call was refused before it started. Retry: a retry recomputes the bound from the current catalog.",
   "omp-single-call-unavailable": "omp cannot make this single call with the selected model ({{detail}}).",
   // Spec 2026-10-27 single-call unknown usage §9 R5: omp's (or ccloop's) stream watchdog stopped a call that went silent.
   "omp-stalled": "The model's stream went silent and the call was stopped (stalled).",
   "agent-config-invalid": "The agent's configuration is not valid ({{detail}}).",
-  "single-call-unsupported": "This agent cannot make single calls (estimate, clarify, split); choose another agent.",
+  "single-call-unsupported": "This agent cannot make single calls (clarify, split, review); choose another agent.",
   "single-call-output-invalid": "The model's answer was not the JSON this call asked for.",
   // Spec 2026-10-15 §5 (plan issues 9, 10).
   "agent-catalog-unavailable": "The agent could not list its models ({{detail}}). Check that it is installed and starts, then retry.",

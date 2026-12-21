@@ -78,7 +78,7 @@ orca control get groups/<groupId>/decisions
 - Tester follow-up F §2 (#116): with a finite remainder and a floor ccloop observed (the run's `usageLowerBound`; the view
   offers `unknownUsageSettlement.observedFloor`), `acknowledge: "charge-observed-floor"` books only that floor, marked
   approximate; no person token needed. Without a floor it is refused `observed-floor-unknown` (charge the grant instead);
-  an unlimited remainder keeps its forms. A blocked requirement or estimate call takes the same value on `recovery-retry`
+  an unlimited remainder keeps its forms. A blocked requirement call takes the same value on `recovery-retry`
   (`--acknowledge charge-observed-floor`); a flow call does not. Choosing it is a judgement that the floor is close
   enough to what was spent: the group's totals then read as a lower bound.
 - Tester follow-up I: an expectation-model run (one with a live ceiling and no work grant) whose usage is unknown keeps its
@@ -226,7 +226,6 @@ stdout is exactly one JSON line:
 | `POST groups/import-plan` | import-plan | `{"groupId":"g1","repoId":"r1","planId":"p1"}` |
 | `POST groups/<groupId>/proposal/edit` | proposal-edit | `{"baseProposalVersion":1,"operations":[{"target":{"scope":"task","taskId":"t1","allocation":"work","dimension":"tokens"},"value":500000,"provenance":"human"}]}` |
 | `POST groups/<groupId>/proposal/agent` | proposal-set-agent | `{"baseProposalVersion":1,"scope":{"kind":"group","slot":"worker"},"partial":null}` |
-| `POST groups/<groupId>/estimates` | estimate | `{"proposalVersion":1,"estimatorProfileId":"e1","estimatorProfileHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","estimateMode":"soft"}` |
 | `POST groups/<groupId>/confirm` | confirm | `{"planHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","proposalVersion":1,"budgetMode":"strict","profileIds":{"estimator":"e1","worker":"w1","handoff":"h1","goalReview":"gr1"},"profileHashes":{"estimator":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","worker":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","handoff":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","goalReview":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"contextPolicy":{"handoffAtContextTokens":null},"selectionsHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}` |
 | `POST groups/<groupId>/set-limit` | set-limit | `{"limit":{"tokens":1000000,"activeMs":3600000,"attempts":10,"sessions":10}}` |
 | `POST groups/<groupId>/start` | start | `{}` |

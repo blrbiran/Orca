@@ -2,13 +2,13 @@
 /**
  * Loop plans spec §4.3 (C6, Rule 7): a loop task's work budget has one owner, set-task-loop, changed on the task's plan
  * card. The budget editor shows that row read-only and pointing at the card, and never sends proposal-edit for it --
- * a typed edit is not possible there, and a suggestion goes through set-task-loop (human ruling H14, superseding plan
- * ruling R-F14). Every other row stays editable.
+ * a typed edit is not possible there (the estimate's set-task-loop suggestion of human ruling H14 left with the estimate
+ * step, spec 2026-12-21 D1). Every other row stays editable.
  */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BudgetEditor, budgetFieldKey, editedOperations, suggestedOperations } from "../src/BudgetEditor.js";
-import type { Amount, CapabilityViewV1, ControlConfigV1, EstimateViewV1, GroupViewV1, LoopPlanViewV1 } from "../src/controlTypes.js";
+import { BudgetEditor, budgetFieldKey, editedOperations } from "../src/BudgetEditor.js";
+import type { Amount, CapabilityViewV1, ControlConfigV1, GroupViewV1, LoopPlanViewV1 } from "../src/controlTypes.js";
 import { WORK_ITEM_DEFAULTS, LOOP_PLAN_DEFAULTS, GROUP_VIEW_DEFAULTS } from "./fixtures/board.js";
 
 // Ruling (2026-11-12, tester follow-up F): #162 applies a task's work attempts as at least 2, so this fixture's attempts
@@ -47,7 +47,7 @@ const view: GroupViewV1 = { ...GROUP_VIEW_DEFAULTS,
     { ...WORK_ITEM_DEFAULTS, taskId: "a", status: "draft", dependencyTaskIds: [], targetVersion: 1, configHash: null, originalContractHash: "e".repeat(64), derivedContractHash: null, currentRunId: null, pendingRunId: null, lineageRunIds: [], loopPlan: LOOP_PLAN },
     { ...WORK_ITEM_DEFAULTS, taskId: "c", status: "draft", dependencyTaskIds: [], targetVersion: 1, configHash: null, originalContractHash: "e".repeat(64), derivedContractHash: null, currentRunId: null, pendingRunId: null, lineageRunIds: [], loopPlan: null },
   ],
-  estimates: [], runs: [], checkpoints: [], handoffRequests: [], stop: null, recoveryBlockers: [], recentCommandIds: [],
+  runs: [], checkpoints: [], handoffRequests: [], stop: null, recoveryBlockers: [], recentCommandIds: [],
 };
 
 afterEach(cleanup);
@@ -67,7 +67,7 @@ describe("a loop task's work row is the plan card's (spec §4.3)", () => {
     const odd: GroupViewV1 = { ...view, allocations: [
       ...view.allocations,
       { ownerKind: "task", ownerId: "a", bucket: "reserve", state: "draft-encumbered", amount: amount(1), fieldProvenance: provenance },
-      { ownerKind: "estimate", ownerId: "a", bucket: "work", state: "draft-encumbered", amount: amount(2), fieldProvenance: provenance },
+      { ownerKind: "goal-review", ownerId: "a", bucket: "work", state: "draft-encumbered", amount: amount(2), fieldProvenance: provenance },
     ] };
     const { container } = render(<BudgetEditor view={odd} config={config(DURABLE)} drafts={{}} onDraft={vi.fn()} onCommand={vi.fn()} />);
     const hinted = [...container.querySelectorAll("tbody tr")]
@@ -81,34 +81,5 @@ describe("a loop task's work row is the plan card's (spec §4.3)", () => {
     expect(editedOperations(view, { [key]: "5" })).toEqual([]);
     const other = budgetFieldKey("g", { scope: "task", taskId: "c", allocation: "work", dimension: "tokens" });
     expect(editedOperations(view, { [other]: "5" })).toEqual([{ target: { scope: "task", taskId: "c", allocation: "work", dimension: "tokens" }, value: 5, provenance: "human" }]);
-  });
-
-  // Rewritten under human ruling H14 (2026-10-01), superseding plan ruling R-F14.
-  it("offers an Apply button on the loop task's work row that sends set-task-loop, and still offers the rest", () => {
-    // A ready estimate for this plan that suggests 4000 work tokens for both tasks; handoff rows already match it.
-    const estimate: EstimateViewV1 = {
-      estimateId: "est-1", estimateVersion: 1, state: "ready", profile: { profileId: "all", profileHash: "b".repeat(64) }, mode: "soft",
-      requestHash: "c".repeat(64), outputHash: "d".repeat(64), reasonCode: null,
-      output: {
-        schema: "budget-estimate-v1", planHash: PLAN, goalReviewReserve: amount(0), groupRationale: "two small changes",
-        tasks: ["a", "c"].map((taskId) => ({ taskId, complexity: "M" as const, confidence: "high" as const, work: amount(4_000), handoff: amount(300), rationale: "small", assumptions: [] })),
-      },
-    };
-    const advised: GroupViewV1 = { ...view, estimates: [estimate] };
-    expect(suggestedOperations(advised, { kind: "all" })).toEqual([
-      { target: { scope: "task", taskId: "c", allocation: "work", dimension: "tokens" }, value: 4_000, provenance: "model", estimateId: "est-1" },
-      { target: { scope: "task", taskId: "c", allocation: "work", dimension: "activeMs" }, value: 40_000, provenance: "model", estimateId: "est-1" },
-    ]);
-    const onCommand = vi.fn();
-    render(<BudgetEditor view={advised} config={config(DURABLE)} drafts={{}} onDraft={vi.fn()} onCommand={onCommand} />);
-    fireEvent.click(screen.getByRole("button", { name: "Apply row a work" }));
-    // The task's current plan and inputs, the suggested dimensions replaced (attempts and sessions already match), and
-    // the estimate named for exactly those dimensions.
-    const model = { provenance: "model", estimateId: "est-1" };
-    expect(onCommand.mock.calls.map((call) => call[0])).toEqual([{
-      verb: "set-task-loop", groupId: "g", taskId: "a", expectedRevision: 3,
-      payload: { baseLoopVersion: 0, plan: "bugfix", inputs: LOOP_PLAN.inputs, work: { tokens: 4_000, activeMs: 40_000, attempts: 2 }, workProvenance: { tokens: model, activeMs: model } },
-    }]);
-    expect(screen.getByRole("button", { name: "Apply row c work" })).toBeTruthy();
   });
 });

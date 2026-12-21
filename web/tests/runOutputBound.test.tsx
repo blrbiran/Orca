@@ -38,7 +38,7 @@ const view = (runs: RunViewV1[]): GroupViewV1 => ({ ...GROUP_VIEW_DEFAULTS,
     estimator: { profileId: "all", profileHash: "b".repeat(64) }, worker: { profileId: "all", profileHash: "b".repeat(64) },
     handoff: { profileId: "all", profileHash: "b".repeat(64) }, goalReview: { profileId: "all", profileHash: "b".repeat(64) } }, executionSnapshotHash: "c".repeat(64) },
   ledger: { groupLimit: amount(9_000_000), used: amount(64_200), committedRemaining: amount(0), explicitUnallocatedReserve: amount(0), budgetDeficit: amount(0), usageUnknown: false, unmeteredRuns: 0 },
-  allocations: [], workItems: [], estimates: [], runs, checkpoints: [], handoffRequests: [], stop: null, recoveryBlockers: [], recentCommandIds: [],
+  allocations: [], workItems: [], runs, checkpoints: [], handoffRequests: [], stop: null, recoveryBlockers: [], recentCommandIds: [],
 });
 
 afterEach(async () => { cleanup(); await i18n.changeLanguage("en"); });

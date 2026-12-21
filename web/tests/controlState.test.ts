@@ -49,7 +49,7 @@ const groupView = (over: Partial<GroupViewV1> = {}): GroupViewV1 => ({ ...GROUP_
   },
   allocations: [],
   workItems: [],
-  estimates: [],
+  
   runs: [],
   checkpoints: [],
   handoffRequests: [],

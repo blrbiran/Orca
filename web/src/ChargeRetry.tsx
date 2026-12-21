@@ -5,7 +5,7 @@ import { AccountContext, mayHumanOnly } from "./AuthGate.js";
 
 /**
  * Spec 2026-10-27 single-call unknown usage §9 R1, R6: a single call blocked on unknown usage (a requirement's clarify or
- * split call, an estimate) is retried only by charging its remaining grant -- the amount the server names. The confirm
+ * split call) is retried only by charging its remaining grant -- the amount the server names. The confirm
  * says so and that the retry reserves another grant; `onCharge` sends recovery-retry with the acknowledgement. An owner's
  * act (humanOnly.ts `recovery-retry.acknowledge`); a member is told who can do it instead of a control that 403s.
  * Tester follow-up F §2 (#116): where the caller passes `onChargeFloor` and ccloop observed a floor, charging that floor

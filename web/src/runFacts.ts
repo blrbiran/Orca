@@ -91,7 +91,6 @@ const INACTIVE_RUN_STATES: ReadonlySet<RunViewV1["state"]> = new Set([
  * has no group view. An archived group is refused by the ledger gate instead; its view renders no Archive at all.
  */
 export function archiveOpen(view: GroupViewV1): boolean {
-  if (view.estimates.some((estimate) => estimate.state === "running" || estimate.state === "start-unknown")) return false;
   if (view.stop !== null && view.stop.mode !== "pause" && view.stop.state !== "handoff-complete" && view.stop.state !== "handoff-partial") return false;
   if (view.integration?.state === "resolving") return false;
   return view.runs.every((run) => INACTIVE_RUN_STATES.has(run.state));

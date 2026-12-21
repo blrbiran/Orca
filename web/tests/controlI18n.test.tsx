@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * Panel i18n spec §3.3, §3.5, §5: the task control and recovery areas in Chinese -- the control summary and its alerts,
- * the import form, the group list, one group (heading, stop, work items, runs, handoff requests, estimates, dispatch
+ * the import form, the group list, one group (heading, stop, work items, runs, handoff requests, dispatch
  * buttons), a task's detail with its progress and label draft, recovery blockers, the workspace mode; every enum value
  * in words. Ids, hashes and codes stay as sent; visible dates use the reader's local time and offset.
  */
@@ -45,7 +45,6 @@ const view: GroupViewV1 = { ...GROUP_VIEW_DEFAULTS,
   proposal: { state: "confirmed", proposalVersion: 2, planHash: "a".repeat(64), budgetMode: "soft", contextPolicy: { handoffAtContextTokens: null }, profiles: null, executionSnapshotHash: null },
   ledger: { groupLimit: amount(100), used: amount(10), committedRemaining: amount(20), explicitUnallocatedReserve: amount(70), budgetDeficit: amount(0), usageUnknown: false, unmeteredRuns: 0 },
   allocations: [], workItems: [item],
-  estimates: [{ estimateId: "est-1", estimateVersion: 1, state: "interrupted", profile: { profileId: "p1", profileHash: "b".repeat(64) }, mode: "strict", requestHash: null, outputHash: null, output: null, reasonCode: null }],
   runs: [run], checkpoints: [],
   handoffRequests: [{ requestId: "h1", runId: "r1", state: "outcome-unknown", deadlineAt: "2026-10-02T00:00:00.000Z", phaseAttemptOrdinal: 1, failureCode: null, evidenceIds: [] }],
   stop: { mode: "pause", state: "paused", frozenRunIds: [], acceptedAt: null, deadlineAt: null },
@@ -86,7 +85,7 @@ describe("the task control and recovery areas in Chinese", () => {
       // without its counters (#81/#228): "g · 运行中" leads, and the counters and plan hash read in the Technical region.
       "g · 运行中", "版本 6 · 状态序号 4", "认领已阻断 · ", "goal-x", "计划 aaaaaaaaaaaa · 图 v1", "停止 暂停 已暂停 · 受理于 不适用 · 截止 无 · 0 个冻结的运行：无",
       "工作项", "依赖", "已挂起", "等人处理 · 尝试次数未知 · token 5 / 0", "已阻塞 — 阶段：工作 · 第 2 次尝试 · 原因未知.", "运行 r1 · why-1", "本次运行内第 2 次尝试（认领序号 不适用） · 这个任务的第 1 次运行", "重试运行 a",
-      "交接请求", "h1 · 运行 r1 · 结果未知 · 截止 2026-10-02T00:00:00.000Z · 证据 无", "est-1 · v1 · 已中断 · 严格 · profile p1 bbbbbbbbbbbb",
+      "交接请求", "h1 · 运行 r1 · 结果未知 · 截止 2026-10-02T00:00:00.000Z · 证据 无",
       "等待台账回答：c1", "调度", "继续执行", "重试 g 的恢复", "最近的命令：无", "命令结果未知，正在查询：c1 (g)",
       "全局 · 所有组 · code-2", "运行 · g · 运行 r1 · code-1", "运行证据", "重试恢复",
       "orca 里新的运行使用git worktree（设置版本 1）。已开始的运行保持原样。", "git worktree（默认）", "私有克隆",
@@ -137,7 +136,7 @@ describe("the rest of the control area's branches in Chinese", () => {
     openImportMenu(true);
     const importForm = screen.getByRole("region", { name: "导入计划" });
     expect(within(importForm).getByRole("heading", { level: 3 }).textContent).toBe("导入一个计划");
-    expect(within(importForm).getByText("Repo X · Demo P · 估算模式 宽松")).toBeTruthy();
+    expect(within(importForm).getByText("Repo X · Demo P · 预算模式 宽松")).toBeTruthy();
     expect(within(importForm).getByRole("button", { name: "导入计划" }).textContent).toBe("导入计划");
     fireEvent.click(screen.getByRole("button", { name: "关闭" }));
     expect(within(screen.getByRole("navigation", { name: "控制组" })).getByText("还没有控制组。")).toBeTruthy();
@@ -167,7 +166,7 @@ describe("the rest of the control area's branches in Chinese", () => {
     const filter = screen.getByRole("group", { name: "按标签筛选工作项" });
     expect(filter.querySelector("legend")!.textContent).toBe("标签（任一）");
     fireEvent.click(screen.getByRole("tab", { name: "技术详情" }));
-    expect(screen.getByRole("heading", { name: "估算" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "交接请求" })).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "准备" }));
     for (const name of ["开始", "暂停启动新任务", "保存进度并停止"]) expect(screen.getByRole("button", { name }), name).toBeTruthy();
     expect(screen.getByRole("heading", { level: 3, name: "执行控制" })).toBeTruthy();

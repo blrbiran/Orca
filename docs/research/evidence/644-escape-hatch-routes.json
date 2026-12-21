@@ -1,8 +1,8 @@
 {
   "schema": "orca-escape-hatch-routes-snapshot-v1",
-  "capturedFrom": "skills/orca-control/references/escape-hatch.md section 8 route table, before S1 batch 2f",
+  "capturedFrom": "skills/orca-control/references/escape-hatch.md section 8 route table, before S1 batch 2f | AMENDED 2026-12-21 (#718, spec 2026-12-21-retire-estimate-history-forecast-design.md D1): the retired estimate step's `estimate` verb removed (its route row), by the slice that retired it",
   "counts": {
-    "rows": 99
+    "rows": 98
   },
   "rows": [
     {
@@ -19,11 +19,6 @@
       "route": "groups/<groupId>/proposal/agent",
       "verb": "proposal-set-agent",
       "payload": "`{\"baseProposalVersion\":1,\"scope\":{\"kind\":\"group\",\"slot\":\"worker\"},\"partial\":null}`"
-    },
-    {
-      "route": "groups/<groupId>/estimates",
-      "verb": "estimate",
-      "payload": "`{\"proposalVersion\":1,\"estimatorProfileId\":\"e1\",\"estimatorProfileHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"estimateMode\":\"soft\"}`"
     },
     {
       "route": "groups/<groupId>/confirm",

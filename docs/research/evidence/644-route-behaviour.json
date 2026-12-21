@@ -1,10 +1,10 @@
 {
   "schema": "orca-route-behaviour-snapshot-v1",
-  "capturedFrom": "controlCommandRoutes + the dispatch switch, before S1 batch 2a moves them",
+  "capturedFrom": "controlCommandRoutes + the dispatch switch, before S1 batch 2a moves them | AMENDED 2026-12-21 (#718, spec 2026-12-21-retire-estimate-history-forecast-design.md D1): the retired estimate step's `estimate` verb removed (route and dispatch arm), by the slice that retired it",
   "counts": {
-    "routes": 100,
-    "verbs": 97,
-    "verbsWithDispatch": 97
+    "routes": 99,
+    "verbs": 96,
+    "verbsWithDispatch": 96
   },
   "routes": [
     {
@@ -22,18 +22,6 @@
     {
       "verb": "proposal-edit",
       "path": "/api/control/groups/:groupId/proposal/edit",
-      "target": "params=>scoped(idSchema.parse(params.groupId))",
-      "probe": {
-        "groupId": "g-probe",
-        "target": {
-          "kind": "group",
-          "groupId": "g-probe"
-        }
-      }
-    },
-    {
-      "verb": "estimate",
-      "path": "/api/control/groups/:groupId/estimates",
       "target": "params=>scoped(idSchema.parse(params.groupId))",
       "probe": {
         "groupId": "g-probe",
@@ -1204,7 +1192,6 @@
     "correction-debug-open": "await service.openCorrectionDebugGroup(command);",
     "correction-record": "await service.recordCorrection(command);",
     "correction-withdraw": "await service.withdrawCorrection(command);",
-    "estimate": "await service.createEstimate(command);",
     "flow-answer": "await service.flowCommand(command);",
     "flow-effect": "await service.flowCommand(command);",
     "flow-message": "await service.flowCommand(command);",

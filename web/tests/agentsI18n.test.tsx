@@ -43,7 +43,7 @@ const view = (state: "editable" | "confirmed"): GroupViewV1 => ({ ...GROUP_VIEW_
   ledger: { groupLimit: amount(100), used: amount(0), committedRemaining: amount(0), explicitUnallocatedReserve: amount(100), budgetDeficit: amount(0), usageUnknown: false, unmeteredRuns: 0 },
   allocations: [],
   workItems: [{ ...WORK_ITEM_DEFAULTS, taskId: "a", status: "draft", dependencyTaskIds: [], targetVersion: 1, configHash: null, originalContractHash: "e".repeat(64), derivedContractHash: null, currentRunId: null, pendingRunId: null, lineageRunIds: [] }],
-  estimates: [], runs: [], checkpoints: [], handoffRequests: [], stop: null, recoveryBlockers: [], recentCommandIds: [],
+  runs: [], checkpoints: [], handoffRequests: [], stop: null, recoveryBlockers: [], recentCommandIds: [],
 });
 const textOf = (element: JSX.Element): string => render(element).container.textContent ?? "";
 
@@ -108,7 +108,7 @@ describe("the agents area in Chinese", () => {
     const editor = container.textContent ?? "";
     for (const expected of [
       "Agent 选择 提案 v2", "下面有一项选择没有解析成功；每个槽位都解析成功之前不提供确认。", "重新读取 agent 选择", "10 秒后重新读取（第 1/5 次重试）。",
-      "组 执行", "设置组 执行 的 agent", "清除组 估算 的 agent", " 从下次重新估算起使用；", "忽略计划里的模型（gpt-5x）", "继承（计划：codex）",
+      "组 执行", "设置组 执行 的 agent", "清除组 协调 的 agent", "忽略计划里的模型（gpt-5x）", "继承（计划：codex）",
       "这个任务自己的一层", "codex 来自操作者", "gpt-x 来自agent 描述符", "1000000 token 来自计划（组）", "被拒 · agent-installation-missing",
       "协调", "为任务 a 设置 agent", "清除任务 a 的 agent",
     ]) expect(editor, expected).toContain(expected);
@@ -118,18 +118,17 @@ describe("the agents area in Chinese", () => {
     expect(texts(container, "h3")).toEqual(["Agent 选择 提案 v2"]);
     expect(texts(container, `p[role="alert"]`)).toEqual(["下面有一项选择没有解析成功；每个槽位都解析成功之前不提供确认。"]);
     expect(texts(container, `p[data-retry]`)).toEqual(["10 秒后重新读取（第 1/5 次重试）。"]);
-    expect(texts(container, "legend")).toEqual(["组 执行", "组 估算", "组 协调", "任务 a", "任务 b"]);
-    expect([...container.querySelectorAll("fieldset")].map((node) => node.getAttribute("aria-label"))).toEqual(["组 执行", "组 估算", "组 协调", "任务 a", "任务 b"]);
+    expect(texts(container, "legend")).toEqual(["组 执行", "组 协调", "任务 a", "任务 b"]);
+    expect([...container.querySelectorAll("fieldset")].map((node) => node.getAttribute("aria-label"))).toEqual(["组 执行", "组 协调", "任务 a", "任务 b"]);
     expect(texts(container, "button:not([role=combobox])")).toEqual([
-      "重新读取 agent 选择", "设置组 执行 的 agent", "清除组 执行 的 agent", "设置组 估算 的 agent", "清除组 估算 的 agent", "设置组 协调 的 agent", "清除组 协调 的 agent",
+      "重新读取 agent 选择", "设置组 执行 的 agent", "清除组 执行 的 agent", "设置组 协调 的 agent", "清除组 协调 的 agent",
       "为任务 a 设置 agent", "清除任务 a 的 agent", "为任务 b 设置 agent", "清除任务 b 的 agent",
     ]);
-    expect(texts(container, "small")).toContain(" 从下次重新估算起使用；和任何提案修改一样，它会推进提案版本。");
     const worker = fieldset(container, "组 执行");
     expect([...worker.querySelectorAll("label")].map(ownText)).toEqual(["agent", "忽略计划里的agent（codex）", "模型", "忽略计划里的模型（gpt-5x）", "上下文窗口", "忽略计划里的上下文窗口（1000000 token）"]);
     expect(await firstOption(worker, "agent")).toBe("继承（计划：codex）");
     expect(await firstOption(worker, "context")).toBe("继承");
-    expect(await firstOption(fieldset(container, "组 估算"), "agent")).toBe("继承");
+    expect(await firstOption(fieldset(container, "组 协调"), "agent")).toBe("继承");
     expect(texts(container, "thead th")).toEqual(["槽位", "agent", "模型", "窗口", "这个任务自己的一层"]);
     expect(firstCell(container, "task:a").slice(0, 4)).toEqual(["a", "codex 来自操作者", "gpt-x 来自agent 描述符", "1000000 token 来自计划（组）"]);
     expect(firstCell(container, "task:b").slice(0, 2)).toEqual(["b", "暂时不可用，点「重新读取」再问一次 · ccloop-timeout"]);

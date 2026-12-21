@@ -35,7 +35,6 @@ import type {
   CorrectionClosePayloadV1,
   CorrectionDebugOpenPayloadV1,
   CorrectionListV1,
-  EstimatePayloadV1,
   EvidenceManifestV1,
   GroupDecisionsViewV1,
   GroupViewV1,
@@ -216,9 +215,7 @@ export function fetchControlGroup(groupId: string): Promise<GroupViewV1>;
 export function fetchControlGroup(groupId: string, active: () => boolean): Promise<GroupViewV1 | typeof STALE_CONTROL_READ>;
 export function fetchControlGroup(groupId: string, active?: () => boolean): Promise<GroupViewV1 | typeof STALE_CONTROL_READ> {
   const path = `/api/control/groups/${segment(groupId)}`;
-  // DEPRECATED 2b shim (controlTypes.ts): the server sends no `estimates` since the estimate step was retired.
-  const withEstimates = <T,>(view: T): T => view === STALE_CONTROL_READ ? view : { estimates: [], ...(view as object) } as T;
-  return active === undefined ? controlGet<GroupViewV1>(path).then(withEstimates) : controlGet<GroupViewV1>(path, undefined, active).then(withEstimates);
+  return active === undefined ? controlGet<GroupViewV1>(path) : controlGet<GroupViewV1>(path, undefined, active);
 }
 /** GET /api/control/groups/:groupId/confirm-known-red -- the confirm step's own read (#341 L4, Task 4 review I-1). */
 export const fetchConfirmKnownRed = (groupId: string): Promise<ConfirmKnownRedV1> =>
@@ -525,7 +522,6 @@ export type ControlAction =
   | { verb: "import-plan"; groupId: string; expectedRevision: number; payload: ImportPlanPayloadV1 }
   | { verb: "proposal-edit"; groupId: string; expectedRevision: number; payload: ProposalEditPayloadV1 }
   | { verb: "proposal-set-agent"; groupId: string; expectedRevision: number; payload: ProposalSetAgentPayloadV1 }
-  | { verb: "estimate"; groupId: string; expectedRevision: number; payload: EstimatePayloadV1 }
   | { verb: "confirm"; groupId: string; expectedRevision: number; payload: ConfirmPayloadV1 }
   | { verb: "set-limit"; groupId: string; expectedRevision: number; payload: SetLimitPayloadV1 }
   | { verb: "start" | "pause-dispatch" | "resume-dispatch"; groupId: string; expectedRevision: number; payload: Record<string, never> }
@@ -614,8 +610,7 @@ export type ControlAction =
  * The `Record` type is the coverage check: a `ControlAction` verb the table lacks does not compile. The ids are
  * substituted through `segment()`, so a group id with `/` or a space is encoded exactly as the switch encoded it.
  */
-// DEPRECATED 2b shim (controlTypes.ts): the retired `estimate` route, which the server no longer serves (it answers 404).
-const COMMAND_PATHS: Record<ControlAction["verb"], string> = { ...CONTROL_COMMAND_PATHS, estimate: "/api/control/groups/:groupId/estimates" };
+const COMMAND_PATHS: Record<ControlAction["verb"], string> = CONTROL_COMMAND_PATHS;
 
 const actionParam = (action: ControlAction, name: string): unknown => {
   if (name === "groupId") return action.groupId;

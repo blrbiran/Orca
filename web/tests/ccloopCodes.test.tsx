@@ -9,7 +9,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import i18n from "../src/i18n.js";
-import { codeAndDetail, explainCcloopCode, explainEstimateReason, explainEstimatorCheck, peerExitReason } from "../src/ccloopCodes.js";
+import { codeAndDetail, explainCcloopCode, explainEstimatorCheck, explainEstimatorRejection, peerExitReason } from "../src/ccloopCodes.js";
 import { explainRefusal, explainRunReason } from "../src/refusalExplain.js";
 import { RefusalNotice } from "../src/RefusalNotice.js";
 import { RequirementsPanel } from "../src/RequirementsPanel.js";
@@ -21,8 +21,8 @@ import { config, requirementView, summaryWith } from "./fixtures/requirement.js"
 
 const EN_CATALOG = "omp could not list its model catalog (spawn ENOENT). Check that omp is installed and starts, then retry.";
 const ZH_CATALOG = "omp 无法列出它的模型目录（spawn ENOENT）。请确认 omp 已安装且能启动，然后重试。";
-const EN_CAP = "omp's catalog now caps this model's output above the bound this call was prepared with, so the call was refused before it started. Retry: a retry or a new estimate recomputes the bound from the current catalog.";
-const ZH_CAP = "omp 目录里这个模型的输出上限已高于这次调用准备时定下的上限，调用在开始前被拒绝。请重试：重试或重新估算会按当前目录重新计算上限。";
+const EN_CAP = "omp's catalog now caps this model's output above the bound this call was prepared with, so the call was refused before it started. Retry: a retry recomputes the bound from the current catalog.";
+const ZH_CAP = "omp 目录里这个模型的输出上限已高于这次调用准备时定下的上限，调用在开始前被拒绝。请重试：重试会按当前目录重新计算上限。";
 
 afterEach(async () => { cleanup(); vi.unstubAllGlobals(); await i18n.changeLanguage("en"); });
 
@@ -77,9 +77,10 @@ describe("each surface (spec A §4.6 table)", () => {
       `ccloop exited with an error: ${EN_CATALOG}`,
       "ccloop exited with an error: omp-new-thing: x",
       "ccloop refused to accept this run: The agent's configuration is not valid.",
-      // Ruling: human 「这一轮允许改必要的判据」, Orca session 3cd8fb02, 2026-10-28 -- spec 2026-10-27 §5 O4: the reason now says the grant is charged to settle it.
-      "This estimate call's usage is unknown; charge the call's grant to settle it, then it retries. The model's answer was not the JSON this call asked for.",
-      "This estimate call's usage is unknown; charge the call's grant to settle it, then it retries.",
+      // Ruling: human 「这一轮允许改必要的判据」, Orca session 3cd8fb02, 2026-10-28 -- spec 2026-10-27 §5 O4. Spec 2026-12-21
+      // D1 (the same grant this round): an older estimate run's reason no longer offers a charge the retired step cannot take.
+      "This estimate call's usage was left unknown; the estimate step is retired, so it is not retried. The model's answer was not the JSON this call asked for.",
+      "This estimate call's usage was left unknown; the estimate step is retired, so it is not retried.",
     ]);
     const html = renderToStaticMarkup(<RunReason run={run({ runId: "run-x", state: "blocked", blockedReason: "control-peer-exit:2:omp-model-catalog-unavailable: spawn ENOENT" })} />);
     expect(html).toContain(`ccloop exited with an error: ${EN_CATALOG} <code>control-peer-exit:2:omp-model-catalog-unavailable: spawn ENOENT</code>`);
@@ -87,12 +88,12 @@ describe("each surface (spec A §4.6 table)", () => {
     expect(explainRunReason("control-peer-exit:2:omp-model-catalog-unavailable: spawn ENOENT")).toBe(`ccloop 出错退出：${ZH_CATALOG}`);
   });
 
-  it("an estimate's reason code", async () => {
-    expect([explainEstimateReason("agent-selection-rejected:estimator:omp-model-catalog-unavailable"), explainEstimateReason("estimate-call-failed:omp-single-call-cap-exceeded"),
-      explainEstimateReason("estimate-call-failed:omp-new-thing"), explainEstimateReason("estimate-output-invalid")])
-      .toEqual(["omp could not list its model catalog. Check that omp is installed and starts, then retry.", EN_CAP, null, null]);
-    await i18n.changeLanguage("zh");
-    expect(explainEstimateReason("estimate-call-failed:omp-single-call-cap-exceeded")).toBe(ZH_CAP);
+  // Spec 2026-12-21-retire-estimate-history-forecast-design.md D1 (ruling: the retired estimate's `estimate-call-failed:`
+  // reasons left with it): only requirement open's refused estimator selection keeps its ccloop words.
+  it("a refused estimator selection's reason code", () => {
+    expect([explainEstimatorRejection("agent-selection-rejected:estimator:omp-model-catalog-unavailable"), explainEstimatorRejection("estimate-call-failed:omp-single-call-cap-exceeded"),
+      explainEstimatorRejection("agent-selection-rejected:estimator:omp-new-thing"), explainEstimatorRejection("estimate-output-invalid")])
+      .toEqual(["omp could not list its model catalog. Check that omp is installed and starts, then retry.", null, null, null]);
   });
 
   // Plan R3 made the generic text the bare code, which this surface already shows; a known code pins the explanation here,
@@ -146,7 +147,7 @@ describe("each surface (spec A §4.6 table)", () => {
     };
     expect(notice("ccloop-failed:omp-model-catalog-unavailable: spawn ENOENT")).toEqual([EN_CATALOG, "ccloop-failed:omp-model-catalog-unavailable: spawn ENOENT"]);
     expect(notice("ccloop-failed:single-call-unsupported: codex has no single call")).toEqual([
-      "This agent cannot make single calls (estimate, clarify, split); choose another agent.", "ccloop-failed:single-call-unsupported: codex has no single call"]);
+      "This agent cannot make single calls (clarify, split, review); choose another agent.", "ccloop-failed:single-call-unsupported: codex has no single call"]);
     await i18n.changeLanguage("zh");
     expect(notice("ccloop-failed:omp-model-catalog-unavailable: spawn ENOENT")).toEqual([ZH_CATALOG, "ccloop-failed:omp-model-catalog-unavailable: spawn ENOENT"]);
     expect(notice("ccloop-failed:agent-version-drift: recorded 1.2.0, found 1.3.0")).toEqual([
@@ -198,9 +199,9 @@ describe("each surface (spec A §4.6 table)", () => {
 // code in words, with the catalog hint on context-unavailable. A ccloop code there keeps ccloop's words, now with its detail.
 describe("an estimator refusal at requirement open", () => {
   const CHECK = "agent-selection-rejected:estimator:single-call-unavailable,context-unavailable";
-  const EN_SINGLE = "This agent and model cannot make the single call an estimate needs in the current estimate mode.";
+  const EN_SINGLE = "This agent and model cannot make the single call a requirement needs in the current budget mode.";
   const EN_CONTEXT = "The model's context window is unknown. This usually means the model is not in the agent's catalog (for codex, a third-party model that `codex debug models` does not list); choose a model the agent lists.";
-  const ZH_SINGLE = "这个 agent 和模型在当前估算模式下无法发起估算所需的单次调用。";
+  const ZH_SINGLE = "这个 agent 和模型在当前预算模式下无法发起需求所需的单次调用。";
   const ZH_CONTEXT = "模型的上下文窗口未知。这通常说明该模型不在 agent 的模型目录里（对 codex 来说，就是 `codex debug models` 没有列出的第三方模型）；请选一个 agent 列出的模型。";
   const panel = (message: string) => {
     const refusal = { status: 422, code: "agent-selection-rejected", message, commandRevision: 3 };
@@ -221,7 +222,7 @@ describe("an estimator refusal at requirement open", () => {
   it("is not Orca's check when a code is not one of its reasons; a ccloop code keeps ccloop's words with the probe's detail", () => {
     expect([explainEstimatorCheck("agent-selection-rejected:estimator:omp-model-catalog-unavailable: spawn ENOENT"), explainEstimatorCheck("agent-selection-rejected:estimator:context-unavailable,omp-new-thing"),
       explainEstimatorCheck("agent-selection-rejected:a:single-call-unavailable")]).toEqual([null, null, null]);
-    expect(explainEstimateReason("agent-selection-rejected:estimator:omp-model-catalog-unavailable: spawn ENOENT")).toBe(EN_CATALOG);
+    expect(explainEstimatorRejection("agent-selection-rejected:estimator:omp-model-catalog-unavailable: spawn ENOENT")).toBe(EN_CATALOG);
     // Ruling (2026-11-11, session f958ec3f): human approved rewriting necessary criteria; this now encodes the words before the code (#220).
     expect(panel("agent-selection-rejected:estimator:omp-model-catalog-unavailable: spawn ENOENT")).toEqual([
       `ccloop refused this agent selection: estimator:omp-model-catalog-unavailable: spawn ENOENT · ${EN_CATALOG} · agent-selection-rejected`]);

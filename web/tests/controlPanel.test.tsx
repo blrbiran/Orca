@@ -50,7 +50,6 @@ function groupView(over: Partial<GroupViewV1> = {}): GroupViewV1 {
       { ...WORK_ITEM_DEFAULTS, taskId: "a", status: "active", dependencyTaskIds: [], targetVersion: 1, configHash: "d".repeat(64), originalContractHash: "e".repeat(64), derivedContractHash: "f".repeat(64), currentRunId: "run-a", pendingRunId: null, lineageRunIds: ["run-a"] },
       { ...WORK_ITEM_DEFAULTS, taskId: "b", status: "ready", dependencyTaskIds: ["a"], targetVersion: 1, configHash: "d".repeat(64), originalContractHash: "e".repeat(64), derivedContractHash: "f".repeat(64), currentRunId: null, pendingRunId: null, lineageRunIds: [] },
     ],
-    estimates: [{ estimateId: "est-1", estimateVersion: 1, state: "ready", profile: { profileId: "all", profileHash: "b".repeat(64) }, mode: "soft", requestHash: "1".repeat(64), outputHash: "2".repeat(64), output: null, reasonCode: null }],
     runs: [{ ...RUN_DEFAULTS, runId: "run-a", taskId: "a", estimateId: null, generation: 1, state: "running", phase: "work", claimOrdinal: 1, providerAttemptOrdinal: 1, profile: { profileId: "all", profileHash: "b".repeat(64) }, used: amount(1_000_000), remaining: amount(2_000_000), failureCode: null, evidenceIds: ["ev-1"] }],
     checkpoints: [], handoffRequests: [], stop: null, recoveryBlockers: [], recentCommandIds: ["start-1"],
     ...over,
@@ -203,7 +202,8 @@ describe("BudgetEditor", () => {
     const html = renderToStaticMarkup(<BudgetEditor view={groupView()} config={config} drafts={emptyDrafts} onDraft={vi.fn()} onCommand={onCommand} />);
     expect(html).toContain("Save proposal");
     expect(html).toContain("Confirm task plan");
-    expect(html).toContain("Re-estimate");
+    // Spec 2026-12-21 D1: the estimate step is retired, so the editor offers no re-estimate.
+    expect(html).not.toContain("Re-estimate");
   });
 
   it("shows that a confirmed proposal is frozen against edits", () => {

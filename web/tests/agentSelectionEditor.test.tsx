@@ -67,7 +67,7 @@ const view = (over: Partial<GroupViewV1> = {}): GroupViewV1 => ({ ...GROUP_VIEW_
   graphVersion: 1, plan: { repoId: "orca", planId: "plan-demo", planHash: "a".repeat(64), goal: "Ship", successConditions: ["done"] },
   proposal: { state: "editable", proposalVersion: 3, planHash: "a".repeat(64), budgetMode: null, contextPolicy: { handoffAtContextTokens: null }, profiles: null, executionSnapshotHash: null },
   ledger: { groupLimit: amount(9_000_000), used: amount(0), committedRemaining: amount(0), explicitUnallocatedReserve: amount(9_000_000), budgetDeficit: { tokens: 0, activeMs: 0, attempts: 0, sessions: 0 }, usageUnknown: false, unmeteredRuns: 0 },
-  allocations: [], workItems: [workItem("a"), workItem("b")], estimates: [], runs: [], checkpoints: [], handoffRequests: [], stop: null, recoveryBlockers: [], recentCommandIds: [],
+  allocations: [], workItems: [workItem("a"), workItem("b")], runs: [], checkpoints: [], handoffRequests: [], stop: null, recoveryBlockers: [], recentCommandIds: [],
   ...over,
 });
 const renderView = (props: { view?: GroupViewV1; preview?: AgentSelectionPreviewV1 | null; drafts?: Record<string, string>; onCommand?: Mock<(...args: any[]) => any>; preferences?: OperatorPreferencesV1 }) =>
@@ -84,18 +84,6 @@ const options = async (container: HTMLElement, name: string): Promise<string[]> 
   });
 
 describe("agent selection in the proposal view (agent selection spec §6.8)", () => {
-  it("shows the blocked estimate's selected-Agent compatibility reason locally", () => {
-    const estimate: GroupViewV1["estimates"][number] = {
-      estimateId: "estimate-1", estimateVersion: 1, state: "blocked-capability", profile: { profileId: "all", profileHash: "b".repeat(64) },
-      mode: "soft", requestHash: null, outputHash: null, output: null, reasonCode: "estimate-blocked-capability",
-      compatibilityReasonCodes: ["single-call-unavailable"],
-    };
-    const { container } = renderView({ view: view({ estimates: [estimate] }) });
-    // Ruling (2026-11-12, tester follow-up G): 「这次批准改写所有必要的判据」 — #219/R1: only the selected region is rendered; the
-    // estimate lines are in Technical, so it is opened before they are read.
-    fireEvent.click(screen.getByRole("tab", { name: "Technical details" }));
-    expect(container.textContent).toContain("single-call-unavailable");
-  });
   it("names the concrete inherited value and source beside task fields", () => {
     const { container } = renderView({});
     const fields = container.querySelector('fieldset[aria-label="Task a"]') as HTMLElement;
@@ -103,15 +91,15 @@ describe("agent selection in the proposal view (agent selection spec §6.8)", ()
     expect(fields.textContent).toContain("inherit claude-opus-5-5 from operator-agent");
     expect(fields.textContent).toContain("inherit agent default from descriptor");
   });
-  it("uses the server's group primary preview for estimator inheritance labels", () => {
-    const primary = frozen({ agent: "claude", model: "claude-fable-5", contextWindow: 1_000_000 },
-      { agent: "group-primary", model: "group-primary", contextWindow: "group-primary" });
-    const preview = resolvedPreview({ rolePreviews: { worker: { kind: "resolved", frozen: primary }, estimator: { kind: "resolved", frozen: primary } } });
-    const { container } = renderView({ preview });
-    const fields = container.querySelector('fieldset[aria-label="Group estimator"]') as HTMLElement;
-    expect(fields.textContent).toContain("inherit claude from group primary");
-    expect(fields.textContent).toContain("inherit claude-fable-5 from group primary");
-    expect(fields.textContent).toContain("inherit 1000000 tokens from group primary");
+  // Spec 2026-12-21-retire-estimate-history-forecast-design.md D2 (ruling: the group estimator slot served only the
+  // retired estimate): the group page edits the worker and reconcile slots only.
+  // mutation: restore "estimator" in the group slot list -> a "Group estimator" fieldset and its Set button -> red
+  it("offers no group estimator slot", () => {
+    const { container } = renderView({});
+    expect(container.querySelector('fieldset[aria-label="Group estimator"]')).toBeNull();
+    expect(screen.queryByRole("button", { name: "Set group estimator agent" })).toBeNull();
+    expect(container.querySelector('fieldset[aria-label="Group worker"]')).not.toBeNull();
+    expect(container.querySelector('fieldset[aria-label="Group reconcile"]')).not.toBeNull();
   });
   it("retains an unsupported task context draft and disables submitting that layer", () => {
     const { container } = renderView({ drafts: { "g:agent:task:b:context": "1000000" } });
@@ -191,21 +179,19 @@ describe("agent selection in the proposal view (agent selection spec §6.8)", ()
   it("offers each layer's context over the agent that layer inherits from the layers below it", async () => {
     // Ruling: human 「这次批准改写所有必要的判据」 (session b999cc81): each layer's context picker offers exactly the inherited agent's options, in order
     const { container } = renderView({ preferences: { defaultAgent: "codex", perAgent: {}, estimator: { agent: "claude" } } });
-    // worker: operator default (codex); estimator: operator-estimator (claude), never the group worker layer;
-    // reconcile: operator default (codex) with no operator-reconcile or group worker agent; task a: group worker, else codex.
+    // worker: operator default (codex); reconcile: operator default (codex) with no operator-reconcile or group worker
+    // agent (the operator's estimator role is not below it); task a: group worker, else codex.
     expect(await options(container, "g:agent:group:worker:context")).toEqual(["", "agent-default"]);
-    expect(await options(container, "g:agent:group:estimator:context")).toEqual(["", "agent-default", "1000000"]);
     expect(await options(container, "g:agent:group:reconcile:context")).toEqual(["", "agent-default"]);
     expect(await options(container, "g:agent:task:a:context")).toEqual(["", "agent-default"]);
     cleanup();
-    // With no explicit estimator role, the group worker is also its primary baseline.
+    // A group worker agent sits below the reconcile and task layers.
     const second = renderView({
       preferences: { defaultAgent: "codex", perAgent: {} },
       preview: resolvedPreview({ groupOverrides: { worker: { agent: "claude" } } }),
     }).container;
     expect(await options(second, "g:agent:group:reconcile:context")).toEqual(["", "agent-default", "1000000"]);
     expect(await options(second, "g:agent:task:a:context")).toEqual(["", "agent-default", "1000000"]);
-    expect(await options(second, "g:agent:group:estimator:context")).toEqual(["", "agent-default", "1000000"]);
     cleanup();
     // An operator reconcile agent sits below the group layers of the reconcile slot only.
     const third = renderView({ preferences: { defaultAgent: "codex", perAgent: {}, reconcile: { agent: "claude" } } }).container;
@@ -325,7 +311,6 @@ describe("the plan's layer under the panel's at each level (ruling review R7)", 
   it("offers no box where the plan wrote nothing at that level", () => {
     const { container } = renderView({ preview: withPlan(), preferences: prefs });
     expect(container.querySelectorAll('input[type="checkbox"][name^="g:agent:task:b:mask:"]')).toHaveLength(0);
-    expect(container.querySelectorAll('input[type="checkbox"][name^="g:agent:group:estimator:mask:"]')).toHaveLength(0);
   });
 
   it("shows a stored panel null as the plan's value ignored", () => {
@@ -335,29 +320,12 @@ describe("the plan's layer under the panel's at each level (ruling review R7)", 
     expect(ticked!.checked).toBe(true);
   });
 
-  // ccloop error codes spec (2026-10-15) §4.6: a slot's ccloop code is explained beside it, and an estimate's reason too.
-  it("explains a slot's ccloop code and an estimate's ccloop reason in words beside the code", () => {
+  // ccloop error codes spec (2026-10-15) §4.6: a slot's ccloop code is explained beside it.
+  it("explains a slot's ccloop code in words beside the code", () => {
     const base = resolvedPreview();
     const preview = { ...base, slots: [base.slots[0]!, base.slots[1]!, { key: "task:b", slot: "worker" as const, taskId: "b", outcome: { kind: "unavailable" as const, code: "omp-model-catalog-unavailable" } }], selectionsHash: null };
-    const estimate: GroupViewV1["estimates"][number] = { estimateId: "estimate-1", estimateVersion: 1, state: "failed", profile: { profileId: "all", profileHash: "b".repeat(64) },
-      mode: "soft", requestHash: null, outputHash: null, output: null, reasonCode: "estimate-call-failed:omp-new-thing" };
-    const { container } = renderView({ preview, view: view({ estimates: [estimate] }) });
+    const { container } = renderView({ preview });
     expect(row(container, "task:b").querySelector('[role="alert"]')!.textContent).toContain("omp-model-catalog-unavailable · omp could not list its model catalog. Check that omp is installed and starts, then retry.");
-    // Ruling (2026-11-12, tester follow-up G): 「这次批准改写所有必要的判据」 — #219/R1: the estimate line is in Technical, which is
-    // rendered only once it is opened.
-    fireEvent.click(screen.getByRole("tab", { name: "Technical details" }));
-    expect(container.textContent).toContain("estimate-call-failed:omp-new-thing");
-  });
-
-  // Fix-wave ruling (final review m1): the estimate line already shows the reason code, so an unknown code is not repeated after it.
-  it("shows an estimate's unknown ccloop code once", () => {
-    const estimate: GroupViewV1["estimates"][number] = { estimateId: "estimate-1", estimateVersion: 1, state: "failed", profile: { profileId: "all", profileHash: "b".repeat(64) },
-      mode: "soft", requestHash: null, outputHash: null, output: null, reasonCode: "estimate-call-failed:omp-new-thing" };
-    const { container } = renderView({ view: view({ estimates: [estimate] }) });
-    // Ruling (2026-11-12, tester follow-up G): 「这次批准改写所有必要的判据」 — #219/R1: the estimate line is in Technical.
-    fireEvent.click(screen.getByRole("tab", { name: "Technical details" }));
-    const line = [...container.querySelectorAll("li")].find((li) => li.textContent!.includes("estimate-call-failed"))!;
-    expect(line.textContent).toMatch(/ · estimate-call-failed:omp-new-thing$/);
   });
 
   // Controller ruling on A7 (plan R3): an unknown code's explanation is the code itself, so the slot shows it once.

@@ -139,10 +139,6 @@ const view: GroupViewV1 = { ...GROUP_VIEW_DEFAULTS,
     { ownerKind: "task", ownerId: "b", bucket: "work", state: "draft-encumbered", amount: amount(3_000_000), fieldProvenance: { ...provenance, tokens: { provenance: "model", estimateId: "est-1" } } },
   ],
   workItems: [itemA, itemB],
-  estimates: [{
-    estimateId: "est-1", estimateVersion: 1, state: "ready", profile: { profileId: "all", profileHash: "b".repeat(64) }, mode: "soft", requestHash: null, outputHash: null, reasonCode: null,
-    output: { schema: "budget-estimate-v1", planHash: "a".repeat(64), tasks: [{ taskId: "b", complexity: "M", confidence: "high", work: amount(2_000_000), handoff: amount(0), rationale: "r-x", assumptions: ["a-x"] }], goalReviewReserve: amount(0), groupRationale: "gr-x" },
-  }],
   runs: [{ ...RUN_DEFAULTS, runId: "r1", taskId: "b", estimateId: null, generation: 1, state: "blocked", phase: "work", claimOrdinal: 1, providerAttemptOrdinal: 2, profile: { profileId: "all", profileHash: "b".repeat(64) }, used: amount(10), remaining: amount(20), failureCode: null, blockedReason: "why-1", evidenceIds: ["e1"] }],
   checkpoints: [],
   handoffRequests: [{ requestId: "h1", runId: "r1", state: "collecting", deadlineAt: "2026-10-02T00:00:00.000Z", phaseAttemptOrdinal: 1, failureCode: null, evidenceIds: [] }],
@@ -348,19 +344,21 @@ describe("typed plan text is shown as typed (Task 3 review, carried)", () => {
 /**
  * Carried from Tasks 7 and 9's reviews (spec §3.5): many enum values are rendered by no fixture, so a Chinese value could
  * regress unseen. Every value of every family is read through enumText: in Chinese it is zh.ts's words and differs from
- * the English words (S/M/L/XL are the same letters in both, by design); in English it is en.ts's words.
+ * the English words; in English it is en.ts's words.
  */
 type Family = keyof typeof en.enums;
 const FAMILIES = Object.keys(en.enums) as Family[];
 const ENUM_VALUES = FAMILIES.flatMap((family) => Object.keys(en.enums[family]).map((value) => ({ family, value })));
-const SAME_IN_CHINESE = ["complexity.S", "complexity.M", "complexity.L", "complexity.XL"];
+const SAME_IN_CHINESE: string[] = [];
 
 describe("every enum value has its words in both languages (spec §3.5)", () => {
   it("reads every family", () => {
     // 33 (34 with activityKind, Task E11) with roundState, draftState and exportState (N1 Task 13, the same named rewrite: the Requirements section).
     // Estimate usable-answer spec correction 2026-10-20 (session 3d229487, the same named rewrite): estimateWithdrawnReason (35).
     // Clarify caps spec 2026-10-21 §3.6 (session 8b1469ea, the same named rewrite): requirementScope and requirementClarity (37).
-    expect(FAMILIES.length).toBe(37);
+    // Spec 2026-12-21-retire-estimate-history-forecast-design.md D1 (ruling: the estimate's families left with the step):
+    // estimateState, estimateWithdrawnReason, complexity and confidence go: 37 - 4.
+    expect(FAMILIES.length).toBe(33);
     // Now counts groupState.clarifying (N1 Task 4, controller ruling: a named rewrite; the count follows the catalogue).
     // And runPhase.single-call (N1 Task 12, the same named rewrite: a requirement's runs in the group view, DR26).
     // And roundState (5), draftState (7) and exportState (4): 148 + 16 (N1 Task 13, the same named rewrite).
@@ -400,7 +398,9 @@ describe("every enum value has its words in both languages (spec §3.5)", () => 
     // Ruling (2026-11-18 #356): lilac replaces light, scale included -- the theme family drops `lilac` (human: 「同意 lilac 整体覆盖 light」): 230 - 1.
     // Ruling (2026-11-19 #355/#357): 「这次批准改写所有必要的判据」 -- the activityKinds `closed` and `unclosed` (a done group closed, and the close undone) add two: 229 + 2.
     // Ruling (2026-11-21 #419/#370): 「这次批准改写所有必要的判据」 -- the shown group states `archived` and `closed` join the groupState family: 231 + 2.
-    expect(ENUM_VALUES.length).toBe(234);
+    // Spec 2026-12-21 D1 (the same ruling): estimateState (9), estimateWithdrawnReason (3), complexity (4), confidence (3)
+    // and ownerKind `estimate` (1) go: 234 - 20.
+    expect(ENUM_VALUES.length).toBe(214);
   });
 
   it("in Chinese shows zh.ts's words for every value, words that differ from the English ones", async () => {

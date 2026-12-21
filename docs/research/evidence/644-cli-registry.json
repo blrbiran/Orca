@@ -1,8 +1,8 @@
 {
   "schema": "orca-cli-registry-snapshot-v1",
-  "capturedFrom": "src/commands/registry.ts REGISTRY verb rows, before S1 batch 2c | APPENDED 2026-12-08 (#644 #646): one flag, membership-index, on the orchestration-set row, added by the slice that introduced it; every other byte is the 2026-12-07 capture. | APPENDED 2026-12-18 (#670): three flags, orphan-reclaim, orphan-hold, orphan-unhold, on the same row, added by the slice that introduced them. | AMENDED 2026-12-19 (tester #670 residue): max-running-groups is no longer required and the row summary says a setting left out keeps its current value, changed by that slice.",
+  "capturedFrom": "src/commands/registry.ts REGISTRY verb rows, before S1 batch 2c | APPENDED 2026-12-08 (#644 #646): one flag, membership-index, on the orchestration-set row, added by the slice that introduced it; every other byte is the 2026-12-07 capture. | APPENDED 2026-12-18 (#670): three flags, orphan-reclaim, orphan-hold, orphan-unhold, on the same row, added by the slice that introduced them. | AMENDED 2026-12-19 (tester #670 residue): max-running-groups is no longer required and the row summary says a setting left out keeps its current value, changed by that slice. | AMENDED 2026-12-21 (#718, spec 2026-12-21-retire-estimate-history-forecast-design.md D1): the retired estimate step's `estimate` verb removed (its `group estimate` row), by the slice that retired it",
   "counts": {
-    "rows": 126
+    "rows": 125
   },
   "rows": [
     {
@@ -2376,48 +2376,6 @@
       "scope": "group",
       "summary": "make the group wait until --on <group> has landed",
       "verb": "add-group-dependency"
-    },
-    {
-      "access": "open",
-      "action": "estimate",
-      "answersUnmounted": null,
-      "domain": "group",
-      "examples": [],
-      "exitCodes": null,
-      "flags": [
-        {
-          "name": "estimator-profile",
-          "summary": "default: the panel's estimator",
-          "type": "string"
-        },
-        {
-          "name": "mode",
-          "summary": "strict|soft; default: the panel's",
-          "type": "string"
-        }
-      ],
-      "hasConflictDocument": false,
-      "hasFormatWith": false,
-      "hasHint": false,
-      "hasJsonBody": true,
-      "hasNext": false,
-      "hasPayload": true,
-      "hasRoute": true,
-      "hasScopeId": false,
-      "hidden": null,
-      "key": "group estimate",
-      "positionals": [
-        {
-          "name": "group",
-          "required": true,
-          "summary": "a group id or a unique prefix"
-        }
-      ],
-      "raw": null,
-      "requiresIfRevision": false,
-      "scope": "group",
-      "summary": "ask the estimator for budgets at the current proposal version",
-      "verb": "estimate"
     },
     {
       "access": "token",

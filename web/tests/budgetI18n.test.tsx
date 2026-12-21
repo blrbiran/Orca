@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * Panel i18n spec §3.3, §3.5, §5: the budget editor (its notes, table, suggestion buttons and their accessible names,
- * rationale, limit and ledger line) and the loop card (the read-only card, the change form with its labels, the draft
+ * Panel i18n spec §3.3, §3.5, §5: the budget editor (its notes, table and its accessible names, limit and ledger line;
+ * the estimate's suggestion buttons and rationale left with the step, spec 2026-12-21 D1) and the loop card (the read-only card, the change form with its labels, the draft
  * notice, the invalid-number message and the consequence of a change) in Chinese.
  */
 import { cleanup, render, screen } from "@testing-library/react";
@@ -43,10 +43,6 @@ const view: GroupViewV1 = { ...GROUP_VIEW_DEFAULTS,
     { ownerKind: "task", ownerId: "b", bucket: "work", state: "draft-encumbered", amount: amount(3_000_000), fieldProvenance: { ...provenance, tokens: { provenance: "model", estimateId: "est-1" } } },
   ],
   workItems: [item("a", { loopPlan: PLAN, objective: { goal: "fix login", successCondition: "the login test passes" } }), item("b", { loopPlan: null, objective: { goal: "ship", successCondition: "passes" } })],
-  estimates: [{
-    estimateId: "est-1", estimateVersion: 1, state: "ready", profile: { profileId: "all", profileHash: "b".repeat(64) }, mode: "soft", requestHash: null, outputHash: null, reasonCode: null,
-    output: { schema: "budget-estimate-v1", planHash: "a".repeat(64), tasks: [{ taskId: "b", complexity: "M", confidence: "high", work: amount(2_000_000), handoff: amount(0), rationale: "rationale-x", assumptions: ["assumption-x"] }], goalReviewReserve: amount(0), groupRationale: "group-rationale-x" },
-  }],
   runs: [], checkpoints: [], handoffRequests: [], stop: null, recoveryBlockers: [], recentCommandIds: [],
 };
 const draft = (tokens: string) => JSON.stringify({ base: 0, plan: "bugfix", text: {
@@ -64,7 +60,7 @@ const texts = (selector: string): Array<string | null> => [...document.querySele
 afterEach(cleanup);
 
 describe("the budget editor and the loop card in Chinese", () => {
-  it("shows the budget editor in Chinese, suggestion buttons named in Chinese", async () => {
+  it("shows the budget editor in Chinese, its fields named in Chinese", async () => {
     await i18n.changeLanguage("zh");
     const text = render(<BudgetEditor view={view} config={config} drafts={{}} onDraft={vi.fn()} onCommand={vi.fn()} />).container.textContent ?? "";
     for (const expected of [
@@ -76,17 +72,14 @@ describe("the budget editor and the loop card in Chinese", () => {
       // note now says when hand-off acts (was "上下文交接未生效：已安装的 agent 都不报告上下文用量。阈值可不填，填了也不会起作用。").
       "上下文交接只在实时观测上下文的 worker profile 下生效：到达阈值时本次运行交接，任务从交接处继续（连续最多 3 次）。阈值可不填。",
       "profile all：交接控制 阶段结束时 · 交接执行 无 · 绑定到它的工作不会被调度（claim-capability-unavailable）",
-      "归属", "桶", "活跃毫秒", "会话数", "建议", "任务 a", "草稿占用", " 在做法卡片里改", "模型 est-1", "采用 2000000", "应用整行", "应用全部建议",
-      "估算理由（est-1）", "b · M · 置信度 高 · rationale-x", "组上限", "设置上限", "上下文达到多少 token 时交接（可选；留空则不设）",
+      "归属", "桶", "活跃毫秒", "会话数", "任务 a", "草稿占用", " 在做法卡片里改", "模型 est-1", "组上限", "设置上限", "上下文达到多少 token 时交接（可选；留空则不设）",
       // Issue #84 (human: 中文界面也统一用 K/M/B): was "已用 0 · 已承诺 300 万 · 余量 600 万".
       // Tester #7/#14: "下方" became "上方" (Agent selection is now above the budget). Ruling: human approved rewriting all necessary criteria, Orca session 7753e97d, 2026-10-27
-      "已用 0 · 已承诺 3M · 余量 6M", "保存提案", "重新估算", "每个 agent 槽位都要解析成功；请看上方 Agent 选择，或在此检查安装和默认值：", "确认任务方案",
+      "已用 0 · 已承诺 3M · 余量 6M", "保存提案", "每个 agent 槽位都要解析成功；请看上方 Agent 选择，或在此检查安装和默认值：", "确认任务方案",
     ]) expect(text, expected).toContain(expected);
-    expect(screen.getByRole("button", { name: "对 b 工作 token 采用 2000000" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "应用整行 b 工作" })).toBeTruthy();
     expect(screen.getByLabelText(/^b 工作 token/)).toBeTruthy();
     // Preflight P3: the table headers themselves, not a word the limit labels also render.
-    expect(texts("thead th")).toEqual(["归属", "桶", "状态", "token", "活跃毫秒", "尝试次数", "会话数", "建议"]);
+    expect(texts("thead th")).toEqual(["归属", "桶", "状态", "token", "活跃毫秒", "尝试次数", "会话数"]);
     const rowB = [...document.querySelectorAll("tbody tr")][1]!;
     expect([...rowB.querySelectorAll("td")].slice(0, 3).map((cell) => cell.textContent)).toEqual(["任务 b", "工作", "草稿占用"]);
     expect(texts("td small")).toEqual([...Array<string>(4).fill(" 在做法卡片里改"), "约 3M", "模型 est-1", "人", "人", "人"]);
@@ -98,7 +91,7 @@ describe("the budget editor and the loop card in Chinese", () => {
     expect(screen.getByRole("region", { name: "预算提案" })).toBeTruthy();
   });
 
-  it("shows the budget editor's other states in Chinese: confirmed, frozen, no mode, deficit, stale, loop suggestions", async () => {
+  it("shows the budget editor's other states in Chinese: confirmed, frozen, no mode, deficit, no profiles", async () => {
     await i18n.changeLanguage("zh");
     const executing = { ...capability, handoffExecution: "mechanical-in-run-v1" } as const;
     const bound = { profileId: "all", profileHash: "b".repeat(64) };
@@ -116,14 +109,8 @@ describe("the budget editor and the loop card in Chinese", () => {
     ]) expect(text, expected).toContain(expected);
     expect(texts("td small").slice(4)).toEqual(["约 3M", "人", "complex-1m 默认值", "系统", "人"]);
     cleanup();
-    const stale: GroupViewV1 = { ...view, estimates: [{ ...view.estimates[0]!, stale: true }] };
-    text = render(<BudgetEditor view={stale} config={{ ...config, profiles: [] }} drafts={{}} onDraft={vi.fn()} onCommand={vi.fn()} />).container.textContent ?? "";
-    for (const expected of ["观测到的约束方式 未知", "这份估算早于一次做法修改；重新估算以更新建议"]) expect(text, expected).toContain(expected);
-    cleanup();
-    const estimate = view.estimates[0]!;
-    const withLoop: GroupViewV1 = { ...view, estimates: [{ ...estimate, output: { ...estimate.output!, tasks: [...estimate.output!.tasks, { ...estimate.output!.tasks[0]!, taskId: "a", work: amount(4_000_000) }] } }] };
-    render(<BudgetEditor view={withLoop} config={config} drafts={{}} onDraft={vi.fn()} onCommand={vi.fn()} />);
-    expect(screen.getByRole("button", { name: "对 a 工作 token 采用 4000000" }).textContent).toBe("采用 4000000");
+    text = render(<BudgetEditor view={view} config={{ ...config, profiles: [] }} drafts={{}} onDraft={vi.fn()} onCommand={vi.fn()} />).container.textContent ?? "";
+    expect(text).toContain("观测到的约束方式 未知");
   });
 
   it("shows the loop card, its change form and the consequence of a change in Chinese", async () => {

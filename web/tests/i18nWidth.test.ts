@@ -27,7 +27,7 @@ const NARROW_PREFIXES = [
 const BUTTONS = [
   "control.group.start", "control.group.pause", "control.group.handoffStop", "control.group.resume", "control.group.resumeNoContinuation",
   "control.task.restore",
-  "budget.applyRow", "budget.applyAll", "budget.setLimit", "budget.save", "budget.reestimate", "budget.confirm",
+  "budget.setLimit", "budget.save", "budget.confirm",
   "loopPlan.changePlan", "loopPlan.discard", "chains.start", "chains.stop", "decisions.agree", "decisions.correct", "recovery.retry",
   "agents.reread", "agents.settings.save",
 ];
@@ -36,7 +36,9 @@ describe("Chinese in narrow places (Review Focus 5)", () => {
   it("keeps every table header, in-table enum value and button no wider in Chinese than in English + 2 columns", () => {
     const keys = [...Object.keys(EN).filter((key) => NARROW_PREFIXES.some((prefix) => key.startsWith(prefix))), ...BUTTONS];
     // Tester #114 took out four label buttons; #331 replaced the work items' run and pending headers with one duration header.
-    expect(keys.length).toBeGreaterThanOrEqual(95);
+    // Spec 2026-12-21 D1 (the estimate step retired; this round's grant to rewrite necessary criteria): the suggestion
+    // header, Apply row, Apply all, Re-estimate and ownerKind `estimate` left with it: 95 - 5.
+    expect(keys.length).toBeGreaterThanOrEqual(90);
     for (const key of keys) {
       expect(EN[key], key).toBeDefined();
       expect(width(ZH[key]!), `${key}: ${EN[key]} → ${ZH[key]}`).toBeLessThanOrEqual(width(EN[key]!) + 2);

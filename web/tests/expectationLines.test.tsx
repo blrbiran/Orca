@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 /**
  * Budget defaults spec 2026-11-11 §7 items 1 and 4 (tester #224/#234/#238/#241/#162), the Web half: in a group with no
- * token limit the budget editor offers no estimate's task-work tokens as a ceiling and names the expectation instead; the
- * board card shows expected against used ("×3.2", or "unknown"). A finite group's editor still offers the ceiling.
+ * token limit the budget editor names a task's expectation beside its work tokens; the board card shows expected against
+ * used ("×3.2", or "unknown"). Spec 2026-12-21-retire-estimate-history-forecast-design.md D1 (ruling: the estimate's
+ * suggestion and its "stale" mark left with the step): the expectation comes from history or a person's intent.
  * Fixture as budgetTopUps.test.tsx's.
  */
 import { cleanup, render, screen, within } from "@testing-library/react";
@@ -27,10 +28,6 @@ const config: ControlConfigV1 = {
   defaults: { estimatorProfileId: "all", estimatorProfileHash: "b".repeat(64), estimateMode: "soft" }, executionPort: "configured", errorCatalog: [],
 };
 const WORK = { tokens: 1_500_000, activeMs: 7_000_000, attempts: 2, sessions: 1 };
-const estimate = { estimateId: "est-1", estimateVersion: 1, state: "ready", profile: null, mode: "soft", requestHash: null, outputHash: "c".repeat(64), reasonCode: null, stale: false,
-  output: { schema: "budget-estimate-v1", planHash: PLAN, groupRationale: "r", goalReviewReserve: amount(1),
-    tasks: [{ taskId: "a", complexity: "M", confidence: "high", work: WORK, handoff: amount(300), rationale: "r", assumptions: [] }] } };
-
 function view(groupTokens: number | null): GroupViewV1 {
   return { ...GROUP_VIEW_DEFAULTS,
     schema: "orca-control-group-v1", epoch: "epoch-a", changeSeq: 1,
@@ -45,24 +42,20 @@ function view(groupTokens: number | null): GroupViewV1 {
     ],
     workItems: [{ ...WORK_ITEM_DEFAULTS, taskId: "a", status: "draft", dependencyTaskIds: [], targetVersion: 1, configHash: null, originalContractHash: "e".repeat(64), derivedContractHash: null, currentRunId: null, pendingRunId: null, lineageRunIds: [],
       // What the server derives in a group with no token limit (controlViews.ts deriveExpectations); absent in a finite one.
-      ...(groupTokens === null ? { expected: { tokens: WORK.tokens, source: "estimate" as never, estimateId: "est-1", stale: false, usedTokens: 0 } } : {}) }],
-    estimates: [estimate as never], runs: [], checkpoints: [], handoffRequests: [], stop: null, recoveryBlockers: [], recentCommandIds: [],
+      ...(groupTokens === null ? { expected: { tokens: WORK.tokens, source: "history" as const, estimateId: null, stale: false, usedTokens: 0 } } : {}) }],
+    runs: [], checkpoints: [], handoffRequests: [], stop: null, recoveryBlockers: [], recentCommandIds: [],
   };
 }
-const useWorkTokens = () => screen.queryAllByRole("button").filter((button) => (button.getAttribute("aria-label") ?? "").startsWith(`use ${WORK.tokens} for a `));
 
 describe("the budget editor in a group with no token limit (§7 items 1, 4)", () => {
-  it("offers no estimate's task-work tokens as a ceiling and names the expectation", () => {
+  it("names the expectation beside the task's work tokens", () => {
     render(<BudgetEditor view={view(null)} config={config} drafts={{}} onDraft={vi.fn()} onCommand={vi.fn()} />);
-    // mutation: drop the transform's null-limit guard -> "use 1500000 for a ..." is offered, red
-    expect(useWorkTokens()).toEqual([]);
     // mutation: drop expectedCell -> no expected line, red
     expect(screen.getByTestId("budget-expected-a").textContent).toBe("expected 1.5M (not a limit: the group has no token limit)");
   });
 
-  it("a finite group still offers the estimate's tokens as the ceiling, with no expected line", () => {
+  it("a finite group has no expected line", () => {
     render(<BudgetEditor view={view(90_000)} config={config} drafts={{}} onDraft={vi.fn()} onCommand={vi.fn()} />);
-    expect(useWorkTokens().length).toBeGreaterThan(0);
     expect(screen.queryByTestId("budget-expected-a")).toBeNull();
   });
 });
@@ -81,8 +74,7 @@ describe("the board card shows expected against used (§7 item 4)", () => {
     expect(within(screen.getByTestId("board-card-plain")).queryByTestId("board-card-expectation")).toBeNull();
   });
 
-  it("the task row's text: just the expectation before any use, stale marked", () => {
+  it("the task row's text: just the expectation before any use", () => {
     expect(expectedText({ tokens: 1_500_000, usedTokens: 0 })).toBe("expected 1.5M tokens");
-    expect(expectedText({ tokens: 1_500_000, usedTokens: 0, stale: true })).toBe("expected 1.5M tokens (estimate stale)");
   });
 });

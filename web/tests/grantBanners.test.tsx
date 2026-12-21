@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 /**
- * Tester round 2 spec §4.2.3 (ruling H1, C4) and §4.2.5 (review C1): an estimate run over its grant is a warning line on
- * the group, never a stop; a group a work run blocked says which run and why, and its preparation editors turn read-only
- * (the server refuses every prestart command there); a token deficit an estimate left names the one way out.
+ * Tester round 2 spec §4.2.3 (ruling H1, C4): a group a work run blocked says which run and why, and its preparation
+ * editors turn read-only (the server refuses every prestart command there). Spec 2026-12-21-retire-estimate-history-
+ * forecast-design.md D1 (ruling: the estimate's own over-grant and deficit lines left with the step): an older group's
+ * estimate run over its grant was advice only, so it is named nowhere -- not as a line, not as the blocked run.
  */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -24,24 +25,12 @@ const preview = (v: GroupViewV1): AgentSelectionPreviewV1 => ({
 } as unknown as AgentSelectionPreviewV1);
 const show = (v: GroupViewV1) => render(<ControlGroupView view={v} config={config} uncertain={[]} drafts={{}} onDraft={() => {}} onCommand={() => {}} agents={agents} preview={preview(v)} onRereadPreview={() => {}} />);
 
-describe("estimate over its grant (C4)", () => {
-  it("shows one status line per over dimension naming the run, the dimension, used and grant", () => {
-    const over = estimateRun({ used: { tokens: 1_200_000, activeMs: 2_000_000, attempts: 1, sessions: 1 }, grant: { tokens: 1_000_000, activeMs: 1_800_000, attempts: 1, sessions: 1 }, overGrant: ["tokens", "activeMs"] });
-    show(draft([over]));
-    const lines = screen.getAllByTestId("estimate-over-grant");
-    expect(lines.map((line) => line.textContent)).toEqual([
-      "Estimate run run-est used 1.2M tokens, over its grant of 1M. It was not stopped and the group was not blocked; the estimate is advice only.",
-      "Estimate run run-est used 2000000 activeMs, over its grant of 1800000. It was not stopped and the group was not blocked; the estimate is advice only.",
-    ]);
-    for (const line of lines) expect(line.getAttribute("role")).toBe("status");
-    // An estimate overrun is never the blocked banner, and leaves the confirm offered.
+describe("an older group's estimate run over its grant (spec 2026-12-21 D1)", () => {
+  // mutation: GrantBanners drops the phase filter -> the estimate run is a run-over-grant line -> red
+  it("shows no line for it, while a work run over its grant still has one", () => {
+    show(draft([estimateRun({ used: amount(150), grant: amount(100), overGrant: ["tokens"] }), run({ runId: "run-w", used: amount(150), grant: amount(100), overGrant: ["tokens"] })]));
+    expect(screen.getAllByTestId("run-over-grant").map((line) => line.textContent?.includes("run-w"))).toEqual([true]);
     expect(screen.queryByTestId("blocked-banner")).toBeNull();
-    expect(screen.getByRole("button", { name: "Confirm task plan", hidden: true })).toBeTruthy();
-  });
-
-  it("shows nothing for an estimate run within its grant, or a work run over it", () => {
-    show(draft([estimateRun({ overGrant: [] }), run({ runId: "run-w", overGrant: ["tokens"], grant: amount(5) })]));
-    expect(screen.queryByTestId("estimate-over-grant")).toBeNull();
   });
 });
 
@@ -69,18 +58,5 @@ describe("a blocked group (C4)", () => {
     show(draft([run({ runId: "run-w", used: amount(150), grant: amount(100), overGrant: ["tokens"] })]));
     expect(screen.getByRole("button", { name: "Confirm task plan", hidden: true })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Set group worker agent", hidden: true })).toBeTruthy();
-  });
-});
-
-describe("a token deficit an estimate left (§4.2.5)", () => {
-  it("names the deficit and the limit raise", () => {
-    const base = draft([estimateRun({ overGrant: ["tokens"], grant: amount(100), used: amount(150) })]);
-    show({ ...base, ledger: { ...base.ledger, budgetDeficit: { tokens: 50_000, activeMs: 0, attempts: 0, sessions: 0 } } });
-    expect(screen.getByTestId("estimate-deficit").textContent).toBe("An estimate run went over this group's token limit by 50K. Raise the limit (proposed group limit) to continue; other changes are refused until then.");
-  });
-
-  it("says nothing without a deficit", () => {
-    show(draft([estimateRun({ overGrant: ["tokens"], grant: amount(100), used: amount(150) })]));
-    expect(screen.queryByTestId("estimate-deficit")).toBeNull();
   });
 });

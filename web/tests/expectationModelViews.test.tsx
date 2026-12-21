@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../src/i18n.js";
 import { editedOperations, hardCapKey } from "../src/BudgetEditor.js";
-import { budgetFieldKey } from "../../src/shared/budgetSuggestions.js";
+import { budgetFieldKey } from "../src/BudgetEditor.js";
 import { budgetWaiting } from "../src/ControlGroupView.js";
 import { UsagePause } from "../src/UsagePause.js";
 import type { GroupViewV1, WorkItemViewV1 } from "../src/controlTypes.js";
@@ -74,7 +74,7 @@ describe("a task's budget state (spec §2.4, §2.5)", () => {
 describe("the Hard cap switch (spec §10.3)", () => {
   const groupView = (expectationModel: boolean): GroupViewV1 => ({
     summary: { groupId: "g", commandRevision: 3 }, plan: { planHash: "h" }, ledger: { groupLimit: { tokens: 20_000_000, activeMs: 1, attempts: 1, sessions: 1 } },
-    proposal: { state: "editable", proposalVersion: 2 }, workItems: [workItem({ taskId: "a" })], estimates: [],
+    proposal: { state: "editable", proposalVersion: 2 }, workItems: [workItem({ taskId: "a" })], 
     allocations: [{ ownerKind: "task", ownerId: "a", bucket: "work", state: "draft-encumbered", amount: { tokens: null, activeMs: 1, attempts: 1, sessions: 1 }, fieldProvenance: {} }],
     ...(expectationModel ? { expectationModel: true as const } : {}),
   }) as unknown as GroupViewV1;
