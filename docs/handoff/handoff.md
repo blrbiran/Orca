@@ -76,6 +76,9 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 - **Orca 门与制品**：冻结候选 `fix(budget): revive reparked continuations after proved no-start (#718)` 跑 `TMPDIR=/tmp ORCA_CCLOOP_BIN=/private/tmp/orca-pin-ccloop-1218/dist/cli.js npm test -- --base 053913eaf -- --reporter=dot --maxWorkers=5`，612 文件、5,245 过／4 跳，exit 0。3 项 `ccloopProtocol.integration` 缺专用 agents table 未启；`driverSkillsReal` 初门跳过，之后与本轮 SyncSkill build 的隔离配对 1/1。上一个候选有 4 条实红（预览严格 schema 两条、旧调试确认、Web 已验证指令判据），修正后以上整门绿；此前直接延后有一次缓存基线等待超时，单项在最终候选重跑过（重跑非整门）。最终同树直接跑完 110 个延后文件，1,587 过／9 跳，exit 0（`/private/tmp/orca-1221-candidate-deferred.KXuoBO`）；跳过没有算通过。日志 `/private/tmp/orca-1221-release-candidate-gate.e1sKa5`。独立 clone 完成 build、用**确切制品路径** verify，6630 文件与 manifest 一致。旧/新真实制品在 scratch SQLite 读回 29→30，回切旧制品于拍照及改指针前拒绝；生产未激活。证明日志 `/private/tmp/orca-1221-real-artifact-fence.jv1MlG`；变异均在 `git clone --local`，本轮选择器/旧预期、停泊 proof、ccmem 事务、SyncSkill 边界见各组临时日志，未改源工作树。
 
+- **合入后复核**：四仓已本地快进 `main`。Orca 在实际合入版本的独立 `git clone --local` 副本上再跑受影响门，681 文件、6,401 过／4 跳，exit 0；合后延后的 41 文件全部包含在合前同产品树直接跑过的 110 文件中。门内跳过的 ccloop protocol 三项和 SyncSkill 配对一项，分别用 pin＋假 provider 以及新 SyncSkill 制品补跑通过（3/3 和 1/1）。这不等于付费 fan-out 或生产部署。
+- **推送实际结果**：ccloop 与 SyncSkill 已正常推到远端并用 `ls-remote` 核对。Orca 与 ccmem 的公开出站检查因本地交接细节拦下，均只在本地 `main`，远端仍为本轮开工版本。未重试，也未改写历史。另加一笔删文字并不能阻止之前的提交被发布；下一步是由人确认脱敏发布范围与保留本地历史的做法，再推进。
+
 ### 3.上一轮（2026-12-21 第八轮，会话 `e0f05c56`）—— 测试者台账第六十三轮：退役 LLM 估算步骤、一条历史预测给组定价（#718 B2+）；产品读的读预算进 `npm test`（#646/#716）；测试快照不再遍历 release
 
 - **人裁（本会话）**：全按 agent 建议走（含两处推翻旧裁定：B2 不等测试者跑 B1 就做；`estimates` 表删除）；授权改写判据、必要付费真跑（**本轮未用**）、本地合入、推四仓；`orca auth login` 与 #717/#718 真实 cap 停现场改到下一会话；`test-affected` 的 package.json 选择优化放下一会话（见 §4.0）。
@@ -754,6 +757,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 > 2026-12-18 压缩（会话 `c371d66d`）：000 条原样；更早各条（00、00a、0、0a、1 …）只留仍未了结的，合并成下面的 00 条与编号 2–14（编号沿用旧文，删掉的号不补）。各轮 push 请求均已了结（2026-12-18 四仓本地 main＝`origin/main`），三个泄露密钥已轮换。更早两次压缩（2026-11-11、10-18）删过的见 git 历史。
 
 000000000000000000. **会话 `cccf6387`（2026-12-21 第九轮）待人**：
+   - Orca／ccmem 的公开推送被出站保护拦下；两仓已在本地 main。先确认可公开细节及如何保留未发布的本地历史，再考虑脱敏发布；不从另一入口重试原提交。ccloop／SyncSkill 推送已核对。
    - `orca auth login` 才能跑需要人抬限的真实 #717/#718；本轮实查 token 已过期，未跑付费。新会话再确认实际预算。未替换真 Orca 面板；若部署 schema 30，从 29 升级只写格式标记，旧 release 不可原地打开，回退需明确选旧兼容快照。
    - 测试者转发意见：#756/#757/#759 及 #725 安全边界复测；#646/#716/#670 按原问题收口，文本清单／空页等规模证据；#717/#718 真实 fan-out，#764 无 bin smoke 仍保守；#758 历史目录保留，#629 真实双方改动仍冲突；#761 核下一次周运行 audit，精确重放还没交付。台账路径和内容只读，附件欠缺不重建。
    - 仍待时间／实机：12-22 后核 #725 releases；12-26 后 ccmem S1、#698/#742/#743；#686 要测试者安装读回和 Codex `/hooks` 重批（当前开发机 daemon 只读状态正常，未手动重启）。
