@@ -13,7 +13,7 @@ import { allocationCommitment, finiteCommitment, budgetFits, budgetShortfall, bu
 import { expectationModelApplies, taskExpectationsApply, writeTokenIntent } from "./expectationModel.js";
 import { costReferenceFromHistory, repoTaskHistory } from "./estimateHistory.js";
 import { applyUsagePauseDecide, ceilingStopWait, reconcileParkedWork, type UsagePauseDecideCommand } from "./usagePause.js";
-import { hasTokenPolicy, enableOptionalTokenPolicy } from "./fundedAllowance.js";
+import { hasTokenPolicy, enableOptionalTokenPolicy, readVerifiedLegacyNoStartHold } from "./fundedAllowance.js";
 import { budgetAmountSchema, safeInteger } from "./schema.js";
 import { z } from "zod";
 import { applyWebCommand, lookupCommandResult, lookupWebCommandReplay, preflightWebCommand, type WebCommandContext } from "./commandLedger.js";
@@ -357,6 +357,7 @@ export function assertKnownConservation(store: ControlStore, group: Group, propo
   } else if (!same(group.ledger.explicitUnallocatedReserve, proposal.explicitUnallocatedReserve)
     || !same(residual(group.limit, group.used, group.reserved), proposal.explicitUnallocatedReserve)
     || dimensions.some(d => group.ledger.budgetDeficit[d] !== 0)) throw new ControlError("recovery-blocked");
+  const legacyHolds = new Map<string, ReturnType<typeof readVerifiedLegacyNoStartHold>>();
   const commitments = proposal.allocations.filter(a => a.ownerKind !== "reserve").map(allocation => {
     if (allocation.ownerKind === "goal-review") {
       const remaining = amountSchema.safeParse(group.reviewRemaining);
@@ -370,6 +371,15 @@ export function assertKnownConservation(store: ControlStore, group: Group, propo
       const prior=store.db.prepare("SELECT active,body FROM runs WHERE id=? AND group_id=? AND work_item_id=?").get(work.currentRunId,group.groupId,work.workItemId);
       if(!prior||prior.active!==0||JSON.parse(String(prior.body)).unknown.work||JSON.parse(String(prior.body)).unknown.handoff)throw new ControlError("recovery-blocked","released-funding-invalid");
       return zero();
+    }
+    // A schema-29 no-start could leave a ready task's whole non-token hold on its dormant run despite terminal
+    // allocations. Use the same proof as re-claim; include that task's two buckets once, not its authored allocations.
+    if (work.status === "ready" && typeof work.currentRunId === "string" && typeof work.allowancePredecessorRunId === "string"
+      && hasTokenPolicy(store, group.groupId)) {
+      if (!legacyHolds.has(allocation.ownerId)) legacyHolds.set(allocation.ownerId,
+        readVerifiedLegacyNoStartHold(store, group.groupId, allocation.ownerId, work.currentRunId, work.allowancePredecessorRunId, work));
+      const held = legacyHolds.get(allocation.ownerId);
+      if (held) return allocation.bucket === "work" ? held : zero();
     }
     // Tester #437: one rule, shared with the writer (allocationCommitment) -- the two sides drifted and every budget
     // command answered 423 for a group with an appended fix task.

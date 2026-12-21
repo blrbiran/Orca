@@ -2,7 +2,7 @@ import { dependencyReady } from "./dependencyReady.js";
 import {hasSavedOrdinaryRetryAuthorization} from "./savedResultNoDispatch.js";
 import { groupRepoIdOf } from "./usageLedger.js";
 import { queueStartForSlot, readGroupOrchestration, recordStarted } from "./orchestration.js";
-import { allocateFundedAllowance, decideFundedAllowance, hasTokenPolicy, persistFundedAllowance, verifyAttemptPredecessor, verifyLegacyNoStartHold, type ClaimAllowance, type FundedAllowance } from "./fundedAllowance.js";
+import { allocateFundedAllowance, decideFundedAllowance, hasTokenPolicy, persistFundedAllowance, verifyAttemptPredecessor, readVerifiedLegacyNoStartHold, type ClaimAllowance, type FundedAllowance } from "./fundedAllowance.js";
 import { tokenProofCovers } from "./tokenPolicy.js";
 import { add, releaseCommitment, runGroupCommitment, setAllocationStates, subtract, syncWebBudget } from "./budget.js";
 import { validateRetryGrantSource } from "./retryGrant.js";
@@ -433,7 +433,8 @@ export function createStartingRun(
   const predecessor = accounting?.resumesAttemptOf;
   const oldHoldRunId = allowance?.legacyNoStartHoldRunId;
   const oldHold = oldHoldRunId !== undefined && predecessor !== undefined
-    ? verifyLegacyNoStartHold(store, groupId, work.workItemId, oldHoldRunId, predecessor, work) : null;
+    ? readVerifiedLegacyNoStartHold(store, groupId, work.workItemId, oldHoldRunId, predecessor, work) : null;
+  if (oldHoldRunId !== undefined && oldHold === null) throw new ControlError("recovery-blocked", "resume-attempt-legacy-hold");
   if (predecessor !== undefined) {
     const source = work as { status: string; allowancePredecessorRunId?: string };
     const expected = continuation?.predecessorRunId ?? source.allowancePredecessorRunId;

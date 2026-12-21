@@ -137,14 +137,14 @@ function legacyNoStartHold(run: LineageRun | undefined, predecessor: string, wor
  return { ...runGroupCommitment(run), tokens: 0 };
 }
 
-/** Re-read the specific historical owner and check its original allowance before moving its commitment. */
-export function verifyLegacyNoStartHold(store: ControlStore, groupId: string, workItemId: string, runId: string, predecessor: string, work: unknown): Amount {
+/** Read the specific historical owner and check its original allowance before counting or moving its commitment. */
+export function readVerifiedLegacyNoStartHold(store: ControlStore, groupId: string, workItemId: string, runId: string, predecessor: string, work: unknown): Amount | null {
  const row = store.db.prepare("SELECT id,active,body FROM runs WHERE group_id=? AND work_item_id=? ORDER BY rowid DESC LIMIT 1").get(groupId, workItemId);
- if (row === undefined || row.id !== runId || row.active !== 0) throw new ControlError("recovery-blocked", "resume-attempt-legacy-hold");
+ if (row === undefined || row.id !== runId || row.active !== 0) return null;
  const run = JSON.parse(String(row.body)) as LineageRun;
  const held = legacyNoStartHold(run, predecessor, work);
  if (run.runId !== runId || run.groupId !== groupId || run.workItemId !== workItemId || held === null || readFundedAllowance(store, run) === null
-  || store.db.prepare("SELECT 1 FROM usage_events WHERE run_id=?").get(runId)) throw new ControlError("recovery-blocked", "resume-attempt-legacy-hold");
+  || store.db.prepare("SELECT 1 FROM usage_events WHERE run_id=?").get(runId)) return null;
  return held;
 }
 

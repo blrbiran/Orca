@@ -295,6 +295,12 @@ describe("a resumed attempt spends once (#762)", { timeout: 300_000 }, () => {
       await t.until(driver, () => t.body(old).state === "settled-restartable", 200);
       expect(groupAttempts(t)).toEqual([1, 3]);
       expect(readBudgetProposal(t.h.store, "g").allocations.filter(a => a.ownerKind === "task").map(a => a.state)).toEqual(["terminal", "terminal"]);
+      expect(setLimit(t, 21 * M, 4)).toMatchObject({ result: { kind: "limit-set" } });
+      expect(groupAttempts(t)).toEqual([1, 3]);
+      const pointAt = t.h.store.db.prepare("UPDATE work_items SET body=json_set(body,'$.currentRunId',?) WHERE group_id='g' AND id='a'");
+      pointAt.run(first);
+      expect(setLimit(t, 22 * M, 4)).toMatchObject({ error: { code: "recovery-blocked" } });
+      pointAt.run(old);
       expect(await t.service.resumeFromHandoff(t.h.command("resume-from-handoff", { selections: [] }))).not.toHaveProperty("error");
       const resumed = await nextRun(t, driver);
       await prepared(t, driver, resumed);
