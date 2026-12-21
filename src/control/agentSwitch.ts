@@ -11,7 +11,7 @@ import { canonicalBytes, sha256Canonical } from "./canonicalJson.js";
 import { frozenWorkAgent, type FrozenWorkAgent } from "./agentFreeze.js";
 import { ControlError } from "./errors.js";
 import { readBudgetProposal, readWork, saveWork } from "./queries.js";
-import { readWebGroup, saveWebAuthority } from "./estimateSettlement.js";
+import { readWebGroup, saveWebAuthority } from "./webGroup.js";
 import { executionSnapshotSchema } from "./webProtocol.js";
 import { readCanonicalRecord, writeCanonicalRecord } from "./snapshot.js";
 import { intersectCapabilities } from "./profiles.js";

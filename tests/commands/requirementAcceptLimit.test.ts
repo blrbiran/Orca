@@ -14,7 +14,7 @@ const requirement = { "GET groups/g-alpha/requirement": { status: 200, body: {
   rounds: [{ roundNo: 1, state: "answered" }], drafts: [{ draftNo: 1, draftHash: "b".repeat(64), output: { tasks: [], notes: "" } }],
 } } };
 const accepted = (extra: Record<string, unknown>) => ({ "POST groups/g-alpha/requirement/accept": { status: 200, body: { commandId: "c", commandRevision: 6, result: {
-  kind: "requirement-draft-accepted", draftNo: 1, estimateId: null, estimateState: "none", documentSha256: "a".repeat(64), exportWakeId: "wake", ...extra,
+  kind: "requirement-draft-accepted", draftNo: 1, documentSha256: "a".repeat(64), exportWakeId: "wake", ...extra,
 } } } });
 const before = { tokens: 6000000, activeMs: 14400000, attempts: 16, sessions: 16 };
 const after = { tokens: 6000000, activeMs: 84411641, attempts: 26, sessions: 26 };

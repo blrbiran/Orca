@@ -9,39 +9,34 @@ import {portFor,readDriverRun,describeError,groupStopped} from "./driverCore.js"
 import {readStartEnvelope,retainSavedInterruption} from "./executionDriver.js";
 import { readSavedResultEligibility,applyVerifySavedResult,type VerifySavedResultCommand } from "./savedResultRecovery.js";
 import { allocationCommitment, finiteCommitment, budgetFits, budgetShortfall, budgetShortfallDetail, type BudgetAmount } from "./tokenPolicy.js";
-import { appliedWorkAttempts } from "../shared/budgetSuggestions.js";
 import { expectationModelApplies, writeTokenIntent } from "./expectationModel.js";
 import { costReferenceFromHistory, repoTaskHistory } from "./estimateHistory.js";
 import { applyUsagePauseDecide, ceilingStopWait, reconcileParkedWork, type UsagePauseDecideCommand } from "./usagePause.js";
 import { hasTokenPolicy, enableOptionalTokenPolicy } from "./fundedAllowance.js";
 import { budgetAmountSchema, safeInteger } from "./schema.js";
 import { z } from "zod";
-import { randomUUID } from "node:crypto";
 import { applyWebCommand, lookupWebCommandReplay, preflightWebCommand, type WebCommandContext } from "./commandLedger.js";
 import { canonicalBytes, sha256Canonical } from "./canonicalJson.js";
 import { dimensions, zero } from "./commands.js";
 import { ControlError, type KnownControlErrorCode } from "./errors.js";
-import { buildBudgetEstimateRequest, ESTIMATE_GRANT, estimateGrantFor, withEstimateGrant, GOAL_REVIEW, TASK_HANDOFF, TASK_WORK, provenance, residual, safeNumber, sumAmounts, persistEstimateArtifacts, estimateCapabilityDegradationReasons, singleCallOutputBound } from "./estimator.js";
+import { GOAL_REVIEW, TASK_HANDOFF, TASK_WORK, residual, sumAmounts, singleCallOutputBound } from "./estimator.js";
 import { deriveContract, offPlanEntryOf, prepareExecutionSnapshot, readConfirmedTaskExecution, replaceTaskInSnapshot } from "./executionSnapshot.js";
 import { ownWritesDenied } from "./parallelClaims.js";
 import { answeredPartials, currentPartials, readGroupAgentOverrides, RECONCILE_SLOT_KEY, resolveGroupSelections, taskSlotKey, type GroupSelectionResolution } from "./agentFreeze.js";
 import type { ExecutionPort } from "./executionPort.js";
 import { isDirGroup } from "./dirGroup.js";
 import { isMultiGroup } from "./multiGroup.js";
-import { estimatorSlotFor, importControlPlanAsync, rejectedEstimatorRequest, type ImportCommand, type ImportDefaults, type ImportOrigin } from "./planImport.js";
+import { importControlPlanAsync, type ImportCommand, type ImportDefaults, type ImportOrigin } from "./planImport.js";
 import { readAgentPreferences } from "./agentPreferences.js";
 import { applyAgentSwitch, AUTO_AGENT, resolveAgentSwitch, unlockedAgent } from "./agentSwitch.js";
 import { frozenWorkAgent } from "./agentFreeze.js";
 import { failoverTargets, installationRests, installationStreaks } from "./quotaRest.js";
-import { intersectCapabilities, sameProfileHash, type ExecutionProfileRouter } from "./profiles.js";
-import { estimatorLayerAuthority, type FrozenSlot } from "./agentSelection.js";
+import { intersectCapabilities, type ExecutionProfileRouter } from "./profiles.js";
 import { estimatorSettings } from "./estimatorCompatibility.js";
-import { allWork, effectivePlanCanonicalJson, estimateIsStale, readArchivedPlan, readBudgetProposal, readEstimateRecord, readWork, type BudgetProposalRecord, type EstimateRecord, type EstimateWithdrawnReason } from "./queries.js";
-import { groupExecutionPendingInStore } from "./executionPending.js";
+import { allWork, readArchivedPlan, readBudgetProposal, readWork, type BudgetProposalRecord } from "./queries.js";
 import { agentSelectionSchema, amountSchema } from "./schema.js";
 import { writeCanonicalRecord, readCanonicalRecord } from "./snapshot.js";
-import { estimateExecutionContractSchema, executionSnapshotSchema } from "./webProtocol.js";
-import { parkEstimate } from "./estimateParking.js";
+import { executionSnapshotSchema } from "./webProtocol.js";
 import { nextClaimableTask, scheduleStart, type StartCommand } from "./webDispatch.js";
 import { settleSingleCallUsageInTransaction } from "./singleCallSettlement.js";
 import { settleableSingleCallBlock } from "./singleCall.js";
@@ -127,8 +122,6 @@ import { applySetAgentPreferences, type SetAgentPreferencesCommand } from "./age
 import { applyAgentUpdate, hasPendingAgentUpdate, pendingAgentUpdateCommand, readAgentUpdateRevision, reconcilePendingAgentUpdates, type ApplyAgentUpdateCommand } from "./agentUpdates.js";
 import type { AgentObservation, AgentPreview } from "./agentInstallationProtocol.js";
 import { recordProjectionChange } from "./projectionJournal.js";
-import { capStatuses, claimCapBlocking, clearSpendCapBlock, gateClaim } from "./spendCaps.js";
-import { groupRepoIdOf } from "./usageLedger.js";
 import { effectiveTaskLabels, normalizeInputLabels, readTaskLabelState } from "./labels.js";
 import { TASK_AMENDMENT_SCHEMA, appendObservedPaths, effectivePlanTask, mirrorObservedWrites, observedPathAmendmentSchema, observedPathOverlaps, readObservedPathChain, validateObservedPathScopes, workBodyOf, writeTaskAmendment } from "./taskAmendments.js";
 import { expandLoopPlan, expandRecipe, normalizeLoopSkills, type LoopRecipe, type LoopSkills, type LoopTaskExpansion } from "./loopPlans.js";
@@ -154,16 +147,13 @@ import {
 const TARGET_HEAD_TIMEOUT_MS = 10_000;
 
 export type ProposalEditCommand = Extract<RawAuthorityCommandV1, { verb: "proposal-edit" }>;
-export type ReestimateCommand = Extract<RawAuthorityCommandV1, { verb: "estimate" }>;
 export type ConfirmCommand = Extract<RawAuthorityCommandV1, { verb: "confirm" }>;
 export type SetLimitCommand = Extract<RawAuthorityCommandV1, { verb: "set-limit" }>;
 export type ProposalSetAgentCommand = Extract<RawAuthorityCommandV1, { verb: "proposal-set-agent" }>;
 export type SetTaskLabelsCommand = Extract<RawAuthorityCommandV1, { verb: "set-task-labels" }>;
 export type SetTaskLoopCommand = Extract<RawAuthorityCommandV1, { verb: "set-task-loop" }>;
-interface EstimateRun { runId: string; groupId: string; workItemId: string; phase: string; state: string; claimOrdinal: null; providerAttemptOrdinal: number; remaining: { work: Amount; handoff: Amount }; cumulative: { work: Amount; handoff: Amount }; unknown: { work: boolean; handoff: boolean }; [key: string]: unknown }
-
-import { completeEstimateInStore, completeEstimateInTransaction, readWebGroup, same, saveWebAuthority, setReserve, type EstimateFailure, type Group } from "./estimateSettlement.js";
-export { completeEstimateInStore, completeEstimateInTransaction, readWebGroup, saveWebAuthority, setReserve, type EstimateFailure };
+import { readWebGroup, same, saveWebAuthority, setReserve, type Group } from "./webGroup.js";
+export { readWebGroup, saveWebAuthority, setReserve };
 /**
  * Spec §10.5: what confirm's profile lookups answered, decided inside the transaction like a slot failure. `kinds` maps
  * each agents-table installation id to its kind, asked of ccloop only when the read before the transaction saw a task
@@ -242,14 +232,6 @@ function syncskillRefusal(error: unknown): unknown {
   if (error.code.startsWith("syncskill-failed:")) return new ControlError("syncskill-failed", error.code.slice("syncskill-failed:".length));
   const known = SYNCSKILL_REFUSALS.find(code => code === error.code);
   return known === undefined ? error : new ControlError(known);
-}
-/**
- * Issue #147 (session 3cfc2e73): an estimate's answer is a suggestion applied to an editable proposal, and the claim
- * withdraws any estimate whose proposal is confirmed (withdrawalReason). Booking one on a confirmed proposal left a dead
- * row and an `estimate-created` answer, so createEstimate refuses before it reserves or inserts anything.
- */
-function refuseConfirmedProposal(proposal: BudgetProposalRecord): void {
-  if (proposal.state === "confirmed") throw new ControlError("proposal-confirmed");
 }
 function prestart(group: Group): void {
   // Tester #368a (batch D C1): the detail says why; the next step is the CLI's (task retry --agent), not a proposal change.
@@ -352,66 +334,13 @@ export function applyObservedPathAmendment(store: ControlStore, groupId: string,
 /**
  * For the commands that reopen the proposal or reset task state (edit, set-agent, confirm). Nothing on the Web path
  * moves the group past `ready`, so a claimed task is seen only on its own work item; reopening then would return a
- * running task to draft while its run continues. Estimates do not reset task state and keep prestart alone.
+ * running task to draft while its run continues.
  */
 function refuseAfterTaskStarted(store: ControlStore, id: string): void {
   for (const row of store.db.prepare("SELECT body FROM work_items WHERE group_id=?").all(id)) {
     const work = JSON.parse(String(row.body));
     if (work.kind === "task" && work.status !== "draft" && work.status !== "ready") throw new ControlError("grant-amendment-unsupported", "task-started");
   }
-}
-export function estimateCommitments(store: ControlStore, groupId: string): Array<{ ownerKind: "estimate"; ownerId: string; bucket: "work"; amount: Amount; fieldProvenance: ReturnType<typeof provenance> }> {
-  return store.db.prepare("SELECT id FROM estimates WHERE group_id=? ORDER BY id").all(groupId).flatMap(row => {
-    const estimate = readEstimateRecord(store, groupId, String(row.id));
-    if (!["queued", "running", "start-unknown"].includes(estimate.state)) return [];
-    let amount = estimate.grant;
-    if (estimate.state !== "queued") {
-      const runs = store.db.prepare("SELECT body FROM runs WHERE group_id=? AND work_item_id=? AND active=1").all(groupId, estimate.estimateId);
-      if (runs.length !== 1) throw new ControlError("recovery-blocked");
-      amount = amountSchema.parse(JSON.parse(String(runs[0].body)).remaining.work);
-    }
-    return [{ ownerKind: "estimate" as const, ownerId: estimate.estimateId, bucket: "work" as const, amount, fieldProvenance: provenance("system") }];
-  });
-}
-/**
- * Estimate usable-answer spec, correction of 2026-10-20: why a queued estimate's answer could no longer be used, decided by
- * code at claim time for every queued estimate (a person's, an import's, a draft's or an automatic retry). The group has
- * started -- past pre-start, or its execution pending by the start guard's predicate (a Web start keeps the stored status
- * `ready` through the first run) -- the proposal is confirmed, or a newer estimate exists. The first that holds names it.
- */
-function withdrawalReason(store: ControlStore, groupId: string, group: Group, proposal: BudgetProposalRecord, estimate: EstimateRecord): EstimateWithdrawnReason | null {
-  if (group.status === "running" || group.status === "review" || group.status === "done" || groupExecutionPendingInStore(store, groupId)) return "group-started";
-  if (proposal.state === "confirmed") return "proposal-confirmed";
-  const newest = Number(store.db.prepare("SELECT MAX(estimate_version) AS n FROM estimates WHERE group_id=?").get(groupId)?.n ?? 0);
-  if (newest > estimate.estimateVersion) return "superseded";
-  return null;
-}
-/** The terminal `withdrawn` state: no run, no settlement, no retry; the grant leaves `committedRemaining` as a settlement's does. */
-function withdrawEstimate(store: ControlStore, groupId: string, group: Group, proposal: BudgetProposalRecord, estimate: EstimateRecord, reason: EstimateWithdrawnReason): void {
-  estimate.state = "withdrawn"; estimate.reasonCode = `estimate-withdrawn:${reason}`;
-  group.ledger.committedRemaining = residual(group.reserved, zero(), estimate.grant);
-  const balance = budgetBalance(group.limit, group.used, group.ledger.committedRemaining);
-  group.ledger.budgetDeficit = balance.deficit;
-  setReserve(proposal, balance.reserve);
-  store.db.prepare("UPDATE estimates SET state=?,body=? WHERE group_id=? AND id=?").run(estimate.state, canonicalBytes(estimate).toString("utf8"), groupId, estimate.estimateId);
-  clearSpendCapBlock(store, groupId, "estimate");
-  saveWebAuthority(store, group, proposal); recordProjectionChange(store, [groupId]);
-}
-/**
- * `proposedLimit` (tester round 2 spec §4.2.5, review C1 / round 2 N2): a proposal-edit that raises the limit is checked
- * against that limit -- its deficit by `budgetBalance`, which never throws -- in place of the two checks against the
- * stored limit, and before any other use of it, so a deficit an estimate overrun left cannot refuse the raise that cures it.
- */
-/**
- * Tester round 2 spec §5.2.2-§5.2.4: a queued estimate's grant in `group`, read now -- the group's remaining tokens
- * (`limit - used - committedRemaining`, before this grant is reserved) and the binding spend cap's headroom. A limited group
- * with no token left refuses with group-budget-unavailable (writer's decision D3).
- */
-export function estimateGrantInStore(store: ControlStore, group: { limit: BudgetAmount; used: Amount; reserved: Amount } & Record<string, unknown>, requiredRequestTokens: number, at: number): Amount {
-  const remainingTokens = group.limit.tokens === null ? null : group.limit.tokens - group.used.tokens - group.reserved.tokens;
-  if (remainingTokens !== null && remainingTokens <= 0) throw new ControlError("group-budget-unavailable");
-  const capHeadroom = capStatuses(store, groupRepoIdOf(group), at)[0]?.headroom ?? null;
-  return estimateGrantFor({ limitTokens: group.limit.tokens, remainingTokens, capHeadroom, requiredRequestTokens });
 }
 export function assertKnownConservation(store: ControlStore, group: Group, proposal: BudgetProposalRecord, proposedLimit?: BudgetAmount): void {
   if (store.dispatchBlocked || group.ledger.usageUnknown) throw new ControlError("recovery-blocked");
@@ -452,7 +381,7 @@ export function assertKnownConservation(store: ControlStore, group: Group, propo
   });
   // Tester follow-up G spec §2.1 (liveCeiling.ts): the active runs' outstanding live ceilings are a part of the reserve.
   const ceilings = (group as { liveCeilingReserved?: number }).liveCeilingReserved ?? 0;
-  const expected = sumAmounts([...commitments, ...estimateCommitments(store, group.groupId).map(a => a.amount), { tokens: ceilings, activeMs: 0, attempts: 0, sessions: 0 }]);
+  const expected = sumAmounts([...commitments, { tokens: ceilings, activeMs: 0, attempts: 0, sessions: 0 }]);
   if (!same(expected, group.reserved)) throw new ControlError("recovery-blocked");
 }
 function success(context: WebCommandContext, result: CommandSuccessV1["result"], status = 200) {
@@ -472,46 +401,12 @@ function allocationFor(proposal: BudgetProposalRecord, target: EffectiveProposal
   return row;
 }
 /**
- * Tester follow-up F §4 (#162): a task's work attempts is applied as appliedWorkAttempts of the estimate's (at least 2).
- * `appliedBefore` (confirmation's re-check of values already in the proposal) also accepts the estimate's own number, which
- * an apply before this rule wrote.
- */
-function verifyModelField(store: ControlStore, id: string, proposal: BudgetProposalRecord, target: EffectiveProposalEditPayload["operations"][number]["target"], value: number|null, estimateId: string, appliedBefore = false): void {
-  const estimate = readEstimateRecord(store, id, estimateId);
-  if (estimate.state !== "ready" || !estimate.output || estimate.output.planHash !== proposal.planHash) throw new ControlError("proposal-version-conflict");
-  const suggestion = target.scope === "goal-review" ? estimate.output.goalReviewReserve : estimate.output.tasks.find(t => t.taskId === target.taskId)?.[target.allocation];
-  if (!suggestion) throw new ControlError("proposal-version-conflict");
-  const estimated = suggestion[target.dimension];
-  const applied = target.scope === "task" && target.allocation === "work" && target.dimension === "attempts" ? appliedWorkAttempts(estimated) : estimated;
-  if (value !== applied && !(appliedBefore && value === estimated)) throw new ControlError("proposal-version-conflict");
-}
-
-/**
- * Budget defaults spec 2026-11-11 §7 item 3: in a group whose token limit is null, an estimate's task-work tokens, attempts
- * and active time are an expectation, so a `model` value for one is refused by name -- an old Web bundle cannot set the
- * ceiling either. A person's own (`human`) value is not refused; confirmation does not re-judge values applied before
- * (§7 item 8), so this is checked only where a value is applied.
- */
-function refuseAdvisoryTaskWork(limit: { tokens: number | null }, dimensions: readonly string[]): void {
-  const advisory = dimensions.find(d => d === "tokens" || d === "activeMs" || d === "attempts");
-  if (limit.tokens === null && advisory !== undefined) throw new ControlError("estimate-advisory-in-unlimited-group", advisory);
-}
-
-/**
- * W6: a suggestion is applied only from an estimate built from the tasks' current effective contracts. Not part of
- * verifyModelField: confirmation re-checks values already applied, and a later plan change does not undo them.
- */
-function refuseStaleEstimate(store: ControlStore, id: string, estimateId: string): void {
-  if (estimateIsStale(readEstimateRecord(store, id, estimateId), effectivePlanCanonicalJson(store, id))) throw new ControlError("estimate-stale");
-}
-
-/**
- * A draft proposal's commitments -- every non-reserve allocation plus every in-flight estimate -- with the reserve row
+ * A draft proposal's commitments -- every non-reserve allocation -- with the reserve row
  * reset to what the group limit leaves of them. Shared by every proposal change (editProposal, proposalSetAgent,
  * setTaskLoop; loop plans ruling P5), each of which then reopens the proposal with the returned commitments.
  */
 function resetDraftReserve(store: ControlStore, id: string, group: Group, proposal: BudgetProposalRecord): Amount {
-  const commitments = sumAmounts([...proposal.allocations.filter(a => a.ownerKind !== "reserve").map(a => hasTokenPolicy(store,id)&&a.ownerKind==="task"?{...a.amount,tokens:0}:amountSchema.parse(a.amount)), ...estimateCommitments(store, id).map(a => a.amount)]);
+  const commitments = sumAmounts(proposal.allocations.filter(a => a.ownerKind !== "reserve").map(a => hasTokenPolicy(store,id)&&a.ownerKind==="task"?{...a.amount,tokens:0}:amountSchema.parse(a.amount)));
   try { setReserve(proposal, residual(proposal.groupLimit, group.used, commitments)); }
   catch (error) {
     if (!(error instanceof ControlError) || error.code !== "group-budget-unavailable") throw error;
@@ -639,7 +534,7 @@ export class WebControlService {
   editProposal(command: ProposalEditCommand): WebCommandResult {
     return this.mutate(() => applyWebCommand(this.store, {
       rawCommand: command,
-      expand: () => ({ ...command, schema: "orca-authority-command-v1", payload: { ...command.payload, proposedGroupLimit: command.payload.proposedGroupLimit ?? null, operations: command.payload.operations.map(op => ({ ...op, estimateId: op.estimateId ?? null })) } }),
+      expand: () => ({ ...command, schema: "orca-authority-command-v1", payload: { ...command.payload, proposedGroupLimit: command.payload.proposedGroupLimit ?? null } }),
       apply: context => {
         const id = groupId(command), group = readWebGroup(this.store, id), proposal = readBudgetProposal(this.store, id);
         const payload = context.effectiveCommand.payload as EffectiveProposalEditPayload;
@@ -672,18 +567,12 @@ export class WebControlService {
             if (!expectationGroup) throw new ControlError("hard-cap-legacy-group");
             if (!taskWorkTokens || (op.hard && op.value === null)) throw new ControlError("hard-cap-needs-tokens");
           }
-          if (op.provenance === "model") {
-            if (expectationGroup && op.target.scope === "task" && op.target.allocation === "work" && ["tokens", "activeMs", "attempts"].includes(op.target.dimension)) throw new ControlError("estimate-advisory-in-expectation-group", op.target.dimension);
-            if (op.target.scope === "task" && op.target.allocation === "work") refuseAdvisoryTaskWork(payload.proposedGroupLimit ?? proposal.groupLimit, [op.target.dimension]);
-            verifyModelField(this.store, id, proposal, op.target, op.value, op.estimateId!);
-            refuseStaleEstimate(this.store, id, op.estimateId!);
-          }
           if (op.provenance === "complex-1m-default") {
             const defaults = op.target.scope === "goal-review" ? GOAL_REVIEW : op.target.allocation === "work" ? TASK_WORK : TASK_HANDOFF;
             if (op.value !== (op.target.scope==="task"&&op.target.allocation==="work"&&op.target.dimension==="tokens"&&hasTokenPolicy(this.store,id)?null:defaults[op.target.dimension])) throw new ControlError("proposal-version-conflict");
           }
           if (expectationGroup && taskWorkTokens && op.target.scope === "task") {
-            const intent = writeTokenIntent(op.value, op.hard === true, { provenance: op.provenance, estimateId: op.estimateId });
+            const intent = writeTokenIntent(op.value, op.hard === true, { provenance: op.provenance, estimateId: null });
             const workRow = this.store.db.prepare("SELECT body FROM work_items WHERE group_id=? AND id=?").get(id, op.target.taskId);
             if (!workRow) throw new ControlError("work-not-found");
             const work = JSON.parse(String(workRow.body)) as Record<string, unknown>;
@@ -692,7 +581,7 @@ export class WebControlService {
             continue;
           }
           if(op.target.dimension==="tokens")row.amount.tokens=op.value;else row.amount[op.target.dimension]=safeInteger.parse(op.value);
-          row.fieldProvenance[op.target.dimension] = { provenance: op.provenance, estimateId: op.estimateId };
+          row.fieldProvenance[op.target.dimension] = { provenance: op.provenance, estimateId: null };
         }
         proposal.groupLimit = payload.proposedGroupLimit ?? proposal.groupLimit;
         const commitments = resetDraftReserve(this.store, id, group, proposal);
@@ -732,159 +621,6 @@ export class WebControlService {
         return success(context, { kind: "proposal-edited", proposalVersion: proposal.proposalVersion });
       },
     }).body);
-  }
-  async createEstimate(command: ReestimateCommand): Promise<WebCommandResult> {
-    const release = this.deps.admissionGate?.enter();
-    try {
-      const replay = preflightWebCommand(this.store, command); if (replay) return replay.body;
-      let prepared: ReturnType<typeof buildBudgetEstimateRequest>;
-      let estimatorSlot: FrozenSlot | null;
-      let layerAuthority: string;
-      try {
-        const id = groupId(command), group = readWebGroup(this.store, id);
-        const plan = readArchivedPlan(this.store, id), proposal = readBudgetProposal(this.store, id);
-        if (proposal.proposalVersion !== command.payload.proposalVersion) throw new ControlError("proposal-version-conflict");
-        prestart(group); refuseConfirmedProposal(proposal);
-        const profile = this.deps.profileRouter.resolve("budget-estimate", command.payload.estimatorProfileId, command.payload.estimatorProfileHash);
-        // Spec §6.4: a re-estimate resolves the estimator layers as they are now -- including the group's, which only
-        // the panel sets (controller ruling R7) -- and freezes them for this estimate only.
-        const overrides = readGroupAgentOverrides(group);
-        const slot = await estimatorSlotFor({ store: this.store, profileRouter: this.deps.profileRouter }, command.actorId, overrides, profile, plan.plan.agent);
-        layerAuthority = slot.layerAuthority;
-        estimatorSlot = slot.outcome.kind === "frozen" ? slot.outcome.slot : null;
-        prepared = slot.outcome.kind === "rejected"
-          ? rejectedEstimatorRequest(slot.outcome.code)
-          // W6: the model reads each task as set-task-loop last left it; planHash stays the archive's identity.
-          : buildBudgetEstimateRequest({ planHash: plan.planHash, planCanonicalJson: plan.canonicalJson, effectivePlanCanonicalJson: effectivePlanCanonicalJson(this.store, id),
-            profile, observation: slot.observation, mode: command.payload.estimateMode, exactTokenCount: this.deps.exactTokenCount });
-      } catch (error) {
-        return applyWebCommand<WebCommandResult>(this.store, { rawCommand: command, expand: () => { throw error; }, apply: () => { throw error; } }).body;
-      }
-      return applyWebCommand(this.store, {
-        rawCommand: command, expand: () => ({ ...command, schema: "orca-authority-command-v1" }),
-        apply: context => {
-          const id = groupId(command), group = readWebGroup(this.store, id), proposal = readBudgetProposal(this.store, id);
-          if (proposal.proposalVersion !== command.payload.proposalVersion) throw new ControlError("proposal-version-conflict");
-          prestart(group); refuseConfirmedProposal(proposal);
-          const currentPlan = readArchivedPlan(this.store, id).plan;
-          const currentPrefs = readAgentPreferences(this.store, command.actorId).preferences;
-          if (estimatorLayerAuthority(currentPrefs, readGroupAgentOverrides(group), currentPlan.agent) !== layerAuthority) throw new ControlError("agent-selection-changed");
-          // #381 review C1: the payload may name the profile by a legacy hash (the budget editor sends the last estimate's);
-          // the record names the binding hash its request and contract froze, as every read of the group checks.
-          const resolvedProfile = this.deps.profileRouter.resolve("budget-estimate", command.payload.estimatorProfileId, command.payload.estimatorProfileHash);
-          // Issue #144: an estimator that does not resolve gives the same blocked estimate every time; while nothing has
-          // changed (proposal version, profile, mode, reason), answer with the newest one instead of adding a version.
-          if (prepared.request === null && prepared.reasonCode?.startsWith("agent-selection-rejected:estimator:") === true) {
-            const head = this.store.db.prepare("SELECT body FROM estimates WHERE group_id=? ORDER BY estimate_version DESC LIMIT 1").get(id);
-            const last = head === undefined ? null : JSON.parse(String(head.body)) as { estimateId: string; estimateVersion: number; state: string; reasonCode: string | null; proposalVersion?: number; mode: string; profile: { profileId: string; profileHash: string } | null };
-            if (last !== null && last.state === prepared.state && last.reasonCode === prepared.reasonCode && last.proposalVersion === proposal.proposalVersion && last.mode === command.payload.estimateMode
-              && last.profile?.profileId === command.payload.estimatorProfileId && sameProfileHash(last.profile.profileHash, command.payload.estimatorProfileHash, this.deps.profileRouter.aliases)) {
-              return success(context, { kind: "estimate-created", estimateId: last.estimateId, estimateVersion: last.estimateVersion, estimateState: prepared.state, reasonCode: prepared.reasonCode, wakeId: null });
-            }
-          }
-          const estimateVersion = safeNumber(BigInt(Number(this.store.db.prepare("SELECT MAX(estimate_version) AS n FROM estimates WHERE group_id=?").get(id)?.n ?? 0)) + 1n);
-          const estimateId = `estimate-${sha256Canonical({ groupId: id, planHash: proposal.planHash, version: estimateVersion }).slice(0, 24)}`;
-          let grant: Amount = ESTIMATE_GRANT;
-          if (prepared.state === "queued") {
-            assertKnownConservation(this.store, group, proposal);
-            // Tester round 2 spec §5.2.2-§5.2.4: the grant from the group's remaining tokens and the binding cap's headroom,
-            // read in this transaction; a limited group with no token left refuses (D3).
-            const at = (this.deps.now?.() ?? new Date()).getTime();
-            grant = estimateGrantInStore(this.store, group, prepared.requiredRequestTokens!, at);
-            prepared = withEstimateGrant(prepared, grant);
-            group.ledger.committedRemaining = sumAmounts([group.reserved, grant]);
-            setReserve(proposal, residual(group.limit, group.used, group.ledger.committedRemaining));
-          }
-          const estimate = { estimateId, estimateVersion, state: prepared.state, profile: { profileId: command.payload.estimatorProfileId, profileHash: resolvedProfile.profileHash }, mode: command.payload.estimateMode,
-            requestHash: prepared.requestHash, request: prepared.request, outputHash: null, output: null, reasonCode: prepared.reasonCode,
-            ...(prepared.compatibilityReasonCodes === undefined ? {} : { compatibilityReasonCodes: prepared.compatibilityReasonCodes }), grant, estimatorSlot, proposalVersion: proposal.proposalVersion };
-          this.store.db.prepare("INSERT INTO estimates(group_id,id,estimate_version,state,body) VALUES (?,?,?,?,?)").run(id, estimateId, estimateVersion, prepared.state, canonicalBytes(estimate).toString("utf8"));
-          persistEstimateArtifacts(this.store, id, estimateId, prepared);
-          const wakeId = prepared.state === "queued" ? `scheduler-wake:${id}:estimate:${estimateId}` : null;
-          if (wakeId) this.store.db.prepare("INSERT INTO scheduler_wakes(id,group_id,kind,body,delivered) VALUES (?,?,'budget-estimate',?,0)").run(wakeId, id, JSON.stringify({ groupId: id, estimateId, planHash: proposal.planHash }));
-          saveWebAuthority(this.store, group, proposal);
-          return success(context, { kind: "estimate-created", estimateId, estimateVersion, estimateState: prepared.state, reasonCode: prepared.reasonCode, wakeId }, wakeId ? 202 : 200);
-        },
-      }).body;
-    } finally { release?.(); }
-  }
-  /** Claim hook for durable wake delivery. It does not accept or invoke a provider. */
-  async claimEstimate(id: string, estimateId: string): Promise<EstimateRun | null> {
-    const release = this.deps.admissionGate?.enter();
-    try {
-      const initial = readEstimateRecord(this.store, id, estimateId);
-      // Accounts spec §6.3.1: an estimate that left the queue another way no longer waits on a cap.
-      const leftQueue = (): null => { this.store.transaction(() => clearSpendCapBlock(this.store, id, "estimate")); return null; };
-      if (!["queued", "running", "start-unknown"].includes(initial.state)) return leftQueue();
-      if (initial.profile === null) throw new ControlError("recovery-blocked", "estimate-profile-missing");
-      // Issue-fixes spec §6.3: a queued estimate of an archived group is not probed; the check in the transaction below
-      // stays for a group archived while the probe ran.
-      if (initial.state === "queued" && isGroupArchived(this.store, id)) return null;
-      const profile = this.deps.profileRouter.resolve("budget-estimate", initial.profile.profileId, initial.profile.profileHash);
-      const at = (this.deps.now?.() ?? new Date()).getTime();
-      // A capped estimate is not probed (read-only check; the gate in the transaction decides, and records the block).
-      const precapped = initial.state === "queued" && claimCapBlocking(this.store, id, initial.grant.tokens, at) !== null;
-      // Spec §6.4 last paragraph: the claim probes the estimate's frozen estimator selection. An estimate without one is
-      // never queued; asking `{}` lets the port refuse it, which degrades the estimate below.
-      const observation = precapped ? null : await this.deps.profileRouter.probe(profile, initial.estimatorSlot?.selection ?? {});
-      return this.store.transaction(() => {
-        const estimate = readEstimateRecord(this.store, id, estimateId), group = readWebGroup(this.store, id), proposal = readBudgetProposal(this.store, id);
-        if (!["queued", "running", "start-unknown"].includes(estimate.state)) { clearSpendCapBlock(this.store, id, "estimate"); return null; }
-        const existing = this.store.db.prepare("SELECT body FROM runs WHERE group_id=? AND work_item_id=?").get(id, estimateId);
-        if (existing) return JSON.parse(String(existing.body)) as EstimateRun;
-        // Issue-fixes spec §6.3 (Part E ruling 2): an archived group claims no estimate; it stays queued and its wake
-        // pending until the group is unarchived.
-        if (isGroupArchived(this.store, id)) return null;
-        if (estimate.state !== "queued" || !estimate.request || estimate.profile === null) throw new ControlError("recovery-blocked");
-        // Spec correction 2026-10-20: a queued estimate whose answer can no longer be used is withdrawn, not run -- before
-        // prestart, which would throw for a started group and leave the wake re-delivered and the grant held forever.
-        const withdrawn = withdrawalReason(this.store, id, group, proposal, estimate);
-        if (withdrawn !== null) { withdrawEstimate(this.store, id, group, proposal, estimate, withdrawn); return null; }
-        prestart(group); assertKnownConservation(this.store, group, proposal);
-        // Estimate parking spec 2026-10-21: a stopped pre-start group's estimate waits, queued with its grant, for an un-stop.
-        if (group.stopped) { parkEstimate(this.store, id, estimateId); return null; }
-        this.deps.profileRouter.resolve("budget-estimate", estimate.profile.profileId, estimate.profile.profileHash);
-        // Found capped before the probe: re-checked here (the block recorded or cleared), never claimed unprobed.
-        if (observation === null) { gateClaim(this.store, id, estimate.grant.tokens, at, "estimate"); return null; }
-        const degradationReasons = estimateCapabilityDegradationReasons(estimate.request, observation, estimate.mode);
-        if (degradationReasons.length > 0) {
-          estimate.state = "blocked-capability"; estimate.reasonCode = "estimate-capability-degraded";
-          estimate.compatibilityReasonCodes = degradationReasons;
-          group.ledger.committedRemaining = residual(group.reserved, zero(), estimate.grant);
-          setReserve(proposal, residual(group.limit, group.used, group.ledger.committedRemaining));
-          this.store.db.prepare("UPDATE estimates SET state=?,body=? WHERE group_id=? AND id=?").run(estimate.state, canonicalBytes(estimate).toString("utf8"), id, estimateId);
-          saveWebAuthority(this.store, group, proposal); recordProjectionChange(this.store, [id]);
-          return null;
-        }
-        // Accounts spec §6.3.1, D9: an estimate is a claim too; under a cap it stays queued and its wake pending.
-        if (!gateClaim(this.store, id, estimate.grant.tokens, at, "estimate")) return null;
-        const bindingRow = this.store.db.prepare("SELECT body FROM outbox WHERE id=? AND kind='estimate-contract'").get(`estimate-contract:${id}:${estimateId}`);
-        if (!bindingRow) throw new ControlError("recovery-blocked");
-        const binding = z.object({ groupId: z.literal(id), estimateId: z.literal(estimateId), requestHash: z.literal(estimate.requestHash), contractHash: z.string().regex(/^[a-f0-9]{64}$/) }).strict().parse(JSON.parse(String(bindingRow.body)));
-        const contract = estimateExecutionContractSchema.parse(JSON.parse(readCanonicalRecord(this.store, binding.contractHash)));
-        if (contract.requestHash !== estimate.requestHash || !same(contract.profile, estimate.profile) || !same(contract.grant, estimate.grant)
-          || !same(contract.estimatorCapabilities, estimate.request.estimatorCapabilities)) throw new ControlError("recovery-blocked");
-        // Spec §12 C5: the estimate run's configHash is its frozen estimator selection's, never the profile hash.
-        const slot = estimate.estimatorSlot;
-        if (!slot) throw new ControlError("recovery-blocked", "estimator-slot-missing");
-        const plan = readArchivedPlan(this.store, id), runId = `run-${randomUUID()}`;
-        // N1 spec §5.1 (PR-I4): the run row and the frozen envelope are every single call's; the claim row is the estimate's.
-        const { run, envelopeHash } = insertSingleCallRun(this.store, {
-          groupId: id, workItemId: estimateId, runId, ownerToken: randomUUID(), purpose: "estimate", identity: { estimateId },
-          graphVersion: plan.graphVersion, targetVersion: estimate.estimateVersion, commandId: estimateId, slot,
-          agentCapabilities: intersectCapabilities(profile.snapshot.profile.capabilities, slot.capabilities), workGrant: estimate.grant, profile: estimate.profile,
-          claimIdentity: `estimate:${id}:${estimateId}`, derivedContractHash: binding.contractHash,
-        });
-        this.store.db.prepare("INSERT INTO outbox(id,kind,body,delivered) VALUES (?,'estimate-claim',?,0)").run(`estimate:${id}:${estimateId}`, canonicalBytes({ groupId: id, estimateId, runId, envelopeHash, sessionReservation: 1, attemptReservation: 0 }).toString("utf8"));
-        estimate.state = "running";
-        this.store.db.prepare("UPDATE estimates SET state=?,body=? WHERE group_id=? AND id=?").run(estimate.state, canonicalBytes(estimate).toString("utf8"), id, estimateId);
-        recordProjectionChange(this.store, [id]); return run as EstimateRun;
-      });
-    } finally { release?.(); }
-  }
-  /** The scheduler verifies evidence first, then commits terminal state in this same transaction. */
-  completeEstimate(id: string, estimateId: string, rawOutput: unknown, commitTerminal?: () => void): void {
-    completeEstimateInStore({ store: this.store, admissionGate: this.deps.admissionGate }, id, estimateId, rawOutput, commitTerminal);
   }
   async start(command: StartCommand): Promise<WebCommandResult> {
     return scheduleStart({ store: this.store, profileRouter: this.deps.profileRouter, admissionGate: this.deps.admissionGate, waitingPrerequisites }, command);
@@ -2455,7 +2191,7 @@ export class WebControlService {
   }
   /**
    * Quota failover spec 2026-11-03 §8: a retry on another installation. ccloop resolves the installation before the
-   * transaction (a refusal is booked as the command's answer, as estimate books one); the retry then switches and
+   * transaction (a refusal is booked as the command's answer); the retry then switches and
    * retries in one transaction. orca-auto's switches are marked `failover`, a person's `task`.
    */
   async retryTaskOnAgent(command: RetryTaskCommand): Promise<WebCommandResult> {
@@ -2574,13 +2310,6 @@ export class WebControlService {
           if (threshold !== null && window === null && selected.worker.snapshot.profile.capabilities.contextObservation !== "unavailable")
             throw new ControlError("execution-policy-unrepresentable", "context-window-undeclared");
           const profiles = Object.fromEntries(Object.entries(selected).map(([slot, p]) => [slot, p === null ? null : { profileId: p.snapshot.profile.profileId, profileHash: p.profileHash }])) as { estimator: ProfileBindingV1 | null; worker: ProfileBindingV1; handoff: ProfileBindingV1; goalReview: ProfileBindingV1 };
-          for (const row of proposal.allocations) for (const d of dimensions) {
-            const source = row.fieldProvenance[d];
-            if (source.provenance !== "model") continue;
-            if (row.ownerKind === "reserve") throw new ControlError("proposal-version-conflict");
-            const target = row.ownerKind === "goal-review" ? { scope: "goal-review" as const, dimension: d } : { scope: "task" as const, taskId: row.ownerId, allocation: row.bucket as "work" | "handoff", dimension: d };
-            verifyModelField(this.store, id, proposal, target, row.amount[d], source.estimateId!, true);
-          }
           // Spec §6.4 step 2: any failed slot refuses the whole confirmation, named after the first one by key.
           if ("failure" in prepared) throw prepared.failure;
           const resolution: GroupSelectionResolution = prepared;
@@ -2642,7 +2371,7 @@ export class WebControlService {
           });
           const built = prepareExecutionSnapshot({ store: this.store, groupId: id, planHash: plan.planHash, graphVersion: plan.graphVersion, proposalVersion: proposal.proposalVersion,
             proposalIdentity: { groupId: id, planHash: plan.planHash, proposalVersion: proposal.proposalVersion }, groupLimit: proposal.groupLimit, budgetMode: payload.budgetMode, contextPolicy: payload.contextPolicy, profiles,
-            allocations: [...proposal.allocations.map(({ state: _state, ...a }) => a), ...estimateCommitments(this.store, id)], tasks, agents: { tasks: agentTasks, reconcile: reconcileSlot }, skills });
+            allocations: proposal.allocations.map(({ state: _state, ...a }) => a), tasks, agents: { tasks: agentTasks, reconcile: reconcileSlot }, skills });
           for (const derived of built.derivedContracts) {
             writeCanonicalRecord(this.store, id, derived.derivedContractHash, derived.canonicalJson);
             const workRow = this.store.db.prepare("SELECT body FROM work_items WHERE group_id=? AND id=?").get(id, derived.taskId);
@@ -2827,20 +2556,15 @@ export class WebControlService {
           // this command and the driver's claim (webDispatch.ts nextClaimableTask, createStartingRun) cannot both win.
           if ((work.status !== "draft" && work.status !== "ready")
             || this.store.db.prepare("SELECT id FROM runs WHERE group_id=? AND work_item_id=?").get(id, taskId)) throw new ControlError("task-already-started");
-          // Step 3. The in-flight predicate is scheduleStart's (webDispatch.ts), Drafter finding F8.
-          for (const estimate of this.store.db.prepare("SELECT state FROM estimates WHERE group_id=?").all(id)) {
-            if (["running", "start-unknown"].includes(String(estimate.state))) throw new ControlError("estimate-in-flight");
-          }
           const loopVersion = typeof work.loopVersion === "number" ? work.loopVersion : 0;
           if (payload.baseLoopVersion !== loopVersion) throw new ControlError("task-loop-version-conflict");
           if (archived.loop === undefined) throw new ControlError("task-has-no-loop-plan");
           // Step 4. repoPath is the current contract's own (Drafter finding F9).
           const current = effectivePlanTask(this.store, id, archived, work);
           const repoPath = taskContractSchema.parse(JSON.parse(current.originalContractCanonicalJson)).context.repoPath;
-          // W7 ruling: the task's own plan with its own inputs keeps the recipe's plan version, so a budget-only change (or an
-          // estimate's suggestion) never silently re-expands an older version's task at the current one; a change of plan
-          // or inputs expands at the current version. The kept recipe keeps its chosenBy too (final review C1): the plan is
-          // still the one the labels chose, and rewriting it would change the effective plan and make every estimate stale.
+          // W7 ruling: the task's own plan with its own inputs keeps the recipe's plan version, so a budget-only change never
+          // silently re-expands an older version's task at the current one; a change of plan or inputs expands at the current
+          // version. The kept recipe keeps its chosenBy too (final review C1): the plan is still the one the labels chose.
           // Syncskill integration spec §10.4: skills are left out of `kept` (a skills-only change keeps a v1 recipe at v1);
           // the kept recipe takes the payload's skills, and a payload without them removes them.
           const kept = current.loop !== undefined && current.loop.planId === payload.plan
@@ -2861,9 +2585,8 @@ export class WebControlService {
           // the allocation is still the run's grant, so it moves as before. A payload whose tokens equal the allocation's
           // leaves the intent alone: the plan card sends the allocation's amount with every change of plan or inputs.
           const expectationGroup = expectationModelApplies(group) && hasTokenPolicy(this.store, id);
-          const tokenSource = payload.workProvenance?.tokens;
           const intent = !expectationGroup || payload.work.tokens === before.tokens ? undefined
-            : writeTokenIntent(payload.work.tokens, false, tokenSource === undefined ? { provenance: "human", estimateId: null } : { provenance: "model", estimateId: tokenSource.estimateId });
+            : writeTokenIntent(payload.work.tokens, false, { provenance: "human", estimateId: null });
           const intentUnchanged = intent === undefined || canonicalBytes(work.tokenIntent ?? null).equals(canonicalBytes(intent));
           // R10: sessions is not in the payload; it is carried over unchanged.
           const next: BudgetAmount = { ...before, tokens: expectationGroup ? before.tokens : payload.work.tokens, activeMs: payload.work.activeMs, attempts: payload.work.attempts };
@@ -2876,12 +2599,6 @@ export class WebControlService {
           // Spec §10.4: a skills-only change is not a no-op.
           const skillsUnchanged = canonicalBytes(current.loop?.skills ?? null).equals(canonicalBytes(expanded.recipe.skills ?? null));
           if (expanded.canonicalJson === current.originalContractCanonicalJson && same(next, before) && skillsUnchanged && intentUnchanged) throw new ControlError("no-op-command");
-          // W5: a dimension taken from an estimate is its suggestion for this task's work allocation (proposal-edit's rule).
-          const modelDimensions = Object.entries(payload.workProvenance ?? {}).flatMap(([d, source]) => source ? [{ dimension: d as "tokens" | "activeMs" | "attempts", estimateId: source.estimateId }] : []);
-          refuseAdvisoryTaskWork(proposal.groupLimit, modelDimensions.map(({ dimension }) => dimension));
-          for (const { dimension, estimateId } of modelDimensions) {
-            verifyModelField(this.store, id, proposal, { scope: "task", taskId, allocation: "work", dimension }, dimension === "tokens" ? payload.work.tokens : next[dimension], estimateId);
-          }
           // Step 6's refusal, before anything is written: the reserve may not go negative in any dimension.
           for (const d of dimensions) {
             if(d==="tokens"&&hasTokenPolicy(this.store,id))continue;
@@ -2925,7 +2642,6 @@ export class WebControlService {
           if (intent !== undefined) { if (intent === null) delete work.tokenIntent; else work.tokenIntent = intent; }
           // Step 6.
           for (const d of dimensions) if (next[d] !== before[d]) allocation.fieldProvenance[d] = { provenance: "human", estimateId: null };
-          for (const { dimension, estimateId } of modelDimensions) if (!(expectationGroup && dimension === "tokens")) allocation.fieldProvenance[dimension] = { provenance: "model", estimateId };
           allocation.amount = next;
           if (proposal.state === "editable") {
             // Step 7, draft: the proposal version advances, as every proposal change does, so a stale confirm is refused.
@@ -2965,8 +2681,6 @@ export class WebControlService {
           }
           // Step 8: the ledger still conserves.
           assertKnownConservation(this.store, readWebGroup(this.store, id), readBudgetProposal(this.store, id));
-          // W5/W6: the estimate still describes the contract as this command leaves it (a change in the same command makes it stale).
-          for (const { estimateId } of modelDimensions) refuseStaleEstimate(this.store, id, estimateId);
           return success(context, { kind: "task-loop-set", taskId, loopVersion: loopVersion + 1, proposalVersion: proposal.proposalVersion });
         },
       }).body;

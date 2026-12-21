@@ -1,4 +1,4 @@
-import { complex1mDefaults, TASK_WORK, ESTIMATE_GRANT } from "../../../src/control/estimator.js";
+import { complex1mDefaults, TASK_WORK } from "../../../src/control/estimator.js";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { vi } from "vitest";
@@ -6,7 +6,7 @@ import { openTestStore } from "./store.js";
 import { createAdmissionGate } from "../../../src/control/admissionGate.js";
 import { resolveProfile, createExecutionProfileRouter } from "../../../src/control/profiles.js";
 import { updateRevision } from "../../../src/control/commandLedger.js";
-import { importControlPlan, normalizeControlPlan, prepareEstimatorSlot, writeImportedPlan, type ImportCommand } from "../../../src/control/planImport.js";
+import { estimatorSlotFor, importControlPlan, normalizeControlPlan, writeImportedPlan, type ImportCommand } from "../../../src/control/planImport.js";
 import { readSchedulerControlPlanSource } from "../../../src/scheduler/planFile.js";
 import { canonicalBytes } from "../../../src/control/canonicalJson.js";
 import { resolveGroupSelections } from "../../../src/control/agentFreeze.js";
@@ -48,7 +48,7 @@ export interface WebFixtureTask { taskId: string; dependsOn?: string[]; targetVe
   safetyPolicy?: { allowlistPaths?: string[]; denylistPaths?: string[]; maxFilesTouched?: number } }
 /**
  * Agent selection plan T10 (spec §6.2): the importing operator's ("human") preferences -- `null` leaves them unset, absent
- * seeds a default agent so the import-time estimator slot resolves -- and the plan's group layers (R7: no estimatorAgent).
+ * seeds a default agent so the operator's estimator slot resolves -- and the plan's group layers (R7: no estimatorAgent).
  */
 export interface WebFixtureOptions {
   /** Existing criteria retain historical finite accounting; nullable policy criteria exercise actual new import. */
@@ -116,23 +116,22 @@ export async function webFixture(snapshot = profileSnapshot(), tasks: readonly W
     planTasks.push({ taskId: task.taskId, contract: contractPath, dependsOn: task.dependsOn ?? [], targetVersion: task.targetVersion ?? 1, ...(task.agent ? { agent: task.agent } : {}), ...(task.labels ? { labels: task.labels } : {}) });
   }
   await writeFile(planPath, JSON.stringify({ targetRepo: repo, ccloopBin: "/bin/true", runsDir: h.root, workBranch: "orca/work", policy: "local-merge", ledgerMode: "out-of-repo", goal: "ship", successConditions: ["passes"], ...options.planAgents, tasks: planTasks }));
-  // Agent selection plan T10 (spec §6.4): the import freezes the estimator slot resolved from the importing operator's
-  // layers, so the operator prefers the fixture agent unless a criterion says otherwise.
+  // Agent selection plan T10 (spec §6.4): the operator prefers the fixture agent unless a criterion says otherwise, so its
+  // estimator slot (the agent of requirement and flow calls) resolves.
   const preferences = options.preferences === undefined ? { defaultAgent: FIXTURE_AGENT_ID, perAgent: {} } : options.preferences;
   // The panel's operator (a criterion that mounts the mutation routes acts as it) is given the same preferences.
   if (preferences !== null) { seedPreferences(h.store, "human", preferences); seedPanelOperator(h.store, preferences); }
   if (options.integration !== undefined) writeRepositorySettingsBody(h.store, "repo", { workspaceMode: "worktree", revision: 1, integration: options.integration });
   const importCommand: ImportCommand = { schema: "orca-raw-command-v1", commandId: "import", expectedRevision: 0, actorId: "human", verb: "import-plan", target: { kind: "group", groupId: "g" }, payload: { groupId: "g", repoId: "repo", planId: "plan" } };
   const trustedConfig = { resolveTarget: () => ({ repositoryPath: repo, planPath, validatePlanDescriptor() {} }) };
-  const prepared = await prepareEstimatorSlot({ store: h.store, profileRouter: router, trustedConfig }, importCommand, frozen);
+  // The operator's estimator slot as the plan's group agent and the operator's layers resolve it (flow and requirement calls
+  // run on it): criteria that build a call by hand read `deps.estimatorSlot`. No import freezes it (spec 2026-12-21 D2).
+  const prepared = await estimatorSlotFor({ store: h.store, profileRouter: router }, "human", {}, frozen, readSchedulerControlPlanSource(trustedConfig.resolveTarget()).agent);
   const deps = { store: h.store, port, admissionGate: createAdmissionGate(), profileRouter: router, trustedConfig,
     defaults: () => ({ estimatorProfileId: "all", estimatorProfileHash: frozen.profileHash, estimateMode: "soft" as const }), estimatorSlot: prepared.outcome };
-  // Single-call estimate spec §4.4: the injected observation carries ccloop's resolution, which answers singleCallExecution "v1", so this estimate queues exactly as before the single-call gate.
-  // Session 3cfc2e73 D3: an unlimited import queues no estimate. The historical finite fixture is made limited right after
-  // the import (seedHistoricalFiniteBudget), so it asks for the import-time estimate a limited group gets; an optional-v1
-  // (unlimited) fixture gets none, and its `estimateId` is null.
-  const runImport = () => importControlPlan({ ...deps, estimatorObservation: () => ({ profile: frozen, observed, probeFailureCode: null, resolution: prepared.observation.resolution }) }, importCommand,
-    { ...(options.tokenPolicy === "optional-v1" ? {} : { estimate: "preflight" as const }), ...(options.modelVersion === undefined ? {} : { modelVersion: options.modelVersion }) });
+  // The historical finite fixture is made limited right after the import (seedHistoricalFiniteBudget); spec 2026-12-21 D1:
+  // no import queues an estimate, limited or not.
+  const runImport = () => importControlPlan(deps, importCommand, options.modelVersion === undefined ? {} : { modelVersion: options.modelVersion });
   const imported = options.importContext === undefined ? runImport() : withCommandContext(importCommand.commandId, options.importContext, runImport);
   if ("error" in imported || imported.result.kind !== "imported") throw new Error(JSON.stringify(imported));
   if(options.tokenPolicy!=="optional-v1")seedHistoricalFiniteBudget(h.store,"g");
@@ -154,26 +153,13 @@ export async function webFixture(snapshot = profileSnapshot(), tasks: readonly W
   const confirmPayload = async (): Promise<ConfirmPayload> => ({ planHash: readArchivedPlan(h.store, "g").planHash, proposalVersion: readBudgetProposal(h.store, "g").proposalVersion, budgetMode: "strict",
     profileIds: { estimator: "all", worker: "all", handoff: "all", goalReview: "all" }, profileHashes: { estimator: frozen.profileHash, worker: frozen.profileHash, handoff: frozen.profileHash, goalReview: frozen.profileHash }, contextPolicy: { handoffAtContextTokens: 800_000 },
     selectionsHash: (await resolveGroupSelections({ store: h.store, port }, "g", "human")).selectionsHash ?? "0".repeat(64) });
-  /** Task 5: imports the same plan as a second group with no estimate queued (a debug group's import), outside any command ledger row (its revision is set as a command would). */
+  /** Task 5: imports the same plan as a second group (a debug group's import), outside any command ledger row (its revision is set as a command would). */
   const importDeferred = (groupId: string, repoId = "repo") => h.store.transaction(() => {
     const plan = normalizeControlPlan({ ...readSchedulerControlPlanSource(trustedConfig.resolveTarget()), repoId, planId: "plan" });
-    const written = writeImportedPlan({ ...deps, estimatorObservation: () => ({ profile: frozen, observed, probeFailureCode: null, resolution: prepared.observation.resolution }) },
-      { groupId, repoId, planId: "plan", plan, actorId: "human", commandId: `import-${groupId}`, estimatorProfileId: "all", estimatorProfileHash: frozen.profileHash, estimateMode: "soft" }, null, { estimate: "deferred" });
+    writeImportedPlan(deps, { groupId, repoId, planId: "plan", plan, actorId: "human", commandId: `import-${groupId}`, estimatorProfileId: "all", estimatorProfileHash: frozen.profileHash, estimateMode: "soft" }, null);
     updateRevision(h.store, groupId, 1); // what applyWebCommand does after a command's apply: a group row is never read at revision 0
-    return written;
   });
-  /**
-   * Session 3cfc2e73 R3 (spec 2026-11-05 §3.3): what `orca group estimate` sends -- the explicit estimate a group with no
-   * token limit (an optional-v1 fixture, or another planId import) no longer gets at import. Answers the new estimate's id.
-   */
-  const requestEstimate = async (service: { createEstimate(command: never): Promise<unknown> }, groupId = "g"): Promise<string> => {
-    const revision = Number(h.store.db.prepare("SELECT revision FROM groups WHERE id=?").get(groupId)!.revision);
-    const answer = await service.createEstimate(raw(`estimate-${++sequence}`, revision, "estimate", { kind: "group", groupId },
-      { proposalVersion: readBudgetProposal(h.store, groupId).proposalVersion, estimatorProfileId: "all", estimatorProfileHash: frozen.profileHash, estimateMode: "soft" }) as never) as { result?: { estimateId?: string } };
-    if (typeof answer.result?.estimateId !== "string") throw new Error(`group estimate refused: ${JSON.stringify(answer)}`);
-    return answer.result.estimateId;
-  };
-  return { ...h, deps, frozen, accept, imported, importDeferred, requestEstimate, command, taskCommand, runCommand, rawCommand: raw, confirmPayload, estimateId: imported.result.estimateId as string, setObserved: (value: typeof observed) => { observed = value; }, asked, resolveAgent };
+  return { ...h, deps, frozen, accept, imported, importDeferred, command, taskCommand, runCommand, rawCommand: raw, confirmPayload, setObserved: (value: typeof observed) => { observed = value; }, asked, resolveAgent };
 }
 
 /** Controller-approved historical mutable rows: old finite ceilings, reservations and policy tags; frozen source bytes stay exact. */
@@ -181,10 +167,10 @@ export function seedHistoricalFiniteBudget(store:import("../../../src/control/st
  const group=JSON.parse(String(store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId)!.body));
  if(group.status!=="draft"||group.used.tokens!==0||store.db.prepare("SELECT id FROM runs WHERE group_id=?").get(groupId))throw new Error("historical fixture requires a fresh unclaimed import");
  const tasks=store.db.prepare("SELECT id,body FROM work_items WHERE group_id=?").all(groupId),defaults=complex1mDefaults(tasks.length);
- const proposal=readBudgetProposal(store,groupId),queued=store.db.prepare("SELECT id FROM estimates WHERE group_id=? AND state='queued'").get(groupId)!==undefined;
- proposal.groupLimit.tokens=defaults.limit.tokens;proposal.explicitUnallocatedReserve.tokens=defaults.reserve.tokens+(queued?0:ESTIMATE_GRANT.tokens);
+ const proposal=readBudgetProposal(store,groupId);
+ proposal.groupLimit.tokens=defaults.limit.tokens;proposal.explicitUnallocatedReserve.tokens=defaults.reserve.tokens;
  for(const allocation of proposal.allocations){if(allocation.ownerKind==="task"&&allocation.bucket==="work")allocation.amount.tokens=TASK_WORK.tokens;if(allocation.ownerKind==="reserve")allocation.amount.tokens=proposal.explicitUnallocatedReserve.tokens;}
- group.limit.tokens=defaults.limit.tokens;group.reserved.tokens=defaults.base.tokens-(queued?0:ESTIMATE_GRANT.tokens);
+ group.limit.tokens=defaults.limit.tokens;group.reserved.tokens=defaults.base.tokens;
  group.ledger.groupLimit=group.limit;group.ledger.committedRemaining=group.reserved;group.ledger.explicitUnallocatedReserve=proposal.explicitUnallocatedReserve;
  store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify(group),groupId);
  store.db.prepare("UPDATE budget_proposals SET body=? WHERE group_id=?").run(canonicalBytes(proposal).toString(),groupId);

@@ -1,7 +1,7 @@
 import { budgetAmountSchema } from "./schema.js";
 import type { ControlStore } from "./store.js";
 import type { ArtifactRef, Amount, GroupInput, GroupView, RunView, WorkInput } from "./types.js";
-import type { AgentSelection, FrozenSlot } from "./agentSelection.js";
+import type { AgentSelection } from "./agentSelection.js";
 import { ControlError } from "./errors.js";
 import { writeGroupBody } from "./groupWrites.js";
 import { recordProjectionChange } from "./projectionJournal.js";
@@ -10,20 +10,14 @@ import { memoized, memoizedForRecords, parsedGroupBody } from "./readScope.js";
 import { blockedRequirementCall, refuseClarifying } from "./requirementRecords.js";
 import {
   amountProvenanceSchema,
-  budgetEstimateRequestSchema,
-  budgetEstimateSchema,
   controlPlanSchema,
-  frozenSlotSchema,
   profileBindingSchema,
-  type BudgetEstimateRequestV1,
-  type BudgetEstimateV1,
   type ControlPlanV1,
-  type ProfileBindingV1,
 } from "./webProtocol.js";
 import { canonicalBytes, sha256Canonical } from "./canonicalJson.js";
 import { amountSchema, idSchema, safeInteger } from "./schema.js";
 import { taskContractSchema } from "../scheduler/planFile.js";
-import { effectivePlan, effectivePlanTask, isAmendedCopyOf, workBodyOf } from "./taskAmendments.js";
+import { effectivePlanTask, workBodyOf } from "./taskAmendments.js";
 import { z } from "zod";
 export type GroupRecord = GroupView & GroupInput & {budgetVersion:number;reviewRemaining:Amount;proposal?:{work:WorkInput;commandId:string}};
 export type WorkRecord = WorkInput & {retryGrantSourceRunId?:string;targetVersion:number;status:"ready"|"running"|"done"|"blocked"};
@@ -286,112 +280,6 @@ function readBudgetProposalUncached(store: ControlStore, groupId: string, canoni
   const confirmed = proposal.state === "confirmed";
   if (confirmed !== (proposal.budgetMode !== null && proposal.profiles !== null && proposal.executionSnapshotHash !== null)) return recoveryBlocked();
   return proposal;
-}
-
-const estimateRecordSchema = z.object({
-  estimateId: idSchema, estimateVersion: safeInteger.positive(),
-  state: z.enum(["queued", "running", "start-unknown", "ready", "failed", "interrupted", "blocked-capability", "input-too-large", "withdrawn"]),
-  profile: profileBindingSchema.nullable(), mode: z.enum(["strict", "soft"]), requestHash: hashSchema.nullable(),
-  request: budgetEstimateRequestSchema.nullable(), outputHash: hashSchema.nullable(), output: budgetEstimateSchema.nullable(),
-  reasonCode: z.string().min(1).nullable(), grant: amountSchema,
-  compatibilityReasonCodes: z.array(z.string().min(1)).min(1).optional(),
-  // Agent selection spec §6.4: the estimator selection frozen for this estimate (null when it was not resolved).
-  estimatorSlot: frozenSlotSchema.nullable(),
-  // Estimate-usable-answer spec §4.3/§4.4: all optional, written only when they apply (absent on rows written before).
-  proposalVersion: safeInteger.positive().optional(),
-  repairs: z.array(z.string().min(1)).optional(),
-  origin: z.object({ kind: z.literal("auto-retry"), of: idSchema, problems: z.array(z.string().min(1).max(200)).min(1).max(20) }).strict().optional(),
-  retriedAs: idSchema.optional(),
-  retrySkipped: z.string().min(1).optional(),
-}).strict().superRefine((value, ctx) => {
-  if ((value.request === null) !== (value.requestHash === null)) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["request"], message: "estimate-request-hash-mismatch" });
-  }
-  if ((value.output === null) !== (value.outputHash === null) || (value.state === "ready") !== (value.output !== null)) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["output"], message: "estimate-output-state-mismatch" });
-  }
-});
-
-export interface EstimateRecord {
-  estimateId: string; estimateVersion: number;
-  state: "queued" | "running" | "start-unknown" | "ready" | "failed" | "interrupted" | "blocked-capability" | "input-too-large" | "withdrawn";
-  profile: ProfileBindingV1 | null; mode: "strict" | "soft"; requestHash: string | null; request: BudgetEstimateRequestV1 | null;
-  outputHash: string | null; output: BudgetEstimateV1 | null; reasonCode: string | null; grant: Amount;
-  compatibilityReasonCodes?: string[];
-  estimatorSlot: FrozenSlot | null;
-  proposalVersion?: number; repairs?: string[];
-  origin?: { kind: "auto-retry"; of: string; problems: string[] };
-  retriedAs?: string; retrySkipped?: string;
-}
-
-/**
- * Estimate usable-answer spec, correction of 2026-10-20: why a queued estimate was withdrawn at claim time, as its
- * reasonCode `estimate-withdrawn:<reason>` (webService.ts claimEstimate decides it).
- */
-export const ESTIMATE_WITHDRAWN_REASONS = ["group-started", "proposal-confirmed", "superseded"] as const;
-export type EstimateWithdrawnReason = typeof ESTIMATE_WITHDRAWN_REASONS[number];
-const WITHDRAWN_REASON_CODES: ReadonlySet<string> = new Set(ESTIMATE_WITHDRAWN_REASONS.map(reason => `estimate-withdrawn:${reason}`));
-
-/** Spec §6.4 / §7 (planImport.ts rejectedEstimatorRequest): an estimate blocked because its selection was refused froze none. */
-function rejectedEstimatorSelection(estimate: z.infer<typeof estimateRecordSchema>): boolean {
-  return (estimate.reasonCode ?? "").startsWith("agent-selection-rejected:estimator:") && estimate.estimatorSlot === null && estimate.request === null;
-}
-
-/** W6: an estimate's plan snapshot is the archive, or the archive with loop tasks as amended (taskAmendments.ts). */
-function estimateSnapshotOf(archived: ArchivedPlanAuthority, snapshotCanonicalJson: string): boolean {
-  if (snapshotCanonicalJson === archived.canonicalJson) return true;
-  const snapshot = controlPlanSchema.safeParse(parseJson(snapshotCanonicalJson));
-  return snapshot.success && canonicalBytes(snapshot.data).toString("utf8") === snapshotCanonicalJson && isAmendedCopyOf(archived.plan, snapshot.data);
-}
-
-/** W6: the plan an estimate made now is built from, as its request carries it -- every task's effective contract. */
-export function effectivePlanCanonicalJson(store: ControlStore, groupId: string): string {
-  return canonicalBytes(effectivePlan(store, groupId, readArchivedPlan(store, groupId).plan)).toString("utf8");
-}
-
-/** W6: an estimate is stale when the contracts it was built from are no longer the tasks' effective contracts. */
-export function estimateIsStale(estimate: EstimateRecord, currentPlanCanonicalJson: string): boolean {
-  return estimate.request !== null && estimate.request.planSnapshotCanonicalJson !== currentPlanCanonicalJson;
-}
-
-export function readEstimateRecord(store: ControlStore, groupId: string, estimateId: string): EstimateRecord {
-  const row = store.db.prepare("SELECT estimate_version,state,body FROM estimates WHERE group_id=? AND id=?").get(groupId, estimateId);
-  if (!row) throw new ControlError("recovery-blocked");
-  const archivedPlan = readArchivedPlan(store, groupId);
-  return decodeEstimateRecord(estimateId, row, archivedPlan);
-}
-
-/** Request-local rows use precisely the same stored estimate authority as the SQL reader. */
-export function decodeEstimateRecord(estimateId: string, row: Readonly<Record<string,unknown>>, archivedPlan: ArchivedPlanAuthority): EstimateRecord {
-  const body = String(row.body);
-  const parsed = estimateRecordSchema.safeParse(parseJson(body));
-  if (!parsed.success || canonicalBytes(parsed.data).toString("utf8") !== body
-    || parsed.data.estimateId !== estimateId || parsed.data.estimateVersion !== Number(row.estimate_version)
-    || parsed.data.state !== String(row.state)) return recoveryBlocked();
-  const estimate = parsed.data;
-  if (estimate.profile === null && (estimate.state !== "blocked-capability" || estimate.request !== null || estimate.estimatorSlot !== null
-    || estimate.reasonCode !== "agent-selection-rejected:estimator:control-estimator-unconfigured")) return recoveryBlocked();
-  if ((estimate.request === null) !== (estimate.requestHash === null)
-    || (estimate.request && (estimate.requestHash !== sha256Canonical(estimate.request)
-      || estimate.request.planHash !== archivedPlan.planHash
-      || !estimateSnapshotOf(archivedPlan, estimate.request.planSnapshotCanonicalJson)
-      || estimate.profile === null || canonicalBytes(estimate.request.estimatorProfile).compare(canonicalBytes(estimate.profile)) !== 0))
-    || (estimate.output === null) !== (estimate.outputHash === null)
-    || (estimate.output && (estimate.outputHash !== sha256Canonical(estimate.output) || estimate.output.planHash !== archivedPlan.planHash))) {
-    return recoveryBlocked();
-  }
-  if ((estimate.state === "queued" && (estimate.request === null || estimate.reasonCode !== null))
-    || (estimate.state === "input-too-large" && (estimate.request === null || estimate.reasonCode !== "estimate-input-too-large"))
-    || (estimate.state === "withdrawn" && (estimate.request === null || !WITHDRAWN_REASON_CODES.has(estimate.reasonCode ?? "")))
-    || (estimate.state === "blocked-capability" && !["estimate-blocked-capability", "estimate-capability-degraded"].includes(estimate.reasonCode ?? "")
-      && !rejectedEstimatorSelection(estimate))) return recoveryBlocked();
-  if (estimate.output) {
-    // Tester follow-up G spec §3.4: an estimate was made for the archived plan, never for a task appended after confirm.
-    const appended = new Set(archivedPlan.appendedTaskIds ?? []);
-    const expectedTaskIds = archivedPlan.plan.tasks.map(task => task.taskId).filter(taskId => !appended.has(taskId));
-    if (estimate.output.tasks.map(task => task.taskId).join("\0") !== expectedTaskIds.join("\0")) return recoveryBlocked();
-  }
-  return estimate;
 }
 
 function artifactsForRuns(store:ControlStore,runIds:Set<string>):ArtifactRef[] {

@@ -39,13 +39,15 @@ describe("the forecast line (D4)", () => {
 
   it("group import prints the import result's reference and forecast", async () => {
     const body = { schema: "orca-command-success-v1", commandId: "c", actorId: "human", verb: "import-plan", target: { kind: "group", groupId: "g-new" }, commandRevision: 1, projectionSeq: 1,
-      effectivePayloadHash: "h", authorityCommandHash: "h", result: { kind: "imported", groupId: "g-new", estimateId: null, estimateState: "none", estimateReasonCode: null,
+      effectivePayloadHash: "h", authorityCommandHash: "h", result: { kind: "imported", groupId: "g-new",
         forecast: { reference: REFERENCE, need: { tokens: 9_000_000, basis: "history" } } } };
     const w = await world({}, { "POST groups/import-plan": { status: 201, body } });
     const out = await cli(["group", "import", "plan-a", "--group", "g-new"], w.dir);
     expect(out.code).toBe(0);
     // mutation: drop the forecast from the import format -> red
-    expect(out.stdout).toContain(`\nreason: none\n${LINE}\nnext: `);
+    expect(out.stdout).toContain(`\n${LINE}\nnext: `);
+    // Spec D1: the import names no estimate, so there is no estimate state or reason line.
+    expect(out.stdout).not.toMatch(/^(estimate|reason):/m);
   });
 
   it("a group-cap wait says whether its raise is expected to finish the group or continues the parked tasks only", () => {

@@ -81,7 +81,6 @@ command topic to discover the flags available in the installed version.
 - `orca group show <group> [--runs <runs>]` — one group's full view (large; poll with group brief, and read runs with --runs summary first); under --json the group's state fields are nested under `.body.summary` (e.g. `.body.summary.acceptance.tip`), beside `.body.runs`, `.body.plan` and the rest of the view
 - `orca group brief <group>` — one group's state, completion, counts and blockers, without the full view; under --json the same fields are flat at `.body` (e.g. `.body.acceptance.tip`, where group show has `.body.summary.acceptance.tip`), plus brief-only keys such as `.body.warnings`
 - `orca group import [<plan>] [--group <group>] [--estimator-profile <estimator-profile>] [--estimate-mode <estimate-mode>] [--library <library>] [--version <version>]` — import a registered plan, or a plan library version (--library), as a new draft group
-- `orca group estimate <group> [--estimator-profile <estimator-profile>] [--mode <mode>]` — ask the estimator for budgets at the current proposal version
 - `orca group confirm <group> [--hold] [--budget-mode <budget-mode>] [--worker-profile <worker-profile>] [--handoff-profile <handoff-profile>] [--goal-review-profile <goal-review-profile>] [--handoff-at-context-tokens <handoff-at-context-tokens>] [--accept-shortfall] [--without-full-suite]` — confirm the task plan as shown now; it starts when a slot is free unless --hold
 - `orca group start <group>` — start a confirmed group (one confirmed with --hold); at the running-group cap it is queued
 - `orca group pause <group>` — stop dispatching new runs (running ones finish)
@@ -110,7 +109,6 @@ command topic to discover the flags available in the installed version.
 - `orca group multi-land <group> [--retry-rest] [--mark-resolved]` — answer a stopped multi-directory landing: --retry-rest or --mark-resolved (person token)
 - `orca group depend <group> --on <on> [--replace <replace>]` — make the group wait until --on <group> has landed
 - `orca group undepend <group> --on <on>` — remove that wait
-- `orca group apply-estimate <group> [--dry-run]` — apply the newest ready estimate's suggestions to the proposal, as the panel's "Apply all" does (a loop task's sessions are never set: R10)
 - `orca group schedule <group> --cron <cron> [--token-limit <token-limit>] [--name <name>] [--disabled] [--id <id>]` — schedule this group from its archived plan: one library version pins the fires; needs a person token (person token)
 
 ### `orca requirement`

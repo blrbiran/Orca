@@ -85,7 +85,7 @@ export function singleCallCommitTerminal(store: ControlStore, run: { groupId: st
   };
 }
 
-/** spec §13.2 I-2: every Web work run (and estimate run) with an open request, whatever its state (blocked and settled included). */
+/** spec §13.2 I-2: every Web work run (and single call) with an open request, whatever its state (blocked and settled included). */
 export function handoffRunIds(store: ControlStore): string[] {
   const ids: string[] = [];
   for (const row of store.db.prepare("SELECT DISTINCT run_id FROM handoff_requests ORDER BY run_id").all()) {
@@ -93,7 +93,7 @@ export function handoffRunIds(store: ControlStore): string[] {
     const body = store.db.prepare("SELECT body FROM runs WHERE id=?").get(runId);
     if (!body) continue;
     const run = JSON.parse(String(body.body)) as DriverRun;
-    // Single-call estimate spec §6.5: an estimate run's request is the driver's to close too.
+    // Single-call estimate spec §6.5: a single call's request is the driver's to close too.
     const ours = (run.phase === "work" && isWebWorkRun(store, runId)) || isSingleCallRun(store, runId);
     if (ours && openRequestOf(store, run) !== null) ids.push(runId);
   }
@@ -173,7 +173,7 @@ async function restartRun(ops: HandoffOperations, deps: ExecutionDriverDeps, run
 
 /**
  * The workspace A2 made for a run that never started, removed; answers the failure to record (null when it went or
- * there was none). Single-call estimate spec §6.5 (review I3): an estimate run has no workspace; nothing in the target
+ * there was none). Single-call estimate spec §6.5 (review I3): a single call has no workspace; nothing in the target
  * repository is touched. Multi-directory projects spec §7.1: a multi group has no single repository, so its primary is
  * resolved from the frozen list, and every extra workspace A2 made (recorded as it was made) goes too.
  */
@@ -370,9 +370,9 @@ async function deliverAndCollect(ops: HandoffOperations, deps: ExecutionDriverDe
     return await settleIfPastGrace(deps, run, request);
   }
   lastCollectFailure.delete(run.runId);
-  // Single-call estimate spec §6.5: an estimate run's stop always settles restartable -- its estimate is interrupted and
-  // its unused commitment returned (terminaliseRun) -- even when the call had already finished; the output stays as
-  // evidence and a person can re-estimate. Never a checkpoint: there is no work to continue.
+  // Single-call estimate spec §6.5: a single call's stop always settles restartable -- its purpose's target is interrupted
+  // and its unused commitment returned (terminaliseRun) -- even when the call had already finished; the output stays as
+  // evidence. Never a checkpoint: there is no work to continue.
   if (singleCallPurposeOf(run) !== null && report.candidate?.stopProof) return settleSingleCallUnderStop(deps, run, request);
   if (report.terminal !== null && report.candidate?.stopProof && run.state === "accepted") return ops.stepC(deps, run.runId, context);
   if (report.candidate?.stopProof) {

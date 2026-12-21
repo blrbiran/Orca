@@ -11,15 +11,14 @@ import { persistRecoveryArtifact } from "../../src/control/savedResultRecoveryPa
 import { lookupCommandResult, updateRevision } from "../../src/control/commandLedger.js";
 import { createGroup } from "../../src/control/commands.js";
 import { prepareExecutionSnapshot, type PreparedExecutionSnapshot } from "../../src/control/executionSnapshot.js";
-import { importControlPlan, normalizeControlPlan, prepareEstimatorSlot, writeImportedPlan, type ImportCommand } from "../../src/control/planImport.js";
+import { importControlPlan, normalizeControlPlan, writeImportedPlan, type ImportCommand } from "../../src/control/planImport.js";
 import { createExecutionProfileRouter, resolveProfile } from "../../src/control/profiles.js";
-import { readArchivedPlan, readBudgetProposal, readEstimateRecord } from "../../src/control/queries.js";
+import { readArchivedPlan, readBudgetProposal } from "../../src/control/queries.js";
 import { recordProjectionChange, readProjectionState } from "../../src/control/projectionJournal.js";
 import { writeCanonicalRecord } from "../../src/control/snapshot.js";
 import { readSchedulerControlPlanSource } from "../../src/scheduler/planFile.js";
 import type { ExecutionPort } from "../../src/control/executionPort.js";
 import type {
-  BudgetEstimateV1,
   ControlSummaryV1,
   EvidenceManifestV1,
   ExecutionProfileSnapshotV1,
@@ -32,7 +31,7 @@ import { createTrustedControlConfig } from "../../src/panel/controlConfig.js";
 import { ReviewsWriter } from "../../src/panel/reviewsStore.js";
 import { login, quietPanelAuth, seedUser, type Session } from "./fixtures/auth.js";
 import { openTestStore } from "../control/fixtures/store.js";
-import { FIXTURE_AGENT_ID, fixtureResolutionFor, seedPreferences } from "../control/fixtures/agents.js";
+import { FIXTURE_AGENT_ID, seedPreferences } from "../control/fixtures/agents.js";
 
 const hash = (letter: string) => letter.repeat(64);
 const amount = (tokens: number, activeMs = 1_000, attempts = 1, sessions = 1) => ({ tokens, activeMs, attempts, sessions });
@@ -78,7 +77,7 @@ interface Harness {
   session: Session;
   server: Server;
   disposeStore(): Promise<void>;
-  /** Task 5: imports the plan as a group with no estimate queued (a debug group's import). */
+  /** Task 5: imports the plan as a group outside any command (a debug group's import). */
   importDeferred(groupId: string): void;
 }
 
@@ -128,20 +127,13 @@ async function setup(): Promise<Harness> {
     defaultEstimatorProfileId: "estimator", defaultEstimateMode: "strict",
   }, router);
   // Rewritten for agent selection (2026-09-26, human ruling: "同意修改几个仓库的现有test"): the importing operator prefers
-  // the fixture agent, so both groups import with the estimator slot the port answers for it (spec §6.4).
+  // the fixture agent (spec §6.4).
   seedPreferences(h.store, "operator", { defaultAgent: FIXTURE_AGENT_ID, perAgent: {} });
-  const prepared = await prepareEstimatorSlot({ store: h.store, profileRouter: router }, command("group-b", "prepare"), router.resolve("budget-estimate", "estimator", frozen.profileHash));
   const deps = {
     store: h.store, trustedConfig, profileRouter: router,
     defaults: () => ({ estimatorProfileId: "estimator", estimatorProfileHash: frozen.profileHash, estimateMode: "strict" as const }),
-    // Single-call estimate spec §4.4: the injected observation carries ccloop's resolution, which answers singleCallExecution "v1", so this estimate queues exactly as before the single-call gate.
-    estimatorObservation: (selected: typeof frozen) => ({ profile: selected, observed: selected.snapshot.profile.capabilities, probeFailureCode: null, resolution: fixtureResolutionFor(selected.snapshot.profile.capabilities) }),
-    estimatorSlot: prepared.outcome,
   };
-  // Ruling (session 3cfc2e73 R3): 「这次批准改写所有必要的判据。」 A planId import has no token limit and so queues no
-  // estimate (spec 2026-11-05 §3.3); confirmGroup below readies the import-time estimate a limited group gets, so these
-  // imports ask for it in-process (planImport.ts importControlPlan's `estimate: "preflight"`).
-  for (const groupId of ["group-b", "group-a"]) importControlPlan(deps, command(groupId, `import-${groupId}`), { estimate: "preflight" });
+  for (const groupId of ["group-b", "group-a"]) importControlPlan(deps, command(groupId, `import-${groupId}`));
 
   const app = express();
   app.use(express.json());
@@ -160,7 +152,7 @@ async function setup(): Promise<Harness> {
   const url = `http://127.0.0.1:${address.port}`;
   seedUser(join(h.root, "accounts"), "tester");
   return { root: h.root, store: h.store, trustedConfig, profileHash: frozen.profileHash, url, session: await login(url), server,
-    importDeferred: (groupId) => h.store.transaction(() => { writeImportedPlan(deps, { groupId, repoId: "repo", planId: "plan", plan: normalizeControlPlan({ ...readSchedulerControlPlanSource(trustedConfig.resolveTarget({ repoId: "repo", planId: "plan" })), repoId: "repo", planId: "plan" }), actorId: "operator", commandId: `import-${groupId}`, estimatorProfileId: "estimator", estimatorProfileHash: frozen.profileHash, estimateMode: "strict" }, null, { estimate: "deferred" }); updateRevision(h.store, groupId, 1); }),
+    importDeferred: (groupId) => h.store.transaction(() => { writeImportedPlan(deps, { groupId, repoId: "repo", planId: "plan", plan: normalizeControlPlan({ ...readSchedulerControlPlanSource(trustedConfig.resolveTarget({ repoId: "repo", planId: "plan" })), repoId: "repo", planId: "plan" }), actorId: "operator", commandId: `import-${groupId}`, estimatorProfileId: "estimator", estimatorProfileHash: frozen.profileHash, estimateMode: "strict" }, null); updateRevision(h.store, groupId, 1); }),
     disposeStore: async () => { auth.close(); await h.dispose(); } };
 }
 
@@ -182,25 +174,9 @@ const frozenReconcile = () => {
   return { partial: { agent: FIXTURE_AGENT_ID }, provenance: agentProvenance, selection: agent, capabilities: agentCapabilities, ...rest };
 };
 
-async function confirmGroup(h: Harness, groupId: string, stopped = false): Promise<{
-  estimateId: string;
-  output: BudgetEstimateV1;
-  outputHash: string;
-  prepared: PreparedExecutionSnapshot;
-}> {
+async function confirmGroup(h: Harness, groupId: string, stopped = false): Promise<{ prepared: PreparedExecutionSnapshot }> {
   const plan = readArchivedPlan(h.store, groupId);
   const proposal = readBudgetProposal(h.store, groupId);
-  const estimateId = String(h.store.db.prepare("SELECT id FROM estimates WHERE group_id=?").get(groupId)?.id);
-  const estimate = readEstimateRecord(h.store, groupId, estimateId);
-  const output: BudgetEstimateV1 = {
-    schema: "budget-estimate-v1", planHash: plan.planHash,
-    tasks: plan.plan.tasks.map(task => ({ taskId: task.taskId, complexity: "M", confidence: "high", work: amount(10), handoff: amount(2), rationale: `budget ${task.taskId}`, assumptions: ["clean tree"] })),
-    goalReviewReserve: amount(3), groupRationale: "bounded fixture",
-  };
-  const outputHash = sha256Canonical(output);
-  const readyEstimate = { ...estimate, state: "ready" as const, output, outputHash, reasonCode: null };
-  h.store.db.prepare("UPDATE estimates SET state=?,body=? WHERE group_id=? AND id=?")
-    .run("ready", canonicalBytes(readyEstimate).toString("utf8"), groupId, estimateId);
 
   const binding = { profileId: "estimator", profileHash: h.profileHash };
   const profiles = { estimator: binding, worker: binding, handoff: binding, goalReview: binding };
@@ -266,7 +242,7 @@ async function confirmGroup(h: Harness, groupId: string, stopped = false): Promi
     }
     recordProjectionChange(h.store, [groupId]);
   });
-  return { estimateId, output, outputHash, prepared };
+  return { prepared };
 }
 
 function insertValidTaskRun(h: Harness, groupId: string, runId = "run-one"): Record<string, unknown> {
@@ -372,27 +348,25 @@ describe("canonical control read API", () => {
     expect(await gap.json()).toMatchObject({ resetRequired: true, groups: [{ groupId: "group-a" }, { groupId: "group-b" }] });
   });
 
-  it("a never-estimated group renders", async () => {
+  it("a debug group's import renders", async () => {
     h.importDeferred("group-debug");
     const response = await request(h, "/api/control/groups/group-debug");
     expect(response.status).toBe(200);
     const view = await response.json() as GroupViewV1;
-    expect(view.estimates).toEqual([]);
     expect(view.summary).toMatchObject({ groupId: "group-debug", state: "draft" });
     expect(view.workItems.map(item => item.taskId)).toEqual(["a", "b"]);
     const summary = await request(h, "/api/control/summary");
     expect((await summary.json() as ControlSummaryV1).groups.map(group => group.groupId)).toContain("group-debug");
   });
 
-  it("reloads confirmed profiles, snapshot hashes, estimate output, and paused state without exposing trusted paths", async () => {
+  it("reloads confirmed profiles, snapshot hashes, and paused state without exposing trusted paths", async () => {
     const groupId = "group-a";
-    const { estimateId, output, outputHash, prepared } = await confirmGroup(h, groupId, true);
+    const { prepared } = await confirmGroup(h, groupId, true);
 
     const response = await request(h, `/api/control/groups/${groupId}`);
     expect(response.status).toBe(200);
     const view = await response.json() as GroupViewV1;
     expect(view.proposal).toMatchObject({ state: "confirmed", executionSnapshotHash: prepared.snapshotHash });
-    expect(view.estimates[0]).toMatchObject({ estimateId, state: "ready", outputHash, output });
     expect(view.summary).toMatchObject({ state: "ready", stopMode: "pause", stopState: "paused" });
     expect(view.stop).toEqual({ mode: "pause", state: "paused", frozenRunIds: [], acceptedAt: null, deadlineAt: null });
     expect(view.workItems.map(item => item.taskId)).toEqual(["a", "b"]);

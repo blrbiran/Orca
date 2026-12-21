@@ -176,3 +176,13 @@ export function sumCheckRetries(results: ReadonlyArray<{ attempts?: ReadonlyArra
   }
   return [...sums.values()];
 }
+
+/**
+ * Budget defaults spec 2026-11-11 §7 item 4: how far a task's known usage is from its expectation, as a multiple to one
+ * decimal (3.2 = used 3.2x its expectation); null when the usage is unknown or the expectation is 0. Moved here from
+ * budgetSuggestions.ts when the estimate step was retired (spec 2026-12-21 D1): the panel's task detail and `group show`.
+ */
+export function usedRatio(expected: { tokens: number; usedTokens: number | null }): number | null {
+  if (expected.usedTokens === null || expected.tokens <= 0) return null;
+  return Math.round((expected.usedTokens / expected.tokens) * 10) / 10;
+}

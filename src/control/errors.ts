@@ -132,7 +132,7 @@ export const durableCommandErrorStatuses = {
   // operator saw (the previewed selectionsHash, or a layer that moved while ccloop answered).
   "agent-selection-changed": 409,
   // Issue-fixes spec §6.3: archive is refused while the group still has work in motion; each guard has its own code. The
-  // detail of archive-stop-pending is `<mode>:<state>`, of archive-call-in-flight `estimate` or `requirement`.
+  // detail of archive-stop-pending is `<mode>:<state>`, of archive-call-in-flight `requirement`.
   "archive-call-in-flight": 409,
   "archive-integration-resolving": 409,
   "archive-run-active": 409,
@@ -147,8 +147,6 @@ export const durableCommandErrorStatuses = {
   // it, Review Focus 3); the group branch kept moving past three tries.
   "decision-approve-reconciling": 409,
   "decision-approve-tip-moved": 409,
-  // W6 (loop plans spec §5.1): the estimate was built from contracts a set-task-loop change has since replaced.
-  "estimate-stale": 409,
   "execution-identity-conflict": 409,
   "graph-version-conflict": 409,
   "group-already-exists": 409,
@@ -339,14 +337,9 @@ export const durableCommandErrorStatuses = {
   "budget-overflow": 422,
   // Loop plans spec §4.3 (C6): a loop task's work allocation is changed only by set-task-loop.
   "budget-owned-by-loop-plan": 422,
-  // Budget defaults spec 2026-11-11 §7 item 3: in a group with no token limit an estimate's task work is an expectation,
-  // never applied as a ceiling (a person's own finite value still is).
-  "estimate-advisory-in-unlimited-group": 422,
   // Tester follow-up G spec §10.3: the hard switch exists only in a group created under the follow-up G model, and only for
   // a task's work tokens with a value.
   "hard-cap-legacy-group": 422,
-  // Spec §2.2: in a follow-up G group an estimate's task work is an expectation too, whatever the group limit.
-  "estimate-advisory-in-expectation-group": 422,
   // Spec §2.5: a decision on a task that is not waiting at its pause line; a continue that would leave it no token to use.
   "usage-pause-not-waiting": 409,
   "usage-pause-no-headroom": 422,
@@ -386,7 +379,6 @@ export const durableCommandErrorStatuses = {
   "dependency-not-done": 422,
   "duplicate-proposal-target": 422,
   "duplicate-task-id": 422,
-  "estimate-in-flight": 422,
   "execution-policy-unrepresentable": 422,
   "grant-amendment-unsupported": 422,
   "graph-change-needs-handoff": 422,
@@ -428,7 +420,7 @@ export const durableCommandErrorStatuses = {
   "after-not-a-sibling": 422,
   "after-cycle": 409,
   "group-state-invalid": 422,
-  // Issue #147 (session 3cfc2e73): an estimate asked for on a confirmed proposal, whose answer could never apply.
+  // Tester #379: a resplit of a requirement whose plan group is no longer a draft (requirementResplit.ts).
   "proposal-confirmed": 422,
   // Flow engine spec §10.3 (W-76): a revision after a split draft was accepted, and one that changes nothing.
   "requirement-already-accepted": 422,
@@ -635,9 +627,6 @@ export const nonDurableControlErrorClassifications = {
   "claim-capability-unavailable": "internal",
   "context-observation-gap": "internal",
   "context-observation-invalid": "internal",
-  "estimate-blocked-capability": "internal",
-  "estimate-capability-degraded": "internal",
-  "estimate-input-too-large": "internal",
   "handoff-capability-unavailable": "internal",
   "request-bound-proof-invalid": "internal",
   "shutdown-frozen-set-inconsistent": "internal",
@@ -682,10 +671,6 @@ export const v1WebErrorCodes = [
   "decision-approve-tip-moved",
   "decision-undo-not-executable",
   "duplicate-proposal-target",
-  "estimate-blocked-capability",
-  "estimate-capability-degraded",
-  "estimate-in-flight",
-  "estimate-input-too-large",
   "execution-policy-unrepresentable",
   "flow-child-managed",
   "flow-dir-unregistered",

@@ -9,7 +9,7 @@ import { resolveGroupId, resolveTaskId } from "../narrowReads.js";
 import { resolveId } from "../resolve.js";
 import type { CommandDef, WriteContext } from "../types.js";
 import {
-  adoptFullSuiteLine, ceilingStopNext, checkpointOf, type ClarifyRoundView, config, contextHandoffLines, DELIVERY_FOR_LATER, DELIVERY_NOT_CHOSEN, type EstimateHistory, FULL_SUITE_NOT_SET, currentRun, file, fillRoundAnswer, forecastLines, type ForecastSource, fundingLines, historyLines, withFunding, group, GROUP, type GroupView, groupView, invalid, json, list, newGroupId, profileBinding, str, task, TASK, softCeilingLines, unestimatedLines, verb, workItem,
+  adoptFullSuiteLine, ceilingStopNext, checkpointOf, type ClarifyRoundView, config, contextHandoffLines, DELIVERY_FOR_LATER, DELIVERY_NOT_CHOSEN, FULL_SUITE_NOT_SET, currentRun, file, fillRoundAnswer, forecastLines, type ForecastSource, fundingLines, withFunding, group, GROUP, type GroupView, groupView, invalid, json, list, newGroupId, profileBinding, str, task, TASK, softCeilingLines, unestimatedLines, verb, workItem,
 } from "./verbs.js";
 import { schemeFromFlags } from "./settings.js";
 import { AGENT_QUOTA_REASON, REQUIREMENT_LIMIT_DEFAULT } from "../../control/requirementSchemas.js";
@@ -662,47 +662,32 @@ async function consensusHint(error: { code: string; message: string }, c?: Write
 }
 
 /**
- * Issue #144(d)/#140 (dogfood run 3, session 86352010): the result line is cut at 160 characters, which hid a blocked
- * estimate's state and reason. Import and estimate print both on their own lines after it; their JSON is unchanged. The
- * import result names the reason `estimateReasonCode` (planImport.ts), the estimate result `reasonCode`.
+ * `group import`'s human output: the result line, then (spec 2026-12-21-retire-estimate-history-forecast-design.md D4,
+ * review S8) the repository's reference and the plan's forecast, so the limit can be chosen against them before confirm,
+ * and the next step. Its JSON is unchanged. (It printed the import-time estimate's state and reason until the estimate
+ * step was retired, D1.)
  */
-const estimateFormat = (row: CommandDef, reasonField: "estimateReasonCode" | "reasonCode"): CommandDef => ({ ...row, format: (body) => {
+const importFormat = (row: CommandDef): CommandDef => ({ ...row, format: (body) => {
   const result = (body as { result?: Record<string, unknown> } | null)?.result;
-  if (result === undefined || result === null || typeof result.estimateState !== "string") return row.format(body);
-  const reason = result[reasonField];
-  const next = result.kind === "imported" && typeof result.groupId === "string"
-    ? `\nnext: inspect the imported group's agent selections and budgets before confirmation (panel overrides are not copied): orca control get groups/${result.groupId}/agent-preview; orca proposal show ${result.groupId}`
-    : "";
-  // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4 (review S8): the repository's reference and the plan's
-  // forecast, so the limit can be chosen against them before confirm.
+  if (result === undefined || result === null || result.kind !== "imported" || typeof result.groupId !== "string") return row.format(body);
+  const next = `\nnext: inspect the imported group's agent selections and budgets before confirmation (panel overrides are not copied): orca control get groups/${result.groupId}/agent-preview; orca proposal show ${result.groupId}`;
   const imported = result.forecast as { reference: ForecastSource["costReference"] | null; need: ForecastSource["forecast"] } | undefined;
   const forecast = imported === undefined ? [] : forecastLines({ expectationModel: true, ...(imported.reference === null ? {} : { costReference: imported.reference }), forecast: imported.need });
-  return `${row.format(body)}\nestimate: ${result.estimateState}\nreason: ${typeof reason === "string" ? reason : "none"}${forecast.map((line) => `\n${line}`).join("")}${next}`;
+  return `${row.format(body)}${forecast.map((line) => `\n${line}`).join("")}${next}`;
 } });
 
 /**
- * Tester follow-up F §4 (#173): the warnings the payload of `group estimate` or `group confirm` found, for --json: the
+ * Tester follow-up F §4 (#173): the warnings the payload of `group confirm` found, for --json: the
  * answer's body gains `warnings` (only-add; absent when there is none). #381 (session 3ba26002, human ruling 2): the
  * older-instruction warning that began this is gone; only confirm's full-suite line is left.
  */
 let instructionWarnings: string[] = [];
 /** Issue #212: the funding preview `group confirm` read, for --json's `funding` (withFunding; only-add). */
 let confirmFunding: unknown = null;
-/** Tester #173/#224/#266 (follow-up L): the view's estimateHistory `group confirm` read, for --json's `estimateHistory` (only-add). */
-let confirmHistory: EstimateHistory | undefined;
 const withWarnings = (row: CommandDef): CommandDef => ({ ...row, jsonBody: (body) => {
   const warnings = instructionWarnings; instructionWarnings = [];
   const funding = confirmFunding; confirmFunding = null;
-  const history = confirmHistory; confirmHistory = undefined;
-  const answered = withFunding(warnings.length === 0 || typeof body !== "object" || body === null ? body : { ...body, warnings }, funding);
-  return history === undefined || typeof answered !== "object" || answered === null || "error" in answered ? answered : { ...answered, estimateHistory: history };
-} });
-
-/** #224: the lines a row's payload left for its human output, after what the row prints (one command per CLI process). */
-let estimateNote: string[] = [];
-const withNote = (take: () => string[], row: CommandDef): CommandDef => ({ ...row, format: (body) => {
-  const lines = take(), printed = row.format(body);
-  return lines.length === 0 ? printed : `${printed}\n${lines.join("\n")}`;
+  return withFunding(warnings.length === 0 || typeof body !== "object" || body === null ? body : { ...body, warnings }, funding);
 } });
 
 export const WORK_ROWS: CommandDef[] = [
@@ -813,20 +798,12 @@ export const WORK_ROWS: CommandDef[] = [
         ...(c.args.flags["despite-idea-changes"] === true ? { despiteIdeaChanges: true } : {}) };
     },
     formatWith: async (body, c) => {
-      const result = (body as { result?: { kind?: unknown; estimateId?: string | null; estimateState?: string; limitChange?: { before: LimitAmount; after: LimitAmount }; noStatedDeliveryOrder?: true } } | null)?.result;
+      const result = (body as { result?: { kind?: unknown; limitChange?: { before: LimitAmount; after: LimitAmount }; noStatedDeliveryOrder?: true } } | null)?.result;
       if (result?.kind !== "requirement-draft-accepted") return text(body);
       const id = group(c);
       const printed = [text(body), ...acceptLimitLines(id, result.limitChange), ...(result.noStatedDeliveryOrder === true ? [noStatedOrderLine(id)] : [])].join("\n");
       const strict = "Strict mode currently blocks ordinary task launch with strict-proof-unimplemented.";
-      if (result.estimateState === "queued") {
-        const estimate = result.estimateId == null ? "the estimate" : `estimate ${result.estimateId}`;
-        return `${printed}\nnext: ${estimate} is queued; wait until it finishes before confirming (confirming while queued withdraws it). ${strict}`;
-      }
-      // blocked-capability / input-too-large: accept queued nothing, and an `orca group estimate` could not run either.
-      const estimateGuidance = result.estimateState === "none"
-        ? `To estimate first, run orca group estimate ${id}; wait until it finishes before confirming.`
-        : `No estimate was queued (${result.estimateState}); confirm the plan directly.`;
-      return `${printed}\nnext: orca group confirm ${id} --budget-mode soft\n${estimateGuidance} ${strict}`;
+      return `${printed}\nnext: orca group confirm ${id} --budget-mode soft\n${strict}`;
     } }),
   // Tester follow-up K (#284, #265): apply one of the current draft's hints (requirement show lists them); Orca re-validates
   // the edited split as the next draft, awaiting review. No model call is made.
@@ -870,7 +847,7 @@ export const WORK_ROWS: CommandDef[] = [
     route: (c) => `groups/${group(c)}/requirement/criteria/amend`, payload: (c) => ({ ac: str(c, "ac"), text: str(c, "text"), note: str(c, "note") }),})),
 
   // --- group
-  estimateFormat(verb({ domain: "group", action: "import", verb: "import-plan",
+  importFormat(verb({ domain: "group", action: "import", verb: "import-plan",
     scopeId: (c) => newGroupIdOnce(c), route: () => "groups/import-plan",
     payload: async (c) => {
       const library = str(c, "library");
@@ -907,21 +884,7 @@ export const WORK_ROWS: CommandDef[] = [
         ...(binding === null ? {} : { estimatorProfileId: binding.profileId, estimatorProfileHash: binding.profileHash }),
         ...(str(c, "estimate-mode") === undefined ? {} : { estimateMode: str(c, "estimate-mode") }),
       };
-    } }), "estimateReasonCode"),
-  withWarnings(withNote(() => { const lines = estimateNote; estimateNote = []; return lines; }, estimateFormat(verb({ domain: "group", action: "estimate", verb: "estimate",
-    route: (c) => `groups/${group(c)}/estimates`,
-    payload: async (c) => {
-      const view = await config(c), defaults = view.defaults;
-      const named = str(c, "estimator-profile");
-      const binding = named !== undefined ? await profileBinding(c, named) : defaults === null ? null : { profileId: defaults.estimatorProfileId, profileHash: defaults.estimatorProfileHash };
-      const mode = str(c, "mode") ?? defaults?.estimateMode;
-      if (binding === null || mode === undefined) throw new EntryRejection("estimator-unconfigured", "the panel has no estimator default; pass --estimator-profile and --mode");
-      // #381 (session 3ba26002, human ruling 2): Orca always estimates with its newest instruction, so the
-      // older-instruction warning is gone; nothing else fills these for an estimate.
-      estimateNote = [];
-      instructionWarnings = [];
-      return { proposalVersion: (await groupView(c)).proposal.proposalVersion, estimatorProfileId: binding.profileId, estimatorProfileHash: binding.profileHash, estimateMode: mode };
-    } }), "reasonCode"))),
+    } })),
   withWarnings({ ...verb({ domain: "group", action: "confirm", summary: "confirm the task plan as shown now; it starts when a slot is free unless --hold", verb: "confirm", positionals: [GROUP],
     flags: [
       { name: "hold", type: "boolean", summary: "confirm only; start it later with orca group start" },
@@ -1283,8 +1246,7 @@ async function workspaceDeliveryConfirmLines(c: WriteContext, repoId: string, in
 async function confirmPayload(c: WriteContext): Promise<unknown> {
   const view = await groupView(c);
   const funding = await c.read(`groups/${group(c)}/funding-preview`);
-  confirmHistory = (view as { estimateHistory?: EstimateHistory }).estimateHistory;
-  confirmNote = [...unestimatedLines(group(c), view, { afterConfirm: true }), ...softCeilingLines(view), ...fundingLines(funding), ...historyLines(confirmHistory), ...forecastLines(view as ForecastSource)];
+  confirmNote = [...unestimatedLines(group(c), view, { afterConfirm: true }), ...softCeilingLines(view), ...fundingLines(funding), ...forecastLines(view as ForecastSource)];
   confirmFunding = funding;
   const defaults = (await config(c)).defaults;
   const preview = await c.read(`groups/${group(c)}/agent-preview`) as AgentPreview;

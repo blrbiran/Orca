@@ -98,7 +98,7 @@ export function archiveOpen(view: GroupViewV1): boolean {
 }
 
 /** Spec §4.2(2): a task's run number is the count of its lineage runs that reached the provider. */
-export function taskRunNumber(view: GroupViewV1, taskId: string): number {
+export function taskRunNumber(view: Pick<GroupViewV1, "workItems" | "runs">, taskId: string): number {
   return lineageRunNumber(view.workItems.find((item) => item.taskId === taskId)?.lineageRunIds ?? [], view.runs);
 }
 

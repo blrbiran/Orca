@@ -8,7 +8,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BudgetEditor } from "../src/BudgetEditor.js";
 import type { Amount, ControlConfigV1, GroupViewV1 } from "../src/controlTypes.js";
-import { NEWEST_ESTIMATE_INSTRUCTION } from "../../src/control/estimateInstructionAge.js";
+// DEPRECATED 2b shim: estimateInstructionAge.ts left with the estimate step (spec 2026-12-21 D1); its last value.
+const NEWEST_ESTIMATE_INSTRUCTION = 4;
 import { WORK_ITEM_DEFAULTS, GROUP_VIEW_DEFAULTS } from "./fixtures/board.js";
 
 const amount = (tokens: number): Amount => ({ tokens, activeMs: tokens * 10, attempts: 2, sessions: 1 });

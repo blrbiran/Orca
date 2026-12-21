@@ -19,7 +19,6 @@ import {
   controlSummarySchema,
   groupBriefV1Schema,
   recoveryViewSchema,
-  type BudgetEstimateV1,
 } from "../../src/control/webProtocol.js";
 import type { Amount } from "../../src/control/types.js";
 import {
@@ -31,13 +30,11 @@ import {
   proposalEdit,
   revision,
   settleRecoverableWork,
-  requestEstimate,
   settleRun,
   view,
 } from "./fixtures/controlPanel.js";
 
-/** The estimate this Panel is answered with; `model` provenance is only valid at exactly these numbers. */
-const ESTIMATE_WORK: Amount = { tokens: 2_000_000, activeMs: 9_000_000, attempts: 2, sessions: 2 };
+/** The handoff reserve the person sets on task a before confirming. */
 const ESTIMATE_HANDOFF: Amount = { tokens: 100_000, activeMs: 600_000, attempts: 0, sessions: 0 };
 const amount = (tokens: number, activeMs: number, attempts: number, sessions: number): Amount => ({ tokens, activeMs, attempts, sessions });
 
@@ -311,13 +308,10 @@ describe("web control acceptance over a real panel (task 10 step 1)", () => {
     expect(importResult).toMatchObject({ commandId: "accept-import", verb: "import-plan", result: { kind: "imported" } });
     expect(String(imported.body.actorId)).toMatch(/^operator-/);
     expect(panel.store.db.prepare("SELECT revision FROM groups WHERE id=?").get(GROUP)).toMatchObject({ revision: 1 });
-    // Ruling (session 3cfc2e73 R3): 「这次批准改写所有必要的判据。」 A planId import has no token limit, so it queues no
-    // estimate (spec 2026-11-05 §3.3); the person asks for one with `orca group estimate`, and that one is queued.
-    expect(importResult.result).toMatchObject({ estimateId: null, estimateState: "none" });
-    expect(panel.store.db.prepare("SELECT COUNT(*) AS n FROM estimates WHERE group_id=?").get(GROUP)).toMatchObject({ n: 0 });
-    await requestEstimate(panel, "accept-estimate");
-    expect(panel.store.db.prepare("SELECT state FROM estimates WHERE group_id=?").get(GROUP)).toMatchObject({ state: "queued" });
-    expect(panel.store.db.prepare("SELECT delivered FROM scheduler_wakes WHERE group_id=? AND kind='budget-estimate'").get(GROUP)).toMatchObject({ delivered: 0 });
+    // Spec 2026-12-21-retire-estimate-history-forecast-design.md D1 (「这一轮批准改写所有必要的判据」): no import queues an
+    // estimate, and there is no estimate step to ask for; the journey goes import -> edit -> confirm.
+    expect(Object.keys(importResult.result).filter((key) => key.startsWith("estimate"))).toEqual([]);
+    expect(panel.store.db.prepare("SELECT COUNT(*) AS n FROM scheduler_wakes WHERE group_id=?").get(GROUP)).toMatchObject({ n: 0 });
 
     const draft = await view(panel);
     expect(draft.schema).toBe("orca-control-group-v1");
@@ -330,38 +324,15 @@ describe("web control acceptance over a real panel (task 10 step 1)", () => {
     expect(JSON.stringify(draft)).not.toContain(panel.root);
     expect(JSON.stringify(draft)).not.toContain("repoPath");
 
-    await panel.drainWakes();
-    const estimateRun = panel.store.db.prepare("SELECT id FROM runs WHERE group_id=? AND work_item_id=?").get(GROUP, String(draft.estimates[0].estimateId))!;
-    settleRun(panel.store, String(estimateRun.id), "settled-restartable");
-    const output: BudgetEstimateV1 = {
-      schema: "budget-estimate-v1", planHash: draft.plan.planHash,
-      tasks: [{ taskId: "a", complexity: "M", confidence: "high", work: ESTIMATE_WORK, handoff: ESTIMATE_HANDOFF, rationale: "one module", assumptions: ["clean tree"] }],
-      goalReviewReserve: amount(200_000, 900_000, 1, 1), groupRationale: "single task",
-    };
-    panel.service.completeEstimate(GROUP, draft.estimates[0].estimateId, output);
-
-    const estimated = await view(panel);
-    expect(estimated.estimates[0]).toMatchObject({ state: "ready", output, outputHash: sha256Canonical(output) });
-    // The model's advice is only authority for the exact number it named.
-    // Ruling (2026-11-11, session f958ec3f): human approved rewriting necessary criteria; this now encodes the budget
-    // defaults spec 2026-11-11 §7 item 3 -- this planId import has no token limit, so the estimate's task-work tokens are
-    // the expectation and are refused as a ceiling by name over HTTP; the model's advice is applied to the task's handoff
-    // reserve instead, which keeps today's apply behaviour (§7 item 1).
-    const workRefused = await command(panel, `/api/control/groups/${GROUP}/proposal/edit`, {
-      commandId: "accept-edit-work", expectedRevision: await revision(panel),
-      payload: { baseProposalVersion: estimated.proposal.proposalVersion, operations: [{ target: { scope: "task", taskId: "a", allocation: "work", dimension: "tokens" }, value: ESTIMATE_WORK.tokens, provenance: "model", estimateId: estimated.estimates[0].estimateId }] },
-    });
-    // Ruling (2026-11-12, tester follow-up H): 「这次批准改写所有必要的判据。」 -- a group imported now is an expectation-model group (spec G §11), whose
-    // refusal of model task-work tokens is named estimate-advisory-in-expectation-group (spec G §12.1); the refusal is unchanged.
-    expect([workRefused.status, (workRefused.body as { error?: { code?: string } }).error?.code]).toEqual([422, "estimate-advisory-in-expectation-group"]);
+    // The person's own number is the authority for the field it names (spec 2026-12-21 D1: a `model` op is gone).
     const edited = await command(panel, `/api/control/groups/${GROUP}/proposal/edit`, {
       commandId: "accept-edit", expectedRevision: await revision(panel),
-      payload: { baseProposalVersion: estimated.proposal.proposalVersion, operations: [{ target: { scope: "task", taskId: "a", allocation: "handoff", dimension: "tokens" }, value: ESTIMATE_HANDOFF.tokens, provenance: "model", estimateId: estimated.estimates[0].estimateId }] },
+      payload: { baseProposalVersion: draft.proposal.proposalVersion, operations: [{ target: { scope: "task", taskId: "a", allocation: "handoff", dimension: "tokens" }, value: ESTIMATE_HANDOFF.tokens, provenance: "human" }] },
     });
     expect(edited.status).toBe(200);
     expect(commandSuccessSchema.parse(edited.body).result).toMatchObject({ kind: "proposal-edited", proposalVersion: 2 });
     expect((await view(panel)).allocations.find((row) => row.ownerKind === "task" && row.bucket === "handoff")!.fieldProvenance.tokens)
-      .toEqual({ provenance: "model", estimateId: estimated.estimates[0].estimateId });
+      .toEqual({ provenance: "human", estimateId: null });
 
     const binding = { profileId: "all", profileHash: config.profiles[0]!.profileHash };
     const confirmed = await command(panel, `/api/control/groups/${GROUP}/confirm`, {

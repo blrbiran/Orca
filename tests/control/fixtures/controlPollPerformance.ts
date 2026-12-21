@@ -6,7 +6,7 @@ import { join, resolve, isAbsolute, dirname, basename, relative } from "node:pat
 import { openControlStore, type ControlStore } from "../../../src/control/store.js";
 import { createAdmissionGate } from "../../../src/control/admissionGate.js";
 import { createExecutionProfileRouter, resolveProfile } from "../../../src/control/profiles.js";
-import { importControlPlan, prepareEstimatorSlot, type ImportCommand } from "../../../src/control/planImport.js";
+import { importControlPlan, type ImportCommand } from "../../../src/control/planImport.js";
 import { canonicalBytes, sha256Canonical } from "../../../src/control/canonicalJson.js";
 import { resolveGroupSelections } from "../../../src/control/agentFreeze.js";
 import { applySetAgentPreferences } from "../../../src/control/agentPreferences.js";
@@ -103,8 +103,7 @@ export async function buildControlPollFixture(options: {liveGroups:number;archiv
  await writeFile(planPath,JSON.stringify({targetRepo:repo,ccloopBin:"/bin/true",runsDir:root,workBranch:"orca/work",policy:"local-merge",ledgerMode:"out-of-repo",goal:"ship",successConditions:["passes"],tasks:planTasks}),{mode:0o600});
  for(const groupId of liveGroupIds) {
   const cmd:ImportCommand={schema:"orca-raw-command-v1",commandId:`${groupId}-import`,expectedRevision:0,actorId:"human",verb:"import-plan",target:{kind:"group",groupId},payload:{groupId,repoId:"repo",planId:"plan"}};
-  const prepared=await prepareEstimatorSlot({store,profileRouter:router},cmd,frozen);
-  checked(importControlPlan({...deps,estimatorSlot:prepared.outcome,estimatorObservation:()=>({profile:frozen,observed:snapshot.profile.capabilities,probeFailureCode:null,resolution:prepared.observation.resolution})},cmd));
+  checked(importControlPlan(deps,cmd));
   const selections=await resolveGroupSelections({store,port},groupId,"human");
   checked(await service.confirm(command(store,groupId,"confirm",{planHash:readArchivedPlan(store,groupId).planHash,proposalVersion:readBudgetProposal(store,groupId).proposalVersion,budgetMode:"soft",profileIds:{estimator:"all",worker:"all",handoff:"all",goalReview:"all"},profileHashes:{estimator:frozen.profileHash,worker:frozen.profileHash,handoff:frozen.profileHash,goalReview:frozen.profileHash},contextPolicy:{handoffAtContextTokens:800000},selectionsHash:selections.selectionsHash})));
   checked(await service.start(command(store,groupId,"start",{})));
@@ -126,13 +125,10 @@ export async function buildControlPollFixture(options: {liveGroups:number;archiv
  await writeFile(planPath,JSON.stringify({targetRepo:repo,ccloopBin:"/bin/true",runsDir:root,workBranch:"orca/work",policy:"local-merge",ledgerMode:"out-of-repo",goal:"ship",successConditions:["passes"],tasks:planTasks.slice(0,1)}),{mode:0o600});
  for(const groupId of archivedGroupIds) {
   const cmd:ImportCommand={schema:"orca-raw-command-v1",commandId:`${groupId}-import`,expectedRevision:0,actorId:"human",verb:"import-plan",target:{kind:"group",groupId},payload:{groupId,repoId:groupId.startsWith("a-other-")?"other-repo":"repo",planId:"archive-plan"}};
-  const prepared=await prepareEstimatorSlot({store,profileRouter:router},cmd,frozen);
-  checked(importControlPlan({...deps,estimatorSlot:prepared.outcome,estimatorObservation:()=>({profile:frozen,observed:snapshot.profile.capabilities,probeFailureCode:null,resolution:prepared.observation.resolution})},cmd));
+  checked(importControlPlan(deps,cmd));
   checked(service.archiveGroup(command(store,groupId,"archive-group",{})));
   for(const kind of ["start","no-start","resume"]) store.db.prepare("INSERT INTO scheduler_wakes(id,group_id,kind,body,delivered) VALUES (?,?,?,?,0)").run(`${groupId}:${kind}`,groupId,kind,JSON.stringify({groupId,startRevision:1}));
  }
- // Queued estimator work is outside the target wake workload; preserve it as delivered fixture history.
- store.db.prepare("UPDATE scheduler_wakes SET delivered=1 WHERE kind='budget-estimate'").run();
  return connectFixture(store,service,{...deps,service},liveGroupIds,archivedGroupIds);
  } catch(error) {store.close();throw error;}
 }

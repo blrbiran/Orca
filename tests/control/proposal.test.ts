@@ -1,23 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { WebControlService } from "../../src/control/webService.js";
 import { readBudgetProposal } from "../../src/control/queries.js";
+import { canonicalBytes } from "../../src/control/canonicalJson.js";
+import { proposalEditPayloadSchema, rawAuthorityCommandSchema, setTaskLoopPayloadSchema } from "../../src/control/webProtocol.js";
 import { webFixture } from "./fixtures/web.js";
 import express from "express";
 import { createServer } from "node:http";
 import { registerControlReadRoutes, verifyControlJsonBody } from "../../src/panel/controlApi.js";
 
 describe("proposal commands", () => {
-  it("the first estimate of a deferred group is version 1", async () => {
-    const h = await webFixture(); try {
-      h.importDeferred("d");
-      const service = new WebControlService(h.deps);
-      expect(h.store.db.prepare("SELECT COUNT(*) AS n FROM estimates WHERE group_id='d'").get()!.n).toBe(0);
-      const result = await service.createEstimate(h.rawCommand("estimate-d", 1, "estimate", { kind: "group", groupId: "d" },
-        { proposalVersion: 1, estimatorProfileId: "all", estimatorProfileHash: h.frozen.profileHash, estimateMode: "soft" }) as never);
-      expect(result).toMatchObject({ result: { kind: "estimate-created", estimateVersion: 1, estimateState: "queued" } });
-      expect(h.store.db.prepare("SELECT estimate_version AS v FROM estimates WHERE group_id='d'").all().map(row => row.v)).toEqual([1]);
-    } finally { await h.dispose(); }
-  });
   it("applies atomic field deltas, refunds reserve, and replays the original result", async () => {
     // Ruling (2026-11-12, tester follow-up H): 「这次批准改写所有必要的判据。」 -- a task's work tokens in the proposal ledger
     // (moved from the reserve, applied from an estimate) exist only in a group created before the follow-up G release.
@@ -49,31 +40,36 @@ describe("proposal commands", () => {
       const group = JSON.parse(String(h.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body)); group.status = "running";
       h.store.db.prepare("UPDATE groups SET body=? WHERE id='g'").run(JSON.stringify(group));
       expect(service.editProposal(h.command("proposal-edit", { baseProposalVersion: 1, operations: [operation] }))).toMatchObject({ error: { code: "proposal-version-conflict" } });
-      expect(await service.createEstimate(h.command("estimate", { proposalVersion: 1, estimatorProfileId: "all", estimatorProfileHash: h.frozen.profileHash, estimateMode: "soft" }))).toMatchObject({ error: { code: "proposal-version-conflict" } });
       // Rewritten for agent selection (2026-09-26, human ruling: "同意修改几个仓库的现有test"): the confirmation is awaited and carries the
       // previewed selectionsHash; a stale proposal version is still refused before anything else.
       expect(await service.confirm(h.command("confirm", { ...(await h.confirmPayload()), proposalVersion: 1 }))).toMatchObject({ error: { code: "proposal-version-conflict" } });
     } finally { await h.dispose(); }
   });
-  it("validates explicit model field provenance again at confirmation", async () => {
-    // Ruling (2026-11-12, tester follow-up H): 「这次批准改写所有必要的判据。」 -- a task's work tokens in the proposal ledger
-    // (moved from the reserve, applied from an estimate) exist only in a group created before the follow-up G release.
+  // Spec 2026-12-21-retire-estimate-history-forecast-design.md D1 (「这一轮批准改写所有必要的判据」; replaces "validates
+  // explicit model field provenance again at confirmation"): no estimate's suggestion is applied any more. A `model` op --
+  // with or without the estimateId naming its estimate -- and set-task-loop's `workProvenance` are schema refusals, and a
+  // `model` provenance an older proposal stored is an ordinary value: confirm does not look for its estimate.
+  it("refuses a model provenance op by schema, and confirms a stored model provenance as an ordinary value", async () => {
     const h = await webFixture(undefined, undefined, { modelVersion: null }); try {
-      const service = new WebControlService(h.deps), run = await service.claimEstimate("g", h.estimateId);
-      const row = JSON.parse(String(h.store.db.prepare("SELECT body FROM runs WHERE id=?").get(run!.runId)!.body)); row.state = "settled-restartable";
-      h.store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify(row), run!.runId);
-      const proposal = readBudgetProposal(h.store, "g"), work = proposal.allocations.find(a => a.ownerKind === "task" && a.bucket === "work")!.amount;
-      service.completeEstimate("g", h.estimateId, { schema: "budget-estimate-v1", planHash: proposal.planHash, tasks: [{ taskId: "a", complexity: "M", confidence: "high", work: { ...work, tokens: 2000000 }, handoff: { tokens: 0, activeMs: 100, attempts: 0, sessions: 0 }, rationale: "small", assumptions: ["clean"] }], goalReviewReserve: { tokens: 1, activeMs: 1, attempts: 1, sessions: 1 }, groupRationale: "small" });
-      const operation = { target: { scope: "task" as const, taskId: "a", allocation: "work" as const, dimension: "tokens" as const }, value: 2000001, provenance: "model" as const, estimateId: h.estimateId };
-      expect(service.editProposal(h.command("proposal-edit", { baseProposalVersion: 1, operations: [operation] }))).toMatchObject({ error: { code: "proposal-version-conflict" } });
-      expect(service.editProposal(h.command("proposal-edit", { baseProposalVersion: 1, operations: [{ ...operation, value: 2000000 }] }))).toMatchObject({ result: { proposalVersion: 2 } });
-      const applied = readBudgetProposal(h.store, "g").allocations.find(a => a.ownerKind === "task" && a.bucket === "work")!;
-      expect(applied.fieldProvenance.tokens).toEqual({ provenance: "model", estimateId: h.estimateId });
-      // Rewritten for agent selection (2026-09-26, human ruling: "同意修改几个仓库的现有test"): awaited, with the previewed selectionsHash; model
-      // provenance is still re-validated at confirmation and dropped by a later default edit.
+      const service = new WebControlService(h.deps);
+      const target = { scope: "task" as const, taskId: "a", allocation: "work" as const, dimension: "tokens" as const };
+      // mutation: provenance enum back to include "model" (with its estimateId) -> the raw command parses, red
+      for (const op of [{ target, value: 2_000_000, provenance: "model", estimateId: "estimate-1" }, { target, value: 2_000_000, provenance: "model" }]) {
+        expect(proposalEditPayloadSchema.safeParse({ baseProposalVersion: 1, operations: [op] }).success).toBe(false);
+        expect(rawAuthorityCommandSchema.safeParse(h.command("proposal-edit", { baseProposalVersion: 1, operations: [op] } as never)).success).toBe(false);
+        expect(() => service.editProposal(h.command("proposal-edit", { baseProposalVersion: 1, operations: [op] } as never))).toThrow();
+      }
+      expect(proposalEditPayloadSchema.safeParse({ baseProposalVersion: 1, operations: [{ target, value: 2_000_000, provenance: "human", estimateId: null }] }).success).toBe(false);
+      expect(setTaskLoopPayloadSchema.safeParse({ baseLoopVersion: 0, plan: "implement", inputs: {}, work: { tokens: 1, activeMs: 1, attempts: 1 },
+        workProvenance: { tokens: { provenance: "model", estimateId: "estimate-1" } } }).success).toBe(false);
+      // An older proposal's stored `model` provenance, naming an estimate that no longer exists.
+      const proposal = readBudgetProposal(h.store, "g");
+      const work = proposal.allocations.find(a => a.ownerKind === "task" && a.bucket === "work")!;
+      work.fieldProvenance.tokens = { provenance: "model", estimateId: "estimate-gone" };
+      h.store.db.prepare("UPDATE budget_proposals SET body=? WHERE group_id='g'").run(canonicalBytes(proposal).toString("utf8"));
+      expect(readBudgetProposal(h.store, "g").allocations.find(a => a.ownerKind === "task" && a.bucket === "work")!.fieldProvenance.tokens).toEqual({ provenance: "model", estimateId: "estimate-gone" });
+      // mutation: confirm re-verifies model fields against their estimate again -> refused, red
       expect(await service.confirm(h.command("confirm", await h.confirmPayload()))).toMatchObject({ result: { kind: "confirmed" } });
-      expect(service.editProposal(h.command("proposal-edit", { baseProposalVersion: 2, operations: [{ target: operation.target, value: 3000000, provenance: "complex-1m-default" }] }))).toMatchObject({ result: { proposalVersion: 3 } });
-      expect(readBudgetProposal(h.store, "g").allocations.find(a => a.ownerKind === "task" && a.bucket === "work")!.fieldProvenance.tokens.estimateId).toBeNull();
     } finally { await h.dispose(); }
   });
   it("serves closed mutation envelopes with exact durable statuses and replay lookup", async () => {
@@ -85,24 +81,28 @@ describe("proposal commands", () => {
     const address = server.address(); if (!address || typeof address === "string") throw new Error("address");
     const base = `http://127.0.0.1:${address.port}/api/control`;
     try {
-      const body = { commandId: "http-estimate", expectedRevision: 1, payload: { proposalVersion: 1, estimatorProfileId: "all", estimatorProfileHash: h.frozen.profileHash, estimateMode: "soft" } };
+      // Spec 2026-12-21 D1 (「这一轮批准改写所有必要的判据」): the replayed command was `estimate` (202); that route is gone,
+      // so a proposal edit (200) is the one replayed and looked up.
+      const review = readBudgetProposal(h.store, "g").allocations.find((a) => a.ownerKind === "goal-review")!.amount;
+      const body = { commandId: "http-first-edit", expectedRevision: 1, payload: { baseProposalVersion: 1, operations: [{ target: { scope: "goal-review", dimension: "activeMs" }, value: review.activeMs + 1_000, provenance: "human" }] } };
       const post = (path: string, body: unknown) => fetch(`${base}${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-      const first = await post("/groups/g/estimates", body); expect(first.status).toBe(202); const result = await first.json();
-      expect((await post("/groups/g/estimates", body)).status).toBe(202);
-      const lookup = await (await fetch(`${base}/groups/g/commands/http-estimate`)).json();
+      expect((await post("/groups/g/estimates", { commandId: "http-estimate", expectedRevision: 1, payload: { proposalVersion: 1, estimatorProfileId: "all", estimatorProfileHash: h.frozen.profileHash, estimateMode: "soft" } })).status).toBe(404);
+      const first = await post("/groups/g/proposal/edit", body); expect(first.status).toBe(200); const result = await first.json();
+      expect((await post("/groups/g/proposal/edit", body)).status).toBe(200);
+      const lookup = await (await fetch(`${base}/groups/g/commands/http-first-edit`)).json();
       // Ruling (2026-11-11, session f958ec3f): human approved rewriting necessary criteria; this now encodes the lookup also
       // answering the booked request's argumentsHash (issue #149; its value is pinned in commandLedger.test.ts).
-      expect(lookup).toEqual({ schema: "orca-command-lookup-v1", originalStatus: 202, body: result, argumentsHash: expect.stringMatching(/^[0-9a-f]{64}$/) });
+      expect(lookup).toEqual({ schema: "orca-command-lookup-v1", originalStatus: 200, body: result, argumentsHash: expect.stringMatching(/^[0-9a-f]{64}$/) });
       expect(result.actorId).toMatch(/^operator-/);
       const duplicate = { target: { scope: "goal-review", dimension: "tokens" }, value: 1, provenance: "human" };
-      const rejected = await post("/groups/g/proposal/edit", { commandId: "http-duplicate", expectedRevision: 2, payload: { baseProposalVersion: 1, operations: [duplicate, duplicate] } });
+      const rejected = await post("/groups/g/proposal/edit", { commandId: "http-duplicate", expectedRevision: 2, payload: { baseProposalVersion: 2, operations: [duplicate, duplicate] } });
       expect(rejected.status).toBe(422); expect(await rejected.json()).toMatchObject({ error: { code: "duplicate-proposal-target", retryable: false } });
       // Rewritten for agent selection (2026-09-26, human ruling: "同意修改几个仓库的现有test"): the confirm envelope carries the previewed
       // selectionsHash; the panel operator was given the fixture operator's preferences, so the hash is the same one.
       expect((await post("/groups/g/confirm", { commandId: "http-confirm", expectedRevision: 2, payload: await h.confirmPayload() })).status).toBe(200);
       expect((await post("/groups/g/set-limit", { commandId: "http-limit", expectedRevision: 3, payload: { limit: { ...readBudgetProposal(h.store, "g").groupLimit, tokens: 9999999 } } })).status).toBe(200);
       expect((await post("/groups/import-plan", { commandId: "http-import", expectedRevision: 0, payload: { groupId: "other", repoId: "repo", planId: "plan" } })).status).toBe(201);
-      expect((await post("/groups/g/estimates", { ...body, actorId: "forged" })).status).toBe(400);
+      expect((await post("/groups/g/proposal/edit", { ...body, actorId: "forged" })).status).toBe(400);
       for (const raw of ['{"commandId":"x","commandId":"y","expectedRevision":4,"payload":{}}', '{broken', '{"commandId":"x","expectedRevision":-0,"payload":{}}', '{"commandId":"\\ud800","expectedRevision":4,"payload":{}}']) {
         const response = await fetch(`${base}/groups/g/confirm`, { method: "POST", headers: { "content-type": "application/json" }, body: raw });
         expect(response.status).toBe(400); expect(await response.json()).toMatchObject({ error: { retryable: false } });

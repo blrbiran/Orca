@@ -130,7 +130,7 @@ export function insertClarifyingGroup(store: ControlStore, input: ClarifyingGrou
     reviewReserve: zero(), deadlineAt: null, revision: 0, commandRevision: 0, graphVersion: 1, stopped: false, status: "clarifying",
     used: zero(), reserved: zero(), reviewRemaining: zero(), budgetVersion: 1,
     ledger: clarifyingLedger(input.limit),
-    agentOverrides: input.agentOverrides, estimatorSlot: null, reconcileSlot: null, requirement,
+    agentOverrides: input.agentOverrides, reconcileSlot: null, requirement,
     // Dir-requirements spec §5.1: top level, beside (never inside) the strict requirement block.
     ...(input.dirWorkspace === undefined ? {} : { dirWorkspace: input.dirWorkspace }),
     // Multi-directory projects spec §5.3: likewise top level, and never beside the single-folder `dirWorkspace`.

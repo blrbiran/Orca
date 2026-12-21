@@ -10,7 +10,6 @@ import { applyRecoveryRetry } from "../../src/control/stopIntent.js";
 import { readControlOverview } from "../../src/panel/controlOverview.js";
 import { humanOnlyRefusal, socketTier } from "../../src/panel/humanOnly.js";
 import { readControlGroup, readGroupSummary, readOverviewGroupSource, requirementSummaryOf } from "../../src/panel/controlViews.js";
-import { estimateHarness } from "./fixtures/estimateHarness.js";
 import { requirementHarness } from "./fixtures/requirementHarness.js";
 import { ROUND_ONE, VALID_SPLIT } from "./fixtures/requirementOutputs.js";
 
@@ -352,7 +351,7 @@ describe("which runs are settleable (§9 R1: flow calls are out of scope)", () =
   const blocked = (fields: Record<string, unknown>) => ({ phase: "single-call", state: "blocked", drive: { blockedAt: "C", blockedReason: "requirement-usage-unknown:omp-stalled" }, ...fields });
   it("names the same reason as each purpose's driver step writes", () => {
     for (const [purpose, reason] of Object.entries(SETTLEABLE_USAGE_UNKNOWN_REASONS)) expect(singleCallHandler(purpose as never).usageUnknownReason, purpose).toBe(reason);
-    expect(Object.keys(SETTLEABLE_USAGE_UNKNOWN_REASONS).sort()).toEqual(["clarify", "estimate", "split"]);
+    expect(Object.keys(SETTLEABLE_USAGE_UNKNOWN_REASONS).sort()).toEqual(["clarify", "split"]);
   });
   it("a requirement clarify call is; a flow clarify call and a flow purpose's call are not", () => {
     expect(settleableSingleCallBlock(blocked({ purpose: "clarify" }))).toMatchObject({ failure: "omp-stalled" });
@@ -361,86 +360,23 @@ describe("which runs are settleable (§9 R1: flow calls are out of scope)", () =
   });
 });
 
-type EstimateHarness = Awaited<ReturnType<typeof estimateHarness>>;
-const estimateCommand = (x: EstimateHarness, commandId: string) => ({ schema: "orca-raw-command-v1", commandId, actorId: "human",
-  expectedRevision: Number(x.h.store.db.prepare("SELECT revision FROM groups WHERE id='g'").get()!.revision), verb: "recovery-retry",
-  target: { kind: "run", groupId: "g", runId: x.runId }, payload: { scope: "run", runId: x.runId, acknowledge: "charge-remaining-grant" } });
-
-describe("settling an estimate call blocked on unknown usage (§9 R1)", () => {
+// Spec 2026-12-21-retire-estimate-history-forecast-design.md D1 (「这一轮批准改写所有必要的判据」): the estimate call's
+// settlement criteria left with the estimate; the one about the record itself (an aborted call's lower bound) now drives a
+// requirement's clarify call.
+describe("an aborted call blocked on unknown usage (§9 R1)", () => {
   // Spec §4 C2: ccloop puts the lower bound on any record whose outcome is not complete -- an aborted one included (code
   // review m5, session 3cd8fb02; kept by the human's ruling in session e236bbe4). The run keeps it for the view, as for a
   // failed call, and it is still never booked.
   it("keeps an aborted call's lower bound on the blocked run for the view, never as usage", async () => {
-    const x = await estimateHarness({ outcome: "aborted", tokens: null, recordExtra: { usageLowerBound: { tokens: 777 } } });
+    const x = await requirementHarness({ answers: [{ purpose: "clarify", outcome: "aborted", output: null, tokens: null, recordExtra: { usageLowerBound: { tokens: 777 } } }] });
     try {
-      await x.rounds(() => x.body().state === "blocked");
-      expect(x.body().drive).toMatchObject({ blockedAt: "C", blockedReason: "estimate-usage-unknown" });
-      expect(readControlGroup(x.h.store, "epoch", "g").runs.find((run) => run.runId === x.runId)).toMatchObject({ usageLowerBound: 777 });
-      expect(x.body().unknown.work).toBe(true);
-      expect(readControlGroup(x.h.store, "epoch", "g").ledger.used.tokens).toBe(0);
-    } finally { await x.h.dispose(); }
-  });
-
-  it("charges the grant's remainder, clears the plan group's flag, and fails the estimate with ccloop's code", async () => {
-    const x = await estimateHarness({ outcome: "failed", tokens: null, recordExtra: { usageLowerBound: { tokens: 4_321 } } });
-    try {
-      await x.rounds(() => x.body().state === "blocked");
-      expect(x.body().drive).toMatchObject({ blockedAt: "C", blockedReason: "estimate-usage-unknown:single-call-output-invalid" });
-      // Code review m1: the run view carries ccloop's lower bound, for the estimate's charge to show it.
-      expect(readControlGroup(x.h.store, "epoch", "g").runs.find((run) => run.runId === x.runId)).toMatchObject({ usageLowerBound: 4_321 });
-      const remaining = x.body().remaining.work;
-      const { used: { tokens: usedBefore }, committedRemaining: { tokens: committedBefore } } = readControlGroup(x.h.store, "epoch", "g").ledger;
-      const command = estimateCommand(x, "c-settle-estimate");
-      expect(await withCommandContext(command.commandId, OWNER, () => x.service.recoveryRetry(command as never))).toMatchObject({ result: { resolved: true } });
-      expect(x.body()).toMatchObject({ state: "settled-restartable", unknown: { work: false }, singleCallSettlement: { charged: remaining, disposition: "completed" } });
-      expect(x.active()).toBe(0);
-      expect(x.estimate()).toMatchObject({ state: "failed", reasonCode: "estimate-call-failed:single-call-output-invalid" });
-      const ledger = readControlGroup(x.h.store, "epoch", "g").ledger;
-      expect(ledger).toMatchObject({ usageUnknown: false, used: { tokens: usedBefore + remaining.tokens } });
-      // Code review S3: the charge leaves the reservation; only an automatic retry's own grant may be held after it.
-      const retriedAs = x.estimate().retriedAs;
-      const retryGrant = retriedAs == null ? 0 : Number(JSON.parse(String(x.h.store.db.prepare("SELECT body FROM estimates WHERE group_id='g' AND id=?").get(retriedAs)!.body)).grant.tokens);
-      expect(ledger.committedRemaining.tokens).toBe(committedBefore - remaining.tokens + retryGrant);
-    } finally { await x.h.dispose(); }
-  });
-
-  // Code review m6: an estimate that moved on while its run was blocked is not completed again; its run is closed.
-  it("closes the run of an estimate that moved on, charging the grant and leaving the estimate as it is", async () => {
-    const x = await estimateHarness({ outcome: "failed", tokens: null });
-    try {
-      await x.rounds(() => x.body().state === "blocked");
-      const row = x.h.store.db.prepare("SELECT body FROM estimates WHERE group_id='g' AND id=?").get(x.h.estimateId)!;
-      x.h.store.db.prepare("UPDATE estimates SET state='failed',body=? WHERE group_id='g' AND id=?").run(JSON.stringify({ ...JSON.parse(String(row.body)), state: "failed", reasonCode: "estimate-output-invalid" }), x.h.estimateId);
-      const before = x.estimate();
-      const command = estimateCommand(x, "c-settle-moved");
-      expect(await withCommandContext(command.commandId, OWNER, () => x.service.recoveryRetry(command as never))).toMatchObject({ result: { resolved: true } });
-      expect(x.body()).toMatchObject({ state: "settled-restartable", unknown: { work: false }, singleCallSettlement: { disposition: "interrupted" } });
-      expect(x.active()).toBe(0);
-      expect(x.estimate()).toEqual(before);
-      expect(readControlGroup(x.h.store, "epoch", "g").ledger.usageUnknown).toBe(false);
-    } finally { await x.h.dispose(); }
-  });
-
-  // Code review S1, the estimate's twin: a stop closes a blocked estimate (interruptEstimate, releaseCommitment) with its
-  // usage unknown; the acknowledged retry then charges its grant to `used` without releasing the reservation again.
-  it("settles an estimate a stop closed with its usage unknown, without releasing its reservation twice", async () => {
-    const x = await estimateHarness({ outcome: "failed", tokens: null });
-    try {
-      await x.rounds(() => x.body().state === "blocked");
-      const remaining = x.body().remaining.work;
-      const stopped = await x.service.handoffStop(x.h.command("handoff-stop", {}));
-      if ("error" in stopped || stopped.result.kind !== "handoff-stopped") throw new Error(JSON.stringify(stopped));
-      await x.rounds(() => x.active() === 0);
-      expect(x.estimate().state).toBe("interrupted");
-      const closed = readControlGroup(x.h.store, "epoch", "g").ledger;
-      expect(closed.usageUnknown).toBe(true);
-      const command = estimateCommand(x, "c-settle-stopped");
-      expect(await withCommandContext(command.commandId, OWNER, () => x.service.recoveryRetry(command as never))).toMatchObject({ result: { resolved: true } });
-      expect(x.body()).toMatchObject({ unknown: { work: false }, singleCallSettlement: { disposition: "stopped", charged: remaining } });
-      expect(x.estimate().state).toBe("interrupted");
-      const ledger = readControlGroup(x.h.store, "epoch", "g").ledger;
-      expect(ledger).toMatchObject({ usageUnknown: false, used: { tokens: closed.used.tokens + remaining.tokens }, committedRemaining: closed.committedRemaining });
-    } finally { await x.h.dispose(); }
+      await x.until(() => x.runs()[0]?.state === "blocked");
+      const [blocked] = x.runs();
+      expect(blocked!.drive).toMatchObject({ blockedAt: "C", blockedReason: "requirement-usage-unknown" });
+      expect(blocked!.unknown.work).toBe(true);
+      expect(requirementSummaryOf(x.store, "r")).toMatchObject({ blockedRun: { runId: blocked!.runId }, blockedRunCharge: { usageLowerBound: 777 } });
+      expect(x.group().ledger.used.tokens).toBe(0);
+    } finally { await x.dispose(); }
   });
 });
 

@@ -1,15 +1,10 @@
-import { canonicalBytes } from "./canonicalJson.js";
 import { FLOW_CALL_HANDLER, isFlowCallRun } from "../flow/calls.js";
-import { buildEstimatePrompt, estimateResponseSchema, estimateTaskIds } from "./estimatePrompt.js";
-import { classifyEstimateOutput, readEstimateContract } from "./estimator.js";
-import { readEstimateRecord } from "./queries.js";
 import type { AdmissionGate } from "./admissionGate.js";
 import type { MultiDirProjectOf } from "./multiGroup.js";
 import type { ExecutionProfileRouter } from "./profiles.js";
 import type { SingleCallPurpose } from "./singleCall.js";
 import type { ControlStore } from "./store.js";
 import type { WorkspaceRoots } from "./workspace.js";
-import { completeEstimateInStore, completeEstimateInTransaction } from "./estimateSettlement.js";
 import { CLARIFY_HANDLER, SPLIT_HANDLER } from "./requirementCalls.js";
 import { QUOTA_PROBE_HANDLER } from "./quotaProbeCall.js";
 import { NO_CHANGE_JUDGE_HANDLER } from "./noChangeJudge.js";
@@ -89,30 +84,6 @@ export interface SingleCallHandler {
   readonly usageUnknownReason: string;
 }
 
-const ESTIMATE = {
-  purpose: "estimate",
-  async prepare(deps: SingleCallPrepareDeps, run: SingleCallRunRow): Promise<SingleCallRequest | { blocked: string }> {
-    const estimateId = String(run.estimateId);
-    const estimate = readEstimateRecord(deps.store, run.groupId, estimateId);
-    if (estimate.request === null) return { blocked: "estimate-request-missing" };
-    const contract = readEstimateContract(deps.store, run.groupId, estimateId);
-    const taskIds = estimateTaskIds(estimate.request);
-    return {
-      prompt: buildEstimatePrompt(contract.instructionVersion, canonicalBytes(estimate.request).toString("utf8"), { taskIds, ...(contract.retryProblems ? { retryProblems: contract.retryProblems } : {}) }),
-      responseSchema: estimateResponseSchema(contract.instructionVersion, taskIds),
-      maxOutputTokens: contract.maxOutputTokens,
-    };
-  },
-  classify: classifyEstimateOutput,
-  complete(deps: { store: ControlStore; admissionGate?: AdmissionGate }, run: SingleCallRunRow, rawOutput: unknown, commitTerminal: () => void, failure: string | null = null): void {
-    completeEstimateInStore(deps, run.groupId, String(run.estimateId), rawOutput, commitTerminal, ESTIMATE.classify, failure);
-  },
-  completeInTransaction(store: ControlStore, run: SingleCallRunRow, rawOutput: unknown, commitTerminal: () => void, failure: string | null = null): void {
-    completeEstimateInTransaction(store, run.groupId, String(run.estimateId), rawOutput, commitTerminal, ESTIMATE.classify, failure);
-  },
-  usageUnknownReason: "estimate-usage-unknown",
-} as const satisfies SingleCallHandler;
-
 /** Flow engine spec §6.2, §10.1: a `clarify` call is a requirement's or a flow clarify step's; its run row tells which. */
 const CLARIFY_ANY: SingleCallHandler = {
   purpose: "clarify",
@@ -131,7 +102,7 @@ const CLARIFY_ANY: SingleCallHandler = {
 const flowHandler = (purpose: SingleCallPurpose): SingleCallHandler => ({ purpose, ...FLOW_CALL_HANDLER });
 
 const HANDLERS: Readonly<Record<SingleCallPurpose, SingleCallHandler>> = Object.freeze({
-  estimate: ESTIMATE, clarify: CLARIFY_ANY, split: SPLIT_HANDLER,
+  clarify: CLARIFY_ANY, split: SPLIT_HANDLER,
   "flow-draft": flowHandler("flow-draft"), "flow-review": flowHandler("flow-review"), "flow-ask": flowHandler("flow-ask"), "rerun-proposal": flowHandler("rerun-proposal"),
   "feedback-triage": flowHandler("feedback-triage"), "quota-probe": QUOTA_PROBE_HANDLER,
   // Tester follow-up G: read when asked, not when this module loads -- noChangeJudge.ts reaches this module back through

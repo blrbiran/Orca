@@ -42,8 +42,8 @@ const run = promisify(execFile);
 export interface DriverChildPortDeps {
   store: ControlStore;
   env: NodeJS.ProcessEnv;
-  /** writeImportedPlan's deps as the service holds them (the estimator slot is never used: the estimate is deferred). */
-  importDeps: Omit<ImportDeps, "estimatorObservation" | "estimatorSlot">;
+  /** writeImportedPlan's deps as the service holds them. */
+  importDeps: ImportDeps;
   /** The service's confirm (it books the command and freezes the selections). */
   confirm(command: unknown): Promise<unknown>;
   /** The confirm payload's selections hash, resolved through the port as every confirm's is (agentFreeze.ts); null: rejected. */
@@ -68,13 +68,10 @@ function importChild(deps: DriverChildPortDeps, request: FlowChildOpen, repoId: 
       if (groupBody(deps.store, request.childGroupId) !== null) return;
       const plan = normalizeControlPlan({ ...request.plan, repoId, planId: FLOW_CHILD_PLAN_ID });
       const defaults = deps.importDeps.defaults();
-      writeImportedPlan({
-        ...deps.importDeps, estimatorSlot: { kind: "rejected", partial: null, code: "control-estimator-unconfigured" },
-        estimatorObservation: () => { throw new ControlError("control-estimator-unconfigured"); },
-      }, {
+      writeImportedPlan(deps.importDeps, {
         groupId: request.childGroupId, repoId, planId: FLOW_CHILD_PLAN_ID, plan, actorId: ORCHESTRATION_ACTOR, commandId: `orca-auto-flow-open-${request.childGroupId}`,
         estimatorProfileId: defaults?.estimatorProfileId ?? null, estimatorProfileHash: defaults?.estimatorProfileHash ?? null, estimateMode: defaults?.estimateMode ?? "soft",
-      }, null, { estimate: "deferred", stripped: { workTokens: request.work.tokens } });
+      }, null, { stripped: { workTokens: request.work.tokens } });
       const body = groupBody(deps.store, request.childGroupId)!;
       // §5.1: a flow group delivers by copy-back only; whatever the repository's default scheme is, the child keeps.
       delete body.integration;

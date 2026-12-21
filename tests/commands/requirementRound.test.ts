@@ -22,53 +22,27 @@ const view = (latest: Record<string, unknown>) => ({
 });
 
 describe("requirement accept points to the next step (#552)", () => {
-  const accepted = { "POST groups/g-alpha/requirement/accept": { status: 200, body: { commandId: "c", commandRevision: 6, result: {
-    kind: "requirement-draft-accepted", draftNo: 1, estimateId: null, estimateState: "none", documentSha256: "a".repeat(64), exportWakeId: "wake",
-  } } } };
+  // Spec 2026-12-21-retire-estimate-history-forecast-design.md D1 (「这一轮批准改写所有必要的判据」): an accept queues no
+  // estimate, so the next step is always the soft confirm -- never `group estimate` or a wait for an estimate. The second
+  // case is an older panel's answer that still names one: the CLI does not read it.
+  const accepted = (extra: Record<string, unknown>) => ({ "POST groups/g-alpha/requirement/accept": { status: 200, body: { commandId: "c", commandRevision: 6, result: {
+    kind: "requirement-draft-accepted", draftNo: 1, documentSha256: "a".repeat(64), exportWakeId: "wake", ...extra,
+  } } } });
 
   const requirement = { "GET groups/g-alpha/requirement": { status: 200, body: {
     schema: "orca-requirement-view-v1", summary: { groupId: "g-alpha", commandRevision: 5, requirement: { roundNo: 2, draftNo: 1 } },
     rounds: [{ roundNo: 2, state: "answered" }], drafts: [{ draftNo: 1, draftHash: "b".repeat(64), output: { tasks: [], notes: "" } }],
   } } };
 
-  it("gives an executable soft confirm when accept did not queue an estimate", async () => {
-    const w = await world({}, { ...requirement, ...accepted });
+  it.each([{}, { estimateId: "estimate-1", estimateState: "queued" }])("gives an executable soft confirm and names no estimate (%o)", async (extra) => {
+    const w = await world({}, { ...requirement, ...accepted(extra) });
     const out = await cli(["requirement", "accept", "g-alpha"], w.dir);
     expect(out.code, out.stdout + out.stderr).toBe(0);
     expect(out.stdout).toContain("next: orca group confirm g-alpha --budget-mode soft");
-    expect(out.stdout).toContain("orca group estimate g-alpha");
-    expect(out.stdout).toContain("wait until it finishes before confirming");
     expect(out.stdout).toContain("strict-proof-unimplemented");
-  });
-
-  it("does not tell a person to confirm or create another estimate while accept's estimate is queued", async () => {
-    const queued = { ...accepted, "POST groups/g-alpha/requirement/accept": { status: 200, body: { commandId: "c", commandRevision: 6, result: {
-      kind: "requirement-draft-accepted", draftNo: 1, estimateId: "estimate-1", estimateState: "queued", documentSha256: "a".repeat(64), exportWakeId: "wake",
-    } } } };
-    const w = await world({}, { ...requirement, ...queued });
-    const out = await cli(["requirement", "accept", "g-alpha"], w.dir);
-    expect(out.code, out.stdout + out.stderr).toBe(0);
-    expect(out.stdout).toContain("estimate estimate-1 is queued");
-    expect(out.stdout).toContain("wait until it finishes before confirming");
-    expect(out.stdout).not.toContain("next: orca group confirm");
+    // mutation: advise `group estimate` or a wait again -> red
     expect(out.stdout).not.toContain("orca group estimate g-alpha");
-  });
-
-  // Orphan-worktree audit (2026-12-03): accept answers blocked-capability (no estimator can run here) or input-too-large
-  // (the requirement exceeds the estimator's input) without queueing anything. An `orca group estimate` would end the same
-  // way, so advising it sends the person round a loop; the hint says what happened and to confirm directly.
-  it.each(["blocked-capability", "input-too-large"])("does not advise an estimate that cannot run when accept answered %s", async (estimateState) => {
-    const refused = { "POST groups/g-alpha/requirement/accept": { status: 200, body: { commandId: "c", commandRevision: 6, result: {
-      kind: "requirement-draft-accepted", draftNo: 1, estimateId: "estimate-1", estimateState, documentSha256: "a".repeat(64), exportWakeId: "wake",
-    } } } };
-    const w = await world({}, { ...requirement, ...refused });
-    const out = await cli(["requirement", "accept", "g-alpha"], w.dir);
-    expect(out.code, out.stdout + out.stderr).toBe(0);
-    expect(out.stdout).toContain("next: orca group confirm g-alpha --budget-mode soft");
-    // mutation: the estimate hint for every state but queued (the code before this fix) -> both lines below, red.
-    expect(out.stdout).not.toContain("orca group estimate g-alpha");
-    expect(out.stdout).toContain(`No estimate was queued (${estimateState}); confirm the plan directly.`);
-    expect(out.stdout).toContain("strict-proof-unimplemented");
+    expect(out.stdout).not.toContain("wait until it finishes before confirming");
   });
 });
 

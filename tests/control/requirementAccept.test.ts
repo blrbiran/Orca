@@ -140,8 +140,9 @@ describe("requirement-draft-accept (N1 spec §9.1)", () => {
     } finally { await x.dispose(); }
   });
 
-  // The group's own estimator layer (what requirement-open's `agent` writes) is the layer the import freezes and keeps;
-  // the budget version keeps counting from the clarifying phase's usage bookings.
+  // The group's own estimator layer (what requirement-open's `agent` writes) is kept through the import; spec 2026-12-21 D2
+  // (review S1): the import freezes no group estimator slot from it any more. The budget version keeps counting from the
+  // clarifying phase's usage bookings.
   it("keeps the group's estimator layer and its budget version through the import", async () => {
     const x = await reviewed();
     try {
@@ -150,7 +151,8 @@ describe("requirement-draft-accept (N1 spec §9.1)", () => {
       const budgetVersion = bodyOf(x).budgetVersion as number;
       expect(budgetVersion).toBeGreaterThan(1);
       expect(await accept(x)).toMatchObject({ result: { kind: "requirement-draft-accepted" } });
-      expect(bodyOf(x)).toMatchObject({ status: "draft", budgetVersion, agentOverrides: { estimator: { agent: FIXTURE_OTHER_AGENT_ID } }, estimatorSlot: { selection: { agent: FIXTURE_OTHER_AGENT_ID } } });
+      expect(bodyOf(x)).toMatchObject({ status: "draft", budgetVersion, agentOverrides: { estimator: { agent: FIXTURE_OTHER_AGENT_ID } } });
+      expect(bodyOf(x)).not.toHaveProperty("estimatorSlot");
     } finally { await x.dispose(); }
   });
 

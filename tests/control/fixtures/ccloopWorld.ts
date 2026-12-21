@@ -323,9 +323,10 @@ export async function startGroup(runtime: ControlRuntime, repoId: string, raiseT
   const imported = preReleaseWorlds.has(runtime)
     ? await (async () => { const release = runtime.service.deps.admissionGate?.enter(); try { return await importControlPlanAsync(runtime.service.deps, command, { modelVersion: null }); } finally { release?.(); } })()
     : await runtime.service.importPlan(command);
-  // Ruling (session 3cfc2e73 R3): 「这次批准改写所有必要的判据。」 A planId import has no token limit, so it queues no
-  // estimate at all (spec 2026-11-05 §3.3); these worlds never used the import-time estimate (it was blocked-capability).
-  expect(imported).toMatchObject({ result: { kind: "imported", estimateId: null, estimateState: "none" } });
+  // No import queues an estimate (spec 2026-11-05 §3.3; spec 2026-12-21-retire-estimate-history-forecast-design.md D1
+  // retired the step, 「这一轮批准改写所有必要的判据」), so the result names none.
+  expect(imported).toMatchObject({ result: { kind: "imported" } });
+  expect(Object.keys((imported as { result: object }).result).filter((key) => key.startsWith("estimate"))).toEqual([]);
   if(!optionalPolicyWorlds.has(runtime))seedHistoricalFiniteBudget(runtime.store,"g");
   // Agent selection spec §6.2 layer 1: the operator's default worker is the world's installation (set after the
   // import, which queued no estimate, as asserted above).

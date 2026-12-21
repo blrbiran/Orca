@@ -6,7 +6,6 @@ import { startEnvelopeSchema } from "../../src/control/schema.js";
 import { toSingleCallEnvelope, toStartEnvelope } from "../../src/control/startEnvelope.js";
 import { createCcloopExecutionPort } from "../../src/control/ccloopPort.js";
 import { dispatchEnvelopeSchema } from "../../src/control/webProtocol.js";
-import { readEstimateRecord } from "../../src/control/queries.js";
 import { readConfirmedReconcileSlot } from "../../src/control/executionSnapshot.js";
 import { WebControlService } from "../../src/control/webService.js";
 import { webFixture } from "./fixtures/web.js";
@@ -41,20 +40,26 @@ describe("start envelope protocol 3 (single-call estimate spec §4.1)", () => {
     for (const [label, value] of refused) expect(startEnvelopeSchema.safeParse(value).success, label).toBe(false);
   });
 
-  it("builds a single-call envelope from an estimate claim: the ledger's contract hash, no checkpoint, the work as given", () => {
+  // Spec 2026-12-21-retire-estimate-history-forecast-design.md D1 (「这一轮批准改写所有必要的判据」): this built from an
+  // estimate claim; the estimate step is retired, so it builds from a single-call claim, and an estimate claim is refused.
+  it("builds a single-call envelope from a single-call claim: the ledger's contract hash, no checkpoint, the work as given", () => {
     const dispatch = dispatchEnvelopeSchema.parse({
-      schema: "orca-dispatch-envelope-v1", phase: "estimate", groupId: "g", workItemId: "w", runId: "run-1", generation: 1, claimIdentity: "estimate:g:w",
+      schema: "orca-dispatch-envelope-v1", phase: "single-call", purpose: "clarify", groupId: "g", workItemId: "w", runId: "run-1", generation: 1, claimIdentity: "single-call:g:w:run-1",
       ownerTokenHash: hx("d"), continuationIntentId: null, claimOrdinal: null, derivedContractHash: hx("b"), grants: { work: amount(5), handoff: zero },
       profiles: { estimator: { profileId: "all", profileHash: hx("9") }, worker: null, handoff: null },
     });
-    const run = { ...claim, state: "start-pending", estimateId: "w" };
+    const run = { ...claim, state: "start-pending" };
     const built = toSingleCallEnvelope(dispatch, run, { sourceDir: "/tmp/src", prompt: "estimate", responseSchema: RESPONSE, maxOutputTokens: 64_000 });
     expect(built).toEqual(single);
     // A work claim is never turned into a single call.
-    const work = dispatchEnvelopeSchema.parse({ ...dispatch, phase: "work", claimOrdinal: 1, profiles: { estimator: null, worker: { profileId: "w", profileHash: hx("9") }, handoff: { profileId: "h", profileHash: hx("9") } } });
+    const { purpose: _purpose, ...withoutPurpose } = dispatch as typeof dispatch & { purpose?: string };
+    const work = dispatchEnvelopeSchema.parse({ ...withoutPurpose, phase: "work", claimOrdinal: 1, profiles: { estimator: null, worker: { profileId: "w", profileHash: hx("9") }, handoff: { profileId: "h", profileHash: hx("9") } } });
     expect(() => toSingleCallEnvelope(work, run, { sourceDir: "/tmp/src", prompt: "estimate", responseSchema: RESPONSE, maxOutputTokens: 64_000 })).toThrow(expect.objectContaining({ code: "start-envelope-conflict", detail: "phase:work" }));
-    // And an estimate claim is never turned into a loop.
-    expect(() => toStartEnvelope(dispatch, run, { sourceDir: "/tmp/src", targetRepo: "/tmp/repo", base: "v1" }, {})).toThrow(expect.objectContaining({ code: "start-envelope-conflict", detail: "phase:estimate" }));
+    // A single-call claim is never turned into a loop.
+    expect(() => toStartEnvelope(dispatch, run, { sourceDir: "/tmp/src", targetRepo: "/tmp/repo", base: "v1" }, {})).toThrow(expect.objectContaining({ code: "start-envelope-conflict", detail: "phase:single-call" }));
+    // mutation: toSingleCallEnvelope accepts phase "estimate" again -> builds, red
+    const estimate = dispatchEnvelopeSchema.parse({ ...withoutPurpose, phase: "estimate", claimIdentity: "estimate:g:w" });
+    expect(() => toSingleCallEnvelope(estimate, run, { sourceDir: "/tmp/src", prompt: "estimate", responseSchema: RESPONSE, maxOutputTokens: 64_000 })).toThrow(expect.objectContaining({ code: "start-envelope-conflict", detail: "phase:estimate" }));
   });
 });
 
@@ -77,10 +82,11 @@ describe("singleCallExecution beside the capability view (single-call estimate s
       .toEqual(["budgetEnforcement", "contextObservation", "contextWindowTokens", "handoffControl", "handoffExecution", "requestBoundProof", "usageObservation"]);
   });
 
-  it("never writes it into a frozen slot: not the estimate's (import) and not the reconcile slot (confirm)", async () => {
+  it("never writes it into a frozen slot: not the operator's estimator slot and not the reconcile slot (confirm)", async () => {
     const h = await webFixture(); try {
-      // planImport.ts froze this slot from a resolution that answered singleCallExecution "v1" (fixtures/agents.ts).
-      expect(Object.keys(readEstimateRecord(h.store, "g", h.estimateId).estimatorSlot!).sort())
+      // The fixture resolved this slot from a resolution that answered singleCallExecution "v1" (fixtures/agents.ts).
+      if (h.deps.estimatorSlot.kind !== "frozen") throw new Error("the fixture's estimator slot did not resolve");
+      expect(Object.keys(h.deps.estimatorSlot.slot).sort())
         .toEqual(["capabilities", "configHash", "killGraceMs", "partial", "provenance", "selection", "timeoutMs"]);
       const confirmed = await new WebControlService(h.deps).confirm(h.command("confirm", await h.confirmPayload()));
       expect("error" in confirmed ? confirmed.error : "confirmed").toBe("confirmed");

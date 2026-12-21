@@ -18,7 +18,7 @@ import { controlWorkspaceRoots } from "../../src/control/workspace.js";
 import { createFlowCallPort } from "../../src/flow/calls.js";
 import { executionSpend } from "../../src/flow/spend.js";
 import { getFlowRun } from "../../src/flow/store.js";
-import { singleCallPort, type SingleCallOptions } from "../control/fixtures/estimateHarness.js";
+import { singleCallPort, type SingleCallOptions } from "../control/fixtures/singleCallPort.js";
 import { profileSnapshot, webFixture } from "../control/fixtures/web.js";
 import { flowWorld } from "./fixtures/flowWorld.js";
 

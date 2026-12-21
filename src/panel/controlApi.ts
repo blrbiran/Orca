@@ -56,7 +56,7 @@ import { suiteCountEvidenceBriefOmittedSchema, suiteCountEvidenceViewSchema, sui
 import type { TrustedControlConfig } from "./controlConfig.js";
 import { controlErrorCatalog, sendControlError, sendMappedControlError } from "./controlErrors.js";
 import { registerTranscriptRoutes } from "../agentTranscript/routes.js";
-import { deliveryQuestionView, estimatorInstructionOf, integrationView, readControlGroup, readControlRecovery, readControlSummary, readGroupSummary, readOpenGroupSummary, readCurrentWorkBlockers, readRequirementView, readRunActivityView, readRunEntry, readRunEvidence, readSelectionPreview, readUnreadableRuns, taskHandoffView, type GroupSourceCache } from "./controlViews.js";
+import { deliveryQuestionView, integrationView, readControlGroup, readControlRecovery, readControlSummary, readGroupSummary, readOpenGroupSummary, readCurrentWorkBlockers, readRequirementView, readRunActivityView, readRunEntry, readRunEvidence, readSelectionPreview, readUnreadableRuns, taskHandoffView, type GroupSourceCache } from "./controlViews.js";
 import { readStoredHandoff } from "../control/taskHandoffs.js";
 import { resolveControlIds } from "./idResolution.js";
 import { activeRunsOf, costOutliersOf, phaseEndUsageOf } from "../control/runUsageView.js";
@@ -553,14 +553,13 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
       // #419: `state` is the shown word now (an archived done group says archived), so this reads the stored status.
       const storedState = summary.storedState ?? summary.state;
       const delivery = storedState === "done" ? deliveryOf(deps.store, groupId) : null;
-      const estimatorInstruction = estimatorInstructionOf(deps.store, groupId, storedState);
       // Working-tree delivery spec §4.2, §4.6: the first-use question's key, and a working-tree group's record (where its
       // files went, or why not, or which prerequisite it waits for) -- each absent otherwise, so other briefs keep their bytes.
       const workingTree = workingTreeBrief(deps.store, deps.service, groupId, storedState, observation);
       return { schema: "orca-group-brief-v1", ...summary, ...(phaseEndUsage === null ? {} : { phaseEndUsage }), ...(warnings.length === 0 ? {} : { warnings }),
         ...(activeRuns === null ? {} : { activeRuns }), ...(costOutliers === null ? {} : { costOutliers }), ...(unreadableRuns.length === 0 ? {} : { unreadableRuns }), ...(knownRed.length === 0 ? {} : { knownRedAtBase: knownRed }),
         ...(waiting.length === 0 ? {} : { preexistingFailuresWaiting: waiting }),
-        ...(delivery === null ? {} : { delivery }), ...(estimatorInstruction === null ? {} : { estimatorInstruction }), ...workingTree };
+        ...(delivery === null ? {} : { delivery }), ...workingTree };
   };
   app.get("/api/control/groups/:groupId/brief", (req, res) => {
     const groupId = String(req.params.groupId);

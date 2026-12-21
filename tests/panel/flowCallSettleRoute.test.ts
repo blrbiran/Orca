@@ -10,7 +10,7 @@ import { WebControlService } from "../../src/control/webService.js";
 import { controlWorkspaceRoots } from "../../src/control/workspace.js";
 import { createFlowCallPort } from "../../src/flow/calls.js";
 import { registerControlReadRoutes } from "../../src/panel/controlApi.js";
-import { singleCallPort } from "../control/fixtures/estimateHarness.js";
+import { singleCallPort } from "../control/fixtures/singleCallPort.js";
 import { profileSnapshot, webFixture } from "../control/fixtures/web.js";
 import { flowWorld } from "../flow/fixtures/flowWorld.js";
 import { overSocket } from "./fixtures/socketPanel.js";

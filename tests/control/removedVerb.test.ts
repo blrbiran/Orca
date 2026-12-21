@@ -9,11 +9,12 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { RETIRED_VERBS } from "../../src/control/checks/retired.js";
+import { RETIRED_GROUP_VERBS, RETIRED_VERBS } from "../../src/control/checks/retired.js";
 import { canonicalBytes, sha256Canonical } from "../../src/control/canonicalJson.js";
 import { lookupCommandResult } from "../../src/control/commandLedger.js";
 import { openControlStore } from "../../src/control/store.js";
-import { commandVerbSchema, rawAuthorityCommandSchema } from "../../src/control/webProtocol.js";
+import { commandSuccessSchema, commandVerbSchema, rawAuthorityCommandSchema } from "../../src/control/webProtocol.js";
+import type { ControlStore } from "../../src/control/store.js";
 
 const VERB = "set-integration-check";
 
@@ -66,5 +67,67 @@ describe("the removed integration-check setter", () => {
       // answering the booked request's argumentsHash (issue #149; its value is pinned in commandLedger.test.ts).
       expect(lookupCommandResult(store, "@repository:repo", "old-ic-1")).toEqual({ schema: "orca-command-lookup-v1", originalStatus: 200, body, argumentsHash: expect.stringMatching(/^[0-9a-f]{64}$/) });
     } finally { store.close(); await rm(root, { recursive: true, force: true }); }
+  });
+});
+
+/** A success row as the ledger wrote it (commandLedger.ts persistCommandOutcome's columns), for a retired verb's history. */
+function insertStoredSuccess(store: ControlStore, scope: string, raw: { commandId: string; actorId: string; verb: string; target: object; payload: object }, body: object, status: number) {
+  const effective = { ...raw, schema: "orca-authority-command-v1" };
+  const json = canonicalBytes(body).toString("utf8");
+  const target = raw.target as { kind: string; groupId?: string; repoId?: string };
+  store.db.prepare(`INSERT INTO commands(group_id,id,payload_hash,result,ledger_version,scope_kind,scope_id,actor_id,verb,target_json,expected_revision,
+    raw_request_json,raw_request_hash,effective_payload_json,effective_payload_hash,authority_command_json,authority_command_hash,
+    original_status,body_json,response_bytes,command_revision,projection_seq,client,principal) VALUES (?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+    scope, raw.commandId, sha256Canonical(raw), json, target.kind, target.groupId ?? target.repoId ?? scope, raw.actorId, raw.verb, canonicalBytes(raw.target).toString("utf8"), 0,
+    canonicalBytes(raw).toString("utf8"), sha256Canonical(raw), canonicalBytes(raw.payload).toString("utf8"), sha256Canonical(raw.payload),
+    canonicalBytes(effective).toString("utf8"), sha256Canonical(effective), status, json, Buffer.from(json, "utf8"), 1, 1, null, null,
+  );
+}
+
+/**
+ * Spec 2026-12-21-retire-estimate-history-forecast-design.md D1, §8: `orca group estimate` (verb `estimate`) is removed
+ * with no alias, and the import results stop naming an estimate -- while a ledger row written before stays readable by
+ * its command id, never `control-command-result-invalid`.
+ */
+describe("the removed estimate verb and the import result's estimate fields", () => {
+  it("is refused as a new command by the raw schema (no alias)", () => {
+    expect(RETIRED_GROUP_VERBS).toEqual(["estimate"]);
+    expect(commandVerbSchema.safeParse("estimate").success).toBe(false);
+    expect(rawAuthorityCommandSchema.safeParse({
+      schema: "orca-raw-command-v1", commandId: "c-new", actorId: "owner", expectedRevision: 1, verb: "estimate",
+      target: { kind: "group", groupId: "g" }, payload: { proposalVersion: 1, estimatorProfileId: "all", estimatorProfileHash: "b".repeat(64), estimateMode: "soft" },
+    }).success).toBe(false);
+  });
+
+  // mutation: drop retiredGroupSuccessSchema from storedCommandSuccessSchema -> the lookup throws control-command-result-invalid, red
+  it("keeps a stored estimate-created row readable by its command id", async () => {
+    const root = await mkdtemp(join(tmpdir(), "removed-estimate-db-"));
+    const store = await openControlStore({ stateDir: join(root, "s") });
+    try {
+      const target = { kind: "group", groupId: "g" };
+      const raw = { schema: "orca-raw-command-v1", commandId: "old-estimate-1", actorId: "owner", expectedRevision: 1, verb: "estimate", target,
+        payload: { proposalVersion: 1, estimatorProfileId: "all", estimatorProfileHash: "b".repeat(64), estimateMode: "soft" } };
+      const body = {
+        schema: "orca-command-success-v1", commandId: "old-estimate-1", actorId: "owner", verb: "estimate", target, commandRevision: 2, projectionSeq: 2,
+        effectivePayloadHash: sha256Canonical(raw.payload), authorityCommandHash: sha256Canonical({ ...raw, schema: "orca-authority-command-v1" }),
+        result: { kind: "estimate-created", estimateId: "estimate-1", estimateVersion: 1, estimateState: "queued", reasonCode: null, wakeId: "scheduler-wake:g:estimate:estimate-1" },
+      };
+      insertStoredSuccess(store, "g", raw, body, 202);
+      expect(lookupCommandResult(store, "g", "old-estimate-1")).toEqual({ schema: "orca-command-lookup-v1", originalStatus: 202, body, argumentsHash: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    } finally { store.close(); await rm(root, { recursive: true, force: true }); }
+  });
+
+  // mutation: make the imported / draft-accepted results' estimate fields non-optional again -> a new result without them fails, red;
+  // drop them from the schema -> an older stored result with them fails, red
+  it("reads an import and a draft accept answered with or without the estimate fields", () => {
+    const common = { schema: "orca-command-success-v1", actorId: "owner", target: { kind: "group", groupId: "g" }, commandRevision: 1, projectionSeq: 1,
+      effectivePayloadHash: "a".repeat(64), authorityCommandHash: "b".repeat(64) };
+    const imported = { ...common, commandId: "i", verb: "import-plan", result: { kind: "imported", groupId: "g" } };
+    const accepted = { ...common, commandId: "r", verb: "requirement-draft-accept", result: { kind: "requirement-draft-accepted", draftNo: 1, documentSha256: "c".repeat(64), exportWakeId: "w" } };
+    expect(commandSuccessSchema.safeParse(imported).success).toBe(true);
+    expect(commandSuccessSchema.safeParse({ ...imported, result: { ...imported.result, estimateId: null, estimateState: "none", estimateReasonCode: null } }).success).toBe(true);
+    expect(commandSuccessSchema.safeParse({ ...imported, result: { ...imported.result, estimateId: "estimate-1", estimateState: "queued", estimateReasonCode: null } }).success).toBe(true);
+    expect(commandSuccessSchema.safeParse(accepted).success).toBe(true);
+    expect(commandSuccessSchema.safeParse({ ...accepted, result: { ...accepted.result, estimateId: null, estimateState: "none" } }).success).toBe(true);
   });
 });

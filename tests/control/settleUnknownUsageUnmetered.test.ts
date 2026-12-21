@@ -88,7 +88,9 @@ describe("unmetered release of an unlimited run's unknown usage", () => {
       expect(x.body(next).tokenPolicy.inheritedUsage).toEqual({ tokens: 10, activeMs: 5, attempts: 1, sessions: 1 });
       // Ruling (human, 2026-11-15, current session: 「这次批准改写所有必要的判据」): #311's per-task handoff reserve raises the
       // default group attempts limit, so the retried run's fresh work grant carries three attempts rather than two.
-      expect(x.body(next).grant.work).toEqual({ tokens: null, activeMs: 14_399_995, attempts: 3, sessions: 2 });
+      // Spec 2026-12-21 D1 (「这一轮批准改写所有必要的判据」): the default limit no longer holds an estimate's attempt, so it
+      // carries two again.
+      expect(x.body(next).grant.work).toEqual({ tokens: null, activeMs: 14_399_995, attempts: 2, sessions: 2 });
       expect(readControlGroup(x.h.store, "epoch", "g").ledger.usageUnknown).toBe(false);
     } finally { await driver.stop(); await x.h.dispose(); }
   }, 30_000);

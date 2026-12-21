@@ -32,17 +32,17 @@ describe("authored token policy", () => {
 
 import { webFixture } from "./fixtures/web.js";
 import { readBudgetProposal, readGroup, readWork } from "../../src/control/queries.js";
-import { ESTIMATE_GRANT, GOAL_REVIEW, TASK_HANDOFF } from "../../src/control/estimator.js";
+import { GOAL_REVIEW, TASK_HANDOFF } from "../../src/control/estimator.js";
 it("imports advisory forecasts without authoring a cumulative task or group ceiling",async()=>{
  const h=await webFixture(undefined,[{taskId:"a",tokenBudget:null}],{tokenPolicy:"optional-v1"});try {
   const proposal=readBudgetProposal(h.store,"g"),group=readGroup(h.store,"g"),work=readWork(h.store,"g","a");
   expect(proposal.groupLimit.tokens).toBeNull();expect(work.grant.work.tokens).toBeNull();
   expect(proposal.allocations.find(a=>a.ownerId==="a"&&a.bucket==="work")!.amount.tokens).toBeNull();
-  // Ruling (session 3cfc2e73 R3): 「这次批准改写所有必要的判据。」 An unlimited import queues no estimate (spec 2026-11-05
-  // §3.3), so nothing is reserved for one: the goal review's tokens only, and activeMs without the estimate's 1,800,000 ms.
+  // No import reserves anything for an estimate (spec 2026-11-05 §3.3; spec 2026-12-21 D1 retired the step): the goal
+  // review's tokens only, and activeMs the task's work and handoff plus the goal review's (19,800,000 ms).
   expect(group.reserved.tokens).toBe(GOAL_REVIEW.tokens);
   expect(work.grant.handoff).toEqual(TASK_HANDOFF);
-  expect(group.reserved.activeMs).toBe(21_600_000-ESTIMATE_GRANT.activeMs);
+  expect(group.reserved.activeMs).toBe(19_800_000);
  }finally{await h.dispose();}
 });
 
@@ -166,8 +166,9 @@ it("an explicit pre-start task ceiling removal converts only mutable funding boo
   const service=new WebControlService(h.deps);
   expect(service.editProposal(h.command("proposal-edit",{baseProposalVersion:1,operations:[{target:{scope:"task",taskId:"a",allocation:"work",dimension:"tokens"},value:null,provenance:"human"}]}))).not.toHaveProperty("error");
   expect(readWork(h.store,"g","a").grant.work.tokens).toBeNull();
-  // Tester round 2 (ruling H2, spec §5.2.2, §16.2; 「这次批准改写所有必要的判据」): review 1,000,000 + the estimate's 1,000,000-token cap.
-  expect(readGroup(h.store,"g").reserved.tokens).toBe(2_000_000);
+  // Tester round 2 (ruling H2, spec §5.2.2, §16.2; 「这次批准改写所有必要的判据」): the goal review's 1,000,000 only -- spec
+  // 2026-12-21 D1 (「这一轮批准改写所有必要的判据」) removed the estimate's 1,000,000-token cap from the import's reserve.
+  expect(readGroup(h.store,"g").reserved.tokens).toBe(1_000_000);
  }finally{await h.dispose();}
 });
 
@@ -243,7 +244,8 @@ it("claims and releases mixed explicit finite and null tasks after a pre-start o
   expect(readGroup(h.store,"g").reserved.tokens).toBe(committed.tokens);
   recordUsage(h.store,{runId:claim.runId,generation:1,eventSeq:2,bucket:"handoff",cumulative:{tokens:0,activeMs:0,attempts:0,sessions:0},source:{artifactId:"handoff-usage",hash:"c".repeat(64)}});
   h.store.transaction(()=>{const run=readRun(h.store,claim.runId);run.executionId="fake-stopped";saveRun(h.store,run);releaseRunReserve(h.store,run.runId,{executionId:"fake-stopped",generation:1,isolated:true,source:{artifactId:"stop",hash:"d".repeat(64)}});});
-  expect(readGroup(h.store,"g").reserved.tokens).toBe(ESTIMATE_GRANT.tokens+GOAL_REVIEW.tokens);expect(readGroup(h.store,"g").used.tokens).toBe(4_800_000);
+  // Spec 2026-12-21 D1 (「这一轮批准改写所有必要的判据」): the historical finite fixture no longer holds an estimate's grant.
+  expect(readGroup(h.store,"g").reserved.tokens).toBe(GOAL_REVIEW.tokens);expect(readGroup(h.store,"g").used.tokens).toBe(4_800_000);
   expect(readControlGroup(h.store,"epoch","g").ledger.used.tokens).toBe(4_800_000);
  }finally{await h.dispose();}
 });

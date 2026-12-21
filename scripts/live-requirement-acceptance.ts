@@ -3,12 +3,12 @@
 // service, wake pump and driver `orca panel` mounts, without HTTP -- as scripts/live-driver-acceptance.ts drives a
 // plan group: open -> rounds (every question answered with its recommended answer, every glossary entry and ADR
 // accepted: the panel's "accept all recommended") -> consensus -> split (automatic retries are the product's) ->
-// accept the first draft awaiting review -> export -> estimate -> confirm the estimate's own proposal -> start ->
+// accept the first draft awaiting review -> export -> confirm the default proposal -> start ->
 // land on orca/<groupId>. Exit 0 only if every check in `checks` holds; summary.json in --output records each
 // check, every round's questions and answers, every draft, the landed history and claude's own total_cost_usd.
 //
 // This SPENDS MONEY. Caps: claude's own --max-budget-usd per call (--call-usd), the requirement's token limit (the
-// product default), --max-rounds (consensus is called on the round that reaches it), the estimate's soft budget, and
+// product default), --max-rounds (consensus is called on the round that reaches it), and
 // the outer --deadline-ms watchdog, which kills every process group ccloop registered.
 //
 // Rule 17: Orca's own writes all go under --output (ORCA_CONTROL_DIR, ORCA_CORRECTIONS_DIR); ~/.orca is snapshotted
@@ -25,7 +25,7 @@ import { mkdir, realpath, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { resolveGroupSelections } from "../src/control/agentFreeze.js";
-import { readArchivedPlan, readBudgetProposal, readEstimateRecord } from "../src/control/queries.js";
+import { readArchivedPlan, readBudgetProposal } from "../src/control/queries.js";
 import { readDraft, readDrafts, readRequirementGroup, readRound, readRounds } from "../src/control/requirementRecords.js";
 import { readCanonicalRecord } from "../src/control/snapshot.js";
 import { readWebGroup } from "../src/control/webService.js";
@@ -214,20 +214,18 @@ try {
   }
 
   if (accepted) {
-    const estimateId = (summary.accept as { result: { estimateId: string } }).result.estimateId;
+    // Spec 2026-12-21-retire-estimate-history-forecast-design.md D1: an accept queues no estimate; the export is awaited.
     const exportDone = () => readRequirementGroup(runtime.store, "g").requirement.export.state;
-    await waitFor("the estimate and the export", () => !["queued", "running"].includes(readEstimateRecord(runtime.store, "g", estimateId).state) && exportDone() !== "pending");
-    summary.estimate = readEstimateRecord(runtime.store, "g", estimateId);
+    await waitFor("the export", () => exportDone() !== "pending");
     const requirement = readRequirementGroup(runtime.store, "g").requirement;
     summary.export = requirement.export;
-    checks.estimateReady = readEstimateRecord(runtime.store, "g", estimateId).state === "ready";
     checks.exported = requirement.export.state === "done";
-    log(`estimate ${readEstimateRecord(runtime.store, "g", estimateId).state}; export ${requirement.export.state}`);
+    log(`export ${requirement.export.state}`);
     if (requirement.document) {
       const text = (JSON.parse(readCanonicalRecord(runtime.store, requirement.document.recordHash)) as { text: string }).text;
       await writeFile(join(root, "requirement-document.md"), text);
     }
-    if (checks.estimateReady && checks.exported) {
+    if (checks.exported) {
       const profile = runtime.router.list()[0]!, hash = profile.profileHash;
       const selections = await resolveGroupSelections({ store: runtime.store, port: runtime.port }, "g", "human");
       summary.proposal = readBudgetProposal(runtime.store, "g");

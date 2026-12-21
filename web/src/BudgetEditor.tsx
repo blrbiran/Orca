@@ -103,7 +103,8 @@ export type SuggestionScope =
 /** The newest ready estimate for this plan while the proposal is editable, or null (shared: budgetSuggestions.ts). */
 export const adviceOf = (view: GroupViewV1): { estimateId: string; output: BudgetEstimateV1; stale: boolean } | null => sharedAdviceOf(view);
 /** The proposal-edit operations one suggestion control sends (shared: budgetSuggestions.ts). */
-export const suggestedOperations = (view: GroupViewV1, scope: SuggestionScope): ProposalOperationV1[] => sharedSuggestedOperations(view, scope);
+// DEPRECATED 2b shim (controlTypes.ts): a `model` operation is refused by the server's schema since the estimate retired.
+export const suggestedOperations = (view: GroupViewV1, scope: SuggestionScope): ProposalOperationV1[] => sharedSuggestedOperations(view, scope) as unknown as ProposalOperationV1[];
 /** The set-task-loop commands a loop task's work suggestion sends (shared: budgetSuggestions.ts). */
 export const suggestedLoopActions = (view: GroupViewV1, scope: SuggestionScope): ControlAction[] => sharedSuggestedLoopActions(view, scope) as ControlAction[];
 /** Every command one suggestion control sends, in order (shared: budgetSuggestions.ts). */

@@ -135,7 +135,11 @@ it("sends one current-work read and keeps complete text and JSON across ordered 
   ]);
 });
 
-const confirmEstimateQuery = "SELECT 1 FROM estimates WHERE group_id=? AND state IN ('running','start-unknown') LIMIT 1";
+// One confirmation observation is one autoConfirmBlocker evaluation. Its marker was condition 7's estimates read; spec
+// 2026-12-21-retire-estimate-history-forecast-design.md D1 (「这一轮批准改写所有必要的判据」) retired condition 7, so the
+// marker is now condition 9's ledger read -- run once per evaluation that gets past condition 8 (default profile set),
+// and never otherwise (no other reader of these routes runs it; measured: 1 per route with defaults, 0 without).
+const confirmLedgerQuery = "SELECT result FROM commands WHERE group_id=? AND id=?";
 
 async function confirmationDraft(trace = false) {
   const h = await setup({ trace });
@@ -165,7 +169,8 @@ it.each([false, true])("uses one confirmation observation per decorated response
       if (missing) expect(draft, route).toHaveProperty("awaitingConfirm", "defaults-missing");
       else expect(draft, route).not.toHaveProperty("awaitingConfirm");
     }
-    expect.soft(counters.snapshot().executions.filter(read => read.sql === confirmEstimateQuery), route).toHaveLength(1);
+    // With defaults missing the evaluation stops at condition 8, before the marker.
+    expect.soft(counters.snapshot().executions.filter(read => read.sql === confirmLedgerQuery), route).toHaveLength(missing ? 0 : 1);
   }
 });
 
@@ -179,18 +184,19 @@ it("keeps independent confirmation observations when the defaults changed", asyn
   const draft = draftOf(JSON.parse(result.text));
   expect(draft).toMatchObject({ needsYou: true });
   expect(draft).not.toHaveProperty("awaitingConfirm");
-  expect(h.counters!.snapshot().executions.filter(read => read.sql === confirmEstimateQuery)).toHaveLength(2);
+  // Two observations: the first (no defaults) stops at condition 8, before the marker; the second (defaults) passes it.
+  expect(h.counters!.snapshot().executions.filter(read => read.sql === confirmLedgerQuery)).toHaveLength(1);
 });
 
 it("discards a confirmation observation if overview fails after evaluating it", async () => {
+  // With the default profile set, so each evaluation runs the marker (see confirmLedgerQuery).
   const h = await confirmationDraft();
-  h.deps.service!.deps.defaults = () => null;
   let evaluated = 0, lateFailures = 0;
   const db = h.store.db;
   const original = db.prepare;
   db.prepare = function(sql) {
     const statement = original.call(db, sql);
-    if (sql === confirmEstimateQuery) evaluated++;
+    if (sql === confirmLedgerQuery) evaluated++;
     if (sql === "SELECT kind FROM scheduler_wakes WHERE group_id=? AND delivered=0" && evaluated === 1) {
       const execute = statement.all.bind(statement);
       Object.defineProperty(statement, "all", { value: (id: string) => {
@@ -205,7 +211,7 @@ it("discards a confirmation observation if overview fails after evaluating it", 
     expect(lateFailures).toBe(1);
     expect(result.status).toBe(200);
     const draft = draftOf(JSON.parse(result.text));
-    expect(draft).toMatchObject({ awaitingConfirm: "defaults-missing" });
+    expect(draft).not.toHaveProperty("awaitingConfirm");
     expect(draft).toHaveProperty("needsYou", true); // #668: an unreadable group is an Overview issue, so it needs the person
     expect(evaluated).toBe(2);
   } finally { db.prepare = original; }

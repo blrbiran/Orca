@@ -5,12 +5,10 @@ import { frozenWorkAgent, type FrozenWorkAgent } from "./agentFreeze.js";
 import type { FrozenSlot } from "./agentSelection.js";
 import { canonicalBytes, sha256Canonical } from "./canonicalJson.js";
 import { ControlError } from "./errors.js";
-import { MAX_TIMER_MS, amountSchema, idSchema } from "./schema.js";
+import { MAX_TIMER_MS, amountSchema } from "./schema.js";
 import {
   controlPlanSchema,
   executionSnapshotSchema,
-  amountProvenanceSchema,
-  type AmountProvenanceV1,
   type ControlPlanV1,
   type ExecutionSnapshotV1,
   type ProfileBindingV1,
@@ -20,7 +18,7 @@ import type { z } from "zod";
 import { buildGraph } from "../scheduler/graph.js";
 import { taskContractSchema } from "../scheduler/planFile.js";
 import { directoryQualifiedWriteSetOf, parallelClaimsOf, type SiblingClaims } from "./parallelClaims.js";
-import { readArchivedPlan, readBudgetProposal, readEstimateRecord, readWork } from "./queries.js";
+import { readArchivedPlan, readBudgetProposal, readWork } from "./queries.js";
 import type { ControlStore } from "./store.js";
 import { readCanonicalRecord } from "./snapshot.js";
 import { memoized } from "./readScope.js";
@@ -28,13 +26,6 @@ import { effectivePlanTask, workBodyOf } from "./taskAmendments.js";
 
 type ExecutionAllocation = ExecutionSnapshotV1["allocations"][number];
 type TaskContract = z.infer<typeof taskContractSchema>;
-export interface EstimateAllocation {
-  ownerKind: "estimate";
-  ownerId: string;
-  bucket: "work";
-  amount: Amount;
-  fieldProvenance: AmountProvenanceV1;
-}
 
 export interface ConfirmedProposal {
   store: ControlStore;
@@ -47,7 +38,7 @@ export interface ConfirmedProposal {
   budgetMode: "strict" | "soft";
   contextPolicy: { handoffAtContextTokens: number | null };
   profiles: { estimator: ProfileBindingV1 | null; worker: ProfileBindingV1; handoff: ProfileBindingV1; goalReview: ProfileBindingV1 };
-  allocations: Array<ExecutionAllocation | EstimateAllocation>;
+  allocations: ExecutionAllocation[];
   tasks: Array<{
     taskId: string;
     originalContractHash: string;
@@ -88,7 +79,7 @@ function verifyPlanAuthority(input: ConfirmedProposal): ControlPlanV1 {
     || canonicalBytes(proposal.groupLimit).compare(canonicalBytes(input.groupLimit)) !== 0) {
     throw new ControlError("proposal-version-conflict");
   }
-  const suppliedProposalAllocations = input.allocations.filter(allocation => allocation.ownerKind !== "estimate")
+  const suppliedProposalAllocations = input.allocations
     .map(allocation => ({ ownerKind: allocation.ownerKind, ownerId: allocation.ownerId, bucket: allocation.bucket,
       amount: allocation.amount, fieldProvenance: allocation.fieldProvenance }))
     .sort((left, right) => compare(`${left.ownerKind}\0${left.ownerId}\0${left.bucket}`, `${right.ownerKind}\0${right.ownerId}\0${right.bucket}`));
@@ -132,54 +123,23 @@ function verifyConservation(input: ConfirmedProposal): ExecutionAllocation[] {
   budgetAmountSchema.parse(input.groupLimit);
   const total = { tokens: 0n, activeMs: 0n, attempts: 0n, sessions: 0n };
   const seen = new Set<string>();
-  const suppliedEstimates = new Map<string, EstimateAllocation>();
   for (const allocation of input.allocations) {
     budgetAmountSchema.parse(allocation.amount);
     if(allocation.bucket!=="work"&&allocation.bucket!=="reserve")amountSchema.parse(allocation.amount);
     const key = `${allocation.ownerKind}\0${allocation.ownerId}\0${allocation.bucket}`;
     if (seen.has(key)) throw new ControlError("execution-policy-unrepresentable");
     seen.add(key);
-    if (allocation.ownerKind === "estimate") {
-      const provenance = amountProvenanceSchema.safeParse(allocation.fieldProvenance);
-      if (!idSchema.safeParse(allocation.ownerId).success || allocation.bucket !== "work" || !provenance.success
-        || Object.values(allocation.fieldProvenance).some(field => field.provenance !== "system" || field.estimateId !== null)) {
-        throw new ControlError("execution-policy-unrepresentable");
-      }
-      suppliedEstimates.set(allocation.ownerId, allocation);
-    }
     for (const dimension of ["tokens", "activeMs", "attempts", "sessions"] as const) {
       if(dimension==="tokens"&&(allocation.amount.tokens===null||(hasTokenPolicy(input.store,input.groupId)&&allocation.ownerKind==="task")))continue;
       total[dimension] += BigInt(allocation.amount[dimension]!);
       if (total[dimension] > BigInt(Number.MAX_SAFE_INTEGER)) throw new ControlError("numeric-overflow");
     }
   }
-  const estimateRows = input.store.db.prepare("SELECT id FROM estimates WHERE group_id=? ORDER BY id").all(input.groupId);
-  const committedEstimates = new Map<string, ReturnType<typeof readEstimateRecord>>();
-  for (const row of estimateRows) {
-    const estimateId = String(row.id);
-    const persisted = readEstimateRecord(input.store, input.groupId, estimateId);
-    if (["queued", "running", "start-unknown"].includes(persisted.state)) committedEstimates.set(estimateId, persisted);
-  }
-  if (committedEstimates.size !== suppliedEstimates.size) throw new ControlError("execution-policy-unrepresentable");
-  for (const [estimateId, persisted] of committedEstimates) {
-    const supplied = suppliedEstimates.get(estimateId);
-    let remaining = persisted.grant;
-    if (persisted.state !== "queued") {
-      const runs = input.store.db.prepare("SELECT body FROM runs WHERE group_id=? AND work_item_id=? AND active=1").all(input.groupId, estimateId);
-      if (runs.length !== 1) throw new ControlError("recovery-blocked");
-      remaining = amountSchema.parse(JSON.parse(String(runs[0].body)).remaining.work);
-    }
-    if (!supplied || canonicalBytes(supplied.amount).compare(canonicalBytes(remaining)) !== 0) {
-      throw new ControlError("execution-policy-unrepresentable");
-    }
-  }
   for (const dimension of ["tokens", "activeMs", "attempts", "sessions"] as const) {
     if (dimension==="tokens"&&input.groupLimit.tokens===null)continue;
     if (total[dimension] > BigInt(input.groupLimit[dimension]!)) throw new ControlError("group-budget-unavailable");
   }
-  return input.allocations
-    .filter((allocation): allocation is ExecutionAllocation => allocation.ownerKind !== "estimate")
-    .map(allocation => structuredClone(allocation));
+  return input.allocations.map(allocation => structuredClone(allocation));
 }
 
 /** A derived contract's phase timeout: the original's, at most the task's active time, and never past a Node timer's reach. */

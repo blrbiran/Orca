@@ -13,7 +13,7 @@ import { OPERATIONS, type OperationCliSpelling } from "../../panel/operations.js
 import { isoTime, text } from "./format.js";
 import { phaseEndBudgetLines, phaseEndOfRuns, type UsageRun } from "./usageLines.js";
 import { groupUsageDetailLines, type UsageDetailLine } from "./usageDetailLines.js";
-import { adviceOf, usedRatio, type SuggestionView } from "../../shared/budgetSuggestions.js";
+import { usedRatio } from "../../shared/taskCost.js";
 import { USAGE_PAUSE_FRESH_START } from "../../control/driveRecord.js";
 
 export const GROUP: PositionalDef = { name: "group", summary: "a group id or a unique prefix", required: true };
@@ -139,24 +139,12 @@ export interface ConfigView {
   defaults: { estimatorProfileId: string; estimatorProfileHash: string; estimateMode: "strict" | "soft" } | null;
 }
 
-/**
- * Tester #381: the warning `group confirm` printed once, kept: the brief and the group view carry the instruction the
- * group's newest estimate request used, when older than the newest (controlApi.ts estimatorInstructionOf); one line.
- */
-export function groupInstructionLines(fact: unknown): string[] {
-  const f = fact as { used?: unknown; newest?: unknown } | null | undefined;
-  if (typeof f?.used !== "number" || typeof f.newest !== "number") return [];
-  // #379-381 review (M6): the fact is the newest estimate request's, not every estimate's.
-  return [`warning: this group's newest estimate request used estimate instruction ${f.used} (newest is ${f.newest}); its budget suggestions follow the older instruction`];
-}
-
-/** What the unestimated-default lines read: a group view, or `orca proposal show`'s document (no estimates in it). */
+/** What the default-token lines read: a group view, or `orca proposal show`'s document. */
 export interface UnestimatedSource {
   allocations?: GroupView["allocations"];
   plan?: { planHash: string };
   proposal?: { state?: string; proposalVersion?: number; budgetMode?: "strict" | "soft" | null };
   summary?: { state?: string; archived?: boolean };
-  estimates?: SuggestionView["estimates"];
   /** Tester #495: the tasks' derived expectations; a person's amount (`source: "intent"`) makes a task not a default. */
   workItems?: Array<{ taskId: string; expected?: ExpectedView }>;
   ledger?: { groupLimit: { tokens: number | null } };
@@ -172,83 +160,48 @@ export function softCeilingLines(source: UnestimatedSource): string[] {
 
 /**
  * Session 3cfc2e73 D3 (spec 2026-11-05 §3.3): one line per task whose work tokens are unlimited by default -- no person
- * set them and no estimate was applied -- then the path to an estimate. Empty when there is none. `orca group confirm`,
- * `orca group show` and `orca proposal show` print it under their human output; their JSON is unchanged.
- * Dogfood run 3 F23 (session 86352010): the lines follow the state. A ready estimate for the current plan that was not
- * applied is named, and the path is `apply-estimate`, not a new estimate; an editable proposal is not told to reopen --
- * only a confirmed one (`afterConfirm`: confirm's own lines, read from the view before the confirm it reports) is.
+ * set them -- then how to cap one. Empty when there is none. `orca group confirm`, `orca group show` and `orca proposal
+ * show` print it under their human output; their JSON is unchanged. Spec 2026-12-21-retire-estimate-history-forecast-
+ * design.md D1: no estimate is offered or named any more; an editable proposal is not told to reopen -- only a confirmed
+ * one (`afterConfirm`: confirm's own lines, read from the view before the confirm it reports) is.
  */
 export function unestimatedLines(groupId: string, source: UnestimatedSource, opts: { afterConfirm?: boolean } = {}): string[] {
-  // Tester #495: a task a person gave an expectation to (`expected.estimateId === null`) is not an unlimited default; it
-  // reads in the usage lines. An estimate-derived expectation stays here, with the same value and floor wording.
+  // Tester #495: a task a person gave an expectation to (`expected.source === "intent"`) is not an unlimited default; it
+  // reads in the usage lines.
   const items = new Map((source.workItems ?? []).map((item) => [item.taskId, item]));
   const tasks = (source.allocations ?? []).filter((a) => a.ownerKind === "task" && a.bucket === "work" && a.amount.tokens === null
     && a.fieldProvenance?.tokens?.provenance === "complex-1m-default" && items.get(a.ownerId)?.expected?.source !== "intent");
   if (tasks.length === 0) return [];
-  // adviceOf answers only for an editable proposal; a confirmed one keeps its ready estimate for after a reopen.
-  const ready = source.plan === undefined || source.estimates === undefined ? null
-    : adviceOf({ plan: source.plan, proposal: { state: "editable", proposalVersion: source.proposal?.proposalVersion ?? 0 }, estimates: source.estimates } as SuggestionView);
-  // Budget defaults spec 2026-11-11 §7 item 5: in a group with no token limit an estimate is each task's expectation, not a
-  // ceiling, so a ready one is named by what it expects -- never as "not applied" -- and there is nothing to apply.
-  // Tester follow-up I (seat K; dogfood g-28d9b560): so is a group of the expectation model with a token limit -- its
-  // estimate is applied as each task's expectation, so it was still named "ready but not applied" after apply-estimate.
   const limitTokens = source.ledger?.groupLimit.tokens;
   // Spec 2026-12-21-task-cost-reference-design.md D2/D4: in an expectation-model group a task's expectation is the
-  // repository's history (or a person's amount), never an estimate, so an estimate is named only as advice.
-  if (source.expectationModel === true) {
-    const lines = tasks.map((a) => {
-      const expected = items.get(a.ownerId)?.expected;
-      return `task ${a.ownerId}: tokens: unlimited (default; ${expected === undefined ? NO_EXPECTATION : expectationProvenance(expected)})`;
-    });
-    if (source.summary?.state === "done" || source.summary?.archived === true) return lines;
-    const limit = typeof limitTokens === "number" ? ` and the group's token limit (${limitTokens}) is the only ceiling` : "";
-    return [...lines, `in this group a task's tokens are an expectation${limit}; an estimate is advice and sets no expectation; to cap a task, set its tokens (orca proposal replace ${groupId} --file <ops.json> --if-revision <n>)`];
-  }
-  if (limitTokens === null) {
-    const advisory = "in a group with no token limit an estimate is advisory: each task's expected tokens, not a ceiling";
-    if (ready !== null) {
-      const lines = tasks.map((a) => {
-        const expected = items.get(a.ownerId)?.expected;
-        const suggestion = ready.output.tasks.find((t) => t.taskId === a.ownerId)?.work.tokens;
-        const tokens = expected?.tokens ?? suggestion;
-        if (tokens === undefined) return `task ${a.ownerId}: tokens: unlimited (default, not estimated)`;
-        return `task ${a.ownerId}: tokens: unlimited (default; ${expectationProvenance(expected ?? { tokens, source: "estimate", estimateId: ready.estimateId, stale: false })})`;
-      });
-      if (source.summary?.state === "done" || source.summary?.archived === true) return lines;
-      return [...lines, `${advisory}; to cap a task, set its tokens (orca proposal replace ${groupId} --file <ops.json> --if-revision <n>)`];
-    }
-    if (source.summary?.state === "done" || source.summary?.archived === true) return tasks.map((a) => `task ${a.ownerId}: tokens: unlimited (default, not estimated)`);
-    const reopen = `before the group starts, reopen its proposal with a proposal edit (orca proposal replace ${groupId} --file <ops.json> --if-revision <n>), then `;
-    const editable = opts.afterConfirm !== true && source.proposal?.state === "editable";
-    return [...tasks.map((a) => `task ${a.ownerId}: tokens: unlimited (default, not estimated)`),
-      `to estimate: ${editable ? "" : reopen}orca group estimate ${groupId}, orca group confirm ${groupId} (${advisory})`];
-  }
-  const state = ready === null ? "default, not estimated" : `default; estimate ${ready.estimateId} is ready but not applied`;
+  // repository's history (or a person's amount).
+  const lines = tasks.map((a) => {
+    if (source.expectationModel !== true) return `task ${a.ownerId}: tokens: unlimited (default)`;
+    const expected = items.get(a.ownerId)?.expected;
+    return `task ${a.ownerId}: tokens: unlimited (default; ${expected === undefined ? NO_EXPECTATION : expectationProvenance(expected)})`;
+  });
   // A settled or archived group may still carry the default, but can no longer act on pre-start budget advice.
-  if (source.summary?.state === "done" || source.summary?.archived === true) {
-    return tasks.map((a) => `task ${a.ownerId}: tokens: unlimited (${state})`);
-  }
-  const editable = opts.afterConfirm !== true && source.proposal?.state === "editable";
-  const reopen = `before the group starts, reopen its proposal with a proposal edit (orca proposal replace ${groupId} --file <ops.json> --if-revision <n>), then `;
-  const path = ready === null
-    ? `to estimate: ${editable ? "" : reopen}orca group estimate ${groupId}, orca group apply-estimate ${groupId}, orca group confirm ${groupId}`
-    : `to apply it: ${editable ? "" : reopen}orca group apply-estimate ${groupId} (--dry-run shows what it sets), orca group confirm ${groupId}`;
-  return [...tasks.map((a) => `task ${a.ownerId}: tokens: unlimited (${state})`), path];
+  if (source.summary?.state === "done" || source.summary?.archived === true) return lines;
+  const limit = typeof limitTokens === "number" ? ` and the group's token limit (${limitTokens}) is the only ceiling` : "";
+  const what = source.expectationModel === true ? `in this group a task's tokens are an expectation${limit}`
+    : limitTokens === null ? "in a group with no token limit a task's tokens are not capped" : `the group's token limit (${limitTokens}) is the only ceiling`;
+  // An expectation-model group's task tokens are edited as intents, before or after confirm, so it is never told to reopen.
+  const editable = source.expectationModel === true || (opts.afterConfirm !== true && source.proposal?.state === "editable");
+  const reopen = editable ? "" : "before the group starts, reopen its proposal with a proposal edit: ";
+  return [...lines, `${what}; to cap a task, ${reopen}set its tokens (orca proposal replace ${groupId} --file <ops.json> --if-revision <n>)`];
 }
 /** What a view's `expected` says (webProtocol.ts). */
-type ExpectedView = { tokens: number; source: "intent" | "history" | "default" | "estimate"; estimateId: string | null; stale: boolean; usedTokens?: number | null };
+type ExpectedView = { tokens: number; source: "intent" | "history" | "default"; estimateId: string | null; stale: boolean; usedTokens?: number | null };
 const NO_EXPECTATION = "no expectation: fewer than 3 finished tasks in this repository, and no amount set by a person";
 
 /**
  * Tester #495, spec 2026-12-21-task-cost-reference-design.md D4: one wording for where an expectation came from, used by
- * both the default lines and the usage lines. In an expectation-model group it is a person's amount or the repository's
- * history; only a legacy unlimited group's comes from an estimate.
+ * both the default lines and the usage lines: a person's amount or the repository's history.
  */
 function expectationProvenance(e: ExpectedView): string {
   if (e.source === "intent") return `expected ${e.tokens} tokens from the amount a person set`;
   if (e.source === "history") return `expected ${e.tokens} tokens from this repository's finished tasks (their median, at least 1,000,000)`;
-  if (e.source === "default") return `expected ${e.tokens} tokens: the 1,000,000 default of a group confirmed before this repository's history was kept`;
-  return `expected ${e.tokens} tokens from estimate ${e.estimateId}${e.stale ? " (stale)" : ""}`;
+  return `expected ${e.tokens} tokens: the 1,000,000 default of a group confirmed before this repository's history was kept`;
 }
 
 /**
@@ -334,21 +287,6 @@ function fundingRowLine(row: { taskId: string; authoredTokens: number | null; fu
       }
       return `  task ${row.taskId}: authored ${tokens(row.authoredTokens)}; a claim now funds ${row.reason === "dependencies-pending" ? "nothing yet (it waits for its dependencies)"
         : row.reason !== null ? `nothing (${row.reason})` : tokens(row.fundableTokens)}`;
-}
-/** The group view's `estimateHistory` (src/control/estimateHistory.ts), absent on a confirmed proposal or an older panel. */
-export interface EstimateHistory { medianTokens: number | null; sampleCount: number; minimumSample: number; tasks: Array<{ taskId: string; estimateTokens: number | null; ratio: number | null }> }
-/**
- * Tester #173/#224/#266 (follow-up L; human, round K): the median work tokens of this repository's finished tasks, and
- * each task's estimate as a multiple of it, under `proposal show` and `group confirm`. Information only; none without it.
- */
-export function historyLines(history: EstimateHistory | undefined): string[] {
-  if (history === undefined) return [];
-  if (history.medianTokens === null) {
-    return [`history: too few finished tasks in this repository to compare the estimates with (${history.sampleCount}; at least ${history.minimumSample} needed)`];
-  }
-  return [`history: finished tasks of other groups in this repository used a median of ${history.medianTokens} tokens each (n=${history.sampleCount}; every run of a task, ledger units)`,
-    ...history.tasks.map((task) => task.estimateTokens === null ? `  task ${task.taskId}: not estimated`
-      : `  task ${task.taskId}: estimate ${task.estimateTokens} tokens, ${task.ratio === null ? "no multiple" : `${task.ratio}x`} that median`)];
 }
 /** A group view's reference and forecast (webProtocol.ts costReference, forecast); each absent on another group or an older panel. */
 export interface ForecastSource { expectationModel?: true; costReference?: { tokens: number; n: number | null; meanTokens?: number }; forecast?: { tokens: number; basis: "peers" | "history" | "intent-only" } | null }
@@ -865,7 +803,6 @@ export function formatWithUnestimated(body: unknown): string {
     ...(typeof groupId === "string" ? noChangeLines(groupId, (b as { workItems?: NoChangeItem[] } | null)?.workItems ?? [], runs.filter((run) => current.has(run.runId))) : []),
     ...(typeof groupId === "string" && b !== null ? unestimatedLines(groupId, b) : []),
     ...(b === null ? [] : softCeilingLines(b)),
-    ...groupInstructionLines((b as { estimatorInstruction?: unknown } | null)?.estimatorInstruction),
     ...(b === null ? [] : expectationLines(b as Parameters<typeof expectationLines>[0])),
     ...forecastLines(b as ForecastSource | null ?? undefined),
     // Tester #285: the group's used figure lags while a run whose agent reports at phase end is under way.

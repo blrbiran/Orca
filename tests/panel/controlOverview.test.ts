@@ -10,13 +10,14 @@ import { canonicalBytes } from "../../src/control/canonicalJson.js";
 
 const h = createHarness();
 afterAll(() => h.dispose());
-const {panelFixture,confirm,overview,seedZeroQuestion,finishEstimate} = createOverviewFixtures(h);
+const {panelFixture,confirm,overview,seedZeroQuestion} = createOverviewFixtures(h);
 describe("overview human work rules", () => {
-  it("keeps queued estimates out of human preparation and preserves current split review identity", async () => {
+  it("preserves current split review identity", async () => {
     const { panel } = await panelFixture(); seedZeroQuestion(panel, "split");
     panel.store.transaction(() => { writeRound(panel.store, "split", { ...newRound(1), state: "answered" }); writeDraft(panel.store, "split", { ...newDraft(2, 0), state: "awaiting-review" }); });
     const body = await overview(panel);
-    expect(body.steps.some(s => s.kind === "budget-review")).toBe(false);
+    // Spec 2026-12-21 D1: no queued estimate holds the plan group's budget row back any more; the split group has none.
+    expect(body.steps.some(s => s.kind === "budget-review" && s.groupId === "split")).toBe(false);
     expect(body.steps.find(s => s.kind === "requirement-review")).toMatchObject({ groupId: "split", destination: { kind: "requirement", groupId: "split", region: "draft" } });
     panel.store.transaction(() => writeDraft(panel.store, "split", { ...newDraft(2, 0), state: "accepted" }));
     expect((await overview(panel)).steps.some(s => s.kind === "requirement-review" && s.groupId === "split")).toBe(false);
@@ -47,7 +48,6 @@ describe("overview human work rules", () => {
   });
   it("preserves recovery, stop, and integration reasons and sorts exceptions before preparation", async () => {
     const { panel } = await panelFixture();
-    await finishEstimate(panel);
     let body = await overview(panel);
     expect(body.steps.find(s => s.kind === "budget-review")).toMatchObject({ destination: { kind: "group", region: "preparation" }, ownerRequired: false });
     const integration = newGroupIntegration({delivery:"local", target:"main", method:"merge", trigger:"group"})!;
@@ -160,12 +160,6 @@ describe("overview human work rules", () => {
     expect((await overview(panel)).issues).toEqual([]);
   });
 
-  it("does not advertise start while an estimate has an unresolved launch", async () => {
-    const { panel } = await panelFixture(); await confirm(panel);
-    panel.store.db.prepare("UPDATE estimates SET state='start-unknown',body=json_set(body,'$.state','start-unknown') WHERE group_id=?").run(GROUP);
-    const body = await overview(panel);
-    expect(body.steps.some(s=>s.kind==="start-review")).toBe(false);
-  });
   it("rejects a task borrowing an auxiliary run instead of attributing that run's attention to it", async () => {
     const {panel} = await panelFixture(); await confirm(panel);
     await command(panel, `/api/control/groups/${GROUP}/start`, {commandId:"start",expectedRevision:await revision(panel),payload:{}}); await panel.drainWakes();
@@ -180,7 +174,7 @@ describe("overview human work rules", () => {
   });
 
   it("M-3: names the fire's waiting reason on a scheduled group's budget review, read-only and still in preparation", async () => {
-    const { panel } = await panelFixture(); await finishEstimate(panel);
+    const { panel } = await panelFixture();
     expect((await overview(panel)).steps.find(s => s.kind === "budget-review")).toMatchObject({ reason: "proposal-editable" });
     const slot = 1_700_000_000_000;
     panel.store.db.prepare("INSERT INTO schedules(id,project_id,kind,revision,body) VALUES ('sch-overview','repo','group',1,'{}')").run();

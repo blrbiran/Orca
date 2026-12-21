@@ -17,7 +17,7 @@ import { taskContractSchema } from "../../src/scheduler/planFile.js";
 import { ownWritesDenied } from "../../src/control/parallelClaims.js";
 import { readBudgetProposal } from "../../src/control/queries.js";
 import { readCanonicalRecord, writeCanonicalRecord } from "../../src/control/snapshot.js";
-import { saveWebAuthority } from "../../src/control/estimateSettlement.js";
+import { saveWebAuthority } from "../../src/control/webGroup.js";
 import { openTestStore } from "./fixtures/store.js";
 import { change, errorOf, loop, snapshotOf } from "./fixtures/taskLoop.js";
 import { webFixture } from "./fixtures/web.js";

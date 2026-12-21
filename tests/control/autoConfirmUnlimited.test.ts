@@ -7,7 +7,7 @@ import { hasPersonAuthority, principalLabel, type Principal } from "../../src/pa
 import { autoConfirmBlocker, autoConfirmCommandId, awaitingPersonConfirm, withAwaitingConfirm } from "../../src/control/autoConfirm.js";
 import { withCommandContext } from "../../src/control/commandClient.js";
 import { readGroupOrchestration } from "../../src/control/orchestration.js";
-import { readBudgetProposal, readEstimateRecord } from "../../src/control/queries.js";
+import { readBudgetProposal } from "../../src/control/queries.js";
 import { WebControlService, readWebGroup } from "../../src/control/webService.js";
 import { replenishStartWakes } from "../../src/control/executionDriver.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
@@ -302,26 +302,8 @@ describe("H4: the automatic confirm of unlimited-token groups", () => {
     } finally { await h.dispose(); }
   });
 
-  // Ruling (session 3cfc2e73 R3): 「这次批准改写所有必要的判据。」 An unlimited import queues no estimate (spec 2026-11-05
-  // §3.3), so the estimate here is the one a person asks for with `orca group estimate`.
-  it("C23: a running estimate holds the confirm; a queued one is withdrawn by it with no run", async () => {
-    const running = await unlimited(); try {
-      const service = new WebControlService(running.deps);
-      expect(await service.claimEstimate("g", await running.requestEstimate(service))).not.toBeNull();
-      const { blocker, result } = await passWithPredicate(running, service);
-      expect(blocker).toEqual({ condition: 7, code: "estimate-running" });
-      expect(result.confirmed).toEqual([]);
-    } finally { await running.dispose(); }
-    const queued = await unlimited(); try {
-      const service = new WebControlService(queued.deps);
-      const estimateId = await queued.requestEstimate(service);
-      expect(readEstimateRecord(queued.store, "g", estimateId).state).toBe("queued");
-      expect((await passWithPredicate(queued, service)).result.confirmed).toEqual(["g"]);
-      expect(await service.claimEstimate("g", estimateId)).toBeNull();
-      expect(readEstimateRecord(queued.store, "g", estimateId)).toMatchObject({ state: "withdrawn", reasonCode: "estimate-withdrawn:proposal-confirmed" });
-      expect(count(queued, "runs")).toBe(0);
-    } finally { await queued.dispose(); }
-  });
+  // C23 (a running estimate held the confirm; a queued one was withdrawn by it) left with the estimate step: spec
+  // 2026-12-21-retire-estimate-history-forecast-design.md D1 retired condition 7.
 
   it("C24: a refused confirm is booked once per proposal version; an edit allows one new attempt", async () => {
     // A profile whose handoffs are model-assisted needs every handoff dimension >= 1; the default handoff grant has 0
@@ -415,8 +397,7 @@ describe("H4: the automatic confirm of unlimited-token groups", () => {
 
 /**
  * Tester #552 (human ruling 2026-12-02): a draft waiting for `orca group confirm` is counted as needing a person only
- * when the automatic confirm is blocked for a reason a person must act on; a draft Orca will confirm (or that an
- * estimate will move) is not. The predicate is the pass's own (`autoConfirmBlocker`); only the choice of codes is new.
+ * when the automatic confirm is blocked for a reason a person must act on; a draft Orca will confirm is not. The predicate is the pass's own (`autoConfirmBlocker`); only the choice of codes is new.
  */
 describe("#552: which waiting drafts need a person", () => {
   it("a limited group, a delivery scheme and missing defaults need a person; an unlimited draft Orca will confirm does not", async () => {
@@ -434,14 +415,7 @@ describe("#552: which waiting drafts need a person", () => {
     } finally { await free.dispose(); }
   });
 
-  it("a running estimate, an agent's own import and a group that is no longer a draft are not counted", async () => {
-    const running = await unlimited(); try {
-      const service = new WebControlService(running.deps);
-      expect(await service.claimEstimate("g", await running.requestEstimate(service))).not.toBeNull();
-      expect(autoConfirmBlocker(running.store, body(running), defaultsOf(running))).toEqual({ condition: 7, code: "estimate-running" });
-      // mutation: count estimate-running -> "estimate-running", red.
-      expect(awaitingPersonConfirm(running.store, body(running), defaultsOf(running))).toBeNull();
-    } finally { await running.dispose(); }
+  it("an agent's own import and a group that is no longer a draft are not counted", async () => {
     const agent = await unlimited({ importContext: { client: "web", principal: "agent:cli" } }); try {
       expect(autoConfirmBlocker(agent.store, body(agent), defaultsOf(agent))).toEqual({ condition: 11, code: "not-person-created" });
       expect(awaitingPersonConfirm(agent.store, body(agent), defaultsOf(agent))).toBeNull();

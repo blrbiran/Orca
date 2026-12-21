@@ -6,7 +6,7 @@ type AwaitingConfirmCode = (typeof AWAITING_CONFIRM_CODES)[number];
 const WHY: Readonly<Record<AwaitingConfirmCode, string>> = {
   "limited": "has a token limit, so Orca does not confirm it",
   "delivery-scheme": "delivers by a scheme a person approves",
-  "defaults-missing": "cannot be confirmed by Orca without estimator defaults",
+  "defaults-missing": "cannot be confirmed by Orca without a default agent profile",
   "proposal-not-editable": "has a budget proposal Orca cannot confirm (orca proposal show)",
   "already-attempted": "was refused by Orca's automatic confirm (orca group show says why)",
   "correction-debug": "is a debug group: check its write set",

@@ -240,7 +240,7 @@ const contextUsageSchema = z.object({
  * plain work run's context is observed, or null. Every condition the observation handler checks is checked here first, on
  * the same declared view (contextControl.ts), plus ccloop's answer frozen on the run (`agentCapabilities`, the intersection):
  * a realtime declaration with a numeric window and the provider-reported tokenizer, and a frozen numeric threshold. Never
- * for an estimate, a single call or a saved-result recovery -- ccloop's contextObservation describes its loop phases only.
+ * for a single call or a saved-result recovery -- ccloop's contextObservation describes its loop phases only.
  * A2 sends `work.contextUsage: "v1"` exactly when this is not null, and collect feeds a reading under the same test.
  */
 export function contextObservedRun(deps: Pick<ExecutionDriverDeps, "store" | "router">, run: DriverRun): { profile: FrozenProfile; threshold: number } | null {
@@ -302,7 +302,7 @@ function feedContextUsage(deps: ExecutionDriverDeps, run: DriverRun, report: Exe
   });
 }
 
-/** A work run's workspace; only an estimate run has none (spec §6.2), and it never reaches the steps that need one. */
+/** A work run's workspace; a single call has none (spec §6.2), and it never reaches the steps that need one. */
 /** Change-sized runs spec 2026-11-19 §5.3 (P2): the check worktree's path (workspace.ts, where its cleanup is). */
 export { checkPathOf };
 
@@ -442,7 +442,7 @@ export function workspaceOf(drive: DriveRecord): string {
  * Only a `starting` run enters, so a restart that finds `start-pending` never reserves a second one.
  * A strict group is refused before any attempt (spec §1, §8). A continuation is no longer refused here
  * (handoff delivery spec §4 removes deviation D21); its budget is the task's remaining grant (A2, §13.2 I-5).
- * Single-call estimate spec §6.2: an estimate run enters the same way, with no workspace.
+ * Single-call estimate spec §6.2: a single call enters the same way, with no workspace.
  */
 export function stepA1(deps: ExecutionDriverDeps, runId: string): boolean {
   const { store } = deps;
@@ -463,9 +463,9 @@ export function stepA1(deps: ExecutionDriverDeps, runId: string): boolean {
       return true;
     };
     // N1 plan F16: a requirement call has no proposal; its ledger is the clarifying group's, checked at claim time.
-    if ((purpose === null || purpose === "estimate") && readBudgetProposal(store, run.groupId).budgetMode === "strict") return refuse("strict-proof-unimplemented");
+    if (purpose === null && readBudgetProposal(store, run.groupId).budgetMode === "strict") return refuse("strict-proof-unimplemented");
     if (store.dispatchBlocked || groupHeld(store, run.groupId)) return false;
-    const reservation = reserveProviderAttemptInTransaction(store, runId, purpose === null ? "work" : purpose === "estimate" ? "estimate" : "single-call");
+    const reservation = reserveProviderAttemptInTransaction(store, runId, purpose === null ? "work" : "single-call");
     if (reservation.kind === "suppressed") return refuse(`attempt-suppressed:${reservation.requestId ?? "unknown"}`);
     const reserved = readDriverRun(store, runId);
     reserved.state = "start-pending";
@@ -1537,8 +1537,7 @@ export async function stepA2SingleCall(deps: ExecutionDriverDeps, runId: string)
     return true;
   });
 }
-/** DR2: the estimate plan's name for the same step; existing criteria call it. */
-export const stepA2Estimate = stepA2SingleCall;
+
 
 /** ccloop's record of one single call (contract: `ccloop-single-call-record-v1`). */
 const singleCallRecordSchema = z.object({
@@ -1566,9 +1565,9 @@ export function normalizeSingleCallErrorCode(errorCode: string | null): string |
 }
 
 /**
- * C of an estimate run (single-call estimate spec §6.3): collect as C does; once the stop is proved, check that the
+ * C of a single call (single-call estimate spec §6.3): collect as C does; once the stop is proved, check that the
  * call ccloop made is the one Orca sent (the prompt's hash against the stored envelope, controller ruling F10), then
- * settle the estimate and the run in one transaction. A call with no observed usage (aborted or failed) cannot settle
+ * settle the purpose and the run in one transaction. A call with no observed usage (aborted or failed) cannot settle
  * (run-stop-unconfirmed) and is blocked by name instead of retried every round. A stop that arrived while this step
  * was collecting wins (drafter finding F6): the settlement yields and step H closes the run next round.
  * N1 spec §5.1: written once for every purpose; the purpose's handler builds, classifies and completes.
@@ -1596,7 +1595,7 @@ export async function stepCSingleCall(deps: ExecutionDriverDeps, runId: string):
   const record = parsedRecord.data;
   // Controller ruling F10 (2026-09-28): only the prompt is compared. It is one string, byte-exact on both sides; the
   // schema's hash depends on key order, which ccloop re-sorts (localeCompare) when it stores the envelope, and a
-  // tampered schema cannot slip an invalid answer past classifyEstimateOutput's zod check anyway.
+  // tampered schema cannot slip an invalid answer past the purpose's own classifier anyway.
   if (record.promptSha256 !== createHash("sha256").update(envelope.work.prompt, "utf8").digest("hex")) {
     blockRun(deps, runId, "C", "single-call-prompt-mismatch");
     return true;
@@ -1655,8 +1654,6 @@ export async function stepCSingleCall(deps: ExecutionDriverDeps, runId: string):
   }
   return true;
 }
-/** DR2: the estimate plan's name for the same step; existing criteria call it. */
-export const stepCEstimate = stepCSingleCall;
 
 /** Issues #153/#127: the blocked reason a D14 settle records on its run (no landing, so no acceptance, so the task is blocked). */
 export const EMPTY_RESULT_REASON = "empty-result";

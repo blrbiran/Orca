@@ -78,16 +78,6 @@ orca group import plan-a
 orca group import --library pl-0123456789abcdef
 ```
 
-## `orca group estimate <group> [--estimator-profile <estimator-profile>] [--mode <mode>]`
-
-ask the estimator for budgets at the current proposal version
-
-- What it does: sends control verb `estimate`.
-- Who may: open over the socket (a flag marked human-only still needs a person token).
-- `<group>`: a group id or a unique prefix
-- `--estimator-profile <estimator-profile>`: default: the panel's estimator
-- `--mode <mode>`: strict|soft; default: the panel's
-
 ## `orca group confirm <group> [--hold] [--budget-mode <budget-mode>] [--worker-profile <worker-profile>] [--handoff-profile <handoff-profile>] [--goal-review-profile <goal-review-profile>] [--handoff-at-context-tokens <handoff-at-context-tokens>] [--accept-shortfall] [--without-full-suite]`
 
 confirm the task plan as shown now; it starts when a slot is free unless --hold
@@ -379,20 +369,6 @@ remove that wait
 - Who may: open over the socket (a flag marked human-only still needs a person token).
 - `<group>`: a group id or a unique prefix
 - `--on <on>` (required): the group that must land first
-
-## `orca group apply-estimate <group> [--dry-run]`
-
-apply the newest ready estimate's suggestions to the proposal, as the panel's "Apply all" does (a loop task's sessions are never set: R10)
-
-- What it does: runs locally.
-- Who may: open over the socket (a flag marked human-only still needs a person token).
-- `<group>`: a group id or a unique prefix
-- `--dry-run`: print the commands it would send; send nothing
-
-```
-orca group apply-estimate g1 --dry-run
-orca group apply-estimate g1
-```
 
 ## `orca group schedule <group> --cron <cron> [--token-limit <token-limit>] [--name <name>] [--disabled] [--id <id>]`
 

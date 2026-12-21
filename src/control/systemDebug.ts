@@ -186,13 +186,10 @@ export function applySystemDebugOpen(deps: SystemDebugOpenDeps, command: SystemD
       const criteriaTokens = source.kind === "criteria-review"
         ? criteriaReviewWorkTokens(contract, readOrchestrationSettings(deps.store).criteriaReviewTokens ?? CRITERIA_REVIEW_TOKEN_BUDGET) : null;
       const defaults = deps.defaults();
-      writeImportedPlan({
-        ...deps, estimatorSlot: { kind: "rejected", partial: null, code: "control-estimator-unconfigured" },
-        estimatorObservation: () => { throw new ControlError("control-estimator-unconfigured"); },
-      }, {
+      writeImportedPlan(deps, {
         groupId, repoId, planId, plan, actorId: context.rawCommand.actorId, commandId: context.rawCommand.commandId,
         estimatorProfileId: defaults?.estimatorProfileId ?? null, estimatorProfileHash: defaults?.estimatorProfileHash ?? null, estimateMode: defaults?.estimateMode ?? "strict",
-      }, null, { estimate: "deferred", ...(review === undefined
+      }, null, { ...(review === undefined
         ? criteriaTokens === null ? {} : { stripped: { workTokens: criteriaTokens } }
         : { stripped: { workTokens: review.budgetTokens } }) });
       writeCanonicalRecord(deps.store, groupId, inputHash, inputJson);

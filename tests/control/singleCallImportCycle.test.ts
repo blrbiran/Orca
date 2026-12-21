@@ -28,8 +28,9 @@ function reachable(start: string): Set<string> {
 describe("single-call purposes import graph", () => {
   it("does not reach webService.ts, which imports singleCallPurposes.ts", () => {
     const closure = reachable(resolve(root, "control/singleCallPurposes.ts"));
-    // Positive control: the walk does follow imports (the settlement module is reached).
-    expect(closure.has(resolve(root, "control/estimateSettlement.ts"))).toBe(true);
+    // Positive control: the walk does follow imports (the requirement calls' module is reached; the estimate settlement
+    // module this named was deleted with the estimate step, spec 2026-12-21 D1).
+    expect(closure.has(resolve(root, "control/requirementCalls.ts"))).toBe(true);
     expect(closure.has(resolve(root, "control/webService.ts"))).toBe(false);
   });
 });

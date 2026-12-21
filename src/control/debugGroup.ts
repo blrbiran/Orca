@@ -214,8 +214,8 @@ function success(context: WebCommandContext, groupId: string, correctionId: stri
 
 /**
  * Every read happens before the transaction (plan Task 6 Step 3); a refusal found there is booked through the
- * `expand: () => { throw error }` pattern (webService.ts createEstimate). Inside it: the target again, then the plan
- * import with no estimate (Task 5), the frozen input as a canonical record, and the mark, in one update.
+ * `expand: () => { throw error }` pattern (planImport.ts persistPreparationFailure). Inside it: the target again, then
+ * the plan import (Task 5), the frozen input as a canonical record, and the mark, in one update.
  */
 export async function applyCorrectionDebugOpen(deps: DebugOpenDeps, command: CorrectionDebugOpenCommand): Promise<WebCommandResult> {
   const replay = preflightWebCommand<WebCommandResult>(deps.store, command); if (replay) return replay.body;
@@ -246,13 +246,10 @@ export async function applyCorrectionDebugOpen(deps: DebugOpenDeps, command: Cor
       const planId = debugPlanId(groupId);
       const plan = normalizeControlPlan({ ...buildDebugPlanSource(input, { repoPath, existingTestDirs: prepared.existingTestDirs, agent: prepared.agent, checks: prepared.checks }), repoId, planId });
       const defaults = deps.defaults();
-      writeImportedPlan({
-        ...deps, estimatorSlot: { kind: "rejected", partial: null, code: "control-estimator-unconfigured" },
-        estimatorObservation: () => { throw new ControlError("control-estimator-unconfigured"); },
-      }, {
+      writeImportedPlan(deps, {
         groupId, repoId, planId, plan, actorId: context.rawCommand.actorId, commandId: context.rawCommand.commandId,
         estimatorProfileId: defaults?.estimatorProfileId ?? null, estimatorProfileHash: defaults?.estimatorProfileHash ?? null, estimateMode: defaults?.estimateMode ?? "strict",
-      }, null, { estimate: "deferred" });
+      }, null);
       writeCanonicalRecord(deps.store, groupId, inputHash, inputJson);
       const mark: DebugMark = {
         correctionId, ordinal: groupId === baseId(correctionId) ? 1 : Number(groupId.slice(baseId(correctionId).length + 1)),

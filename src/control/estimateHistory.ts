@@ -4,7 +4,9 @@ import { groupRepoIdOf } from "./usageLedger.js";
 /**
  * Tester #173 / #224 / #266 (follow-up L; human, round K: "at confirm, use the median actual spend of this repo's past
  * tasks as a reference, computed by code, and show the estimate/history ratio"). Before confirmation it is information
- * only. Confirmation reads it once: an expectation-model group freezes it as `costReference` (spec
+ * only (spec 2026-12-21-retire-estimate-history-forecast-design.md D4: the editable proposal's preview reference and
+ * the import's forecast; the estimate ratio left with the estimate). Confirmation reads it once: an expectation-model
+ * group freezes it as `costReference` (spec
  * 2026-12-21-task-cost-reference-design.md D1, #718; it replaced #224/#266's `expectationFloorTokens`), which a task's
  * expectation and the cost outlier rule read. No limit or refusal reads history.
  *
@@ -100,22 +102,4 @@ export function costReferenceOf(group: unknown): CostReference | null {
 export function medianOf(values: readonly number[]): number {
   const sorted = [...values].sort((a, b) => a - b), mid = Math.floor(sorted.length / 2);
   return sorted.length % 2 === 1 ? sorted[mid]! : Math.round((sorted[mid - 1]! + sorted[mid]!) / 2);
-}
-
-/** estimate / median to two significant digits (a 75x gap is 0.013, not 0.0); null when the median is 0. */
-export function historyRatio(estimateTokens: number, medianTokens: number): number | null {
-  return medianTokens <= 0 ? null : Number((estimateTokens / medianTokens).toPrecision(2));
-}
-
-/** The group view's `estimateHistory`: the history, and each task's estimate (null when none is ready) as a multiple of it. */
-export interface EstimateHistoryView extends Omit<RepoTaskHistory, "medianMs" | "meanTokens"> {
-  minimumSample: number;
-  tasks: Array<{ taskId: string; estimateTokens: number | null; ratio: number | null }>;
-}
-export function estimateHistoryView(history: RepoTaskHistory, taskIds: readonly string[],
-  estimate: { output: { tasks: ReadonlyArray<{ taskId: string; work: { tokens: number } }> } | null } | null): EstimateHistoryView {
-  return { medianTokens: history.medianTokens, sampleCount: history.sampleCount, minimumSample: HISTORY_MIN_SAMPLE, tasks: taskIds.map((taskId) => {
-    const estimateTokens = estimate?.output?.tasks.find((task) => task.taskId === taskId)?.work.tokens ?? null;
-    return { taskId, estimateTokens, ratio: estimateTokens === null || history.medianTokens === null ? null : historyRatio(estimateTokens, history.medianTokens) };
-  }) };
 }

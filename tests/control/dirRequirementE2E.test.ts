@@ -4,7 +4,7 @@
  * execution driver and the pinned ccloop build (ORCA_CCLOOP_BIN) with ccloop's CLI-level fakes (fake claude answers the
  * single calls from a queue; fake codex in mode `reported` writes answer.txt and reports one decision) -- with the
  * folder's vault as the target repository:
- * - open → two clarify rounds → consensus → split → accept → export → estimate → confirm → the automatic start;
+ * - open → two clarify rounds → consensus → split → accept → export → confirm → the automatic start;
  * - both tasks land on the vault's `orca/<g>`, and every landing records its new tip as `placement.landedTip` in the
  *   write that records it (observed at each landing's crash point: the value before is the previous landing's tip);
  * - the placement pass then writes the landed work into the folder: answer.txt, and none of Orca's own paths (no
@@ -36,7 +36,7 @@ import type { CrashPoint } from "../../src/control/driverCore.js";
 import { integratePendingGroups } from "../../src/control/integrationPass.js";
 import { ledgerSources } from "../../src/control/ledgerAtRef.js";
 import { normalizeControlPlan } from "../../src/control/planImport.js";
-import { readArchivedPlan, readBudgetProposal, readEstimateRecord } from "../../src/control/queries.js";
+import { readArchivedPlan, readBudgetProposal } from "../../src/control/queries.js";
 // human 2026-12-01 session eea3b4cf: 这次批准改写所有必要的判据 -- tester #548: a single-directory round is sent clarify v5
 // and a new split call instruction v10, so the fake claude queue matches those heads (still: it answers the calls Orca sends).
 // Ruling: human approved rewriting necessary criteria (Orca session 74135111, 2026-12-03)
@@ -84,17 +84,13 @@ const OWN_LEDGER = `${JSON.stringify({ ev: "decision", id: "own-folder-decision-
  */
 const PARALLEL_SPLIT = { ...VALID_SPLIT, tasks: VALID_SPLIT.tasks.map((task) => ({ ...task, dependsOn: [] })), notes: "Two independent tasks." };
 const LOCAL = { delivery: "local", trigger: "task", method: "merge", target: "main" } as const;
-const estimateFor = (planHash: string) => ({ schema: "budget-estimate-v1", planHash, groupRationale: "two small tasks",
-  goalReviewReserve: { tokens: 50_000, activeMs: 60_000, attempts: 1, sessions: 1 },
-  tasks: ["exporter", "images"].map((taskId) => ({ taskId, complexity: "S", confidence: "high", work: { tokens: 180_000, activeMs: 200_000, attempts: 1, sessions: 1 },
-    handoff: { tokens: 10_000, activeMs: 30_000, attempts: 0, sessions: 0 }, rationale: "one new file", assumptions: ["the file does not exist yet"] })) });
 const answerAll = (runtime: ControlRuntime, roundNo: number, commandId: string) => {
   const result = readRound(runtime.store, "g", roundNo).result!;
   return runtime.service.answerRequirement(raw(runtime, commandId, "requirement-answer", { roundNo,
     answers: result.questions.map((q) => ({ id: q.id, kind: "recommended" })), glossaryDecisions: result.glossary.map((e) => ({ id: e.id, accept: true })), adrDecisions: result.adrs.map((a) => ({ id: a.id, accept: true })) }));
 };
 /**
- * As requirementE2E.test.ts: the plan hash the accept will archive, so the estimate's queued answer can echo it.
+ * As requirementE2E.test.ts: the plan hash the accept will archive.
  * Ruling (2026-11-12, tester follow-up G): #268 / ruling §5.2.5 -- the accept makes each of the draft's implicit
  * (write-set) edges a dependency of its later task, so the archived plan is the draft's plus those edges.
  */
@@ -209,22 +205,18 @@ describe.skipIf(!realBinary)("a requirement on a dir project, end to end against
       expect(runtime.service.requirementConsensus(raw(runtime, "consensus", "requirement-consensus", { roundNo: 2 }))).toMatchObject({ result: { draftNo: 1 } });
       await until(() => { try { return readDraft(runtime.store, "g", 1).state === "awaiting-review"; } catch { return false; } }, 90_000, "draft 1", 50);
       const planHash = planHashOfDraft(runtime, 1);
-      writeFileSync(w.claudeScriptPath, JSON.stringify({ "single-call-queue": [...queue, { match: "budget-estimate-request-v1", output: estimateFor(planHash) }] }));
+      writeFileSync(w.claudeScriptPath, JSON.stringify({ "single-call-queue": [...queue] }));
       const accepted = await runtime.service.acceptRequirementDraft(raw(runtime, "accept", "requirement-draft-accept", { draftNo: 1, draftHash: readDraft(runtime.store, "g", 1).draftHash! }));
-      // Ruling (session 3cfc2e73 R3): 「这次批准改写所有必要的判据。」 The requirement has no token limit, so its accept queues no
-      // estimate (spec 2026-11-05 §3.3); the estimate this flow runs is the one the person asks for with `orca group estimate`.
-      expect(accepted).toMatchObject({ result: { kind: "requirement-draft-accepted", estimateId: null, estimateState: "none" } });
-      const created = await runtime.service.createEstimate(raw(runtime, "estimate", "estimate", { proposalVersion: readBudgetProposal(runtime.store, "g").proposalVersion,
-        estimatorProfileId: "all", estimatorProfileHash: runtime.router.list()[0]!.profileHash, estimateMode: "soft" }));
-      expect(created).toMatchObject({ result: { kind: "estimate-created", estimateState: "queued" } });
+      // Spec 2026-12-21-retire-estimate-history-forecast-design.md D1 (「这一轮批准改写所有必要的判据」): an accept queues no
+      // estimate, and there is no estimate step to ask for; the flow goes on to the export.
+      expect(accepted).toMatchObject({ result: { kind: "requirement-draft-accepted" } });
       expect(readArchivedPlan(runtime.store, "g").planHash).toBe(planHash);
       // Ruling (2026-11-12, tester follow-up G): ruling §5.2.5 -- the split declared the two tasks independent, but both
       // write answer.txt, so the accepted plan orders them (the implicit edge exporter -> images) and they run serially.
       expect(readArchivedPlan(runtime.store, "g").plan.tasks.map((task) => [task.taskId, task.dependencyTaskIds])).toEqual([["exporter", []], ["images", ["exporter"]]]);
       // §7: no integration record, though the repo id's default is local.
       expect(Object.hasOwn(bodyOf(runtime.store), "integration")).toBe(false);
-      const estimateId = (created as { result: { estimateId: string } }).result.estimateId;
-      await until(() => readEstimateRecord(runtime.store, "g", estimateId).state === "ready" && readRequirementGroup(runtime.store, "g").requirement.export.state === "done", 120_000, "the estimate and the export", 50);
+      await until(() => readRequirementGroup(runtime.store, "g").requirement.export.state === "done", 120_000, "the export", 50);
       const documentCommit = readRequirementGroup(runtime.store, "g").requirement.export.commit!;
       expect(g(vault, "rev-parse", "refs/heads/orca/g")).toBe(documentCommit);
       expect(readPlacement(bodyOf(runtime.store).placement)).toMatchObject({ landedTip: documentCommit });

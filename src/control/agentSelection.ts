@@ -100,19 +100,6 @@ export function slotLayers(slot: Slot, prefs: OperatorPreferences, group: GroupA
   ];
 }
 
-/** Bind the concrete layer sources that produced an estimator selection across an asynchronous probe. */
-export function estimatorLayerAuthority(prefs: OperatorPreferences, group: GroupAgentOverrides, planGroup?: PartialSelection): string {
-  const roleConcrete = Object.values(prefs.estimator ?? {}).some(value => value !== undefined);
-  const primaryLayers = roleConcrete ? null : slotLayers("worker", prefs, group, undefined, { group: planGroup });
-  const estimatorLayers = slotLayers("estimator", prefs, group, undefined, { group: planGroup });
-  let selected: ReturnType<typeof resolveSelection> | { code: "agent-unselected" };
-  try { selected = resolveSelection(estimatorLayers, prefs.perAgent); }
-  catch (error) {
-    if (!(error instanceof ControlError) || error.code !== "agent-unselected") throw error;
-    selected = { code: "agent-unselected" };
-  }
-  return sha256Canonical({ primaryLayers, estimatorLayers, selected });
-}
 
 /** #246: whether a requirement's estimator slot, with no agent picked, has no layer naming an agent (agent-unselected). */
 export function estimatorAgentUnselected(prefs: OperatorPreferences): boolean {

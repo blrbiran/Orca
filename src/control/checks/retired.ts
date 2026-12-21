@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { idSchema } from "../schema.js";
 import { commandSuccessObjectSchema, commandSuccessSchema } from "../webProtocol.js";
 
 /**
@@ -15,5 +16,21 @@ const retiredSuccessSchema = commandSuccessObjectSchema.extend({
   projectionSeq: z.null(),
 }).strict();
 
+/**
+ * Spec 2026-12-21-retire-estimate-history-forecast-design.md D1: the group-scoped verbs removed with the estimate step --
+ * `estimate` (`orca group estimate`). Its stored answer named the estimate it created; nothing writes either any more.
+ */
+export const RETIRED_GROUP_VERBS = ["estimate"] as const;
+const safeCount = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+const retiredGroupSuccessSchema = commandSuccessObjectSchema.extend({
+  verb: z.enum(RETIRED_GROUP_VERBS),
+  commandRevision: safeCount,
+  projectionSeq: safeCount,
+  result: z.object({
+    kind: z.literal("estimate-created"), estimateId: idSchema, estimateVersion: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    estimateState: z.enum(["queued", "blocked-capability", "input-too-large"]), reasonCode: z.string().min(1).nullable(), wakeId: z.string().min(1).nullable(),
+  }).strict(),
+}).strict();
+
 /** The read side of a stored success body: today's schema, else a retired verb's. */
-export const storedCommandSuccessSchema = z.union([commandSuccessSchema, retiredSuccessSchema]);
+export const storedCommandSuccessSchema = z.union([commandSuccessSchema, retiredSuccessSchema, retiredGroupSuccessSchema]);

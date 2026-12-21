@@ -30,11 +30,13 @@ import { fixtureGit, seedBaseRepo } from "./gitTemplate.js";
 import { profileSnapshot } from "./web.js";
 
 /** N1 plan Task 6: one queued model answer per single call, in order; `purpose` is checked against the prompt's first line. */
-/** `output` may be a function of the prompt (an estimate's answer must echo the plan hash its request carries). */
+/** `output` may be a function of the prompt. */
 export interface QueuedAnswer {
-  purpose: "clarify" | "split" | "estimate"; output: unknown; outcome?: "complete" | "failed" | "aborted"; tokens?: number | null; errorCode?: string | null;
+  purpose: "clarify" | "split"; output: unknown; outcome?: "complete" | "failed" | "aborted"; tokens?: number | null; errorCode?: string | null;
   /** Spec 2026-10-27 single-call unknown usage C2/O1: keys added to ccloop's record as given (the lower bound, or a key it never writes). */
   recordExtra?: Record<string, unknown>;
+  /** Spec 2026-10-15 §6.2: the usage event's per-model breakdown (absent: none). */
+  byModel?: Array<{ model: string; input: number; output: number; cacheRead: number; cacheWrite: number }>;
 }
 // A multi-dir group's split prompt has the multi instruction's head; a single-repository group's has V1's (M5).
 // Ruling: 「这次批准改写所有必要的判据」 (human, Orca session 2026-11-18): #341 L1 added a rule to the clarify instruction, so its head is version 4 (was 3).
@@ -51,8 +53,7 @@ const HEADS = { clarify: ["Orca requirement clarification, instruction version 4
   // Ruling: human 「这次批准改写所有必要的判据」 (Orca session, 2026-11-23): split instruction v9 (tester #385) adds the
   // optional deliveryGraph; v5-v8 and multi v5/v6 stay known.
   // human 2026-12-02 (controller, session b1bc857e), spec 2026-12-02-multi-dir-delivery-order-design.md Revision 1 R1.2: multi split v7 (a task's `unit`); multi v5/v6 stay known.
-  split: ["Orca requirement split, instruction version 5.", "Orca requirement split, instruction version 6.", "Orca requirement split, instruction version 7.", "Orca requirement split, instruction version 8.", "Orca requirement split, instruction version 9.", "Orca requirement split, instruction version 10.", "Orca requirement split (several directories), instruction version 5.", "Orca requirement split (several directories), instruction version 6.", "Orca requirement split (several directories), instruction version 7."],
-  estimate: ["You are estimating the budget"] } as const;
+  split: ["Orca requirement split, instruction version 5.", "Orca requirement split, instruction version 6.", "Orca requirement split, instruction version 7.", "Orca requirement split, instruction version 8.", "Orca requirement split, instruction version 9.", "Orca requirement split, instruction version 10.", "Orca requirement split (several directories), instruction version 5.", "Orca requirement split (several directories), instruction version 6.", "Orca requirement split (several directories), instruction version 7."] } as const;
 const sha = (bytes: Buffer): string => createHash("sha256").update(bytes).digest("hex");
 
 function queuedPort(answers: QueuedAnswer[], stoppable: boolean) {
@@ -98,7 +99,8 @@ function queuedPort(answers: QueuedAnswer[], stoppable: boolean) {
       const outcome = stoppable && requested ? "aborted" : answer.outcome ?? "complete";
       const tokens = answer.tokens === undefined ? 777 : answer.tokens;
       const events = [{ runId: claim.runId, generation: claim.generation, eventSeq: 1, bucket: "work" as const,
-        cumulative: tokens === null ? null : { tokens, activeMs: 5, attempts: 1, sessions: 1 }, source: put(`usage-${claim.runId}-1`, Buffer.from(`usage ${claim.runId}`)) }];
+        cumulative: tokens === null ? null : { tokens, activeMs: 5, attempts: 1, sessions: 1 }, source: put(`usage-${claim.runId}-1`, Buffer.from(`usage ${claim.runId}`)),
+        ...(answer.byModel === undefined ? {} : { byModel: answer.byModel }) }];
       if (stoppable && !requested) return { events, candidate: null, terminal: null };
       const output = typeof answer.output === "function" ? (answer.output as (prompt: string) => unknown)(work.prompt) : answer.output;
       const outputRef = outcome === "complete" ? put(`output-${claim.runId}`, canonicalBytes(output)) : null;

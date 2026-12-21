@@ -17,17 +17,17 @@ export type { Amount, WorkKind };
 import type {
   AcceptanceEvidenceV1, AcceptanceFailureIdentityV1, AcceptanceIdentityComparisonV1, AcceptanceTestChangesV1,
   ActivityEntryV1, AgentInstallationV1, AgentModelsViewV1, AgentPreferencesViewV1, AgentSelectionPreviewV1,
-  AgentSelectionV1, AgentSlotV1, AgentsViewV1, AgentVersionRefreshV1, AllocationViewV1, AllowanceRequestKindV1,
-  AllowRequestV1, AmountDimensionV1, AmountProvenanceV1, BudgetEstimateV1, CapabilityViewV1, CapStatusV1,
+  AgentSelectionV1, AgentSlotV1, AgentsViewV1, AgentVersionRefreshV1, AllocationViewV1 as ServerAllocationViewV1, AllowanceRequestKindV1,
+  AllowRequestV1, AmountDimensionV1, AmountProvenanceV1, CapabilityViewV1, CapStatusV1,
   CheckpointViewV1, CheckRunCommandV1, ClearSpendCapPayloadV1, CommandEnvelopeV1, CommandErrorV1, CommandLookupV1,
   CommandSuccessV1, CommandTargetV1, ConfirmPayload as ConfirmPayloadV1, ContextWindowV1, ContinuationSelectionV1,
   ContinueTaskPayload as ContinueTaskPayloadV1, ControlConfigV1, ControlSummaryV1, CorrectionClosePayloadV1,
   CorrectionDebugOpenPayloadV1, CriterionAmendmentV1, DebugClosingV1, DebugInputPieceV1, DecisionFlagV1,
-  DecisionImportanceV1, DecisionWhereV1, DraftViewV1, EstimateHistoryV1, ReestimatePayload as EstimatePayloadV1,
-  EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1, FrozenSlotV1, GroupAcceptanceV1, GroupAgentOverridesV1,
+  DecisionImportanceV1, DecisionWhereV1, DraftViewV1,
+  EvidenceManifestV1, FieldProvenanceV1, FrozenSlotV1, GroupAcceptanceV1, GroupAgentOverridesV1,
   GroupAllowanceV1, GroupCriteriaReviewV1, GroupDecisionsViewV1, GroupEscalationV1, GroupIntegrationViewV1,
   GroupMultiDirV1, GroupOrchestrationV1, GroupPlacementV1, GroupResultsV1, GroupSummaryV1, GroupSystemDebugV1,
-  GroupViewV1, HandoffFileStateV1, HandoffRequestViewV1, HandoffStopPayload as HandoffStopPayloadV1,
+  GroupViewV1 as ServerGroupViewV1, HandoffFileStateV1, HandoffRequestViewV1, HandoffStopPayload as HandoffStopPayloadV1,
   ImportPlanPayload as ImportPlanPayloadV1, IntegrationSchemeV1, IntermittentCheckV1, KnownRedAtBaseV1,
   LandingWatchV1, LiveNoteViewV1, LoopInputsV1, LoopPlanIdV1, LoopPlanViewV1, LoopSkillsV1, NoChangeCompletionV1,
   OperatorPreferencesV1, OrchestrationViewV1, OverviewDestinationV1, OverviewIssueV1, OverviewStepV1, OverviewV1,
@@ -54,16 +54,16 @@ import type {
 export type {
   AcceptanceEvidenceV1, AcceptanceFailureIdentityV1, AcceptanceIdentityComparisonV1, AcceptanceTestChangesV1,
   ActivityEntryV1, AgentInstallationV1, AgentModelsViewV1, AgentPreferencesViewV1, AgentSelectionPreviewV1,
-  AgentSelectionV1, AgentSlotV1, AgentsViewV1, AgentVersionRefreshV1, AllocationViewV1, AllowanceRequestKindV1,
-  AllowRequestV1, AmountDimensionV1, AmountProvenanceV1, BudgetEstimateV1, CapabilityViewV1, CapStatusV1,
+  AgentSelectionV1, AgentSlotV1, AgentsViewV1, AgentVersionRefreshV1, AllowanceRequestKindV1,
+  AllowRequestV1, AmountDimensionV1, AmountProvenanceV1, CapabilityViewV1, CapStatusV1,
   CheckpointViewV1, CheckRunCommandV1, ClearSpendCapPayloadV1, CommandEnvelopeV1, CommandErrorV1, CommandLookupV1,
   CommandSuccessV1, CommandTargetV1, ConfirmPayloadV1, ContextWindowV1, ContinuationSelectionV1,
   ContinueTaskPayloadV1, ControlConfigV1, ControlSummaryV1, CorrectionClosePayloadV1, CorrectionDebugOpenPayloadV1,
   CriterionAmendmentV1, DebugClosingV1, DebugInputPieceV1, DecisionFlagV1, DecisionImportanceV1, DecisionWhereV1,
-  DraftViewV1, EstimateHistoryV1, EstimatePayloadV1, EstimateViewV1, EvidenceManifestV1, FieldProvenanceV1,
+  DraftViewV1, EvidenceManifestV1, FieldProvenanceV1,
   FrozenSlotV1, GroupAcceptanceV1, GroupAgentOverridesV1, GroupAllowanceV1, GroupCriteriaReviewV1,
   GroupDecisionsViewV1, GroupEscalationV1, GroupIntegrationViewV1, GroupMultiDirV1, GroupOrchestrationV1,
-  GroupPlacementV1, GroupResultsV1, GroupSummaryV1, GroupSystemDebugV1, GroupViewV1, HandoffFileStateV1,
+  GroupPlacementV1, GroupResultsV1, GroupSummaryV1, GroupSystemDebugV1, HandoffFileStateV1,
   HandoffRequestViewV1, HandoffStopPayloadV1, ImportPlanPayloadV1, IntegrationSchemeV1, IntermittentCheckV1,
   KnownRedAtBaseV1, LandingWatchV1, LiveNoteViewV1, LoopInputsV1, LoopPlanIdV1, LoopPlanViewV1, LoopSkillsV1,
   NoChangeCompletionV1, OperatorPreferencesV1, OrchestrationViewV1, OverviewDestinationV1, OverviewIssueV1,
@@ -81,6 +81,40 @@ export type {
   SetUsageCalendarPayloadV1, SlotOutcomeV1, SpendCapBlockV1, SpendPeriodV1, SuiteCountBaselineV1,
   TaskHandoffContentV1, TaskHandoffViewV1, UsageModelEntryV1, UsageViewV1, WorkItemProgressV1, WorkItemViewV1,
 };
+/*
+ * DEPRECATED SHIM, removed by the Web half of the estimate retirement (plan 2026-12-21-retire-estimate-history-forecast
+ * Phase 2 item 5, "2b"): the server no longer has an estimate step (spec D1), so it sends no `estimates`, no
+ * `estimateHistory`, no `estimatorInstruction` and no `estimate` allocation, and serves no `estimate` command. The Web's
+ * estimate UI still names these shapes; they are declared here until 2b deletes that UI. `estimates` is filled with an
+ * empty list where the group view is fetched (controlApi.ts fetchControlGroup), so that UI renders nothing.
+ */
+/** @deprecated see the shim note above. */
+export type BudgetEstimateV1 = {
+  schema: "budget-estimate-v1"; planHash: string; goalReviewReserve: Amount; groupRationale: string;
+  tasks: Array<{ taskId: string; complexity: "S" | "M" | "L" | "XL"; confidence: "low" | "medium" | "high"; work: Amount; handoff: Amount; rationale: string; assumptions: string[] }>;
+};
+/** @deprecated see the shim note above. */
+export type EstimateViewV1 = {
+  estimateId: string; estimateVersion: number;
+  state: "queued" | "running" | "start-unknown" | "ready" | "failed" | "interrupted" | "blocked-capability" | "input-too-large" | "withdrawn";
+  profile: ProfileBindingV1 | null; mode: "strict" | "soft"; requestHash: string | null; outputHash: string | null; output: BudgetEstimateV1 | null;
+  reasonCode: string | null; compatibilityReasonCodes?: string[]; proposalVersion?: number; repairs?: string[];
+  origin?: { kind: "auto-retry"; of: string; problems: string[] }; retriedAs?: string; retrySkipped?: string; stale?: boolean;
+};
+/** @deprecated see the shim note above. */
+export type EstimatePayloadV1 = { proposalVersion: number; estimatorProfileId: string; estimatorProfileHash: string; estimateMode: "strict" | "soft" };
+/** @deprecated see the shim note above. */
+export type EstimateHistoryV1 = { medianTokens: number | null; sampleCount: number; minimumSample: number; tasks: Array<{ taskId: string; estimateTokens: number | null; ratio: number | null }> };
+/** @deprecated `estimate` is the shim's (see above); the server's allocations are task, goal-review and reserve only. */
+export type AllocationViewV1 = Omit<ServerAllocationViewV1, "ownerKind"> & { ownerKind: ServerAllocationViewV1["ownerKind"] | "estimate" };
+/** The server's group view, with the shim's deprecated estimate fields (see above), always absent from a server answer. */
+export type GroupViewV1 = Omit<ServerGroupViewV1, "allocations"> & {
+  allocations: AllocationViewV1[];
+  /** @deprecated always [] (controlApi.ts fetchControlGroup) */ estimates: EstimateViewV1[];
+  /** @deprecated */ estimateHistory?: EstimateHistoryV1;
+  /** @deprecated */ estimatorInstruction?: { used: number; newest: number };
+};
+
 import type { OperatorNote as OperatorNoteV1 } from "../../src/control/schema.js";
 export type { OperatorNoteV1 };
 import type {

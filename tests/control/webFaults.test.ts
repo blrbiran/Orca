@@ -39,12 +39,6 @@ function commitFault() {
 const count = (store: ControlStore, table: string, where = "") =>
   Number(store.db.prepare(`SELECT COUNT(*) AS n FROM ${table}${where === "" ? "" : ` WHERE ${where}`}`).get()!.n);
 
-const estimateOutput = (planHash: string) => ({
-  schema: "budget-estimate-v1", planHash,
-  tasks: [{ taskId: "a", complexity: "M" as const, confidence: "high" as const, work: { tokens: 100, activeMs: 100, attempts: 1, sessions: 1 }, handoff: { tokens: 0, activeMs: 100, attempts: 0, sessions: 0 }, rationale: "small", assumptions: ["clean tree"] }],
-  goalReviewReserve: { tokens: 100, activeMs: 100, attempts: 1, sessions: 1 }, groupRationale: "small",
-});
-
 const proposalBody = (store: ControlStore): Record<string, unknown> =>
   JSON.parse(String(store.db.prepare("SELECT body FROM budget_proposals WHERE group_id=?").get("g")!.body)) as Record<string, unknown>;
 
@@ -79,64 +73,19 @@ describe("commit boundaries (task 10 step 3)", () => {
     try {
       const fault = commitFault();
       const command = h.rawCommand("crash-import", 0, "import-plan", { kind: "group", groupId: "g2" }, { groupId: "g2", repoId: "repo", planId: "plan" }) as Extract<RawAuthorityCommandV1, { verb: "import-plan" }>;
-      // Single-call estimate spec §4.4: the injected observation carries ccloop's resolution, which answers singleCallExecution "v1", so this estimate queues exactly as before the single-call gate.
-      const deps = { ...h.deps, beforeCommit: fault.hook, estimatorObservation: () => ({ profile: h.frozen, observed: h.frozen.snapshot.profile.capabilities, probeFailureCode: null, resolution: fixtureResolutionFor(h.frozen.snapshot.profile.capabilities) }) };
-      // Ruling (session 3cfc2e73 R3): 「这次批准改写所有必要的判据。」 A planId import queues no estimate (spec 2026-11-05
-      // §3.3); this criterion pins that the import-time estimate and its wake commit with the group or not at all, so it
-      // asks for the estimate a limited group gets, in-process (`estimate: "preflight"`).
+      const deps = { ...h.deps, beforeCommit: fault.hook };
       fault.arm();
-      expect(() => importControlPlan(deps, command, { estimate: "preflight" })).toThrow("fault-before-commit");
-      // Half an import is not a state the ledger may hold: no group, no estimate, no command record.
+      expect(() => importControlPlan(deps, command)).toThrow("fault-before-commit");
+      // Half an import is not a state the ledger may hold: no group, no work item, no command record.
       expect(count(h.store, "groups", "id='g2'")).toBe(0);
-      expect(count(h.store, "estimates", "group_id='g2'")).toBe(0);
+      expect(count(h.store, "work_items", "group_id='g2'")).toBe(0);
       expect(count(h.store, "commands", "id='crash-import'")).toBe(0);
 
       fault.clear();
-      const imported = importControlPlan(deps, command, { estimate: "preflight" });
+      const imported = importControlPlan(deps, command);
       expect("error" in imported ? JSON.stringify(imported.error) : imported.result.kind).toBe("imported");
       expect(count(h.store, "groups", "id='g2'")).toBe(1);
-      expect(count(h.store, "estimates", "group_id='g2'")).toBe(1);
-      expect(count(h.store, "scheduler_wakes", "group_id='g2' AND delivered=0")).toBe(1);
-    } finally { await h.dispose(); }
-  });
-
-  it("leaves a queued estimate durable before its wake is delivered, and claiming it twice books one run", async () => {
-    const h = await webFixture();
-    try {
-      const service = new WebControlService(h.deps);
-      // The answer to the request was already lost at this point: the request is durable, nothing ran.
-      expect(count(h.store, "scheduler_wakes", "kind='budget-estimate' AND delivered=0")).toBe(1);
-      expect(count(h.store, "runs")).toBe(0);
-      const run = await service.claimEstimate("g", h.estimateId);
-      expect(run).toMatchObject({ phase: "estimate", state: "starting" });
-      expect(await service.claimEstimate("g", h.estimateId)).toEqual(run);
-      expect(count(h.store, "runs")).toBe(1);
-      expect(count(h.store, "outbox", "kind='estimate-claim'")).toBe(1);
-      expect(count(h.store, "scheduler_wakes", "kind='budget-estimate'")).toBe(1);
-    } finally { await h.dispose(); }
-  });
-
-  it("refuses a non-V1 estimate answer before anything is published, then publishes the valid one once", async () => {
-    const h = await webFixture();
-    try {
-      const service = new WebControlService(h.deps);
-      const run = await service.claimEstimate("g", h.estimateId);
-      const before = readBudgetProposal(h.store, "g");
-      const state = () => String(JSON.parse(String(h.store.db.prepare("SELECT body FROM estimates WHERE group_id=? AND id=?").get("g", h.estimateId)!.body)).state);
-      expect(() => service.completeEstimate("g", h.estimateId, { schema: "budget-estimate-v1" })).toThrow();
-      expect(readBudgetProposal(h.store, "g")).toEqual(before);
-      expect(state()).toBe("running");
-
-      // The scheduler's verified terminal boundary is what makes an answer acceptable at all.
-      const row = JSON.parse(String(h.store.db.prepare("SELECT body FROM runs WHERE id=?").get(run!.runId)!.body));
-      row.state = "settled-restartable";
-      h.store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify(row), run!.runId);
-      const output = estimateOutput(readArchivedPlan(h.store, "g").planHash);
-      service.completeEstimate("g", h.estimateId, output);
-      expect(state()).toBe("ready");
-      const revision = Number(h.store.db.prepare("SELECT revision FROM groups WHERE id='g'").get()!.revision);
-      service.completeEstimate("g", h.estimateId, output);
-      expect(Number(h.store.db.prepare("SELECT revision FROM groups WHERE id='g'").get()!.revision)).toBe(revision);
+      expect(count(h.store, "work_items", "group_id='g2'")).toBe(1);
     } finally { await h.dispose(); }
   });
 
@@ -255,9 +204,7 @@ describe("commit boundaries (task 10 step 3)", () => {
   it("applies a cross-group shutdown to every group or to none, and an epoch replays it once", async () => {
     const { h, deps } = await claimed();
     try {
-      // Single-call estimate spec §4.4: the injected observation carries ccloop's resolution, which answers singleCallExecution "v1", so this estimate queues exactly as before the single-call gate.
-      const imports = { ...h.deps, estimatorObservation: () => ({ profile: h.frozen, observed: h.frozen.snapshot.profile.capabilities, probeFailureCode: null, resolution: fixtureResolutionFor(h.frozen.snapshot.profile.capabilities) }) };
-      const second = importControlPlan(imports, h.rawCommand("shutdown-second", 0, "import-plan", { kind: "group", groupId: "g2" }, { groupId: "g2", repoId: "repo", planId: "plan" }) as Extract<RawAuthorityCommandV1, { verb: "import-plan" }>);
+      const second = importControlPlan(h.deps, h.rawCommand("shutdown-second", 0, "import-plan", { kind: "group", groupId: "g2" }, { groupId: "g2", repoId: "repo", planId: "plan" }) as Extract<RawAuthorityCommandV1, { verb: "import-plan" }>);
       expect("error" in second ? JSON.stringify(second.error) : second.result.kind).toBe("imported");
       const epoch = "epoch-crash";
       const fault = commitFault();

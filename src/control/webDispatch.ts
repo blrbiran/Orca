@@ -34,7 +34,7 @@ import type { OperatorNote } from "./schema.js";
 import { expectationModelApplies } from "./expectationModel.js";
 import { claimCeiling, syncCeilingReserve, WATCH_ONLY_CEILING_TOKENS, type LiveCeilingCause } from "./liveCeiling.js";
 
-export type Phase = "estimate" | "work" | "handoff" | "single-call";
+export type Phase = "work" | "handoff" | "single-call";
 export type StartCommand = Extract<RawAuthorityCommandV1, { verb: "start" }>;
 /** `now` dates the spend caps' periods at a claim (accounts spec §6.3.1); the service's clock type, the wall clock unless given. */
 /**
@@ -192,9 +192,6 @@ export async function scheduleStart(deps: WebDispatchDeps, command: StartCommand
         if (group.graphVersion !== snapshot.graphVersion) throw new ControlError("plan-version-conflict");
         if (store.dispatchBlocked || (group as unknown as { ledger?: { usageUnknown?: boolean } }).ledger?.usageUnknown) throw new ControlError("recovery-blocked");
         if (store.db.prepare("SELECT group_id FROM stop_intents WHERE group_id=?").get(groupId)) throw new ControlError("stop-mode-conflict");
-        for (const row of store.db.prepare("SELECT state FROM estimates WHERE group_id=?").all(groupId)) {
-          if (["running", "start-unknown"].includes(String(row.state))) throw new ControlError("estimate-in-flight");
-        }
         resolveBindings(profileRouter, snapshot);
         if (degraded||observations.some(entry=>scopedProbeBlocks(store,groupId,entry,snapshot.budgetMode,(deps.now?.()??new Date()).getTime()))) throw new ControlError("control-capability-unsupported");
         // Review-exit spec 2026-11-05 §3.4 (D4): the running-group cap, last -- a group that cannot start is refused above,
@@ -565,8 +562,8 @@ export function readWorkClaimEnvelope(store: ControlStore, groupId: string, runI
 /** N1 spec §5.1: the dispatch envelope the claim froze for this single-call run, whatever its purpose (DR4). */
 export function readSingleCallClaimEnvelope(store: ControlStore, groupId: string, runId: string): DispatchEnvelopeV1 {
   const run = readDispatchRun(store, runId);
-  if (run.phase !== "estimate" && run.phase !== "single-call") throw new ControlError("start-intent-missing");
-  const claimRow = singleCallClaimRowOf(run.phase, groupId, run.workItemId, runId);
+  if (run.phase !== "single-call") throw new ControlError("start-intent-missing");
+  const claimRow = singleCallClaimRowOf(groupId, run.workItemId, runId);
   const row = store.db.prepare("SELECT body FROM outbox WHERE id=? AND kind=?").get(claimRow.id, claimRow.kind);
   if (!row) throw new ControlError("start-intent-missing");
   const { runId: claimed, envelopeHash } = JSON.parse(String(row.body)) as { runId: string; envelopeHash: string };
@@ -585,8 +582,8 @@ export function isSingleCallRun(store: ControlStore, runId: string): boolean {
   const row = store.db.prepare("SELECT group_id,work_item_id,body FROM runs WHERE id=?").get(runId);
   if (!row) return false;
   const phase = (JSON.parse(String(row.body)) as { phase?: string }).phase;
-  if (phase !== "estimate" && phase !== "single-call") return false;
-  const claimRow = singleCallClaimRowOf(phase, String(row.group_id), String(row.work_item_id), runId);
+  if (phase !== "single-call") return false;
+  const claimRow = singleCallClaimRowOf(String(row.group_id), String(row.work_item_id), runId);
   const claim = store.db.prepare("SELECT body FROM outbox WHERE id=? AND kind=?").get(claimRow.id, claimRow.kind);
   return claim !== undefined && (JSON.parse(String(claim.body)) as { runId?: string }).runId === runId;
 }
@@ -614,7 +611,7 @@ export function reserveProviderAttemptInTransaction(store: ControlStore, runId: 
   if (run.startedAt === undefined) run.startedAt = store.now();
   saveDispatchRun(store, run);
   recordActivity(store, { groupId: run.groupId, taskId: run.taskId, runId, kind: "run-started", body: { providerAttemptOrdinal: run.providerAttemptOrdinal } });
-  return { kind: "reserved", providerAttemptOrdinal: run.providerAttemptOrdinal, envelope: phase === "estimate" || phase === "single-call" ? readSingleCallClaimEnvelope(store, run.groupId, runId) : readWorkClaimEnvelope(store, run.groupId, runId) };
+  return { kind: "reserved", providerAttemptOrdinal: run.providerAttemptOrdinal, envelope: phase === "single-call" ? readSingleCallClaimEnvelope(store, run.groupId, runId) : readWorkClaimEnvelope(store, run.groupId, runId) };
 }
 
 /**
@@ -680,8 +677,8 @@ export function recoverAttempt(deps: { store: ControlStore }, tuple: AttemptTupl
  * `routeBeforeClaim` (quota failover spec §3 Route, session 3cfc2e73): asked before every start delivery, so the task it
  * would claim can leave a resting installation first (webService.ts); it never throws.
  */
-export interface EstimateClaimAuthority { claimEstimate(groupId: string, estimateId: string): Promise<unknown>; routeBeforeClaim?(groupId: string): Promise<void> }
-export interface WebWakeDeps extends WebDispatchDeps { service: EstimateClaimAuthority }
+export interface StartRouteAuthority { routeBeforeClaim?(groupId: string): Promise<void> }
+export interface WebWakeDeps extends WebDispatchDeps { service: StartRouteAuthority }
 
 /** Bind each durable wake kind to the control authority that can settle it. */
 export function createWebWakeHandlers(deps: WebWakeDeps): WakeHandlers {
@@ -695,12 +692,6 @@ export function createWebWakeHandlers(deps: WebWakeDeps): WakeHandlers {
     start,
     "no-start": start,
     resume: start,
-    "budget-estimate": async (wake) => {
-      const estimateId = wake.body.estimateId;
-      if (typeof estimateId !== "string") throw new ControlError("recovery-blocked");
-      await deps.service.claimEstimate(wake.groupId, estimateId);
-      return store.db.prepare("SELECT state FROM estimates WHERE group_id=? AND id=?").get(wake.groupId, estimateId)?.state !== "queued";
-    },
     // N1 DR14: a requirement's call is claimed here; a held (stopped) group keeps its wake pending.
     "requirement-call": async (wake) => claimRequirementCall({ store, admissionGate: deps.admissionGate }, wake.groupId),
   };
@@ -720,15 +711,6 @@ export function isWebWorkRun(store: ControlStore, runId: string): boolean {
   const row = store.db.prepare("SELECT group_id FROM runs WHERE id=?").get(runId);
   if (!row) return false;
   return store.db.prepare("SELECT id FROM outbox WHERE id=? AND kind='work-claim'").get(`work:${String(row.group_id)}:${runId}`) !== undefined;
-}
-
-/**
- * Single-call estimate spec §6.1: a run claimEstimate made for an estimate -- phase `estimate`, and the
- * `estimate:<group>:<estimate>` claim row names this very run (a re-claim after a failure names another).
- */
-export function isEstimateRun(store: ControlStore, runId: string): boolean {
-  // DR2: kept by name; the single-call check restricted to phase `estimate` (N1 spec §5.1).
-  return isSingleCallRun(store, runId) && readDispatchRun(store, runId).phase === "estimate";
 }
 
 function needsTokenPolicy(allowance:FundedAllowance,work:object):boolean {

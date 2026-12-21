@@ -3,6 +3,9 @@
  * proposal. One pure transform, shared by the panel's budget editor (web/src/BudgetEditor.tsx: "use N", "Apply row",
  * "Apply all") and the CLI's `orca group apply-estimate` (issue #156, session 3cfc2e73), so both send the same commands.
  *
+ * DEPRECATED (spec 2026-12-21-retire-estimate-history-forecast-design.md D1): the estimate step is retired and nothing on
+ * the server or the CLI imports this any more; it stays only for the Web's estimate UI until 2b deletes both.
+ *
  * Moved verbatim from web/src/BudgetEditor.tsx. web/ imports this file, and task 8 ruling K2 says web/ cannot import
  * src/ because a browser bundle cannot ship the server's module graph. So this module imports nothing (types
  * included), and tests/control/budgetSuggestionsShared.test.ts fails if an import appears. Its types are structural:

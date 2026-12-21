@@ -72,9 +72,10 @@ type Frozen = { selection: AgentSelection; provenance: Record<"agent" | "model" 
  */
 async function confirmAgentGroup(runtime: ControlRuntime, repoId: string, preferences: OperatorPreferences): Promise<Record<string, Frozen>> {
   const imported = await runtime.service.importPlan(raw(runtime, `import-${++seq}`, "import-plan", { groupId: "g", repoId, planId: "plan" }));
-  // Ruling (session 3cfc2e73 R3): 「这次批准改写所有必要的判据。」 A planId import has no token limit, so it queues no
-  // estimate (spec 2026-11-05 §3.3); this flow never used the import-time one (it was blocked-capability).
-  expect(imported).toMatchObject({ result: { kind: "imported", estimateId: null, estimateState: "none" } });
+  // No import queues an estimate (spec 2026-11-05 §3.3; spec 2026-12-21-retire-estimate-history-forecast-design.md D1
+  // retired the step, 「这一轮批准改写所有必要的判据」), so the result names none.
+  expect(imported).toMatchObject({ result: { kind: "imported" } });
+  expect(Object.keys((imported as { result: object }).result).filter((key) => key.startsWith("estimate"))).toEqual([]);
   await setPreferences(runtime, preferences);
   const preview = await readSelectionPreview(runtime.store, runtime.port, OPERATOR, "g");
   if (preview.selectionsHash === null) throw new Error(`preview rejected: ${JSON.stringify(preview.slots)}`);

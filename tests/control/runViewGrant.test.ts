@@ -11,11 +11,15 @@ import { profileSnapshot, webFixture } from "./fixtures/web.js";
  * claim wrote, never with a value this test seeded.
  */
 describe("run view grant", () => {
-  it("gives an estimate run's work grant as stored on the run", async () => {
-    const h = await webFixture(undefined, [{ taskId: "a" }]);
+  // Spec 2026-12-21 D1 (「这一轮批准改写所有必要的判据」): this read an estimate run's grant; no estimate is claimed any
+  // more, so it reads a work run's -- what the view does with the run's stored grant is the same.
+  it("gives a work run's work grant as stored on the run", async () => {
+    const h = await webFixture(profileSnapshot());
     try {
-      const run = await new WebControlService(h.deps).claimEstimate("g", h.estimateId);
-      if (run === null) throw new Error("estimate not claimed");
+      await new WebControlService(h.deps).confirm(h.command("confirm", await h.confirmPayload()));
+      await scheduleStart({ store: h.store, profileRouter: h.deps.profileRouter }, h.command("start", {}));
+      const run = await deliverScheduledStart({ store: h.store, profileRouter: h.deps.profileRouter }, "g");
+      if (run.kind !== "claimed") throw new Error("the start was not claimed");
       const stored = JSON.parse(String(h.store.db.prepare("SELECT body FROM runs WHERE id=?").get(run.runId)!.body)).grant.work;
       const view = readControlGroup(h.store, "epoch", "g").runs.find((candidate) => candidate.runId === run.runId)!;
       expect(stored.tokens).toBeGreaterThan(0);

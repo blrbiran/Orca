@@ -12,7 +12,7 @@ import { readFailureCode, resolveGroupId } from "../narrowReads.js";
 import { ProjectNotMounted } from "../resolve.js";
 import type { CommandDef, FlagDef, PositionalDef, ReadMapping, WriteContext } from "../types.js";
 import { compact, CUT_HINT, field, isoTime, scalarText, text } from "./format.js";
-import { acceptanceLines, groupProblemLines, contextHandoffLines, deliveryLines, deliveryQuestionLines, emptyResultLines, keptLines, type KeptSummary, workingTreeLines, type WorkingTreeView, sessionCleanupLines, workerLostLines, formatWithUnestimated, forecastLines, type ForecastSource, fundingLines, groupInstructionLines, historyLines, noChangeLines, proposalDocument, reviewLines, softCeilingLines, unestimatedLines, withFunding, criteriaReviewLines, type EmptyResultRun, type EstimateHistory, type NoChangeItem } from "./verbs.js";
+import { acceptanceLines, groupProblemLines, contextHandoffLines, deliveryLines, deliveryQuestionLines, emptyResultLines, keptLines, type KeptSummary, workingTreeLines, type WorkingTreeView, sessionCleanupLines, workerLostLines, formatWithUnestimated, forecastLines, type ForecastSource, fundingLines, noChangeLines, proposalDocument, reviewLines, softCeilingLines, unestimatedLines, withFunding, criteriaReviewLines, type EmptyResultRun, type NoChangeItem } from "./verbs.js";
 import type { FormatFailureWork } from "../../panel/formatFailureWork.js";
 import { rejectsOutputSchema } from "../../shared/structuredOutputHint.js";
 import { MODEL_UNAVAILABLE_CAUSE, modelUnavailableCommand, NARRATION_ONLY_CAUSE, recoveryRetryCommand } from "../../control/driveRecord.js";
@@ -171,7 +171,7 @@ type UnreadableRunEntry = { runId: string; taskId?: string | null; reason: strin
 /**
  * Tester #552: the brief's next step for a draft group, only when a person must take it. `awaitingConfirm` (autoConfirm.ts
  * PERSON_CONFIRM_CODES) is set exactly then; without it something else moves the draft (Orca's automatic confirm, the
- * agent that created the group, a running estimate) or another line names the step (a resume), so no confirm is printed.
+ * agent that created the group) or another line names the step (a resume), so no confirm is printed.
  */
 function draftConfirmLines(groupId: string, state: unknown, awaitingConfirm: unknown): string[] {
   if (state !== "draft" || typeof awaitingConfirm !== "string") return [];
@@ -1015,26 +1015,22 @@ export const READ_ROWS: CommandDef[] = [
         ...(typeof groupId === "string" ? keptLines(groupId, body as KeptSummary, field(body, "delivery") as string | undefined) : []),
         // spec §4.6: a working-tree group's record, as the brief carries it (absent for every other delivery).
         ...(typeof groupId === "string" ? workingTreeLines(groupId, body as KeptSummary, field(body, "integration") as WorkingTreeView | undefined, field(body, "checkoutPath")) : []),
-        // Tester #381: the older estimate instruction group confirm warned about, kept.
-        ...groupInstructionLines(field(body, "estimatorInstruction")),
         // Tester #552: a draft group whose plan a person must confirm names that step; no other draft does (audit 2026-12-03).
         ...(typeof groupId === "string" ? draftConfirmLines(groupId, field(body, "state"), field(body, "awaitingConfirm")) : [])].join("\n"); } }),
   read({ domain: "requirement", action: "show", summary: "a requirement's rounds, drafts and document", positionals: [GROUP], paths: (c) => [`groups/${ids(c, "group")}/requirement`],
     format: requirementShow }),
   read({ domain: "proposal", action: "show", summary: "the group's budget proposal: version, allocations, group limit, revision", positionals: [GROUP],
     paths: (c) => [`groups/${ids(c, "group")}`, `groups/${ids(c, "group")}/funding-preview`],
-    // Dogfood run 3 F23: the document carries no estimates, so its lines are read from the view it is composed from (the
-    // confirm row's pattern, one command per CLI process); its JSON is unchanged.
+    // Dogfood run 3 F23: the document's default-token lines are read from the view it is composed from (the confirm row's
+    // pattern, one command per CLI process); its JSON is unchanged.
     // Issue #212: --json carries the funding rows the human lines are made from (only-add; absent when there are none).
-    // Tester #173/#224/#266 (follow-up L): the view's estimateHistory as lines and, only-add, as --json's `estimateHistory`.
     compose: ([view, funding]) => {
-      const v = view as Parameters<typeof proposalDocument>[0], history = (view as { estimateHistory?: EstimateHistory }).estimateHistory;
-      proposalNote = [...unestimatedLines(v.summary.groupId, v), ...softCeilingLines(v), ...fundingLines(funding), ...historyLines(history), ...forecastLines(view as ForecastSource), ...contextHandoffLines(v.proposal.contextPolicy.handoffAtContextTokens)];
-      const body = withFunding(proposalDocument(v), funding) as Record<string, unknown>;
-      return history === undefined ? body : { ...body, estimateHistory: history };
+      const v = view as Parameters<typeof proposalDocument>[0];
+      proposalNote = [...unestimatedLines(v.summary.groupId, v), ...softCeilingLines(v), ...fundingLines(funding), ...forecastLines(view as ForecastSource), ...contextHandoffLines(v.proposal.contextPolicy.handoffAtContextTokens)];
+      return withFunding(proposalDocument(v), funding) as Record<string, unknown>;
     },
     format: (body) => {
-      const { funding: _shownAsLines, estimateHistory: _historyAsLines, ...document } = body as Record<string, unknown>;
+      const { funding: _shownAsLines, ...document } = body as Record<string, unknown>;
       const lines = proposalNote; proposalNote = []; return lines.length === 0 ? text(document) : `${text(document)}\n${lines.join("\n")}`;
     } }),
   read({ domain: "task", action: "show", summary: "one task of a group and its runs", positionals: [GROUP, TASK], paths: (c) => [`groups/${ids(c, "group")}`],

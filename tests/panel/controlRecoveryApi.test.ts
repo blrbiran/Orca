@@ -8,7 +8,6 @@
  */
 import { afterAll, describe, expect, it } from "vitest";
 import { commandSuccessSchema, controlConfigSchema, recoveryViewSchema } from "../../src/control/webProtocol.js";
-import type { Amount } from "../../src/control/types.js";
 import {
   GROUP,
   command,
@@ -17,8 +16,6 @@ import {
   json,
   revision,
   settleRecoverableWork,
-  requestEstimate,
-  settleRun,
   view,
   type Panel,
 } from "./fixtures/controlPanel.js";
@@ -27,32 +24,17 @@ import { profileSnapshot } from "../control/fixtures/web.js";
 /** What a healthy profile reports; the degraded-claim test withholds one field of it. */
 const snapshotCaps = profileSnapshot().profile.capabilities as unknown as Record<string, unknown>;
 
-const ESTIMATE_WORK: Amount = { tokens: 2_000_000, activeMs: 9_000_000, attempts: 2, sessions: 2 };
-const ESTIMATE_HANDOFF: Amount = { tokens: 100_000, activeMs: 600_000, attempts: 0, sessions: 0 };
-const amount = (tokens: number, activeMs: number, attempts: number, sessions: number): Amount => ({ tokens, activeMs, attempts, sessions });
-
 const h = createHarness();
 afterAll(async () => {
   await h.dispose();
 });
 
-/** Import, answer the estimate the import queued, and confirm soft -- the state a claim needs. */
+/** Import and confirm soft -- the state a claim needs. */
 async function confirmSoft(panel: Panel): Promise<string> {
   const config = controlConfigSchema.parse(await json(await get(panel, "/api/control/config")));
   const imported = await command(panel, "/api/control/groups/import-plan", { commandId: `recover-import-${panel.epoch}`, expectedRevision: 0, payload: { groupId: GROUP, repoId: "repo", planId: "plan" } });
   expect(imported.status).toBe(201);
-  // Ruling (session 3cfc2e73 R3): 「这次批准改写所有必要的判据。」 The planId import queues no estimate (spec 2026-11-05
-  // §3.3); the estimate answered below is the one `orca group estimate` asks for.
-  await requestEstimate(panel, `recover-estimate-${panel.epoch}`);
   const draft = await view(panel);
-  await panel.drainWakes();
-  const estimateRun = panel.store.db.prepare("SELECT id FROM runs WHERE group_id=? AND work_item_id=?").get(GROUP, String(draft.estimates[0].estimateId))!;
-  settleRun(panel.store, String(estimateRun.id), "settled-restartable");
-  panel.service.completeEstimate(GROUP, draft.estimates[0].estimateId, {
-    schema: "budget-estimate-v1", planHash: draft.plan.planHash,
-    tasks: [{ taskId: "a", complexity: "M", confidence: "high", work: ESTIMATE_WORK, handoff: ESTIMATE_HANDOFF, rationale: "one module", assumptions: ["clean tree"] }],
-    goalReviewReserve: amount(200_000, 900_000, 1, 1), groupRationale: "single task",
-  });
   const hash = config.profiles[0]!.profileHash;
   const confirmed = await command(panel, `/api/control/groups/${GROUP}/confirm`, {
     commandId: `recover-confirm-${panel.epoch}`, expectedRevision: await revision(panel),

@@ -90,8 +90,11 @@ export function spendCapBlocking(store: ControlStore, repoId: string | null, gra
   return binding !== undefined && grantTokens > binding.headroom ? binding : null;
 }
 
-/** Which claim a block belongs to: one group can wait on an estimate claim and on a start claim at different times. */
-export type SpendClaim = "start" | "estimate" | "requirement-call";
+/**
+ * Which claim a block belongs to: one group can wait on different claims at different times. (A retired estimate's
+ * `estimate` block is deleted by migration 29, spec 2026-12-21 D3.)
+ */
+export type SpendClaim = "start" | "requirement-call";
 
 /** Spec §6.3: the binding cap a group's claim of `grantTokens` does not fit into, or null. Read-only; 0 always fits. */
 export function claimCapBlocking(store: ControlStore, groupId: string, grantTokens: number, at: number): CapStatus | null {
@@ -127,7 +130,7 @@ export function recordCapBlock(store:ControlStore,groupId:string,blocking:CapSta
 
 /**
  * Drop a group's block: of one claim kind (that claim fits, or left the queue another way), or of any kind (`null`: the
- * group was stopped). Another kind's block stays -- an idle start delivery says nothing about a waiting estimate.
+ * group was stopped). Another kind's block stays -- an idle start delivery says nothing about another kind's claim.
  */
 export function clearSpendCapBlock(store: ControlStore, groupId: string, claim: SpendClaim | null): void {
   const prior = store.db.prepare("SELECT body FROM spend_cap_blocks WHERE group_id=?").get(groupId);

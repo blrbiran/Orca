@@ -5,7 +5,7 @@ import { VERB_ACCESS } from "../../src/panel/humanOnly.js";
 import { controlCommandRoutes } from "../../src/panel/commandRoutes.js";
 import {
   confirmPayloadSchema, continueTaskPayloadSchema, usagePauseDecidePayloadSchema, emptyPayloadSchema, handoffStopPayloadSchema, importPlanPayloadSchema, proposalEditPayloadSchema,
-  proposalSetAgentPayloadSchema, recoveryRetryPayloadSchema, retryTaskPayloadSchema, settleUnknownUsagePayloadSchema, reestimatePayloadSchema, requirementAnswerPayloadSchema, requirementConsensusPayloadSchema,
+  proposalSetAgentPayloadSchema, recoveryRetryPayloadSchema, retryTaskPayloadSchema, settleUnknownUsagePayloadSchema, requirementAnswerPayloadSchema, requirementConsensusPayloadSchema,
   requirementDraftAcceptPayloadSchema, requirementDraftEditPayloadSchema, requirementDraftFeedbackPayloadSchema, requirementClarifyMorePayloadSchema, requirementClassifyPayloadSchema, requirementOpenPayloadSchema, requirementRevisePayloadSchema, requirementResplitPayloadSchema, requirementSetAgentPayloadSchema, requirementAmendCriterionPayloadSchema, resumeFromHandoffPayloadSchema,
   addLiveNotePayloadSchema, setAgentPreferencesPayloadSchema, setLimitPayloadSchema, setTaskLabelsPayloadSchema, setTaskLoopPayloadSchema, setWorkspaceModePayloadSchema,
   setSpendCapPayloadSchema, clearSpendCapPayloadSchema, setUsageCalendarPayloadSchema, setIntegrationSchemePayloadSchema, setGroupIntegrationPayloadSchema, setCriteriaReviewPayloadSchema,
@@ -36,7 +36,7 @@ const documentedRoutes = new Map([...panelRoutes].filter(([route]) => route !== 
 
 // Spec §7.5: each route's raw payload schema (the one validator; the panel's refinements that need live state are not statically checkable).
 const schemaByVerb: Record<string, ZodTypeAny> = {
-  "import-plan": importPlanPayloadSchema, "proposal-edit": proposalEditPayloadSchema, estimate: reestimatePayloadSchema, confirm: confirmPayloadSchema,
+  "import-plan": importPlanPayloadSchema, "proposal-edit": proposalEditPayloadSchema, confirm: confirmPayloadSchema,
   "set-limit": setLimitPayloadSchema, start: emptyPayloadSchema, "pause-dispatch": emptyPayloadSchema, "handoff-stop": handoffStopPayloadSchema,
   "resume-dispatch": emptyPayloadSchema, "resume-from-handoff": resumeFromHandoffPayloadSchema, "continue-task": continueTaskPayloadSchema,
   // Ruling (2026-11-12, tester follow-up G): 「这次批准改写所有必要的判据」 — the Live note route (spec Part 5) joins the table.

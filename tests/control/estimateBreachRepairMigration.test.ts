@@ -6,9 +6,7 @@ import { snapshotsOf } from "../helpers/storeCopies.js";
 import { readFileSync } from "node:fs";
 import { openControlStore, type ControlStore } from "../../src/control/store.js";
 import { WebControlService } from "../../src/control/webService.js";
-import { recordUsage } from "../../src/control/usage.js";
 import { budgetBalance } from "../../src/control/budget.js";
-import type { Amount } from "../../src/control/types.js";
 import { webFixture } from "./fixtures/web.js";
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
 
@@ -19,26 +17,27 @@ const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof
  */
 type Fixture = Awaited<ReturnType<typeof webFixture>>;
 const REPAIR_AT = 4242;
-const runBody = (store: ControlStore, runId: string) => JSON.parse(String(store.db.prepare("SELECT body FROM runs WHERE id=?").get(runId)!.body));
-let artifact = 0;
-const book = (store: ControlStore, runId: string, cumulative: Amount) => recordUsage(store, {
-  runId, generation: 1, eventSeq: 1, bucket: "work", cumulative, source: { artifactId: `repair-${++artifact}`, hash: "a".repeat(64) } });
-
 interface Stuck { h: Fixture; runId: string; stateDir: string; dbPath: string; extraRuns: Array<Record<string, unknown>> }
 /**
- * A group "g" whose estimate run breached its grant (recorded on the run by today's code), confirmed first when asked,
- * plus extra run rows of the same group; then closed and rewritten to the pre-H1 shape (blocked, schema 18).
+ * A group "g" whose estimate run breached its grant, confirmed first when asked, plus extra run rows of the same group;
+ * then closed and rewritten to the pre-H1 shape (blocked, schema 18). Spec 2026-12-21-retire-estimate-history-forecast-
+ * design.md D1 (「这一轮批准改写所有必要的判据」): today's code claims no estimate any more, so the estimate run is written
+ * as the row an older Orca left (phase "estimate", one breach), and `tokens` books its overspend onto the group's `used`
+ * (with the deficit it leaves) as the older code's usage booking did -- the migration reads only these.
  */
 async function stuck(options: { confirm?: boolean; tokens?: number; extraRuns?: Array<Record<string, unknown>>; finite?: boolean; before?: (raw: InstanceType<typeof DatabaseSync>) => void } = {}): Promise<Stuck> {
   const h = await webFixture(undefined, [{ taskId: "a" }], options.finite === false ? { tokenPolicy: "optional-v1" } : {});
   const service = new WebControlService(h.deps);
-  // Ruling (session 3cfc2e73 R3): 「这次批准改写所有必要的判据。」 An unlimited (optional-v1) import queues no estimate
-  // (spec 2026-11-05 §3.3): its estimate is the one a person asks for with `orca group estimate`.
-  const run = await service.claimEstimate("g", options.finite === false ? await h.requestEstimate(service) : h.estimateId);
-  const runId = run!.runId as string;
   if (options.confirm) { const answer = await service.confirm(h.command("confirm", await h.confirmPayload())); if ("error" in answer) throw new Error(JSON.stringify(answer)); }
-  const grant = runBody(h.store, runId).grant.work as Amount;
-  book(h.store, runId, { ...grant, tokens: grant.tokens + (options.tokens ?? 1) });
+  const runId = "run-estimate-1";
+  h.store.db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES (?,'g','estimate-1',1,0,?)")
+    .run(runId, JSON.stringify({ runId, groupId: "g", workItemId: "estimate-1", taskId: null, estimateId: "estimate-1", phase: "estimate", state: "settled-restartable", generation: 1, breaches: [1] }));
+  if (options.tokens !== undefined) {
+    const body = JSON.parse(String(h.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body));
+    const used = { ...body.used, tokens: body.used.tokens + options.tokens };
+    const balance = budgetBalance(body.ledger.groupLimit, used, body.ledger.committedRemaining);
+    h.store.db.prepare("UPDATE groups SET body=? WHERE id='g'").run(JSON.stringify({ ...body, used, ledger: { ...body.ledger, used, budgetDeficit: balance.deficit, explicitUnallocatedReserve: balance.reserve } }));
+  }
   const stateDir = h.store.stateDir;
   h.store.close();
   const dbPath = join(stateDir, "control.sqlite");

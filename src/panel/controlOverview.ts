@@ -121,7 +121,7 @@ export function withNeedsYouFromOverview<T extends { groupId: string }>(overview
 }
 
 function groupSteps(store: ControlStore, source: Source, add: Add, confirmDefaults: ImportDefaults | null | undefined) {
-    const { summary, body, proposal, estimates, workItems, runs, blockers } = source;
+    const { summary, body, proposal, workItems, runs, blockers } = source;
     const { groupId, repoId } = summary;
     const workById = new Map(workItems.map(work => [work.workItemId, work]));
     const runById = new Map(runs.map(run => [run.runId, run]));
@@ -232,16 +232,11 @@ function groupSteps(store: ControlStore, source: Source, add: Add, confirmDefaul
         add("integration-review", groupId, repoId, reason, groupDestination("integration"), `multi-landing:${landing.state}:${failed}`, null, null, true);
       }
     }
-    for (const estimate of estimates) {
-      if (estimate.state === "start-unknown") add("recovery-review", groupId, repoId, "estimate-start-unknown", groupDestination("problem"), `estimate:${estimate.estimateId}:start-unknown`);
-    }
-    const estimateLaunching = estimates.some(row => ["running", "start-unknown"].includes(String(row.state)));
-    const estimateInFlight = estimates.some(row => ["queued", "running", "start-unknown"].includes(String(row.state)));
     // #552: the confirm a person must take over, at the preparation region where its button is; it is that draft's one
     // step, so the plain budget row below is not said beside it.
     const confirmCode = confirmDefaults === undefined ? null : awaitingPersonConfirm(store, body as Record<string, unknown>, confirmDefaults);
     if (confirmCode !== null) add("confirm-review", groupId, repoId, confirmCode, groupDestination("preparation"), `confirm:${proposal?.proposalVersion ?? ""}`);
-    if (proposal?.state === "editable" && !estimateInFlight && confirmCode === null) {
+    if (proposal?.state === "editable" && confirmCode === null) {
       // §9.2 (M-3): a fired group's waiting fire names why it waits; the step stays the budget review at the budget region.
       const scheduled = scheduledWaitingReason(store, groupId, body);
       add("budget-review", groupId, repoId, scheduled ?? "proposal-editable", groupDestination("preparation"), `proposal:${proposal.proposalVersion}`, null, null, integration !== null);
@@ -251,7 +246,7 @@ function groupSteps(store: ControlStore, source: Source, add: Add, confirmDefaul
     const claimable = workItems.some(work => work.status === "ready" && work.dependsOn.every(id => workById.get(id)?.status === "done"));
     const executionBusy = workItems.some(work => BUSY_WORK.has(work.status)) || runs.some(run => run.active);
     if (summary.state === "ready" && proposal?.state === "confirmed" && proposal.executionSnapshotHash !== null
-      && claimable && !executionBusy && !estimateLaunching && !pendingWake && !store.dispatchBlocked && !body.ledger.usageUnknown
+      && claimable && !executionBusy && !pendingWake && !store.dispatchBlocked && !body.ledger.usageUnknown
       && summary.stopState === null && !summary.claimBlocked && capBlock === null
       && (!hasRequirementBlock(body as {requirement?:unknown}) || requirement?.exportState === "done")) {
       add("start-review", groupId, repoId, "ready-to-start-review", groupDestination("dispatch"), `proposal:${proposal.proposalVersion}`);

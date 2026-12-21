@@ -47,7 +47,7 @@ function groupBody(store: ControlStore, groupId: string): Record<string, unknown
 
 /**
  * Spec §6.3: archive is refused while work is in motion, each case by its own code. Order matters for reachability: a
- * running estimate or a pending requirement call also has (or will have) an active run, and a settling handoff always
+ * pending requirement call also has (or will have) an active run, and a settling handoff always
  * has one, so those are named before the plain active-run guard. A `pause` intent with no active run does not refuse,
  * nor does a handoff stop that has settled -- complete, or partial (a frozen run was settled unrecoverable: terminal,
  * nothing in motion, and no exit leads from it to handoff-complete).
@@ -57,9 +57,6 @@ function groupBody(store: ControlStore, groupId: string): Record<string, unknown
 export function refuseArchive(store: ControlStore, groupId: string, group: Record<string, unknown>): RequirementTarget | null {
   // #370 review 2: a flow child is its flow's to drive, archive included (as retry, continue, abandon and reopen refuse it).
   refuseFlowChild(store, groupId);
-  for (const row of store.db.prepare("SELECT state FROM estimates WHERE group_id=?").all(groupId)) {
-    if (["running", "start-unknown"].includes(String(row.state))) throw new ControlError("archive-call-in-flight", "estimate");
-  }
   // Spec §6.3: this guard is what keeps requirement calls off an archived group -- no call is pending when it is archived,
   // and the ledger gate refuses every requirement command that would queue another.
   // Tester #100 (2026-10-28): a pending round or draft that would not be sent -- parked on `waiting` (unknown usage, the
@@ -120,8 +117,7 @@ function interruptParkedCall(store: ControlStore, groupId: string, target: Requi
  * the same transaction -- the rows stay for audit. The family is every kind the pump claims as a start, the historical
  * `continuation` kind included, so `recovery list` reports no `group-archived` deferred wake for a group archived from now
  * on. The unarchive re-arms a continuation batch from its durable registration (rearmContinuingContinuations); nothing else
- * is resurrected. A queued estimate's wake is not one of these -- it is held, not dropped, and delivers once the group is
- * unarchived (spec §6.3).
+ * is resurrected.
  */
 function clearPendingDispatchWakes(store: ControlStore, groupId: string): void {
   store.db.prepare("UPDATE scheduler_wakes SET delivered=1 WHERE group_id=? AND delivered=0 AND kind IN ('start','no-start','resume','continuation')").run(groupId);

@@ -2,7 +2,7 @@ import type { FlowDeps } from "../flow/kernel.js";
 import type { ExecutionPort } from "./executionPort.js";
 import type { DirProjectOf } from "./dirGroup.js";
 import type { MultiDirProjectOf } from "./multiGroup.js";
-import type { AsyncImportDeps } from "./planImport.js";
+import type { ImportDeps } from "./planImport.js";
 import type { SyncskillOptions } from "../skills/syncskill.js";
 import type { CommandLookupV1 } from "./webProtocol.js";
 import type { AdmissionGate } from "./admissionGate.js";
@@ -30,7 +30,7 @@ export interface PanelCorrections {
   withdrawReview(row: { projectKey: string; decisionId: string; by: string }, closed: ReadonlySet<string>): Promise<"written" | "duplicate" | "skipped">;
 }
 
-export interface WebServiceDeps extends AsyncImportDeps {
+export interface WebServiceDeps extends ImportDeps {
   admissionGate?: AdmissionGate; now?: () => Date; knownRepository?: (repoId: string) => boolean;
   /** Integration spec §3.3: a known repository's path, for the git checks that run before a setter's transaction. */
   resolveRepository?: (repoId: string) => string;

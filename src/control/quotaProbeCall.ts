@@ -153,7 +153,7 @@ export function claimQuotaProbeInTransaction(store: ControlStore, input: { group
     graphVersion: group.graphVersion, targetVersion: attempt, commandId: workItemId, slot: slot as never, agentCapabilities: work.agentCapabilities,
     workGrant: { ...QUOTA_PROBE_GRANT }, profile, claimIdentity: `single-call:${groupId}:${workItemId}:${attempt}`, derivedContractHash: contractHash,
   });
-  const claimRow = singleCallClaimRowOf("single-call", groupId, workItemId, runId);
+  const claimRow = singleCallClaimRowOf(groupId, workItemId, runId);
   store.db.prepare("INSERT INTO outbox(id,kind,body,delivered) VALUES (?,?,?,1)").run(claimRow.id, claimRow.kind, canonicalBytes({ groupId, workItemId, runId, envelopeHash }).toString("utf8"));
   group.reserved = add(group.reserved, QUOTA_PROBE_GRANT);
   syncWebBudget(store, group, null);
