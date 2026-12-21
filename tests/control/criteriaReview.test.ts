@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { criteriaReviewEnabled } from "../../src/control/criteriaReview.js";
 import { readControlGroup, readGroupSummary } from "../../src/panel/controlViews.js";
 import type { StartEnvelope } from "../../src/control/executionPort.js";
@@ -87,6 +87,22 @@ async function reviewWorld(judge: "justified" | "restored" | "fails", { sourceTo
 }
 
 describe("the automatic reviewer of a flagged test change (spec §5)", { timeout: 180_000 }, () => {
+  it("does not let a manual confirmation replace a pending judge's inherited policy", async () => {
+    const w = await reviewWorld("justified"); const { t } = w; try {
+      const authority = new WebControlService(w.service.deps);
+      vi.spyOn(w.service, "confirm").mockImplementation(async (command) => {
+        // Removing the criteria-review ownership check lets this valid, ordinary command freeze a different policy.
+        const manual = await authority.confirm({ ...command, commandId: "manual-confirm-judge", actorId: "human",
+          payload: { ...command.payload, budgetMode: command.payload.budgetMode === "strict" ? "soft" : "strict" } });
+        expect(manual).toMatchObject({ error: { code: "group-state-invalid", message: "group-state-invalid:system-debug-owned" } });
+        expect(readBudgetProposal(t.h.store, w.judgeId).state).toBe("editable");
+        return authority.confirm(command);
+      });
+      expect((await w.service.systemDebugPass()).confirmed).toContain(w.judgeId);
+      expect(readBudgetProposal(t.h.store, w.judgeId).budgetMode).toBe(readBudgetProposal(t.h.store, "g").budgetMode);
+    } finally { await t.h.dispose(); }
+  });
+
   it("opens a judge stacked on the group as orca-auto; an empty attempt clears the flag as justified", async () => {
     const w = await reviewWorld("justified"); const { t } = w; try {
       expect(readFlaggedDecision(t.h.store, w.decisionId)?.state).toBe("flagged");
