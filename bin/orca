@@ -9,6 +9,18 @@ done
 DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
 # Prefer the system node: `orca panel install` records process.execPath into the service config
 # (src/service/config.ts), so a version-manager node first on PATH would tie the service to that version.
+# Not an Intel-only one while this shell runs natively on Apple Silicon and PATH has a node (a migrated Mac's Homebrew
+# left in /usr/local): it would run under Rosetta, and esbuild -- the panel starts chains through tsx
+# (src/panel/chains.ts) -- refuses the arm64 package npm installed for the native node ("installed esbuild for another
+# platform").
+SYSTEM_NODE=/usr/local/bin/node
 NODE=node
-if [ -x /usr/local/bin/node ]; then NODE=/usr/local/bin/node; fi
+if [ -x "$SYSTEM_NODE" ]; then
+  NODE="$SYSTEM_NODE"
+  # od prints a thin Mach-O 64-bit x86_64 header as cf fa ed fe 07 00 00 01; a universal one (ca fe ba be) runs natively.
+  HEADER="$(od -An -tx1 -N8 "$SYSTEM_NODE" 2>/dev/null || true)"
+  if [ "${HEADER//[[:space:]]/}" = cffaedfe07000001 ] && [ "$(uname -m)" = arm64 ] && command -v node >/dev/null; then
+    NODE=node
+  fi
+fi
 exec "$NODE" --no-warnings "$DIR/../dist/cli.js" "$@"
