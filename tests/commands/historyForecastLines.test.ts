@@ -57,6 +57,6 @@ describe("the forecast line (D4)", () => {
     expect(budgetStateLines({ workItems: [{ taskId: "b", budgetState: { ...NONE, next, raiseScope: "group-forecast" } }] })[0])
       .toBe("task b: group cap reached (this run used 2900000); one raise continues every parked task with its work; the raise covers the group's forecast: expected to finish the group");
     expect(budgetStateLines({ workItems: [{ taskId: "b", budgetState: { ...NONE, next, raiseScope: "parked-tasks" } }] })[0])
-      .toBe("task b: group cap reached (this run used 2900000); one raise continues every parked task with its work; the raise continues the parked tasks only (no forecast for the rest of the group)");
+      .toBe("task b: group cap reached (this run used 2900000); one raise continues every parked task with its work; the raise continues the parked tasks only (no forecast for the group above it)");
   });
 });

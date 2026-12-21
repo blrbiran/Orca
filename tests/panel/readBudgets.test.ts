@@ -44,7 +44,7 @@ function measure(fixture: ControlPollFixture, read: () => void): Cost {
  * The product reads, served the way the panel serves them: the read routes over the fixture's store, with the membership
  * index built and read as production reads it (`verified-membership-snapshot`, the default since #644 A0').
  */
-interface Served { fixture: ControlPollFixture; read(path: string): Promise<Cost & { status: number }>; close(): Promise<void> }
+interface Served { fixture: ControlPollFixture; read(path: string): Promise<Cost & { status: number; executions: readonly { sql: string }[]; body: unknown }>; close(): Promise<void> }
 async function serve(fixture: ControlPollFixture): Promise<Served> {
   for (let turn = 0; ; turn++) {
     const step = advanceGroupMembership(fixture.store);
@@ -63,9 +63,11 @@ async function serve(fixture: ControlPollFixture): Promise<Served> {
       const counter = installControlReadCounters(fixture.store);
       try {
         const response = await fetch(`http://127.0.0.1:${port}${path}`);
-        await response.arrayBuffer();
+        const text = Buffer.from(await response.arrayBuffer()).toString("utf8");
         const s = counter.snapshot();
-        return { status: response.status, sql: s.executions.length, parses: sum(s.parses.values()), groupParses: sum(s.groupParses.values()) };
+        let body: unknown = null;
+        try { body = JSON.parse(text); } catch { /* not JSON: the status says why */ }
+        return { status: response.status, sql: s.executions.length, parses: sum(s.parses.values()), groupParses: sum(s.groupParses.values()), executions: s.executions, body };
       } finally { counter.restore(); }
     },
     async close() { await new Promise<void>((resolve) => server.close(() => resolve())); await fixture.dispose(); },
@@ -130,6 +132,28 @@ describe("read budgets: what the panel and the CLI poll never grows with archive
     expect(b.sql).toBe(a.sql);
     expect(b.groupParses - a.groupParses).toBeLessThanOrEqual(24);
   });
+});
+
+describe("read budgets: an expectation-model card's forecast adds no query (review M3)", () => {
+  // Spec 2026-12-21 D4: the card prices its forecast from the proposal the summary already read and the snapshot it holds,
+  // so each open group's proposal is read once. The fixture's groups are made expectation-model groups with a frozen
+  // reference (what confirm writes for one), so their cards carry a forecast.
+  it("the open-groups poll reads each open group's proposal once, its forecast included", async () => {
+    const fixture = await fixtureOf({ liveGroups: 2, archivedGroups: 0, tasksPerGroup: 5, now: 1791518400000 });
+    const reference = JSON.stringify({ tokens: 2_000_000, activeMs: 0, n: 5, meanTokens: 4_000_000 });
+    for (const groupId of fixture.liveGroupIds) {
+      fixture.store.db.prepare("UPDATE groups SET body=json_set(body,'$.modelVersion','followup-g','$.costReference',json(?)) WHERE id=?").run(reference, groupId);
+    }
+    const served = await serve(fixture);
+    try {
+      const read = await served.read("/api/control/open-groups");
+      expect(read.status).toBe(200);
+      const forecasts = (read.body as { groups: Array<{ card?: { forecast?: unknown } }> }).groups.filter((group) => group.card?.forecast !== undefined);
+      expect(forecasts.length).toBe(fixture.liveGroupIds.length);
+      // mutation: groupForecast reads its own budget_proposals row (no `proposal` passed) -> 4, red
+      expect(read.executions.filter((e) => /\bFROM budget_proposals\b/i.test(e.sql)).length).toBe(fixture.liveGroupIds.length);
+    } finally { await served.close(); }
+  }, 120_000);
 });
 
 describe("read budgets: health is bounded", () => {

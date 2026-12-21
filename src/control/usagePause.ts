@@ -320,13 +320,13 @@ export interface GroupCapWait {
   requiredLimit: { tokens: number | null; activeMs: number | null; attempts: number | null; sessions: number | null } | null;
   /**
    * Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: the group's forecast need (costForecast.ts, from its
-   * frozen reference and persons' amounts), null when unknown or not computed (state `releasable` / `unknown`).
+   * frozen reference and persons' amounts), null when unknown or not computed (every state but `limit`: only a raise uses it).
    */
   forecastLimit: number | null;
   /**
-   * What `next`'s token value pays for: `group-forecast`, at least the forecast -- expected to finish the group, so the next
-   * tasks do not park again; `parked-tasks`, the smallest limit that continues the parked tasks (no forecast, or tokens are
-   * not limited). Null without `next`.
+   * What `next`'s token value pays for: `group-forecast`, the forecast, above what the parked tasks need -- expected to
+   * finish the group, so the next tasks do not park again; `parked-tasks`, the smallest limit that continues the parked
+   * tasks (no forecast above that figure, or tokens are not limited). Null without `next`.
    */
   raiseScope: "parked-tasks" | "group-forecast" | null;
   /** The one command that continues all of them (state `limit`), else null. */
@@ -348,12 +348,13 @@ export function groupCapWait(store: ControlStore, groupId: string, at: number = 
   const funding = jointFunding(store, at, { includeParked: true });
   if (!funding.evaluated.has(groupId)) return { taskIds, state: "unknown", requiredLimit: null, forecastLimit: null, raiseScope: null, next: null };
   const mine = funding.of(groupId), required = mine.requiredLimit;
+  if (mine.otherBinder) return { taskIds, state: "spend-cap", requiredLimit: required, forecastLimit: null, raiseScope: null, next: null };
   const group = readGroup(store, groupId);
-  const forecastLimit = groupForecast(store, groupId, costReferenceOf(group), { group: group as never })?.tokens ?? null;
-  if (mine.otherBinder) return { taskIds, state: "spend-cap", requiredLimit: required, forecastLimit, raiseScope: null, next: null };
   const limit = group.limit as LimitDims;
   const short = (["tokens", "activeMs", "attempts", "sessions"] as const).filter((k) => limit[k] !== null && required[k] !== null && required[k]! > limit[k]!);
-  if (short.length === 0) return { taskIds, state: "continues", requiredLimit: required, forecastLimit, raiseScope: null, next: null };
+  if (short.length === 0) return { taskIds, state: "continues", requiredLimit: required, forecastLimit: null, raiseScope: null, next: null };
+  // Review M4: the forecast sizes the raise only, so it is computed only where there is one to size.
+  const forecastLimit = groupForecast(store, groupId, costReferenceOf(group), { group: group as never })?.tokens ?? null;
   const { raised, raiseScope } = capRaise(limit, required, forecastLimit);
   return { taskIds, state: "limit", requiredLimit: required, forecastLimit, raiseScope, next: asPerson(`orca group set-limit ${groupId} --limit ${raised}`) };
 }
@@ -371,7 +372,9 @@ export function capRaise(limit: LimitDims, required: LimitDims, forecastLimit: n
   const short = dims.filter((k) => limit[k] !== null && required[k] !== null && required[k]! > limit[k]!);
   const parkedTokens = Math.max(limit.tokens ?? 0, required.tokens ?? 0);
   const tokens = limit.tokens === null ? null : Math.max(parkedTokens, forecastLimit ?? 0);
-  const raiseScope = tokens !== null && forecastLimit !== null && tokens >= forecastLimit ? "group-forecast" as const : "parked-tasks" as const;
+  // Review M1: the forecast is the raise's scope only when it set the token value -- above what the parked tasks need. A
+  // forecast at or below that figure is no evidence the group finishes there (it already undercounts the parked tasks).
+  const raiseScope = tokens !== null && forecastLimit !== null && forecastLimit > parkedTokens ? "group-forecast" as const : "parked-tasks" as const;
   const raised = short.length === 1 && short[0] === "tokens" ? String(tokens)
     : `'${JSON.stringify(Object.fromEntries(dims.map((k) => [k, k === "tokens" ? tokens : limit[k] === null ? null : Math.max(limit[k]!, required[k] ?? 0)])))}'`;
   return { raised, raiseScope };

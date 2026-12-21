@@ -4,7 +4,8 @@
 // result and the group-cap raise.
 import { describe, expect, it } from "vitest";
 import { costReferenceOf } from "../../src/control/estimateHistory.js";
-import { limitCheck, fundingPreview } from "../../src/control/fundedAllowance.js";
+import { groupForecast, limitCheck, fundingPreview } from "../../src/control/fundedAllowance.js";
+import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { importControlPlan, type ImportCommand } from "../../src/control/planImport.js";
 import { readBudgetProposal } from "../../src/control/queries.js";
 import type { ControlStore } from "../../src/control/store.js";
@@ -86,6 +87,45 @@ describe("one forecast where a limit is chosen (D4, F4)", { timeout: 120_000 }, 
       // The polled card carries the same forecast from the frozen reference.
       // mutation: drop the card's forecast -> undefined, red
       expect(readGroupSummary(h.store, "g").card?.forecast).toEqual(view.forecast);
+    } finally { await h.dispose(); }
+  });
+
+  // Review M2: a task whose later run's usage is unknown still has its known earlier run taken off its forecast -- the
+  // group's `used` already counts that run -- in the stored adapter (groupCapWait's) and the view's and card's alike.
+  it("a task with an unknown run keeps its known runs as a lower bound, in every adapter", async () => {
+    const h = await fixture();
+    try {
+      seedFive(h.store);
+      const service = new WebControlService(h.deps);
+      expect(await service.confirm(h.command("confirm", { ...await h.confirmPayload(), budgetMode: "soft" }))).toMatchObject({ result: { kind: "confirmed" } });
+      await service.start(h.command("start", {}));
+      const claimed = await deliverScheduledStart({ store: h.store, profileRouter: h.deps.profileRouter, admissionGate: h.deps.admissionGate }, "g");
+      if (claimed.kind !== "claimed") throw new Error(JSON.stringify(claimed));
+      const known = JSON.parse(String(h.store.db.prepare("SELECT body FROM runs WHERE id=?").get(claimed.runId)!.body));
+      const taskId = String(known.taskId);
+      known.unknown = { ...known.unknown, work: false };
+      known.cumulative = { ...known.cumulative, work: { ...known.cumulative.work, tokens: M } };
+      h.store.db.prepare("UPDATE runs SET active=0, body=? WHERE id=?").run(JSON.stringify(known), claimed.runId);
+      const unknown = { ...known, runId: "run-unknown", unknown: { ...known.unknown, work: true }, cumulative: { ...known.cumulative, work: { ...known.cumulative.work, tokens: 0 } } };
+      h.store.db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES ('run-unknown','g',?,2,0,?)").run(taskId, JSON.stringify(unknown));
+      // The task's lineage names both runs, the unknown one current (the view checks it).
+      h.store.db.prepare("UPDATE work_items SET body=json_set(body,'$.currentRunId','run-unknown','$.lineageRunIds',json(?)) WHERE group_id='g' AND id=?").run(JSON.stringify([claimed.runId, "run-unknown"]), taskId);
+      const body = JSON.parse(String(h.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body));
+      // Used + (mean 4M - the known 1M) for the task with the unknown run + 4M for the other + the allocations.
+      // mutation: an unknown use subtracts nothing (either adapter passing no known part) -> 1M more, red
+      const need = { tokens: Number(body.used.tokens) + 3 * M + 4 * M + allocationTokens(h), basis: "history" };
+      expect(groupForecast(h.store, "g", costReferenceOf(body))).toEqual(need);
+      const view = readControlGroup(h.store, "epoch", "g");
+      expect(view.forecast).toEqual(need);
+      // The view's expected figure still says the task's use is not known.
+      expect(view.workItems.find((item) => item.taskId === taskId)?.expected?.usedTokens).toBeNull();
+      expect(readGroupSummary(h.store, "g").card?.forecast).toEqual(need);
+      // Review M3: a finished group's card has no forecast (its costs are final; the card shows used/limit).
+      // mutation: price a done group's card too -> a forecast, red
+      h.store.db.prepare("UPDATE groups SET body=json_set(body,'$.status','done') WHERE id='g'").run();
+      const card = readGroupSummary(h.store, "g").card;
+      expect(card).toBeDefined();
+      expect(card).not.toHaveProperty("forecast");
     } finally { await h.dispose(); }
   });
 

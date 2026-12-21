@@ -239,7 +239,7 @@ export function budgetStateLines(source: { workItems?: Array<{ taskId: string; b
     // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: and what that raise pays for (raiseScope).
     if (s.groupCapStop !== null) lines.push((s.next ?? []).some((command) => command.includes("orca group set-limit "))
       ? `task ${item.taskId}: group cap reached (this run used ${s.groupCapStop.observedTokens}); one raise continues every parked task with its work${s.raiseScope === "group-forecast"
-        ? "; the raise covers the group's forecast: expected to finish the group" : s.raiseScope === "parked-tasks" ? "; the raise continues the parked tasks only (no forecast for the rest of the group)" : ""}`
+        ? "; the raise covers the group's forecast: expected to finish the group" : s.raiseScope === "parked-tasks" ? "; the raise continues the parked tasks only (no forecast for the group above it)" : ""}`
       : `task ${item.taskId}: parked at the group cap (this run used ${s.groupCapStop.observedTokens}); it continues with its work when running work returns budget -- nothing to do`,
       "  note: a codex task's ceiling is checked only after a whole phase ends, so a single execute can go past the cap");
     // Tester #432: a stopped task said only why it stopped; its supported exits are a retry (a fresh claim) or -- only when

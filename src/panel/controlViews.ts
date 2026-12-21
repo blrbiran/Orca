@@ -97,7 +97,7 @@ import { readHandoffRecords, readStoredHandoff, type TaskHandoffRecord } from ".
 import type { LiveNoteViewV1, TaskHandoffViewV1 } from "../control/webProtocol.js";
 import { expectationModelApplies, groupTaskExpectations, hardCapOf, previewCostReference } from "../control/expectationModel.js";
 import { costReferenceOf, repoTaskHistory, type CostReference } from "../control/estimateHistory.js";
-import type { GroupForecast } from "../control/costForecast.js";
+import { NO_USE, type GroupForecast, type TaskUse } from "../control/costForecast.js";
 import { boundingCeilingOf, groupHeadroom, liveCeilingRecordSchema } from "../control/liveCeiling.js";
 import { abandonRequestSchema, abandonSettlementSchema } from "../control/abandonRun.js";
 import { allTasksDone, prerequisiteDoneFrom, prerequisitesOf, waitingPrerequisites } from "../control/groupEdges.js";
@@ -911,7 +911,7 @@ function finalCheckForCard(store: ControlStore, groupId: string, taskId: string,
   return identity.success ? readFinalRequiredCheck(store, identity.data, attempt!) : undefined;
 }
 
-function cardFacts(store: ControlStore, groupId: string, body: Record<string, unknown>, taskIds: readonly string[], snapshot: GroupReadSnapshot) {
+function cardFacts(store: ControlStore, groupId: string, body: Record<string, unknown>, taskIds: readonly string[], snapshot: GroupReadSnapshot, proposal: BudgetProposalRecord) {
   const tokens = (value: unknown): number | null => {
     const n = (value as { tokens?: unknown } | undefined)?.tokens;
     return typeof n === "number" ? n : null;
@@ -994,9 +994,12 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
   const major = findings.filter((row) => row.severity === "major").length;
   // Budget defaults spec 2026-11-11 §7 item 4: only an expectation-model group's card has one (spec 2026-12-21 D1: a
   // legacy group's estimate-derived one left with the estimate), so every other card keeps its bytes.
-  const expectation = expectationModelApplies(body) ? modelCardExpectation(store, groupId, body, taskIds, snapshot) : null;
+  const model = expectationModelApplies(body);
+  // Review M3: each task's use, one pass over the snapshot's runs, shared by the expectation and the forecast.
+  const uses = model ? taskUses(snapshot) : null;
+  const expectation = uses !== null ? modelCardExpectation(store, groupId, body, taskIds, snapshot, uses) : null;
   // Tester follow-up G spec §2.4/§2.5: how many tasks are over their expectation, wait for a decision, or wait at the cap.
-  const alerts = expectationModelApplies(body) ? budgetAlerts(snapshot, taskIds) : null;
+  const alerts = model ? budgetAlerts(snapshot, taskIds) : null;
   const headroomTokens = groupHeadroom(body as unknown as Parameters<typeof groupHeadroom>[0]);
   // Tester #479: with no headroom, the ready tasks whose dependencies are met and that no run holds wait for budget.
   const waitingForBudget = headroomTokens !== null && headroomTokens <= 0 ? readyUnclaimedTasks(store, groupId) : 0;
@@ -1015,8 +1018,11 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
     ...(expectation === null ? {} : { expectation }),
     // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4 (review S7): the polled card reads the frozen reference
     // only (no history walk), so a group not yet confirmed has none to price its tasks with unless persons set amounts.
-    // Absent when there is no forecast, so such a card keeps its bytes.
-    ...((forecast) => forecast === null ? {} : { forecast })(expectationModelApplies(body) ? snapshotForecast(store, groupId, body, costReferenceOf(body), taskIds, snapshot) : null),
+    // Absent when there is no forecast, so such a card keeps its bytes. Review M3: a finished group (done, or archived or
+    // closed) has none -- every task's cost is final, so "expected to cost" would only repeat its used figure; its card shows
+    // used/limit. The proposal is the one the summary already read, so the forecast adds no query.
+    ...((forecast) => forecast === null ? {} : { forecast })(uses !== null && body.status !== "done" && !Object.hasOwn(body, "archived")
+      ? snapshotForecast(store, groupId, body, costReferenceOf(body), taskIds, snapshot, uses, proposal) : null),
     ...(alerts === null ? {} : { budgetAlerts: alerts }),
     ...(tier0.size === 0 ? {} : { tier0Pending: [...tier0].map(([taskId, count]) => ({ taskId, count })) }),
   };
@@ -1152,7 +1158,7 @@ function readGroupSummaryScoped(store: ControlStore, groupId: string, snapshot?:
   // N1 spec §4.1, §11.2: a clarifying group is summarised without a plan or a proposal, and without a completion.
   const clarifying = body.status === "clarifying";
   const archived = clarifying ? null : readArchivedPlan(store, groupId, canonicalRecords);
-  if (!clarifying) readBudgetProposal(store, groupId, canonicalRecords);
+  const proposal = clarifying ? null : readBudgetProposal(store, groupId, canonicalRecords);
   const versions = store.db.prepare("SELECT revision,projection_seq FROM groups WHERE id=?").get(groupId);
   if (!versions) throw new ControlError("group-not-found");
   const stop = stopView(store, groupId, body.stopped, snapshot);
@@ -1272,7 +1278,7 @@ function readGroupSummaryScoped(store: ControlStore, groupId: string, snapshot?:
     ...(requirementBlock ? { requirement: requirementSummaryFromSnapshot(store, groupId, readSnapshot) } : {}),
     ...(dependsOn.length === 0 ? {} : { dependsOn }),
     ...(landed ? { landed: true as const } : {}),
-    ...(archived === null ? {} : { card: cardFacts(store, groupId, body as Record<string, unknown>, planOrderTasks(archived.plan.tasks).map((task) => task.taskId), readSnapshot!) }),
+    ...(archived === null ? {} : { card: cardFacts(store, groupId, body as Record<string, unknown>, planOrderTasks(archived.plan.tasks).map((task) => task.taskId), readSnapshot!, proposal!) }),
     ...(orchestration === null ? {} : { orchestration }),
     ...(systemDebugMark === null ? {} : { systemDebug: { source: systemDebugMark.source, stackOn: systemDebugMark.stackOn, settled: systemDebugMark.settled,
       // Tester #419/#485: the judge's code-defined work cap, when its source task had no token ceiling; absent otherwise.
@@ -2402,10 +2408,12 @@ function readControlGroupScoped(store: ControlStore, epoch: string, groupId: str
     const result = readSnapshot.decodeRun(String(row.id));
     return result?.ok === true && (result.value as { usageSettlement?: { method?: unknown } } | null)?.usageSettlement?.method === "owner-acknowledged-unmetered";
   }).length;
-  deriveExpectations(store, groupId, view, readSnapshot, preview);
+  // Review M3: each task's use, one pass over the snapshot's runs, shared by the expectations and the forecast.
+  const uses = expectationModelApplies(body) ? taskUses(readSnapshot) : null;
+  if (uses !== null) deriveExpectations(store, groupId, view, readSnapshot, preview, uses);
   // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4 (review S7): what the group's work is expected to cost,
   // from the reference above and the snapshot this read holds (no history scan after confirm, I3).
-  const forecast = expectationModelApplies(body) ? { forecast: snapshotForecast(store, groupId, body, view.costReference ?? null, plan.tasks.map((task) => task.taskId), readSnapshot) } : {};
+  const forecast = uses !== null ? { forecast: snapshotForecast(store, groupId, body, view.costReference ?? null, plan.tasks.map((task) => task.taskId), readSnapshot, uses, proposal) } : {};
   const parsed = groupViewSchema.safeParse({ ...view, ...forecast });
   if (!parsed.success) return blocked(`group-view:${parsed.error.issues[0]?.path.join(".")}:${parsed.error.issues[0]?.message}`);
   return parsed.data;
@@ -2482,7 +2490,7 @@ function preexistingFailuresView(store: ControlStore, groupId: string, body: unk
  * approximate usage. Derived from rows the view already read, never stored. Every other group gets none (spec 2026-12-21
  * D1: a legacy group's estimate-derived expectation left with the estimate; it never funded anything).
  */
-function deriveExpectations(store: ControlStore, groupId: string, view: Pick<GroupViewV1, "workItems" | "expectationModel">, snapshot: GroupReadSnapshot, preview: CostReference | null | undefined): void {
+function deriveExpectations(store: ControlStore, groupId: string, view: Pick<GroupViewV1, "workItems" | "expectationModel">, snapshot: GroupReadSnapshot, preview: CostReference | null | undefined, uses: ReadonlyMap<string, TaskUse>): void {
   if (view.expectationModel !== true) return;
   const works = view.workItems.map((item) => ({ item, work: { ...(decodedValue(snapshot.decodeWork(item.taskId)) as Record<string, unknown> | null ?? {}), taskId: item.taskId } }));
   // Review S1: before confirm nothing is frozen yet; an editable proposal's view previews the reference confirm would
@@ -2492,36 +2500,44 @@ function deriveExpectations(store: ControlStore, groupId: string, view: Pick<Gro
     const expectation = expectations.get(work);
     // Spec 2026-12-21-task-cost-reference-design.md D4: an expectation here is a person's amount or the group's frozen
     // history reference, never an estimate, so it has no estimate id and is never stale.
-    if (expectation !== null && expectation !== undefined) item.expected = { tokens: expectation.tokens, source: expectation.source, estimateId: null, stale: false, usedTokens: taskWorkUsed(snapshot, item.taskId) };
+    if (expectation !== null && expectation !== undefined) item.expected = { tokens: expectation.tokens, source: expectation.source, estimateId: null, stale: false, usedTokens: knownUse(uses, item.taskId) };
   }
 }
-/** The work tokens a task's runs have used, or null when any of them has unknown or only approximate usage. */
-function taskWorkUsed(snapshot: GroupReadSnapshot, taskId: string): number | null {
-  let used = 0;
+/**
+ * Each work item's use, one pass over the snapshot's runs (review M3: not one pass per task): the known runs' work tokens,
+ * and `unknown` when any run's usage is unknown or only approximate -- or (tester #348) the run does not decode.
+ */
+function taskUses(snapshot: GroupReadSnapshot): ReadonlyMap<string, TaskUse> {
+  const uses = new Map<string, TaskUse>();
   for (const row of snapshot.runsByRowid) {
-    if (String(row.work_item_id) !== taskId) continue;
-    // Tester #348: a run that does not decode has no usage this can count, so the task's use is unknown.
+    const id = String(row.work_item_id), prior = uses.get(id) ?? NO_USE;
     const decoded = runDecode(snapshot, String(row.id));
-    if (!("run" in decoded)) return null;
-    const run = decoded.run;
-    if (run.unknown.work || run.usageApproximate !== undefined) return null;
-    used += run.cumulative.work.tokens;
+    const run = "run" in decoded ? decoded.run : null;
+    uses.set(id, run === null || run.unknown.work || run.usageApproximate !== undefined
+      ? { tokens: prior.tokens, unknown: true }
+      : { tokens: prior.tokens + run.cumulative.work.tokens, unknown: prior.unknown });
   }
-  return used;
+  return uses;
+}
+/** The work tokens a task's runs have used, or null when any of them is not known (the view's and the card's `usedTokens`). */
+function knownUse(uses: ReadonlyMap<string, TaskUse>, taskId: string): number | null {
+  const use = uses.get(taskId) ?? NO_USE;
+  return use.unknown ? null : use.tokens;
 }
 /**
  * Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: the group's forecast (costForecast.ts) from the facts a read
  * snapshot holds -- the work bodies and each task's used work tokens -- so the view and the card add only the proposal's
  * allocations to what they read. A view stays lenient: an unreadable proposal gives no forecast rather than no view.
  */
-function snapshotForecast(store: ControlStore, groupId: string, body: unknown, reference: CostReference | null, taskIds: readonly string[], snapshot: GroupReadSnapshot): GroupForecast | null {
+function snapshotForecast(store: ControlStore, groupId: string, body: unknown, reference: CostReference | null, taskIds: readonly string[], snapshot: GroupReadSnapshot,
+  uses: ReadonlyMap<string, TaskUse>, proposal: { state?: unknown; allocations?: unknown }): GroupForecast | null {
   // The plan's tasks only (the bodies the read already decodes); a body that does not decode is a task with no amount.
   const works = taskIds.map((taskId) => { const decoded = snapshot.decodeWork(taskId); return { ...(decoded?.ok === true && decoded.value !== null && typeof decoded.value === "object" ? decoded.value as Record<string, unknown> : {}), kind: "task", taskId, workItemId: taskId }; });
-  try { return groupForecast(store, groupId, reference, { group: body as never, works, usedOf: (id) => taskWorkUsed(snapshot, id) }); } catch { return null; }
+  try { return groupForecast(store, groupId, reference, { group: body as never, works, proposal, usedOf: (id) => uses.get(id) ?? NO_USE }); } catch { return null; }
 }
 
 /** Tester #740: an expectation-model group's card sums the tasks' own expectations (taskExpectation's rule). */
-function modelCardExpectation(store: ControlStore, groupId: string, body: unknown, taskIds: readonly string[], snapshot: GroupReadSnapshot): { expectedTokens: number; usedTokens: number | null } | null {
+function modelCardExpectation(store: ControlStore, groupId: string, body: unknown, taskIds: readonly string[], snapshot: GroupReadSnapshot, uses: ReadonlyMap<string, TaskUse>): { expectedTokens: number; usedTokens: number | null } | null {
   // The snapshot already holds every work body (no read per task); a body that does not parse gives no intent.
   const works = taskIds.map((taskId) => { const decoded = snapshot.decodeWork(taskId); return { ...(decoded?.ok === true && decoded.value !== null && typeof decoded.value === "object" ? decoded.value as Record<string, unknown> : {}), taskId }; });
   // A view stays lenient: an intent that does not validate gives the card no expectation rather than refusing the summary.
@@ -2533,7 +2549,7 @@ function modelCardExpectation(store: ControlStore, groupId: string, body: unknow
     if (expectation === null || expectation === undefined) continue;
     any = true;
     expectedTokens += expectation.tokens;
-    const used = taskWorkUsed(snapshot, work.taskId);
+    const used = knownUse(uses, work.taskId);
     usedTokens = usedTokens === null || used === null ? null : usedTokens + used;
   }
   return any ? { expectedTokens, usedTokens } : null;

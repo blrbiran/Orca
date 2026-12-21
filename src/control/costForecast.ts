@@ -21,11 +21,19 @@ export interface ForecastTask {
   finished: boolean;
   /** A person's token amount (soft or hard, provenance human or system), else null. */
   intentTokens: number | null;
-  /** The work tokens its runs have used; null when any run's usage is unknown or approximate. */
-  workUsed: number | null;
+  /**
+   * The work tokens its runs are known to have used: every run's when all are known, else the known runs' sum -- a lower
+   * bound (review M2), the same runs the group's `used` already counts.
+   */
+  workUsed: number;
+  /** Some run's usage is unknown or only approximate (or does not decode), so `workUsed` is a lower bound. */
+  useUnknown: boolean;
   /** Its authored handoff allocation's tokens (0 when none or unlimited). */
   handoffTokens: number;
 }
+/** A task's use as the adapters read it from its runs: the known runs' work tokens, and whether any run's is not known. */
+export interface TaskUse { tokens: number; unknown: boolean }
+export const NO_USE: TaskUse = Object.freeze({ tokens: 0, unknown: false });
 export type ForecastReference = Pick<CostReference, "tokens" | "meanTokens">;
 export type TaskForecastSource = "intent" | "peers" | "history";
 export type ForecastBasis = "peers" | "history" | "intent-only";
@@ -35,14 +43,15 @@ export const FORECAST_FINISHED: ReadonlySet<string> = new Set(["done", "complete
 
 /** The mean work tokens of the finished peers with known, non-zero use, or null below FORECAST_MIN_PEERS of them. */
 export function peerMeanTokens(tasks: readonly ForecastTask[]): number | null {
-  const peers = tasks.filter((task) => task.finished && task.workUsed !== null && task.workUsed > 0).map((task) => task.workUsed!);
+  const peers = tasks.filter((task) => task.finished && !task.useUnknown && task.workUsed > 0).map((task) => task.workUsed);
   return peers.length < FORECAST_MIN_PEERS ? null : Math.round(peers.reduce((sum, used) => sum + used, 0) / peers.length);
 }
 
 /**
  * D4 `taskForecast`: a person's amount; else the group's finished peers' mean (at least FORECAST_MIN_PEERS); else the
  * reference's mean, else its median; else unknown (null). A task that has already used more than that is forecast at twice
- * its own use so far: under a heavy tail the remaining cost is about what was spent.
+ * its own use so far (its known use, a lower bound when some is unknown): under a heavy tail the remaining cost is about
+ * what was spent.
  */
 export function taskForecast(task: Pick<ForecastTask, "intentTokens" | "workUsed">, peerMean: number | null, reference: ForecastReference | null): { tokens: number; source: TaskForecastSource } | null {
   const base = task.intentTokens !== null ? { tokens: task.intentTokens, source: "intent" as const }
@@ -50,15 +59,15 @@ export function taskForecast(task: Pick<ForecastTask, "intentTokens" | "workUsed
     : reference !== null ? { tokens: reference.meanTokens ?? reference.tokens, source: "history" as const }
     : null;
   if (base === null) return null;
-  const used = task.workUsed ?? 0;
+  const used = task.workUsed;
   return used > base.tokens ? { tokens: FORECAST_PAST_MULTIPLE * used, source: base.source } : base;
 }
 
 /**
  * D4 `forecastNeed`: what the group has used, plus for each unfinished task what its forecast has left (never below 0) and
  * its handoff allocation, plus the unspent goal-review allocation. Null when any unfinished task's forecast is unknown.
- * A task whose use is unknown is taken as having used nothing of its forecast (the group's `used` already counts what was
- * booked). `basis`: the peers' mean priced a task, else the reference did, else every unfinished task had a person's amount.
+ * A task whose use is partly unknown has its known runs' use taken off its forecast (review M2): the group's `used`
+ * already counts those runs, so adding its whole forecast on top would count them twice. `basis`: the peers' mean priced a task, else the reference did, else every unfinished task had a person's amount.
  */
 export function forecastNeed(input: { tasks: readonly ForecastTask[]; usedTokens: number; reviewRemainingTokens: number; reference: ForecastReference | null }): GroupForecast | null {
   const peerMean = peerMeanTokens(input.tasks);
@@ -69,7 +78,7 @@ export function forecastNeed(input: { tasks: readonly ForecastTask[]; usedTokens
     if (forecast === null) return null;
     if (forecast.source === "peers") peers = true;
     if (forecast.source === "history") history = true;
-    tokens += Math.max(0, forecast.tokens - (task.workUsed ?? 0)) + task.handoffTokens;
+    tokens += Math.max(0, forecast.tokens - task.workUsed) + task.handoffTokens;
   }
   return { tokens, basis: peers ? "peers" : history ? "history" : "intent-only" };
 }

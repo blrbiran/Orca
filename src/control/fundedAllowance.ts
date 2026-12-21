@@ -1,7 +1,7 @@
 import { dependencyReady } from "./dependencyReady.js";
 import { expectationModelApplies, groupTaskExpectations, hardCapOf, previewCostReference, tokenIntentOf } from "./expectationModel.js";
 import { costReferenceOf } from "./estimateHistory.js";
-import { FORECAST_FINISHED, forecastNeed, type ForecastReference, type ForecastTask, type GroupForecast } from "./costForecast.js";
+import { FORECAST_FINISHED, forecastNeed, NO_USE, type ForecastReference, type ForecastTask, type GroupForecast, type TaskUse } from "./costForecast.js";
 import { reconcileWaitTokens } from "./liveCeiling.js";
 import {readCanonicalRecord} from "./snapshot.js";
 import {savedRecoverySchema,savedResultAdmissionSchema,recoveryPolicyAuthoritySchema} from "./savedResultProtocol.js";
@@ -474,8 +474,10 @@ export interface ForecastReads {
   group?: { used?: { tokens?: unknown }; reviewRemaining?: { tokens?: unknown } };
   /** The group's task work bodies (kind, status, taskId, tokenIntent). */
   works?: ReadonlyArray<{ kind?: unknown; status?: unknown; taskId?: unknown; workItemId?: unknown }>;
-  /** A task's work tokens used, null when unknown. */
-  usedOf?: (workItemId: string) => number | null;
+  /** A task's known work tokens and whether any of its runs' usage is unknown. */
+  usedOf?: (workItemId: string) => TaskUse;
+  /** The group's budget proposal body, when the caller already read it (state, allocations). */
+  proposal?: { state?: unknown; allocations?: unknown };
 }
 
 /**
@@ -486,10 +488,14 @@ export interface ForecastReads {
 export function groupForecast(store: ControlStore, groupId: string, reference: ForecastReference | null, reads: ForecastReads = {}): GroupForecast | null {
   // One row, read leniently (no plan or contract reads: the polled card calls this): a proposal that does not parse prices
   // nothing; its own reads name it.
-  const row = store.db.prepare("SELECT body FROM budget_proposals WHERE group_id=?").get(groupId);
-  if (row === undefined) return null;
+  // Review M3: a caller that already read the proposal passes it, so this reads no row.
   let proposal: { state?: unknown; allocations?: Array<{ ownerKind?: unknown; ownerId?: unknown; bucket?: unknown; amount?: { tokens?: unknown } }> };
-  try { proposal = JSON.parse(String(row.body)); } catch { return null; }
+  if (reads.proposal !== undefined) proposal = reads.proposal as typeof proposal;
+  else {
+    const row = store.db.prepare("SELECT body FROM budget_proposals WHERE group_id=?").get(groupId);
+    if (row === undefined) return null;
+    try { proposal = JSON.parse(String(row.body)); } catch { return null; }
+  }
   if (!Array.isArray(proposal?.allocations)) return null;
   const group = reads.group ?? readGroup(store, groupId) as unknown as NonNullable<ForecastReads["group"]>;
   const works = reads.works ?? allWork(store, groupId) as unknown as NonNullable<ForecastReads["works"]>;
@@ -507,22 +513,27 @@ export function groupForecast(store: ControlStore, groupId: string, reference: F
   for (const work of works) {
     if (work.kind !== "task" || typeof work.taskId !== "string") continue;
     const id = typeof work.workItemId === "string" ? work.workItemId : work.taskId;
-    tasks.push({ finished: FORECAST_FINISHED.has(String(work.status)), intentTokens: intentTokensOf(work), workUsed: usedOf(id), handoffTokens: handoff.get(work.taskId) ?? 0 });
+    const use = usedOf(id);
+    tasks.push({ finished: FORECAST_FINISHED.has(String(work.status)), intentTokens: intentTokensOf(work), workUsed: use.tokens, useUnknown: use.unknown, handoffTokens: handoff.get(work.taskId) ?? 0 });
   }
   return forecastNeed({ tasks, usedTokens: numberOr0(group.used?.tokens), reviewRemainingTokens: reviewRemaining, reference });
 }
 const numberOr0 = (value: unknown): number => typeof value === "number" && Number.isFinite(value) ? value : 0;
 
-/** Each work item's used work tokens from its stored runs, one query; null for an item with an unknown or approximate run. */
-function storedWorkUsed(store: ControlStore, groupId: string): (workItemId: string) => number | null {
-  const used = new Map<string, number | null>();
+/**
+ * Each work item's use from its stored runs, one query: the known runs' work tokens, and `unknown` when any run's usage is
+ * unknown, only approximate, or its body does not parse (review M2: the known part still counts, as a lower bound).
+ */
+function storedWorkUsed(store: ControlStore, groupId: string): (workItemId: string) => TaskUse {
+  const used = new Map<string, TaskUse>();
   for (const row of store.db.prepare("SELECT work_item_id, body FROM runs WHERE group_id=?").all(groupId)) {
     const id = String(row.work_item_id);
     let run: { unknown?: { work?: boolean }; usageApproximate?: unknown; cumulative?: { work?: { tokens?: number } } } | null;
     try { run = JSON.parse(String(row.body)); } catch { run = null; }
-    const prior = used.get(id);
-    if (prior === null) continue;
-    used.set(id, run === null || run.unknown?.work === true || run.usageApproximate !== undefined ? null : (prior ?? 0) + (run.cumulative?.work?.tokens ?? 0));
+    const prior = used.get(id) ?? NO_USE;
+    used.set(id, run === null || run.unknown?.work === true || run.usageApproximate !== undefined
+      ? { tokens: prior.tokens, unknown: true }
+      : { tokens: prior.tokens + (run.cumulative?.work?.tokens ?? 0), unknown: prior.unknown });
   }
-  return (workItemId) => used.has(workItemId) ? used.get(workItemId)! : 0;
+  return (workItemId) => used.get(workItemId) ?? NO_USE;
 }

@@ -486,10 +486,19 @@ describe("group stop state derivation", () => {
     const { h, service } = await startedFixture(); try {
       const runId = workRuns(h.store).find((run) => run.phase === "work")!.runId;
       await service.handoffStop(h.command("handoff-stop", {}));
+      const reservedBefore = JSON.parse(String(h.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body)).reserved;
       const requestId = requests(h.store)[0].requestId;
       settleHandoffRequest({ store: h.store, profileRouter: h.deps.profileRouter }, { requestId, outcome: "settled-restartable" });
       expect(groupStopState(h.store, "g")).toBe("handoff-complete");
       expect(workRuns(h.store).find((run) => run.runId === runId)).toMatchObject({ state: "settled-restartable", active: 0 });
+      // Review M6: the reservation check this criterion had before 9c314f011, for the run that replaced the estimate run.
+      // The estimate's grant was one-shot, so its terminalisation released it (reserved dropped). A plain task run settled
+      // restartable keeps its task's allocation `confirmed` for the restart (stopIntent.ts terminaliseRun): the task is
+      // ready again and the group's reservation is unchanged -- neither released nor reserved twice.
+      // mutation: release the commitment of a plain restartable run -> reserved drops, red
+      const reservedAfter = JSON.parse(String(h.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body)).reserved;
+      expect(reservedAfter).toEqual(reservedBefore);
+      expect(JSON.parse(String(h.store.db.prepare("SELECT body FROM work_items WHERE group_id='g' AND id='a'").get()!.body)).status).toBe("ready");
     } finally { await h.dispose(); }
   });
 

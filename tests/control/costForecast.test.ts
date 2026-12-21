@@ -8,8 +8,9 @@ import { CONTINUATION_MIN_TOKENS } from "../../src/control/fundedAllowance.js";
 import { capRaise } from "../../src/control/usagePause.js";
 
 const M = 1_000_000;
-const open = (extra: Partial<ForecastTask> = {}): ForecastTask => ({ finished: false, intentTokens: null, workUsed: 0, handoffTokens: 0, ...extra });
-const done = (workUsed: number | null): ForecastTask => ({ finished: true, intentTokens: null, workUsed, handoffTokens: 0 });
+const open = (extra: Partial<ForecastTask> = {}): ForecastTask => ({ finished: false, intentTokens: null, workUsed: 0, useUnknown: false, handoffTokens: 0, ...extra });
+/** A finished task; null use is a task whose runs' usage is unknown (nothing of it known). */
+const done = (workUsed: number | null): ForecastTask => ({ finished: true, intentTokens: null, workUsed: workUsed ?? 0, useUnknown: workUsed === null, handoffTokens: 0 });
 
 describe("taskForecast (D4)", () => {
   it("a person's amount comes first, over the peers and the reference", () => {
@@ -80,8 +81,22 @@ describe("forecastNeed (D4)", () => {
     expect(forecastNeed({ tasks: [open({ handoffTokens: 1 }), open({ handoffTokens: 1 })], usedTokens: 0, reviewRemainingTokens: 3, reference: { tokens: M } })).toEqual({ tokens: 2 * M + 5, basis: "history" });
   });
 
-  it("an unknown use takes nothing off the task's forecast", () => {
-    expect(forecastNeed({ tasks: [open({ workUsed: null })], usedTokens: M, reviewRemainingTokens: 0, reference: { tokens: 2 * M } })).toEqual({ tokens: 3 * M, basis: "history" });
+  it("a use with nothing known takes nothing off the task's forecast", () => {
+    expect(forecastNeed({ tasks: [open({ workUsed: 0, useUnknown: true })], usedTokens: M, reviewRemainingTokens: 0, reference: { tokens: 2 * M } })).toEqual({ tokens: 3 * M, basis: "history" });
+  });
+
+  // Review M2: the group's `used` already counts the task's known earlier runs, so those come off its forecast even when a
+  // later run's usage is unknown; and the past-forecast rule reads the known use.
+  it("a partly unknown use takes its known runs off the task's forecast, and the 2x rule reads them", () => {
+    // used 1M is the task's own known run; forecast 2M -> remainder 1M; need 2M.
+    // mutation: an unknown use subtracts nothing (the pre-review rule) -> 3M, red
+    expect(forecastNeed({ tasks: [open({ workUsed: M, useUnknown: true })], usedTokens: M, reviewRemainingTokens: 0, reference: { tokens: 2 * M } })).toEqual({ tokens: 2 * M, basis: "history" });
+    // known 3M past a 2M forecast -> forecast 6M, remainder 3M; need 6M.
+    // mutation: the 2x rule skipped for an unknown use -> remainder 0, need 3M, red
+    expect(forecastNeed({ tasks: [open({ workUsed: 3 * M, useUnknown: true })], usedTokens: 3 * M, reviewRemainingTokens: 0, reference: { tokens: 2 * M } })).toEqual({ tokens: 6 * M, basis: "history" });
+    // A finished task with a partly unknown use is no peer.
+    // mutation: peers ignore useUnknown -> 2M, red
+    expect(peerMeanTokens([done(2 * M), done(2 * M), { ...done(2 * M), useUnknown: true }])).toBeNull();
   });
 });
 
@@ -90,8 +105,12 @@ describe("capRaise: the one raise at the group cap (D4)", () => {
   it("only tokens short: the larger of the parked tasks' figure and the forecast", () => {
     // mutation: next from requiredLimit alone -> "6000000", red
     expect(capRaise(dims(4 * M), dims(6 * M), 14 * M)).toEqual({ raised: String(14 * M), raiseScope: "group-forecast" });
-    // A forecast below what the parked tasks need never lowers it; the raise still covers the forecast.
-    expect(capRaise(dims(4 * M), dims(6 * M), 5 * M)).toEqual({ raised: String(6 * M), raiseScope: "group-forecast" });
+    // A forecast below what the parked tasks need never lowers it, and is no evidence the group finishes there (review M1):
+    // limit 4M, parked tasks need 6M, forecast 5M -> the parked tasks' figure, named as such.
+    // mutation: raiseScope from tokens >= forecastLimit (the pre-review rule) -> "group-forecast", red
+    expect(capRaise(dims(4 * M), dims(6 * M), 5 * M)).toEqual({ raised: String(6 * M), raiseScope: "parked-tasks" });
+    // A forecast equal to it sets nothing either.
+    expect(capRaise(dims(4 * M), dims(6 * M), 6 * M)).toEqual({ raised: String(6 * M), raiseScope: "parked-tasks" });
     // mutation: a raise without a forecast named group-forecast -> red
     expect(capRaise(dims(4 * M), dims(6 * M), null)).toEqual({ raised: String(6 * M), raiseScope: "parked-tasks" });
   });
@@ -123,7 +142,7 @@ function replay(withForecast: boolean): Array<{ at: number; next: number; peers:
     const running = tasks.filter((t) => t.used < t.cost).slice(0, lanes);
     const used = tasks.reduce((sum, t) => sum + t.used, 0);
     if (used + running.length * step > limit) {
-      const view: ForecastTask[] = tasks.map((t) => ({ finished: t.used >= t.cost, intentTokens: null, workUsed: t.used, handoffTokens: 0 }));
+      const view: ForecastTask[] = tasks.map((t) => ({ finished: t.used >= t.cost, intentTokens: null, workUsed: t.used, useUnknown: false, handoffTokens: 0 }));
       const forecast = withForecast ? forecastNeed({ tasks: view, usedTokens: used, reviewRemainingTokens: 0, reference })?.tokens ?? null : null;
       const required = used + running.length * CONTINUATION_MIN_TOKENS;
       const next = Number(capRaise({ tokens: limit, activeMs: null, attempts: null, sessions: null }, { tokens: required, activeMs: null, attempts: null, sessions: null }, forecast).raised);

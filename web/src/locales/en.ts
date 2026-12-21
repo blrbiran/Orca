@@ -793,7 +793,7 @@ export const en = {
       groupCap: "Group cap reached (this run used {{used}}). Raise the group's token limit to continue it with its work.",
       // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: what the suggested raise pays for (budgetState.raiseScope).
       groupCapForecast: "The suggested raise covers the group's forecast: it is expected to finish the group.",
-      groupCapParked: "The suggested raise continues the parked tasks only; there is no forecast for the rest of the group.",
+      groupCapParked: "The suggested raise continues the parked tasks only; the group has no forecast above it.",
       stopped: "Stopped over its expectation by {{principal}}",
     },
     evidence: {

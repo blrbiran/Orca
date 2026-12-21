@@ -16,7 +16,7 @@ import { groupRepoIdOf } from "./usageLedger.js";
  * input + output + cacheRead + cacheWrite). Left out:
  * - system groups, any `systemDebug` mark (checks spec 2026-10-22 §2.3's rule, integrationCheck.ts landedGroups);
  * - a task with no run, or with a run whose usage is unknown or only approximate (its total is not known; the rule of the
- *   group view's `expected`, controlViews.ts taskWorkUsed).
+ *   group view's `expected`, controlViews.ts taskUses).
  * Archived groups count: archiving a finished group does not undo what it spent.
  * Below HISTORY_MIN_SAMPLE tasks there is no median: too few to stand for the repository.
  */
