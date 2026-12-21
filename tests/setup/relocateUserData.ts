@@ -76,7 +76,14 @@ export function isRuntimeArtifact(prefix: string, entry: string): boolean {
  * person/, vault/, the rest of panel/, the service definitions) stays guarded file by file. This also covers #315's
  * accept-claim file: it lives under `control/panel.runs/run-<id>/control/`, below the recorded level.
  */
-const RUNTIME_DIR = /^control\/[^/]+\.(runs|workspaces)$|^control\/[^/]+\/(artifacts|checkpoints|projections)$/;
+/**
+ * Session e0f05c56 (2026-12-21): `panel/releases/` is recorded by its top-level entries too. A release is built once,
+ * made read-only and never written again (#725, `orca release build`); on the dev machine it held 99,559 of ~/.orca's
+ * 105,314 files, and walking it twice per test file took 2.0-3.0 s a snapshot (24-44 ms without it, load ~26) -- the
+ * afterAll hook's 60 s timeout under a loaded gate. A test that builds, switches or removes a release still shows: the
+ * release directories' names, kinds and mtimes are recorded.
+ */
+const RUNTIME_DIR = /^control\/[^/]+\.(runs|workspaces)$|^control\/[^/]+\/(artifacts|checkpoints|projections)$|^panel\/releases$/;
 function topLevel(dir: string, rel: string): string[] {
   return readdirSync(dir).map((entry) => {
     try {

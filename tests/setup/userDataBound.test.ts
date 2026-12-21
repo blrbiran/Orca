@@ -46,3 +46,29 @@ describe("the Rule 17 snapshot is bounded by run state, not by its file count (#
     expect(userDataSnapshot(home)).not.toEqual(grown);
   });
 });
+
+describe("the Rule 17 snapshot records built releases by their top-level entries (session e0f05c56)", () => {
+  const releaseHome = mkdtempSync(join(tmpdir(), "orca-userdata-releases-"));
+  beforeAll(() => {
+    // Two built releases of 500 files each, as `orca release build` leaves them, and the panel's selection beside them.
+    for (const id of ["a-2026-12-20", "b-2026-12-21"]) {
+      const dir = join(releaseHome, "panel", "releases", id, "dist");
+      mkdirSync(dir, { recursive: true });
+      for (let f = 0; f < 500; f += 1) writeFileSync(join(dir, `m${f}.js`), "");
+    }
+    writeFileSync(join(releaseHome, "panel", "selected.json"), "{}");
+  });
+  afterAll(() => rmSync(releaseHome, { recursive: true, force: true }));
+
+  it("records one line per release, and still names a new release and a changed selection", () => {
+    const before = userDataSnapshot(releaseHome);
+    // mutation: drop `panel/releases` from RUNTIME_DIR -> 1,000 release file lines.
+    expect(before.filter((line) => line.startsWith("panel/releases/"))).toHaveLength(2);
+    expect(before).toContain("panel/selected.json:2");
+    mkdirSync(join(releaseHome, "panel", "releases", "c-2026-12-22"));
+    const added = userDataSnapshot(releaseHome);
+    expect(added.filter((line) => line.startsWith("panel/releases/"))).toHaveLength(3);
+    writeFileSync(join(releaseHome, "panel", "selected.json"), "{\"id\":1}");
+    expect(userDataSnapshot(releaseHome)).not.toEqual(added);
+  });
+});
