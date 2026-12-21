@@ -624,7 +624,7 @@ describe("a resumable live-ceiling stop keeps its paid work (#478 §5.2)", { tim
           const after = await read();
           expect.soft([...after.groupParses.keys()].filter(key => key.includes("groups:archive-"))).toEqual([]);
           expect.soft(after.executions.some(q => q.method === "run")).toBe(false);
-          insert.run("unrelated-invalid", "{");
+          insert.run("unrelated-invalid", "null");
           const damaged = await read();
           expect.soft(damaged.body).toMatchObject({ groups: [{ groupId: "g", card: { firstFailure: { note: expect.stringContaining("could not verify") } } }] });
           expect.soft(JSON.stringify(damaged.body)).not.toContain("orca group set-limit g");

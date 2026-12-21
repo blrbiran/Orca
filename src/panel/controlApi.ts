@@ -386,13 +386,13 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
 
   if (channel === "socket") app.get("/api/control/group-list-current", asyncRoute((req, res) => {
     if (Object.keys(req.query).length > 0) return sendControlError(res,400,"query-invalid","group-list-current takes no query parameters");
-    res.json(readOnlySnapshot(deps.store, () => {
+    res.json(readOnlySnapshot(deps.store, () => withReadScope(deps.store, () => {
       const cache: GroupSourceCache = new Map();
       const { summary, groupIds } = readOpenGroupSummary(deps.store, deps.epoch, null, cache, membershipMode(deps));
       const current = decorateGroups(summary.groups, cache, null, { groupIds, changeSeq: summary.changeSeq });
       const terminal = liveTerminalGroupRows(deps.store).map(row => terminalListRow(row.groupId,row.repoId,row.state));
       return groupListCurrentBody(summary,[...current,...terminal]);
-    }));
+    })));
   }));
 
   app.get("/api/control/open-groups", asyncRoute((req, res) => {
@@ -758,7 +758,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
   }));
 
   if (channel === "socket") app.get("/api/control/work-health-v2", asyncRoute((_req, res) => {
-    const view = readOnlySnapshot(deps.store, () => {
+    const view = readOnlySnapshot(deps.store, () => withReadScope(deps.store, () => {
       const cache: GroupSourceCache = new Map();
       const { summary, groupIds } = readOpenGroupSummary(deps.store, deps.epoch, null, cache, membershipMode(deps));
       const { groups, issues } = observeGroupDecoration(summary.groups, cache, null, { groupIds, changeSeq: summary.changeSeq, groupFactsOnly: true });
@@ -767,7 +767,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
       const { blockers, blockersIncomplete } = readCurrentWorkBlockers(deps.store, groupIds);
       return workHealthV2Schema.parse({ schema: "orca-control-work-health-v2",
         ...currentWorkFacts({ groups, dispatchBlocked: summary.dispatchBlocked }, blockers), unreadableGroups: unreadable.size, blockersIncomplete });
-    });
+    }));
     res.json(view);
   }));
 

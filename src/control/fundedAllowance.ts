@@ -267,6 +267,9 @@ function fundingGroups(store: ControlStore, at: number, options: FundedDecisionO
   : store.db.prepare("SELECT id FROM groups ORDER BY id").all().map(row => String(row.id));
  for (const id of ids) {
   const group = readGroup(store, id), previewing = options.previewGroupId === id;
+  if (options.forRead && (group === null || typeof group !== "object" || Array.isArray(group))) {
+   throw new ControlError("recovery-blocked", `funding-group-invalid:${id}`);
+  }
   if (group.stopped || archivedMarkOf(group) !== null || (!previewing && !["ready", "running", "review", "blocked"].includes(group.status))) continue;
   if (!previewing && "proposal" in group && (group.proposal as { state?: string })?.state !== "confirmed") continue;
   if (store.db.prepare("SELECT group_id FROM stop_intents WHERE group_id=?").get(id) || store.db.prepare("SELECT id FROM recovery_blockers WHERE group_id=?").get(id) || groupUsageUnknown(store, id)) continue;

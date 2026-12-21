@@ -87,11 +87,12 @@ describe("a task's budget state (spec §2.4, §2.5)", () => {
       workItem({ taskId: "b", budgetState: { ...NONE, overExpectation: { at: 1, usedTokens: 2, expectationTokens: 1 } } }),
       workItem({ taskId: "c" }),
       workItem({ taskId: "d", status: "blocked", budgetState: { ...NONE, usagePause: { line: 10, multiple: 1, usedTokens: 11, expectationTokens: 10, runId: "run-d", at: 1 } } }),
-      workItem({ taskId: "e", status: "ready", budgetState: { ...NONE, fundingWait: { dimensions: ["sessions"] }, budgetWaitDetail: "The group limit cannot fund this continuation (sessions)." } }),
+      workItem({ taskId: "e", status: "ready", budgetState: { ...NONE, fundingWait: { dimensions: ["sessions"] }, budgetWaitDetail: "The group limit cannot fund this continuation (sessions).", next: ["orca proposal show g"] } }),
     ];
     expect(budgetWaiting({ workItems: items }).map(item => item.taskId)).toEqual(["a", "d", "e"]);
     show(items[4]!.budgetState!);
     expect(screen.getByTestId("budget-wait-detail").textContent).toContain("sessions");
+    expect(screen.getByText("orca proposal show g")).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
   });
 });

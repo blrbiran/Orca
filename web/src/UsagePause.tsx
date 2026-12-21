@@ -55,6 +55,9 @@ export function UsagePause(props: { groupId: string; revision: number; item: Wor
       )}
       {state.groupCapStop !== null && <p className="detail-note num" data-tone="warn" data-testid="budget-group-cap">{t("control.budgetState.groupCap", { used: shortTokens(state.groupCapStop.observedTokens) })}</p>}
       {state.budgetWaitDetail !== undefined && <p className="detail-note" data-testid="budget-wait-detail">{state.budgetWaitDetail}</p>}
+      {state.fundingWait !== undefined && !props.archived && state.next?.map(command => (
+        <p className="detail-note" key={command}><code>{command}</code></p>
+      ))}
       {/* Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: what the suggested raise pays for. */}
       {state.groupCapStop !== null && state.raiseScope !== undefined && <p className="detail-note" data-testid="budget-group-cap-scope">{t(state.raiseScope === "group-forecast" ? "control.budgetState.groupCapForecast" : "control.budgetState.groupCapParked")}</p>}
       {state.usageStopped !== null && <p className="detail-note" data-testid="budget-usage-stopped">{t("control.budgetState.stopped", { principal: state.usageStopped.principal })}</p>}
