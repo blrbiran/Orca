@@ -1,7 +1,7 @@
 import {validSavedNoDispatch} from "./savedResultNoDispatch.js";
 import { activeAllowances, pathsCovered } from "./groupAllowances.js";
 import {claimCapBlocking} from "./spendCaps.js";
-import { fundedUsageAfterRun, workLineage, readFundedAllowance, hasOptionalTaskPolicy } from "./fundedAllowance.js";
+import { workLineage, readFundedAllowance, hasOptionalTaskPolicy } from "./fundedAllowance.js";
 import { remainingBudget, type BudgetAmount } from "./tokenPolicy.js";
 import { groupWorkCommitment } from "./runAttemptAccounting.js";
 import { readGroup, saveGroup } from "./queries.js";
@@ -363,10 +363,10 @@ export function applyRetryTask(deps: RetryTaskDeps, command: RetryTaskCommand): 
         const overGrantBlocked = group.status === "blocked" && overGrantBlockRuns(store.db, groupId).length > 0;
         if(hasOptionalTaskPolicy(store,groupId,taskId)) {
           const funding=readFundedAllowance(store,run as never);if(!funding)throw new ControlError("recovery-blocked","retry-funding-missing");
-          const continuation = ceilingReady ? workLineage(store, groupId, taskId, runId) : null;
-          if (ceilingReady && continuation === null) throw new ControlError("recovery-blocked", "usage-unknown");
-          const inherited = continuation?.usage ?? fundedUsageAfterRun(funding.inheritedUsage, run);
-          const overlaps = continuation?.resumesAttemptOf !== undefined;
+          const lineage = workLineage(store, groupId, taskId, ceilingReady ? runId : undefined, runId);
+          if (lineage === null) throw new ControlError("recovery-blocked", "usage-unknown");
+          const inherited = lineage.usage;
+          const overlaps = lineage.resumesAttemptOf !== undefined;
           // Retry work top-up spec 2026-11-06 §2: the new run (the newest) reads the authored grant plus every top-up, and this one.
           if(incoming!==null&&dimensions.every(d=>incoming[d]===0))throw new ControlError("retry-top-up-empty");
           if(incoming!==null&&incoming.tokens>0&&work.grant.work.tokens===null)throw new ControlError("retry-top-up-no-effect","tokens");

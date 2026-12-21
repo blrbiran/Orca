@@ -2,7 +2,7 @@ import { dependencyReady } from "./dependencyReady.js";
 import {hasSavedOrdinaryRetryAuthorization} from "./savedResultNoDispatch.js";
 import { groupRepoIdOf } from "./usageLedger.js";
 import { queueStartForSlot, readGroupOrchestration, recordStarted } from "./orchestration.js";
-import { allocateFundedAllowance, decideFundedAllowance, hasTokenPolicy, persistFundedAllowance, verifyAttemptPredecessor, type ClaimAllowance, type FundedAllowance } from "./fundedAllowance.js";
+import { allocateFundedAllowance, decideFundedAllowance, hasTokenPolicy, persistFundedAllowance, verifyAttemptPredecessor, verifyLegacyNoStartHold, type ClaimAllowance, type FundedAllowance } from "./fundedAllowance.js";
 import { tokenProofCovers } from "./tokenPolicy.js";
 import { add, releaseCommitment, runGroupCommitment, setAllocationStates, subtract, syncWebBudget } from "./budget.js";
 import { validateRetryGrantSource } from "./retryGrant.js";
@@ -431,6 +431,9 @@ export function createStartingRun(
   const grant = structuredClone(recovery?.grant??allowance?.grant??work.grant);
   const accounting = recovery === undefined ? allowance?.runAccounting : undefined;
   const predecessor = accounting?.resumesAttemptOf;
+  const oldHoldRunId = allowance?.legacyNoStartHoldRunId;
+  const oldHold = oldHoldRunId !== undefined && predecessor !== undefined
+    ? verifyLegacyNoStartHold(store, groupId, work.workItemId, oldHoldRunId, predecessor, work) : null;
   if (predecessor !== undefined) {
     const source = work as { status: string; allowancePredecessorRunId?: string };
     const expected = continuation?.predecessorRunId ?? source.allowancePredecessorRunId;
@@ -495,18 +498,13 @@ export function createStartingRun(
   store.db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES (?,?,?,1,1,?)").run(runId, groupId, work.workItemId, JSON.stringify(run));
   if(allowance){
     persistFundedAllowance(store,runId,groupId,work.workItemId,allowance);
-    const group=readGroup(store,groupId);const renewed=(work as {fundingReleased?:boolean}).fundingReleased===true;
+    const group = readGroup(store, groupId);
+    const renewed = (work as { fundingReleased?: boolean }).fundingReleased === true || oldHold !== null;
     const commitment = runGroupCommitment(run);
+    if (oldHold !== null) group.reserved = subtract(group.reserved, oldHold);
+    else if (predecessor !== undefined && !renewed) throw new ControlError("recovery-blocked", "resume-attempt-commitment");
     if (renewed && continuation === undefined) setAllocationStates(store, groupId, work.workItemId, "confirmed");
     group.reserved = add(group.reserved, renewed ? commitment : { tokens: commitment.tokens, activeMs: 0, attempts: 0, sessions: 0 });
-    if (!renewed && predecessor !== undefined) {
-      // A proved no-start under the old accounting may have left the original non-token allocation held.
-      const allocation = readBudgetProposal(store, groupId).allocations.find(item =>
-        item.ownerKind === "task" && item.ownerId === work.workItemId && item.bucket === "work");
-      if (!allocation || allocation.state === "terminal" || allocation.amount.attempts !== grant.work.attempts)
-        throw new ControlError("recovery-blocked", "resume-attempt-commitment");
-      group.reserved = subtract(group.reserved, { tokens: 0, activeMs: 0, attempts: 1, sessions: 0 });
-    }
     if(ceiling!==null)syncCeilingReserve(store,group);
     syncWebBudget(store,group,null);saveGroup(store,group);
   }

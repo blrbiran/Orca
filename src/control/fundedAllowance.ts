@@ -14,7 +14,7 @@ import { packetSchema } from "./handoff.js";
 import type { Candidate } from "./types.js";
 import type { StartEnvelope } from "./executionPort.js";
 import { canonicalBytes } from "./canonicalJson.js";
-import { add, groupUsageUnknown, hasObservedUsage, isTerminalRunState, type RunRecord } from "./budget.js";
+import { add, groupUsageUnknown, hasObservedUsage, isTerminalRunState, runGroupCommitment, type RunRecord } from "./budget.js";
 import { committedCheckpoint } from "./committedCheckpoint.js";
 import { groupWorkAttempts, groupWorkCommitment, PROJECTED_ATTEMPTS, projectedPredecessor, type RunAttemptAccounting } from "./runAttemptAccounting.js";
 import { zero } from "./commands.js";
@@ -30,7 +30,7 @@ import { groupRepoIdOf } from "./usageLedger.js";
 import { topUpSum, withTopUp } from "./workTopUp.js";
 
 export interface FundedAllowance extends TokenPolicy { grant: Grant }
-export interface ClaimAllowance extends FundedAllowance { runAccounting?: RunAttemptAccounting }
+export interface ClaimAllowance extends FundedAllowance { runAccounting?: RunAttemptAccounting; legacyNoStartHoldRunId?: string }
 export function saveTokenPolicy(store:ControlStore,groupId:string,workItemId:string,tokens:number|null,mode:"finite-legacy"|"optional-v1"="optional-v1"):void {
   if(tokens!==null)safeInteger.parse(tokens);
   store.db.prepare("INSERT INTO token_policies VALUES (?,?,?,?) ON CONFLICT(group_id,work_item_id) DO UPDATE SET mode=excluded.mode,tokens=excluded.tokens").run(groupId,workItemId,mode,tokens);
@@ -104,21 +104,47 @@ function providerInheritance(usage: Amount, overlaps: boolean): Amount {
  return overlaps ? { ...usage, attempts: usage.attempts - 1 } : usage;
 }
 
-export function workLineage(store: ControlStore, groupId: string, workItemId: string, predecessor?: string) {
+export function workLineage(store: ControlStore, groupId: string, workItemId: string, predecessor?: string, throughRunId?: string) {
  let inherited = zero();
  const runs: LineageRun[] = [];
- for (const row of store.db.prepare("SELECT body,active FROM runs WHERE group_id=? AND work_item_id=? ORDER BY rowid").all(groupId, workItemId)) {
+ const rows = throughRunId === undefined
+  ? store.db.prepare("SELECT body,active FROM runs WHERE group_id=? AND work_item_id=? ORDER BY rowid").all(groupId, workItemId)
+  : store.db.prepare("SELECT body,active FROM runs WHERE group_id=? AND work_item_id=? AND rowid<=(SELECT rowid FROM runs WHERE id=?) ORDER BY rowid").all(groupId, workItemId, throughRunId);
+ for (const row of rows) {
   const run = JSON.parse(String(row.body)) as LineageRun;
-  if (row.active === 1 || !isTerminalRunState(run.state) || run.unknown.work || run.unknown.handoff) return null;
+  if ((run.runId !== throughRunId && (row.active === 1 || !isTerminalRunState(run.state))) || run.unknown.work || run.unknown.handoff) return null;
   if (store.db.prepare("SELECT seq FROM usage_events WHERE run_id=? AND seq>?").get(run.runId, run.highWater)) return null;
   inherited = add(inherited, amountSchema.parse(lineageWorkUsage(run)));
   runs.push(run);
  }
+ const last = runs.at(-1);
+ if (throughRunId !== undefined && last?.runId !== throughRunId) return null;
  const { usage, latest } = actualLineage(runs, inherited);
  const resumesAttemptOf = latest !== null && latest.runId === predecessor && latest.groupId === groupId && latest.workItemId === workItemId
   && continuableRun(latest) && isOverlapSource(latest) && usage.attempts > 0 ? latest.runId : undefined;
- return { usage: providerInheritance(usage, resumesAttemptOf !== undefined), resumesAttemptOf,
+ return { usage: providerInheritance(usage, resumesAttemptOf !== undefined), resumesAttemptOf, last,
   groupCeiling: latest !== null && latest.runId === predecessor && latest.liveCeilingStop?.cause === "group" };
+}
+
+/** Schema 29 released only the tokens of a restartable allowance run, even when its task allocations said terminal. */
+function legacyNoStartHold(run: LineageRun | undefined, predecessor: string, work: unknown): Amount | null {
+ const owner = work as { currentRunId?: string; status?: string; fundingReleased?: boolean; continuation?: { predecessorRunId?: string } };
+ if (run === undefined || owner.fundingReleased || run.attemptAccounting !== undefined || run.resumesAttemptOf !== predecessor
+  || run.state !== "settled-restartable" || !provedNoStart(run) || !settlementSame(run.remaining, run.grant)) return null;
+ if (owner.currentRunId !== run.runId && !(owner.status === "continuing" && owner.currentRunId === predecessor
+  && owner.continuation?.predecessorRunId === predecessor)) return null;
+ return { ...runGroupCommitment(run), tokens: 0 };
+}
+
+/** Re-read the specific historical owner and check its original allowance before moving its commitment. */
+export function verifyLegacyNoStartHold(store: ControlStore, groupId: string, workItemId: string, runId: string, predecessor: string, work: unknown): Amount {
+ const row = store.db.prepare("SELECT id,active,body FROM runs WHERE group_id=? AND work_item_id=? ORDER BY rowid DESC LIMIT 1").get(groupId, workItemId);
+ if (row === undefined || row.id !== runId || row.active !== 0) throw new ControlError("recovery-blocked", "resume-attempt-legacy-hold");
+ const run = JSON.parse(String(row.body)) as LineageRun;
+ const held = legacyNoStartHold(run, predecessor, work);
+ if (run.runId !== runId || run.groupId !== groupId || run.workItemId !== workItemId || held === null || readFundedAllowance(store, run) === null
+  || store.db.prepare("SELECT 1 FROM usage_events WHERE run_id=?").get(runId)) throw new ControlError("recovery-blocked", "resume-attempt-legacy-hold");
+ return held;
 }
 
 /** Without a proposed predecessor this is the task's actual inherited usage. */
@@ -258,11 +284,13 @@ export function jointFunding(store:ControlStore,at:number,options:FundedDecision
    // Retry work top-up spec 2026-11-06 §2: the claim sizes the new (newest) run from the authored grant plus every top-up.
    const authored=fixed?budgetAmountSchema.parse(work.grant.work):withTopUp(work.grant.work,topUpSum(store,id,work.workItemId,null)),remaining=fixed?amountSchema.parse(authored):remainingBudget(authored,inheritedUsage),handoff=amountSchema.parse(work.grant.handoff);
    if(remaining.tokens===0||remaining.activeMs===0||remaining.attempts===0||remaining.sessions===0){mine.skipped.set(work.workItemId,"grant-exhausted");continue;}
-   // A released allowance must fit the group's own non-token limits; that shortfall is the group's (spec D4 names it).
-   if((work as {fundingReleased?:boolean}).fundingReleased){
+   const retained = lineage.resumesAttemptOf === undefined ? null : legacyNoStartHold(lineage.last, lineage.resumesAttemptOf, work);
+   // A renewed allowance must fit the group; a schema-29 no-start can exchange only its own still-held commitment.
+   if((work as {fundingReleased?:boolean}).fundingReleased || retained !== null){
     const renewedWork = groupWorkCommitment(remaining, 0, lineage.resumesAttemptOf !== undefined);
-    const shortDims=(["activeMs","attempts","sessions"] as const).filter(k=>group.used[k]+group.reserved[k]+renewedWork[k]+handoff[k]>limit[k]);
-    for(const k of ["activeMs","attempts","sessions"] as const)if(limit[k]!==null)mine.requiredLimit[k]=Math.max(mine.requiredLimit[k]!,group.used[k]+group.reserved[k]+renewedWork[k]+handoff[k]);
+    const required = (k: "activeMs" | "attempts" | "sessions") => group.used[k]+group.reserved[k]+renewedWork[k]+handoff[k]-(retained?.[k] ?? 0);
+    const shortDims=(["activeMs","attempts","sessions"] as const).filter(k=>required(k)>limit[k]);
+    for(const k of ["activeMs","attempts","sessions"] as const)if(limit[k]!==null)mine.requiredLimit[k]=Math.max(mine.requiredLimit[k]!,required(k));
     if(shortDims.length>0){mine.refused.set(work.workItemId,{allowance:null,workItemId:work.workItemId,reason:"group-budget-unavailable",dimensions:shortDims});continue;}
    }
    const minimum=fixed?remaining.tokens!:lineage.groupCeiling?Math.min(CONTINUATION_MIN_TOKENS,remaining.tokens??CONTINUATION_MIN_TOKENS):1;
@@ -273,7 +301,7 @@ export function jointFunding(store:ControlStore,at:number,options:FundedDecision
    const short=applicable.find(b=>b.remaining+groupCredit(b)<handoff.tokens+minimum);
    if(short){if(short.cause!=="group")mine.otherBinder=true;mine.refused.set(work.workItemId,{allowance:null,workItemId:work.workItemId,reason:short.cause==="group"?"group-budget-unavailable":"spend-cap-reached",...(short.cap?{cap:short.cap,minimumTokens:handoff.tokens+minimum}:{})});continue;}
    for(const b of applicable){b.remaining+=groupCredit(b)-handoff.tokens-minimum;if(!fixed)b.candidates++;}
-   ready.push({groupId:id,workId:work.workItemId,minimum,fixed,binders:applicable,allowance:{authoredTokenCeiling:authored.tokens,bindingCauses:[...(authored.tokens===null?[]:["task" as const]),...new Set(applicable.map(b=>b.cause))],inheritedUsage,grant:{work:remaining,handoff},...(fixed ? {} : {runAccounting:{attemptAccounting:PROJECTED_ATTEMPTS, resumesAttemptOf:lineage.resumesAttemptOf}})}});
+   ready.push({groupId:id,workId:work.workItemId,minimum,fixed,binders:applicable,allowance:{authoredTokenCeiling:authored.tokens,bindingCauses:[...(authored.tokens===null?[]:["task" as const]),...new Set(applicable.map(b=>b.cause))],inheritedUsage,grant:{work:remaining,handoff},...(fixed ? {} : {runAccounting:{attemptAccounting:PROJECTED_ATTEMPTS, resumesAttemptOf:lineage.resumesAttemptOf}, ...(retained === null ? {} : { legacyNoStartHoldRunId: lineage.last!.runId })})}});
   }
  }
  for(const demand of ready) {
@@ -414,7 +442,7 @@ function previewSkipReason(store:ControlStore,groupId:string,work:{workItemId:st
 }
 /** Null commitments have their own record; never encode them as a finite sentinel. */
 export function persistFundedAllowance(store:ControlStore,runId:string,groupId:string,workId:string,allowance:ClaimAllowance):void {
- const { runAccounting: _accounting, ...policy } = allowance;
+ const { runAccounting: _accounting, legacyNoStartHoldRunId: _oldHold, ...policy } = allowance;
  store.db.prepare("INSERT INTO funded_allowances VALUES (?,?,?,?)").run(runId,groupId,workId,JSON.stringify(policy));
 }
 

@@ -6,7 +6,7 @@ import { ControlError } from "./errors.js";
 import { assertRegular, privateDirectory, syncDirectory } from "./paths.js";
 import { controlMay, pruneStoreCopies } from "./ownedStorage.js";
 import { snapshotStore } from "./storeSnapshot.js";
-import { assertEstimateMigrationClear, initialSchema, migrateSchema, orphanUsageEventRepair, readPathIndexes, schemaVersion, settledHandoffOutboxRepair } from "./migrations.js";
+import { assertEstimateMigrationClear, initialSchema, migrateSchema, orphanUsageEventRepair, readPathIndexes, schemaVersion, settledHandoffOutboxRepair, supportsControlSchema } from "./migrations.js";
 import { beginProjectionTransaction, finishProjectionTransaction } from "./projectionJournal.js";
 import { invalidateReadScope, withReadSnapshot } from "./readScope.js";
 import { sweepStaging, type StagingSweep } from "./stagingSweep.js";
@@ -95,12 +95,12 @@ export async function openControlStore(options:{stateDir:string;recovery?:boolea
       try {
         const version = probe.prepare("SELECT value FROM meta WHERE key='schemaVersion'").get()?.value;
         if (options.maintenance !== undefined && version !== schemaVersion) throw new ControlError("control-schema-unsupported", `offline maintenance requires schema ${schemaVersion}`);
-        if (version !== schemaVersion && version !== "1" && version !== "2" && version !== "3" && version !== "4" && version !== "5" && version !== "6" && version !== "7" && version !== "8" && version !== "9" && version !== "10" && version !== "11" && version !== "12" && version !== "13" && version !== "14" && version !== "15" && version !== "16" && version !== "17" && version !== "18" && version !== "19" && version !== "20" && version !== "21" && version !== "22" && version !== "23" && version !== "24" && version !== "25" && version !== "26" && version !== "27" && version !== "28") throw new ControlError("control-schema-unsupported");
+        if (!supportsControlSchema(version)) throw new ControlError("control-schema-unsupported");
         const identity = probe.prepare("SELECT value FROM meta WHERE key='identity'").get()?.value;
         if (identity !== JSON.stringify({host,path:stateDir})) throw new ControlError("control-host-mismatch");
         // Review S1: a store migration 29 would refuse is refused here, read-only, before the migration snapshot below --
         // the service restarts a failed panel every 10 s, and each refused open would otherwise leave a full store copy.
-        if (version !== schemaVersion) assertEstimateMigrationClear(probe);
+        if (Number(version) < 29) assertEstimateMigrationClear(probe);
       } finally { probe.close(); }
     } else {
       if (options.maintenance !== undefined) throw Object.assign(new Error("Control store does not exist"), { code: "ENOENT" });

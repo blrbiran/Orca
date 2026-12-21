@@ -14,15 +14,16 @@ import { commitCandidate, readCommittedCheckpoint } from "../../src/control/chec
 import { archiveRun } from "../../src/control/archive.js";
 import { readFundedAllowance } from "../../src/control/fundedAllowance.js";
 import type { Candidate } from "../../src/control/types.js";
-import { readGroup, readWork, saveGroup } from "../../src/control/queries.js";
+import { readBudgetProposal, readGroup, readWork, saveGroup } from "../../src/control/queries.js";
 import { persistedRunProblem, readControlGroup, readControlRecovery, readGroupSummary } from "../../src/panel/controlViews.js";
 import { withCommandContext } from "../../src/control/commandClient.js";
 import { budgetStateLines, ceilingStopNext } from "../../src/commands/domains/verbs.js";
 import { readWebGroup, WebControlService } from "../../src/control/webService.js";
 import { recordUsage } from "../../src/control/usage.js";
-import { claimWork, syncWebBudget } from "../../src/control/budget.js";
+import { claimWork, setAllocationStates, syncWebBudget } from "../../src/control/budget.js";
 import { settle } from "./fixtures/unknownFailure.js";
 import { caps } from "./fixtures/store.js";
+import { retryFundingOf } from "../../src/control/retryFunding.js";
 import { deliverScheduledStart, settleProviderAttempt } from "../../src/control/webDispatch.js";
 import type { StartEnvelope } from "../../src/control/executionPort.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
@@ -265,6 +266,63 @@ describe("a resumed attempt spends once (#762)", { timeout: 300_000 }, () => {
       expect(() => claimWork(t.h.store, { groupId: "g", workItemId: "a", graphVersion: group.graphVersion, targetVersion: target.targetVersion,
         expectedRevision: group.revision, commandId: "bridge-claim", by: "service", capabilities: caps })).toThrow("resume-attempt-requires-web-dispatch");
       expect(groupAttempts(t)).toEqual([1, 0]);
+    } finally { await t.h.dispose(); }
+  });
+
+  function restoreOldResumedClaim(t: Harness, runId: string, terminalAllocation = false): void {
+    t.h.store.transaction(() => {
+      t.h.store.db.prepare("UPDATE runs SET body=json_remove(body,'$.attemptAccounting') WHERE id=?").run(runId);
+      const group = readGroup(t.h.store, "g");
+      group.reserved.attempts += 1;
+      syncWebBudget(t.h.store, group, null);
+      saveGroup(t.h.store, group);
+      if (terminalAllocation) setAllocationStates(t.h.store, "g", "a", "terminal");
+    });
+  }
+
+  // A v29 renewal did not reopen terminal allocations; its no-start stop still parked the raw non-token hold.
+  it("replaces an old no-start hold even when the historical task allocations are terminal", async () => {
+    const knobs: Knobs = { exhausted: true, workTokens: 2 * M, cause: "group", nextPhase: "execute" };
+    const t = await harness(20 * M, knobs, authoredCap(3));
+    try {
+      const driver = t.driver();
+      const first = await t.claim();
+      await t.until(driver, () => t.body(first).state === "settled-recoverable", 200);
+      knobs.exhausted = false;
+      const old = await nextRun(t, driver);
+      restoreOldResumedClaim(t, old, true);
+      expect(await t.service.handoffStop(t.h.command("handoff-stop", {}))).not.toHaveProperty("error");
+      await t.until(driver, () => t.body(old).state === "settled-restartable", 200);
+      expect(groupAttempts(t)).toEqual([1, 3]);
+      expect(readBudgetProposal(t.h.store, "g").allocations.filter(a => a.ownerKind === "task").map(a => a.state)).toEqual(["terminal", "terminal"]);
+      expect(await t.service.resumeFromHandoff(t.h.command("resume-from-handoff", { selections: [] }))).not.toHaveProperty("error");
+      const resumed = await nextRun(t, driver);
+      await prepared(t, driver, resumed);
+      expectContinues(t, resumed, first);
+      expect(groupAttempts(t)).toEqual([1, 2]);
+      expect(setLimit(t, 21 * M, 3)).toMatchObject({ result: { kind: "limit-set" } });
+    } finally { await t.h.dispose(); }
+  });
+
+  it("uses actual lineage for a fresh retry after an old resumed run reports zero attempts", async () => {
+    const knobs: Knobs = { exhausted: true, workTokens: 2 * M, cause: "group", nextPhase: "execute" };
+    const t = await harness(20 * M, knobs, { ...authoredCap(1), workAttempts: () => knobs.exhausted ? 1 : 0,
+      behaviour: () => knobs.exhausted ? "exhausted" : "failed" });
+    try {
+      const driver = t.driver();
+      const first = await t.claim();
+      await t.until(driver, () => t.body(first).state === "settled-recoverable", 200);
+      knobs.exhausted = false;
+      knobs.workTokens = 0;
+      const old = await nextRun(t, driver);
+      restoreOldResumedClaim(t, old);
+      await t.until(driver, () => t.body(old).state === "blocked", 200);
+      expect(t.body(old)).toMatchObject({ unknown: { work: false }, cumulative: { work: { attempts: 0 } } });
+      expect(readFundedAllowance(t.h.store, t.body(old))?.inheritedUsage.attempts).toBe(0);
+      expect(retryFundingOf(t.h.store, "g", "a", old)).toMatchObject({ inherited: { attempts: 1 }, fresh: { attempts: 0 } });
+      const retry = t.service.retryTask(t.h.command("retry-task", { taskId: "a", runId: old }));
+      expect(retry).toMatchObject({ error: { code: "task-not-retryable", message: expect.stringContaining("attempts") } });
+      expect(groupAttempts(t)).toEqual([1, 1]);
     } finally { await t.h.dispose(); }
   });
 

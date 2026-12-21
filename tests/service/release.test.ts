@@ -336,6 +336,25 @@ describe("release use resolves the live store like the restore path (#644)", () 
         .rejects.toMatchObject({ code: "release-store-schema-incompatible" });
     } finally { store.close(); }
   });
+
+  it("does not select an actual schema-29 artifact after the projected writer opened the live store", async () => {
+    const { checkout, releases } = fixture();
+    rewrite(join(checkout, "dist", "control", "migrations.js"), 'export const schemaVersion = "29";\n');
+    const old = buildReleaseArtifact(checkout, releases);
+    switchCurrentRelease(releases, old.dir);
+    rewrite(join(checkout, "dist", "control", "migrations.js"), `export const schemaVersion = "${schemaVersion}";\n`);
+    const current = buildSecondArtifact(checkout, releases);
+    switchCurrentRelease(releases, current.dir);
+    const stateDir = join(checkout, "..", "live-state");
+    (await openControlStore({ stateDir })).close();
+    const before = readdirSync(stateDir).sort();
+    let snapshots = 0;
+    expect(() => switchCurrentRelease(releases, old.dir, { liveStoreStateDir: stateDir, snapshot: () => { snapshots++; return null; } }))
+      .toThrow(expect.objectContaining({ code: "release-store-schema-incompatible", message: expect.stringContaining("the live store is at 30") }));
+    expect(currentRelease(releases)).toBe(current.dir);
+    expect(snapshots).toBe(0);
+    expect(readdirSync(stateDir).sort()).toEqual(before);
+  });
 });
 
 /**

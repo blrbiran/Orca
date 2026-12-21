@@ -84,13 +84,31 @@ async function reopen(h: Fixture): Promise<ControlStore> {
 }
 
 describe("schema 29 (spec 2026-12-21 D3)", () => {
-  it("is the version, and a fresh store has no estimates table", async () => {
+  it("a fresh store has no estimates table", async () => {
     const h = await webFixture(profileSnapshot());
     try {
-      expect(schemaVersion).toBe("29");
-      expect(version(h.store.db)).toBe("29");
+      expect(version(h.store.db)).toBe(schemaVersion);
       expect(tableExists(h.store.db)).toBe(false);
     } finally { await h.dispose(); }
+  });
+
+  it("bumps a schema-29 store before new projected writes without changing existing group, proposal or run bytes", async () => {
+    const h = await webFixture(profileSnapshot());
+    const service = new WebControlService(h.deps);
+    await service.confirm(h.command("confirm", await h.confirmPayload()));
+    await service.start(h.command("start", {}));
+    const claimed = await deliverScheduledStart(h.deps, "g");
+    expect(claimed.kind).toBe("claimed");
+    const bodies = (db: ControlStore["db"]) => ["groups", "budget_proposals", "runs"].map((table) => db.prepare(`SELECT body FROM ${table} ORDER BY rowid`).all());
+    const before = bodies(h.store.db);
+    h.store.db.prepare("UPDATE meta SET value='29' WHERE key='schemaVersion'").run();
+    h.store.close();
+    const store = await reopen(h);
+    try {
+      expect(version(store.db)).toBe("30");
+      expect(bodies(store.db)).toEqual(before);
+      expect(tableExists(store.db)).toBe(false);
+    } finally { store.close(); await rm(h.root, { recursive: true, force: true }); }
   });
 
   // mutation: drop the release of a queued estimate's grant -> the group's committed amount keeps it, conservation throws -> red
@@ -102,7 +120,7 @@ describe("schema 29 (spec 2026-12-21 D3)", () => {
     const store = await reopen(h);
     try {
       expect(grant.tokens).toBeGreaterThan(0);
-      expect(version(store.db)).toBe("29");
+      expect(version(store.db)).toBe(schemaVersion);
       expect(tableExists(store.db)).toBe(false);
       expect(ledgerOf(store, "g")).toEqual(before);
       expect(() => assertKnownConservation(store, readWebGroup(store, "g"), readBudgetProposal(store, "g"))).not.toThrow();
@@ -135,7 +153,7 @@ describe("schema 29 (spec 2026-12-21 D3)", () => {
     });
     const store = await reopen(h);
     try {
-      expect(version(store.db)).toBe("29");
+      expect(version(store.db)).toBe(schemaVersion);
       expect(tableExists(store.db)).toBe(false);
       expect(ledgerOf(store, "g")).toEqual(before);
       expect(store.db.prepare("SELECT id, delivered FROM scheduler_wakes WHERE id IN ('wake-estimate','wake-other') ORDER BY id").all().map((row) => ({ ...row })))

@@ -7,7 +7,11 @@ import { setCommitted, subtract } from "./budgetBalance.js";
 import { ControlError } from "./errors.js";
 import { amountSchema } from "./schema.js";
 
-export const schemaVersion = "29";
+// 29 → 30 is a data-format fence. New claims may hold fewer group attempts than their raw grant; v29 cannot book or release them.
+export const schemaVersion = "30";
+export function supportsControlSchema(value: unknown): value is string {
+  return typeof value === "string" && /^[1-9][0-9]*$/.test(value) && Number(value) <= Number(schemaVersion);
+}
 /**
  * Spec 2026-12-09 (#644 round eight) §1.2 D3 (controller decision, review finding 4): stop/context `handoff-request`
  * rows whose request settled before saveHandoffRequest marked them stay delivered=0. Run at every writable open, after
@@ -814,9 +818,12 @@ function migrateTo28(store: DatabaseSync, fromVersion: string, now: () => number
   if (preLedgerBooked) store.exec("UPDATE usage_ledger SET basis='pre-ledger' WHERE source='pre-ledger'");
 }
 
-/** One migration transaction (store.ts): every step from `fromVersion` to 28, then 28 → 29, then the version marker. */
+/** One transaction (store.ts). 29 → 30 changes only the marker; existing run and ledger bytes retain their authority. */
 export function migrateSchema(store: DatabaseSync, fromVersion: string, now: () => number = Date.now): void {
-  if (fromVersion !== "28") migrateTo28(store, fromVersion, now);
-  migrate28To29(store);
+  if (!supportsControlSchema(fromVersion)) throw new Error("control-schema-unsupported");
+  if (Number(fromVersion) < 29) {
+    if (fromVersion !== "28") migrateTo28(store, fromVersion, now);
+    migrate28To29(store);
+  }
   store.prepare("UPDATE meta SET value=? WHERE key='schemaVersion'").run(schemaVersion);
 }

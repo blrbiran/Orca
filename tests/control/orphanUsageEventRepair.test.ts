@@ -1,3 +1,4 @@
+import { schemaVersion } from "../../src/control/migrations.js";
 // Spec 2026-12-18-orphan-gc-design.md R4 (#670): a usage event whose run is gone can never be applied and the current
 // code cannot create one (foreign keys are on), so every writable open removes them; nothing else is touched.
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
@@ -65,13 +66,13 @@ describe("usage events whose run is gone (#670 R4)", () => {
     const db = new DatabaseSync(join(stateDir, "control.sqlite"));
     try {
       // One version behind: the 27->28 step is IF NOT EXISTS, so it re-runs cleanly on this store.
-      expect((db.prepare("SELECT value FROM meta WHERE key='schemaVersion'").get() as { value: string }).value).toBe("29");
+      expect((db.prepare("SELECT value FROM meta WHERE key='schemaVersion'").get() as { value: string }).value).toBe(schemaVersion);
       db.prepare("UPDATE meta SET value='27' WHERE key='schemaVersion'").run();
     } finally { db.close(); }
     const store = await openControlStore({ stateDir });
     try {
       expect(events(store.db)).toEqual(["kept#1"]);
-      expect((store.db.prepare("SELECT value FROM meta WHERE key='schemaVersion'").get() as { value: string }).value).toBe("29");
+      expect((store.db.prepare("SELECT value FROM meta WHERE key='schemaVersion'").get() as { value: string }).value).toBe(schemaVersion);
     } finally { store.close(); }
   });
 });
