@@ -652,7 +652,7 @@ export const zh: Translation<typeof en> = {
       note: "给它的 agent 的说明（可选）",
       continue: "继续",
       stop: "停止任务",
-      groupCap: "已到组上限（这次运行用了 {{used}}）。提高任务组的 token 上限后，它会带着已有的工作继续。",
+      groupCap: "已在组上限处停止（这次运行用了 {{used}}）。",
       groupCapForecast: "建议的上限覆盖这个任务组的预计需要量：预计能做完整个任务组。",
       groupCapParked: "建议的上限只让停在上限处的任务继续；任务组没有高于它的预计值。",
       stopped: "已由 {{principal}} 在超出预期后停止",

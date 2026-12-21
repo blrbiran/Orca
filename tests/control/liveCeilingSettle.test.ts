@@ -105,7 +105,7 @@ describe("a run stopped at its live ceiling (spec §2.1, §2.5)", { timeout: 300
       const topUp = `orca task retry g a --as-person --work '{"tokens":${3 * M}}'`;
       const take = `orca task accept-attempt g a --run ${first} --note '<why the attempt is enough>' --as-person`;
       // mutation: drop the ceilingGrantExhausted branch of ceilingStopExits -> ceilingStops undefined, red
-      expect(readControlRecovery(t.h.store, "epoch").ceilingStops).toEqual([{ groupId: "g", taskId: "a", runId: first, cause: "group", next: [topUp, take] }]);
+      expect(readControlRecovery(t.h.store, "epoch").ceilingStops).toEqual([{ groupId: "g", taskId: "a", runId: first, cause: "group", next: [topUp, take], detail: expect.stringContaining("tokens") }]);
       const bare = t.h.command("retry-task", { taskId: "a", runId: first });
       const refused = withCommandContext(bare.commandId, { client: "web", principal: "user:owner", personAuthority: true }, () => t.service.retryTask(bare)) as { error: { code: string; message: string } };
       // mutation: drop the ceilingGrantExhausted branch of ceilingStopWait -> run-state:settled-recoverable, red
@@ -121,6 +121,25 @@ describe("a run stopped at its live ceiling (spec §2.1, §2.5)", { timeout: 300
       const second = await nextRun(t, driver);
       for (let i = 0; i < 400 && t.body(second).drive?.prepared !== true; i++) await driver.round();
       expect(readStartEnvelope(t.h.store, t.body(second)).inputCheckpoint).not.toBeNull();
+      await driver.stop();
+    } finally { await t.h.dispose(); }
+  });
+
+  it("explains an exhausted session grant and continues the saved work after an authorized session top-up", async () => {
+    const knobs: Knobs = { exhausted: true, workTokens: 2 * M, cause: "group" };
+    const t = await harness(["a"], 20 * M, knobs);
+    try {
+      // A task with one authored session uses it during this run, even though the group has budget.
+      t.h.store.db.prepare("UPDATE work_items SET body=json_set(body,'$.grant.work.sessions',1) WHERE group_id='g' AND id='a'").run();
+      const driver = t.driver();
+      const first = await t.claim();
+      await settled(t, driver, first, "settled-recoverable");
+      const next = `orca task retry g a --as-person --work '{"sessions":1}'`;
+      expect.soft(readGroupSummary(t.h.store, "g").card?.firstFailure).toMatchObject({ cause: "grant-exhausted", next, note: expect.stringContaining("sessions") });
+      expect.soft(readControlRecovery(t.h.store, "epoch").ceilingStops).toMatchObject([{ taskId: "a", next: [next, expect.any(String)] }]);
+      const retry = t.h.command("retry-task", { taskId: "a", runId: first, work: { sessions: 1 } });
+      expect(withCommandContext(retry.commandId, { client: "web", principal: "user:owner", personAuthority: true }, () => t.service.retryTask(retry))).toMatchObject({ result: { kind: "task-retried" } });
+      expect(work(t)).toMatchObject({ status: "ready", allowancePredecessorRunId: first });
       await driver.stop();
     } finally { await t.h.dispose(); }
   });

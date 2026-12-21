@@ -101,26 +101,26 @@ describe("forecastNeed (D4)", () => {
 });
 
 describe("capRaise: the one raise at the group cap (D4)", () => {
-  const dims = (tokens: number | null, activeMs: number | null = null) => ({ tokens, activeMs, attempts: null, sessions: null });
+  const dims = (tokens: number | null, activeMs = 10) => ({ tokens, activeMs, attempts: 10, sessions: 10 });
   it("only tokens short: the larger of the parked tasks' figure and the forecast", () => {
     // mutation: next from requiredLimit alone -> "6000000", red
-    expect(capRaise(dims(4 * M), dims(6 * M), 14 * M)).toEqual({ raised: String(14 * M), raiseScope: "group-forecast" });
+    expect(capRaise(dims(4 * M), dims(6 * M), 14 * M)).toEqual({ limit: dims(14 * M), raised: String(14 * M), raiseScope: "group-forecast" });
     // A forecast below what the parked tasks need never lowers it, and is no evidence the group finishes there (review M1):
     // limit 4M, parked tasks need 6M, forecast 5M -> the parked tasks' figure, named as such.
     // mutation: raiseScope from tokens >= forecastLimit (the pre-review rule) -> "group-forecast", red
-    expect(capRaise(dims(4 * M), dims(6 * M), 5 * M)).toEqual({ raised: String(6 * M), raiseScope: "parked-tasks" });
+    expect(capRaise(dims(4 * M), dims(6 * M), 5 * M)).toEqual({ limit: dims(6 * M), raised: String(6 * M), raiseScope: "parked-tasks" });
     // A forecast equal to it sets nothing either.
-    expect(capRaise(dims(4 * M), dims(6 * M), 6 * M)).toEqual({ raised: String(6 * M), raiseScope: "parked-tasks" });
+    expect(capRaise(dims(4 * M), dims(6 * M), 6 * M)).toEqual({ limit: dims(6 * M), raised: String(6 * M), raiseScope: "parked-tasks" });
     // mutation: a raise without a forecast named group-forecast -> red
-    expect(capRaise(dims(4 * M), dims(6 * M), null)).toEqual({ raised: String(6 * M), raiseScope: "parked-tasks" });
+    expect(capRaise(dims(4 * M), dims(6 * M), null)).toEqual({ limit: dims(6 * M), raised: String(6 * M), raiseScope: "parked-tasks" });
   });
 
   it("another dimension short keeps the JSON form; its token value takes the max when tokens are limited", () => {
     // Only time is short: tokens 10M is not short, but the forecast says 14M.
     // mutation: leave the token value at max(limit, required) -> tokens 10000000, red
-    expect(capRaise(dims(10 * M, 100), dims(8 * M, 200), 14 * M)).toEqual({ raised: `'{"tokens":${14 * M},"activeMs":200,"attempts":null,"sessions":null}'`, raiseScope: "group-forecast" });
+    expect(capRaise(dims(10 * M, 100), dims(8 * M, 200), 14 * M)).toEqual({ limit: dims(14 * M, 200), raised: `'{"tokens":${14 * M},"activeMs":200,"attempts":10,"sessions":10}'`, raiseScope: "group-forecast" });
     // Tokens unlimited: no token value to raise, and no forecast scope.
-    expect(capRaise(dims(null, 100), dims(8 * M, 200), 14 * M)).toEqual({ raised: `'{"tokens":null,"activeMs":200,"attempts":null,"sessions":null}'`, raiseScope: "parked-tasks" });
+    expect(capRaise(dims(null, 100), dims(8 * M, 200), 14 * M)).toEqual({ limit: dims(null, 200), raised: `'{"tokens":null,"activeMs":200,"attempts":10,"sessions":10}'`, raiseScope: "parked-tasks" });
   });
 });
 
@@ -145,7 +145,7 @@ function replay(withForecast: boolean): Array<{ at: number; next: number; peers:
       const view: ForecastTask[] = tasks.map((t) => ({ finished: t.used >= t.cost, intentTokens: null, workUsed: t.used, useUnknown: false, handoffTokens: 0 }));
       const forecast = withForecast ? forecastNeed({ tasks: view, usedTokens: used, reviewRemainingTokens: 0, reference })?.tokens ?? null : null;
       const required = used + running.length * CONTINUATION_MIN_TOKENS;
-      const next = Number(capRaise({ tokens: limit, activeMs: null, attempts: null, sessions: null }, { tokens: required, activeMs: null, attempts: null, sessions: null }, forecast).raised);
+      const next = Number(capRaise({ tokens: limit, activeMs: 10, attempts: 10, sessions: 10 }, { tokens: required, activeMs: 10, attempts: 10, sessions: 10 }, forecast).raised);
       raises.push({ at: used, next, peers: peerMeanTokens(view) !== null });
       limit = next;
       continue;

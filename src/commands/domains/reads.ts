@@ -117,7 +117,7 @@ function countNoticeLines(pair: CountPair): string[] {
 function recoveryList(body: unknown): string {
   const { reviewFixStops, heldTasks, ceilingStops, unresolvedRuns, integrationBlocked, finishedHidden, ...rest } = (body ?? {}) as { reviewFixStops?: Array<{ groupId: string; taskId: string; runId: string; reason: string; next: string[] }>;
     heldTasks?: Array<{ groupId: string; taskId: string; runId: string; continuable: boolean; next: string[] }>;
-    ceilingStops?: Array<{ groupId: string; taskId: string; runId: string; cause: string; next: string[] }>;
+    ceilingStops?: Array<{ groupId: string; taskId: string; runId: string; cause: string; next: string[]; detail?: string }>;
     unresolvedRuns?: Array<{ groupId: string; taskId: string; runId: string; code: string; next: string[] }>;
     integrationBlocked?: Array<{ groupId: string; delivery: string; reason: string; next: string }>; finishedHidden?: number };
   const lines = [text(rest)];
@@ -150,6 +150,7 @@ function recoveryList(body: unknown): string {
     lines.push("ceilingStops:");
     for (const row of ceilingStops) {
       lines.push(`  - ${row.groupId} ${row.taskId}: run ${row.runId} stopped at the live ceiling (${row.cause === "group" ? "the group's token limit" : "its pause line"}) and waits`);
+      if (row.detail !== undefined) lines.push(`    ${row.detail}`);
       for (const command of row.next) lines.push(`    next: ${command}`);
     }
   }
@@ -213,12 +214,13 @@ function briefText(body: unknown): string {
  * command. Its cause and whole command get their own lines; with no `next`, the cause alone (never an empty `next:`).
  */
 export function firstFailureLines(body: unknown): string[] {
-  const failure = (field(body, "card") as { firstFailure?: { taskId: string; cause: string; next?: string; alternatives?: string[]; failingCommand?: string } | null } | undefined)?.firstFailure;
+  const failure = (field(body, "card") as { firstFailure?: { taskId: string; cause: string; next?: string; alternatives?: string[]; failingCommand?: string; note?: string } | null } | undefined)?.firstFailure;
   if (failure === undefined || failure === null) return [];
   // Tester #726: an archived group's failure is history, not a current state.
   const label = field(body, "state") === "archived" ? "last failure (archived)" : field(body, "state") === "blocked" ? "problem" : "failure";
   // Tester #605: a settled required check's owner also has a second exit (accept its last attempt), on its own line.
   return [`${label}: ${failure.cause} — task ${failure.taskId}`,
+    ...(failure.note === undefined || failure.cause === "usage-paused" ? [] : [`  ${failure.note}`]),
     ...(typeof failure.failingCommand === "string" ? [`  Failed check: ${failure.failingCommand}`] : []),
     ...(typeof failure.next === "string" && failure.next !== "" ? [`  next: ${failure.next}`] : []),
     ...(failure.alternatives ?? []).map((command) => `  or: ${command}`)];

@@ -26,6 +26,7 @@ import type { ControlStore } from "./store.js";
 import type { WebCommandResult, WebServiceDeps } from "./webServiceTypes.js";
 import { CRITERIA_REVIEW_BUDGET_EXHAUSTED, DEBUG_PARENT_INDEX, DEBUG_PARENT_INDEX_SQL, DEBUG_PARENT_KEY, DEBUG_PARENT_ROWS, readSystemDebugMark, type SystemDebugMark, type SystemDebugSource } from "./systemDebugMark.js";
 import type { CommandSuccessV1, RawAuthorityCommandV1 } from "./webProtocol.js";
+import { groupCapAction, groupCapWait } from "./usagePause.js";
 export { readSystemDebugMark, type SystemDebugMark, type SystemDebugSource } from "./systemDebugMark.js";
 import { SYSTEM_DEBUG_INPUT_SCHEMA, systemDebugGoalText, type SystemDebugInputV1, type TaskContract } from "./systemDebugInput.js";
 export { SYSTEM_DEBUG_INPUT_SCHEMA, type SystemDebugInputV1 } from "./systemDebugInput.js";
@@ -709,19 +710,8 @@ function derivedTerminalReason(body: Record<string, unknown>): string {
   return kind === "closed" ? "derived-closed" : kind === "archived" ? "derived-archived" : "derived-done";
 }
 
-/**
- * Tester #485: the limit that funds a capped judge again, as ceilingStopWait (usagePause.ts) names it -- the debug group's
- * limit plus what its stopped run observed. Null when the group has no token limit or no stop recorded what it saw.
- */
-function debugGroupRaiseLimitTo(store: ControlStore, groupId: string, body: Record<string, unknown>): number | null {
-  const limit = (body.limit as { tokens?: unknown } | undefined)?.tokens;
-  const observed = tasksOf(store, groupId).map((entry) => (entry.work as Work & { groupCapStop?: { observedTokens?: unknown } }).groupCapStop?.observedTokens)
-    .find((tokens) => typeof tokens === "number");
-  return typeof limit === "number" && typeof observed === "number" ? limit + Math.max(1, observed) : null;
-}
-
-export function criteriaReviewsOf(store: ControlStore, groupId: string): Array<{ taskId: string; debugGroupId: string; state: CriteriaReviewState; reason: string | null; raiseLimitTo?: number }> {
-  const out: Array<{ taskId: string; debugGroupId: string; state: CriteriaReviewState; reason: string | null; raiseLimitTo?: number }> = [];
+export function criteriaReviewsOf(store: ControlStore, groupId: string): Array<{ taskId: string; debugGroupId: string; state: CriteriaReviewState; reason: string | null; next?: string }> {
+  const out: ReturnType<typeof criteriaReviewsOf> = [];
   for (const { body, mark, taskId, debugGroupId } of debugCandidatesOf(store, "criteria-review", groupId)) {
     // Issue #419 (lifecycle): a judge the convergence pass archived (parent terminal), or one already done, can no longer
     // conclude -- terminal `failed` with the reason, never `debugging` for the rest of the group's life. A verdict the
@@ -737,8 +727,8 @@ export function criteriaReviewsOf(store: ControlStore, groupId: string): Array<{
       : mark.settled.state === "justified" || mark.settled.state === "restored" || mark.settled.state === "unfinished" ? mark.settled.state : "failed";
     const converged = terminal && mark.settled === null ? derivedTerminalReason(body) : null;
     const reason = mark.settled?.detail ?? converged ?? unfinished;
-    const raiseLimitTo = reason === "group-cap-reached" ? debugGroupRaiseLimitTo(store, debugGroupId, body) : null;
-    out.push({ taskId, debugGroupId, state, reason, ...(raiseLimitTo === null ? {} : { raiseLimitTo }) });
+    const next = reason === "group-cap-reached" ? groupCapAction(groupCapWait(store, debugGroupId)) : null;
+    out.push({ taskId, debugGroupId, state, reason, ...(next === null ? {} : { next }) });
   }
   return out;
 }

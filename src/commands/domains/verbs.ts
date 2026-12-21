@@ -218,7 +218,7 @@ export function expectationLines(source: { workItems?: Array<{ taskId: string; l
   });
 }
 
-type BudgetState = { hardCapTokens: number | null; usagePause: { usedTokens: number; expectationTokens: number | null; line: number; restartsFresh?: true } | null; usageStopped: { principal: string } | null; groupCapStop: { observedTokens: number } | null; groupHasClaimableTask?: boolean; next?: string[]; raiseScope?: "parked-tasks" | "group-forecast" };
+type BudgetState = { hardCapTokens: number | null; usagePause: { usedTokens: number; expectationTokens: number | null; line: number; restartsFresh?: true } | null; usageStopped: { principal: string } | null; groupCapStop: { observedTokens: number } | null; budgetWaitDetail?: string; groupHasClaimableTask?: boolean; next?: string[]; raiseScope?: "parked-tasks" | "group-forecast" };
 /**
  * Tester follow-up G spec §2.3-§2.5 (plan O6): what waits on a person or an orchestrating agent in an expectation-model
  * group, with the command that answers it; a hard cap is named so the operator knows the task has no pause line.
@@ -240,8 +240,9 @@ export function budgetStateLines(source: { workItems?: Array<{ taskId: string; b
     if (s.groupCapStop !== null) lines.push((s.next ?? []).some((command) => command.includes("orca group set-limit "))
       ? `task ${item.taskId}: group cap reached (this run used ${s.groupCapStop.observedTokens}); one raise continues every parked task with its work${s.raiseScope === "group-forecast"
         ? "; the raise covers the group's forecast: expected to finish the group" : s.raiseScope === "parked-tasks" ? "; the raise continues the parked tasks only (no forecast for the group above it)" : ""}`
-      : `task ${item.taskId}: parked at the group cap (this run used ${s.groupCapStop.observedTokens}); it continues with its work when running work returns budget -- nothing to do`,
+      : `task ${item.taskId}: parked at the group cap (this run used ${s.groupCapStop.observedTokens}).${s.budgetWaitDetail === undefined ? "" : ` ${s.budgetWaitDetail}`}`,
       "  note: a codex task's ceiling is checked only after a whole phase ends, so a single execute can go past the cap");
+    if (s.groupCapStop === null && s.budgetWaitDetail !== undefined) lines.push(`task ${item.taskId}: ${s.budgetWaitDetail}`);
     // Tester #432: a stopped task said only why it stopped; its supported exits are a retry (a fresh claim) or -- only when
     // the view says a task is claimable now -- continuing the group's other ready work.
     if (s.usageStopped !== null) lines.push(`task ${item.taskId}: stopped over its expectation by ${s.usageStopped.principal}`,
@@ -601,7 +602,7 @@ export function deliveryQuestionLines(groupId: string, s: KeptSummary | undefine
  */
 const NO_WEAKENING_SIGNAL = "none of the patterns this scan knows; the test content changed and the scan cannot judge whether it is looser -- read the diff before approving";
 
-export interface CriteriaReviewView { taskId: string; debugGroupId: string; state: string; reason: string | null; raiseLimitTo?: number }
+export interface CriteriaReviewView { taskId: string; debugGroupId: string; state: string; reason: string | null; next?: string }
 /**
  * Tester #419: a judge that will not conclude (failed, or blocked at its group cap) is named on the group whose task was
  * flagged, with what unblocks it -- the parent used to read `debugging` forever with no next step.
@@ -614,9 +615,7 @@ export function criteriaReviewLines(reviews: CriteriaReviewView[] | undefined, r
   return reviews.filter((review) => review.state === "failed" || review.state === "unfinished" || review.state === "debugging").map((review) => {
     if (review.state === "debugging") return `criteria-review ${review.taskId}: debugging (${review.debugGroupId})${advisory === null ? "" : `; ${advisory}`}`;
     const why = review.reason === null ? "" : ` (${review.reason})`;
-    const next = review.reason === "group-cap-reached"
-      ? [asPerson(`orca group set-limit ${review.debugGroupId} --limit ${review.raiseLimitTo ?? "<tokens>"}`), `orca group show ${review.debugGroupId}`]
-      : [`orca group show ${review.debugGroupId}`];
+    const next = [...(review.next === undefined ? [] : [review.next]), `orca group show ${review.debugGroupId}`];
     return `criteria-review ${review.taskId}: ${review.state}${why} — ${review.debugGroupId}${advisory === null ? "" : `; ${advisory}`}; next: ${next.join("; ")}`;
   });
 }

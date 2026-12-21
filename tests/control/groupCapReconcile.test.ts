@@ -5,7 +5,11 @@
 import { describe, expect, it } from "vitest";
 import { readStartEnvelope } from "../../src/control/executionDriver.js";
 import { readGroup, readWork, saveWork } from "../../src/control/queries.js";
-import { readControlGroup, readGroupSummary } from "../../src/panel/controlViews.js";
+import { readControlGroup, readControlRecovery, readGroupSummary } from "../../src/panel/controlViews.js";
+import { readControlOverview } from "../../src/panel/controlOverview.js";
+import { budgetStateLines } from "../../src/commands/domains/verbs.js";
+import { withCommandContext } from "../../src/control/commandClient.js";
+import { installControlReadCounters } from "./fixtures/controlReadCounters.js";
 import { readWebGroup } from "../../src/control/webService.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { groupCapWait, reconcileParkedWork } from "../../src/control/usagePause.js";
@@ -106,6 +110,69 @@ describe("group-cap waits re-decided by funding (#717 #718)", { timeout: 300_000
     } finally { await t.h.dispose(); }
   });
 
+  it.each(["total", "week"] as const)("explains a shared %s spend cap that can fund only one of two parked continuations", async period => {
+    const knobs: Knobs = { exhausted: new Set(["a", "b"]), workTokens: new Map() };
+    const t = await harness(["a", "b"], 4 * M, knobs);
+    try {
+      const driver = t.driver();
+      const a = await t.claim();
+      const b = await t.claim();
+      knobs.workTokens.set("a", t.body(a).liveCeiling.tokens);
+      knobs.workTokens.set("b", t.body(b).liveCeiling.tokens);
+      await settled(t, driver, a, "settled-recoverable");
+      await settled(t, driver, b, "settled-recoverable");
+      await driver.round();
+      expect([work(t, "a").status, work(t, "b").status]).toEqual(["blocked", "blocked"]);
+      const used = Number(t.h.store.db.prepare("SELECT SUM(tokens) AS used FROM usage_ledger").get()!.used);
+      t.h.store.db.prepare("INSERT INTO spend_caps VALUES ('all',?,?,0,'human')").run(period, used + 1_500_000);
+      const counters = installControlReadCounters(t.h.store);
+      let view: ReturnType<typeof readControlGroup>;
+      try {
+        view = readControlGroup(t.h.store, "epoch", "g");
+        const { executions } = counters.snapshot();
+        // Removing the scoped funding-input memo re-reads the joint population for the dry proposal or the next task.
+        expect.soft(executions.filter(q => q.sql === "SELECT id FROM groups ORDER BY id")).toHaveLength(1);
+        expect(executions.filter(q => q.method === "run")).toEqual([]);
+      } finally { counters.restore(); }
+      // Checking one task or only the present refusals would offer a group-only raise here.
+      expect.soft(groupCapWait(t.h.store, "g")).toMatchObject({ state: "spend-cap", next: null });
+      const detail = expect.stringContaining(`all ${period} spend cap`);
+      expect(budgetStateLines(view).join("\n")).toEqual(detail);
+      if (period === "week") expect(budgetStateLines(view).join("\n")).toContain("resets");
+      for (const id of ["a", "b"]) {
+        const state = view.workItems.find(item => item.taskId === id)?.budgetState;
+        expect(state).toMatchObject({ budgetWaitDetail: detail, next: ["orca usage show", expect.stringContaining("orca task accept-attempt")] });
+      }
+      expect(readGroupSummary(t.h.store, "g").card?.firstFailure).toMatchObject({ cause: "spend-cap-reached", next: "orca usage show", note: detail });
+      expect(readControlOverview(t.h.store, "epoch").steps).toEqual(expect.arrayContaining([expect.objectContaining({ groupId: "g", taskId: "a", reason: "spend-cap-reached" })]));
+      expect(readControlRecovery(t.h.store, "epoch").ceilingStops).toEqual(expect.arrayContaining([expect.objectContaining({ taskId: "a", detail, next: ["orca usage show", expect.stringContaining("orca task accept-attempt")] })]));
+      const command = t.h.command("retry-task", { taskId: "a", runId: a });
+      const retry = withCommandContext(command.commandId, { client: "web", principal: "user:owner", personAuthority: true }, () => t.service.retryTask(command));
+      const recovery = await t.service.recoveryRetry(t.h.runCommand("recovery-retry", a, { scope: "run", runId: a }));
+      for (const result of [retry, recovery]) {
+        expect(result).toMatchObject({ error: { message: detail } });
+        expect(JSON.stringify(result)).not.toContain("orca group set-limit");
+      }
+      expect((await deliverScheduledStart(t.dispatch, "g")).kind).not.toBe("claimed");
+      // Even if a person independently raises the group limit, the outer-only refusal still names the cap.
+      expect(setLimit(t, 6 * M)).toMatchObject({ result: { kind: "limit-set" } });
+      expect([work(t, "a").status, work(t, "b").status]).toEqual(["ready", "blocked"]);
+      expect(groupCapWait(t.h.store, "g")).toMatchObject({ state: "spend-cap", taskIds: ["b"], next: null });
+      const handoffTokens = ["a", "b"].reduce((sum, id) => sum + readWork(t.h.store, "g", id).grant.handoff.tokens, 0);
+      t.h.store.db.prepare("UPDATE spend_caps SET tokens=?").run(used + 2 * M + handoffTokens);
+      const cleared = groupCapWait(t.h.store, "g");
+      expect(cleared, cleared?.detail).toMatchObject({ state: "continues" });
+      await driver.round();
+      expect([work(t, "a").status, work(t, "b").status]).toEqual(["ready", "ready"]);
+      // If an outer cap tightens again before either task claims, the unfunded continuation must park again.
+      t.h.store.db.prepare("UPDATE spend_caps SET tokens=?").run(used + 1_500_000);
+      await driver.round();
+      expect([work(t, "a").status, work(t, "b").status]).toEqual(["ready", "blocked"]);
+      expect(groupCapWait(t.h.store, "g")).toMatchObject({ state: "spend-cap", taskIds: ["b"] });
+      await driver.stop();
+    } finally { await t.h.dispose(); }
+  });
+
   // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: the raise is sized to the group's forecast when that is
   // more than the parked tasks need, so the work still to run does not park again; the view says which it is.
   it("D4: the one raise names max(requiredLimit, forecast) and says it is expected to finish the group", async () => {
@@ -137,6 +204,27 @@ describe("group-cap waits re-decided by funding (#717 #718)", { timeout: 300_000
       expect(item?.budgetState).toMatchObject({ raiseScope: "group-forecast", next: [wait.next, expect.any(String)] });
       expect(setLimit(t, wait.forecastLimit!)).toMatchObject({ result: { kind: "limit-set" } });
       expect([work(t, "a").status, work(t, "b").status]).toEqual(["ready", "ready"]);
+      await driver.stop();
+    } finally { await t.h.dispose(); }
+  });
+
+  it("does not revive a capped multi-directory attempt or offer unsupported commands", async () => {
+    const knobs: Knobs = { exhausted: new Set(["a"]), workTokens: new Map() };
+    const t = await harness(["a"], 3 * M, knobs);
+    try {
+      const driver = t.driver();
+      const run = await t.claim();
+      knobs.workTokens.set("a", t.body(run).liveCeiling.tokens);
+      await settled(t, driver, run, "settled-recoverable");
+      // This stored stop has a prepared predecessor (which A2 cannot continue for a multi-directory group).
+      expect(t.body(run).drive.base).toBeTruthy();
+      const multi = { project: "multi", dirs: [{ key: "main", repoId: "repo", kind: "repo" }, { key: "other", repoId: "extra", kind: "repo" }] };
+      t.h.store.db.prepare("UPDATE groups SET body=json_set(body,'$.multiDir',json(?)) WHERE id='g'").run(JSON.stringify(multi));
+      expect.soft(groupCapWait(t.h.store, "g")).toMatchObject({ state: "unknown", next: null, detail: expect.stringContaining("multi-directory") });
+      expect.soft(readControlRecovery(t.h.store, "epoch").ceilingStops).toMatchObject([{ taskId: "a", next: [] }]);
+      setLimit(t, 10 * M);
+      await driver.round();
+      expect(work(t, "a").status).toBe("blocked");
       await driver.stop();
     } finally { await t.h.dispose(); }
   });

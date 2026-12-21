@@ -241,9 +241,10 @@ function BoardCard(props: { group: GroupSummaryV1; epoch?: string; advisoryScope
           <button type="button" className="btn-quiet" onClick={() => { void navigator.clipboard?.writeText(command); }}>{t("board.card.copyCommand")}</button>
         </p>
       ))}
-      {/* Tester #295 residue (follow-up K): the one note the card carries -- continue at a pause restarts the task afresh. */}
-      {facts?.firstFailure?.note !== undefined && facts.firstFailure.cause === "usage-paused" && (
-        <p className="detail-note" data-tone="warn" data-testid="board-card-failure-note">{t("control.budgetState.restartsFresh")}</p>
+      {facts?.firstFailure?.note !== undefined && (
+        <p className="detail-note" data-tone="warn" data-testid="board-card-failure-note">
+          {facts.firstFailure.cause === "usage-paused" ? t("control.budgetState.restartsFresh") : facts.firstFailure.note}
+        </p>
       )}
       {/* Checks spec 2026-10-22 §7: a model review's findings this group is involved in -- major red, minor grey (P5). */}
       {(facts?.reviewFindings?.major ?? 0) > 0 && <span className={`badge ${cardBadge}`} data-tone="danger" data-testid="board-card-findings-major">{t("board.card.findingsMajor", { count: facts!.reviewFindings!.major })}</span>}

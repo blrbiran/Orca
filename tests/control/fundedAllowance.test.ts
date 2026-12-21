@@ -75,6 +75,41 @@ describe("joint funded allowances",()=>{
   expect(funded.allocateFundedAllowance(h.store,"a","a",0)).toBeNull();
   expect(funded.allocateFundedAllowance(h.store,"b","b",0)?.grant.work.tokens).toBe(1);
  });
+ it.each(["activeMs", "attempts", "sessions"] as const)("books renewed %s across jointly funded claims", async dimension => {
+  const h = await setup([{ g: "g", repo: "r", id: "a", handoff: 0 }, { g: "g", repo: "r", id: "b", handoff: 0 }], null);
+  const group = readGroup(h.store, "g");
+  group.limit[dimension] = 9;
+  group.used[dimension] = 2;
+  group.reserved[dimension] = 1;
+  saveGroup(h.store, group);
+  for (const id of ["a", "b"]) {
+   const work = readWork(h.store, "g", id);
+   work.grant.work[dimension] = 4;
+   work.grant.handoff[dimension] = 1;
+   saveWork(h.store, "g", Object.assign(work, { fundingReleased: true }));
+  }
+  // Removing the debit for the first renewed commitment would offer both from six available units.
+  expect(funded.allocateFundedAllowance(h.store, "g", "a", 0)?.grant.work[dimension]).toBe(4);
+  expect(funded.decideFundedAllowance(h.store, "g", "b", 0)).toMatchObject({ allowance: null, reason: "group-budget-unavailable", dimensions: [dimension] });
+  expect(funded.jointFunding(h.store, 0).of("g").requiredLimit[dimension]).toBe(13);
+ });
+ it("a dry group override keeps only earlier rival minimums, not their final shares", async () => {
+  const h = await setup([{ g: "a", repo: "r", id: "a", handoff: 9 }, { g: "g", repo: "r", id: "b", handoff: 9 }, { g: "z", repo: "r", id: "c", handoff: 9 }], 25);
+  const group = readGroup(h.store, "g");
+  group.limit.tokens = 0;
+  saveGroup(h.store, group);
+  const baseline = funded.jointFunding(h.store, 0, { includeParked: true });
+  expect(baseline.of("g").refused.get("b")?.reason).toBe("group-budget-unavailable");
+  const limit = { ...group.limit, tokens: 15 };
+  // The earlier rival holds its 10-token minimum here. Its eventual 2-token extra in the stored-limit run cannot
+  // steal headroom in this counterfactual, nor can later z's minimum. The whole allocator and its target-only dry check agree.
+  const dry = baseline.dryGroupLimit({ groupId: "g", limit });
+  const full = funded.jointFunding(h.store, 0, { groupLimitOverride: { groupId: "g", limit } }).of("g");
+  expect(dry.funded.has("b")).toBe(true);
+  expect([...dry.refused]).toEqual([...full.refused]);
+  expect([...dry.funded]).toEqual([...full.funded.keys()]);
+  expect(readGroup(h.store, "g").limit.tokens).toBe(0);
+ });
  it("redistributes unused finite demand without inventing fixed chunks",async()=>{
   const h=await setup([{g:"g",repo:"r",id:"a",handoff:10,tokens:5},{g:"g",repo:"r",id:"b",handoff:10}],100);
   expect(funded.allocateFundedAllowance(h.store,"g","a",0)?.grant.work.tokens).toBe(5);

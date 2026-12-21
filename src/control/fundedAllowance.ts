@@ -24,7 +24,8 @@ import { allWork, readBudgetProposal, readGroup, readWork } from "./queries.js";
 import { amountSchema, budgetAmountSchema, safeInteger, grantSchema, tokenPolicySchema } from "./schema.js";
 import { capStatusReader, type CapStatus } from "./spendCaps.js";
 import type { ControlStore } from "./store.js";
-import { remainingBudget, type TokenPolicy } from "./tokenPolicy.js";
+import { remainingBudget, type BudgetAmount, type TokenPolicy } from "./tokenPolicy.js";
+import { multiDirOf } from "./multiGroup.js";
 import type { Amount, Grant } from "./types.js";
 import { groupRepoIdOf } from "./usageLedger.js";
 import { topUpSum, withTopUp } from "./workTopUp.js";
@@ -174,8 +175,15 @@ export function fundedUsageAfterRun(inherited: Amount, source: { cumulative: { w
  return add(inherited, { ...used, attempts: 1 + newAttempts });
 }
 
-interface Binder { id:string; cause:"group"|"spend-cap"; remaining:number; candidates:number;cap?:CapStatus }
-interface Demand { groupId:string;workId:string;allowance:ClaimAllowance;binders:Binder[];minimum:number;fixed:boolean }
+interface Binder { cause: "group" | "spend-cap"; remaining: number; candidates: number; cap?: CapStatus }
+interface FundingCandidate {
+ workId: string; allowance: ClaimAllowance; minimum: number; fixed: boolean; groupCredit: number; renewal: Amount | null;
+}
+interface FundingGroup {
+ id: string; limit: BudgetAmount; held: Amount; caps: CapStatus[]; candidates: FundingCandidate[];
+ skipped: Map<string, FundingSkip>; previewing: boolean;
+}
+interface Demand { groupId: string; candidate: FundingCandidate; binders: Binder[] }
 /**
  * Token policy §6.1: use inside the claim transaction. This computes the joint prospective
  * allocation; the caller persists ONLY its own claim. No speculative reservations are written.
@@ -184,8 +192,10 @@ export function allocateFundedAllowance(store:ControlStore,groupId:string,workId
  return decideFundedAllowance(store,groupId,workId,at).allowance;
 }
 export interface FundedDecision {allowance:ClaimAllowance|null;workItemId:string|null;reason:string;cap?:CapStatus;minimumTokens?:number;
- /** Spec D4: the group's non-token limits a released allowance does not fit. */
- dimensions?:Array<"activeMs"|"attempts"|"sessions">}
+ /** Remaining spend headroom after earlier candidates' minimum commitments. */
+ availableTokens?: number;
+ /** Group dimensions in which this candidate does not fit. */
+ dimensions?: Dimension[]}
 export interface FundedDecisionOptions {
  /** A display-only preview of an unconfirmed group: relax that group's status/proposal gates and subtract `extraReserved`. */
  previewGroupId?: string; extraReserved?: Amount;
@@ -194,6 +204,8 @@ export interface FundedDecisionOptions {
   * (`blocked` with `groupCapStop`, no active run) exactly as ready ones, to learn which of them the decision would fund.
   */
  includeParked?: boolean;
+ /** Test one complete proposed limit against the same authorities and candidate order without persisting it. */
+ groupLimitOverride?: { groupId: string; limit: BudgetAmount };
 }
 /**
  * #717 (spec D1): the least a claim that continues a run stopped at a live ceiling is worth -- below it the continuation
@@ -221,99 +233,173 @@ export function decideFundedAllowance(store:ControlStore,groupId:string,workId:s
  return funded.values().next().value??[...refused.values()].at(-1)??{allowance:null,workItemId:null,reason:fallback};
 }
 
-type Dimension = "tokens"|"activeMs"|"attempts"|"sessions";
-const DIMENSIONS:readonly Dimension[]=["tokens","activeMs","attempts","sessions"];
-/** A task the calculation passed over before funding (not a refusal): why. */
-export type FundingSkip = "dependencies-pending"|"usage-unknown"|"grant-exhausted";
+type Dimension = keyof BudgetAmount;
+const NON_TOKEN_DIMENSIONS = ["activeMs", "attempts", "sessions"] as const;
+export function exhaustedDimensions(remaining: BudgetAmount): Dimension[] {
+ return (["tokens", ...NON_TOKEN_DIMENSIONS] as const).filter(dim => remaining[dim] === 0);
+}
+/** Why a task was ineligible before its funding was considered. */
+export type FundingSkip = "dependencies-pending" | "usage-unknown" | "grant-exhausted" | "continuation-unverified" | "multi-dir-continuation-unsupported";
 /** One group's part of the joint calculation. */
 export interface GroupFunding {
- funded:Map<string,FundedDecision>; refused:Map<string,FundedDecision>; skipped:Map<string,FundingSkip>;
- /**
-  * Spec D4: the smallest group limit, per dimension, at which every task the calculation considered is funded -- what the
-  * group already holds plus each task's actual charge on its group binder (historical Web credit included). Null for a
-  * dimension the group does not limit. `otherBinder` is set when a spend cap refused a task: no group limit answers that.
-  */
- requiredLimit:Record<Dimension,number|null>; otherBinder:boolean;
+ funded: Map<string, FundedDecision>; refused: Map<string, FundedDecision>; skipped: ReadonlyMap<string, FundingSkip>;
+ /** What the group already holds plus the commitments of all eligible candidates, before considering spend caps. */
+ requiredLimit: BudgetAmount;
 }
-export interface JointFunding { evaluated:ReadonlySet<string>; fallback:string; of(groupId:string):GroupFunding }
+interface FundingFeasibility { funded: ReadonlySet<string>; refused: ReadonlyMap<string, FundedDecision> }
+export interface JointFunding {
+ evaluated: ReadonlySet<string>; fallback: string; of(groupId: string): GroupFunding;
+ dryGroupLimit(proposal: NonNullable<FundedDecisionOptions["groupLimitOverride"]>): FundingFeasibility;
+}
 
-/**
- * One ordered evaluation of every eligible group (shared caps couple them). Callers read their group's part; a driver pass
- * computes it once for all groups (spec 2026-12-18 D2/D3).
- */
-export function jointFunding(store:ControlStore,at:number,options:FundedDecisionOptions = {}):JointFunding {
- const parts=new Map<string,GroupFunding>(),evaluated=new Set<string>();
- const part=(id:string)=>{let item=parts.get(id);if(!item){item={funded:new Map(),refused:new Map(),skipped:new Map(),requiredLimit:{tokens:null,activeMs:null,attempts:null,sessions:null},otherBinder:false};parts.set(id,item);}return item;};
- const binders=new Map<string,Binder>(),ready:Demand[]=[];
- const binder=(id:string,cause:Binder["cause"],headroom:number,cap?:CapStatus)=>{
-  let item=binders.get(id);if(!item){item={id,cause,remaining:headroom,candidates:0,...(cap?{cap}:{})};binders.set(id,item);}return item;
- };
- const result=(fallback:string):JointFunding=>({evaluated,fallback,of:(id)=>parts.get(id)??part(id)});
- if(store.dispatchBlocked)return result("control-recovery-required");
- const readCapStatuses=capStatusReader(store,at);
- for(const row of store.db.prepare("SELECT id FROM groups ORDER BY id").all()) {
-  const id=String(row.id),group=readGroup(store,id);
-  const previewing=options.previewGroupId===id;
-  if(group.stopped||archivedMarkOf(group)!==null||(!previewing&&!["ready","running","review","blocked"].includes(group.status)))continue;
-  if(!previewing&&"proposal" in group&&(group.proposal as {state?:string})?.state!=="confirmed")continue;
-  if(store.db.prepare("SELECT group_id FROM stop_intents WHERE group_id=?").get(id)||store.db.prepare("SELECT id FROM recovery_blockers WHERE group_id=?").get(id)||groupUsageUnknown(store,id))continue;
-  evaluated.add(id);
-  const mine=part(id);
-  const limit=budgetAmountSchema.parse(group.limit),applicable:Binder[]=[];
-  // Tester follow-up H: a reconciliation waiting for the tokens running ceilings hold is funded before any new claim.
-  const waiting=expectationModelApplies(group)?reconcileWaitTokens(store,id):0;
-  const extraReserved=previewing?options.extraReserved?.tokens??0:0;
-  for(const k of DIMENSIONS)if(limit[k]!==null)mine.requiredLimit[k]=group.used[k]+group.reserved[k]+(k==="tokens"?waiting+extraReserved:0);
-  if(limit.tokens!==null)applicable.push(binder(`group:${id}`,"group",limit.tokens-group.used.tokens-group.reserved.tokens-waiting-extraReserved));
-  const repo=groupRepoIdOf(group as unknown as Record<string,unknown>);
-  for(const cap of readCapStatuses(repo))applicable.push(binder(`cap:${cap.scope}:${cap.period}`,"spend-cap",cap.headroom,cap));
-  const works=allWork(store,id).sort((a,b)=>a.workItemId<b.workItemId?-1:a.workItemId>b.workItemId?1:0);
-  // Tester follow-up I (seat K; dogfood g-28d9b560): before confirmation every task is `draft`, so the preview `proposal show`
-  // and `group confirm` print said "funds nothing (task-budget-unavailable)" for every task that then ran at once.
-  const eligible=previewing?["draft","pending","ready","continuing"]:["ready","continuing"];
-  for(const work of works) {
-   const parked=options.includeParked===true&&work.status==="blocked"&&(work as {groupCapStop?:unknown}).groupCapStop!==undefined;
-   if(work.kind!=="task"||(!eligible.includes(work.status)&&!parked)||store.db.prepare("SELECT id FROM runs WHERE group_id=? AND work_item_id=? AND active=1").get(id,work.workItemId))continue;
-   // Tester follow-up G §6.1 (#192): a dependency that landed releases its dependent before its own settle.
-   // Tester follow-up I (seat K): the preview names that wait instead of the generic task-budget-unavailable.
-   if(work.dependsOn.some(dep=>!dependencyReady(store,id,dep))){mine.skipped.set(work.workItemId,"dependencies-pending");if(previewing&&id===options.previewGroupId)mine.refused.set(work.workItemId,{allowance:null,workItemId:work.workItemId,reason:"dependencies-pending"});continue;}
-   const fixed=!hasOptionalTaskPolicy(store,id,work.workItemId);
-   const lineage = workLineage(store, id, work.workItemId, fixed ? undefined : allowanceSourceId(work));
-   if (lineage === null) { mine.skipped.set(work.workItemId, "usage-unknown"); continue; }
-   const inheritedUsage = fixed ? zero() : lineage.usage;
-   // Retry work top-up spec 2026-11-06 §2: the claim sizes the new (newest) run from the authored grant plus every top-up.
-   const authored=fixed?budgetAmountSchema.parse(work.grant.work):withTopUp(work.grant.work,topUpSum(store,id,work.workItemId,null)),remaining=fixed?amountSchema.parse(authored):remainingBudget(authored,inheritedUsage),handoff=amountSchema.parse(work.grant.handoff);
-   if(remaining.tokens===0||remaining.activeMs===0||remaining.attempts===0||remaining.sessions===0){mine.skipped.set(work.workItemId,"grant-exhausted");continue;}
-   const retained = lineage.resumesAttemptOf === undefined ? null : legacyNoStartHold(lineage.last, lineage.resumesAttemptOf, work);
-   // A renewed allowance must fit the group; a schema-29 no-start can exchange only its own still-held commitment.
-   if((work as {fundingReleased?:boolean}).fundingReleased || retained !== null){
-    const renewedWork = groupWorkCommitment(remaining, 0, lineage.resumesAttemptOf !== undefined);
-    const required = (k: "activeMs" | "attempts" | "sessions") => group.used[k]+group.reserved[k]+renewedWork[k]+handoff[k]-(retained?.[k] ?? 0);
-    const shortDims=(["activeMs","attempts","sessions"] as const).filter(k=>required(k)>limit[k]);
-    for(const k of ["activeMs","attempts","sessions"] as const)if(limit[k]!==null)mine.requiredLimit[k]=Math.max(mine.requiredLimit[k]!,required(k));
-    if(shortDims.length>0){mine.refused.set(work.workItemId,{allowance:null,workItemId:work.workItemId,reason:"group-budget-unavailable",dimensions:shortDims});continue;}
+function fundingGroups(store: ControlStore, at: number, options: FundedDecisionOptions): FundingGroup[] {
+ const groups: FundingGroup[] = [], readCapStatuses = capStatusReader(store, at);
+ for (const row of store.db.prepare("SELECT id FROM groups ORDER BY id").all()) {
+  const id = String(row.id), group = readGroup(store, id), previewing = options.previewGroupId === id;
+  if (group.stopped || archivedMarkOf(group) !== null || (!previewing && !["ready", "running", "review", "blocked"].includes(group.status))) continue;
+  if (!previewing && "proposal" in group && (group.proposal as { state?: string })?.state !== "confirmed") continue;
+  if (store.db.prepare("SELECT group_id FROM stop_intents WHERE group_id=?").get(id) || store.db.prepare("SELECT id FROM recovery_blockers WHERE group_id=?").get(id) || groupUsageUnknown(store, id)) continue;
+  const held = add(group.used, group.reserved);
+  // A reconciliation waiting for live reservations has priority over any new claim.
+  if (expectationModelApplies(group)) held.tokens += reconcileWaitTokens(store, id);
+  if (previewing) held.tokens += options.extraReserved?.tokens ?? 0;
+  const caps = readCapStatuses(groupRepoIdOf(group as unknown as Record<string, unknown>));
+  const candidates: FundingCandidate[] = [], skipped = new Map<string, FundingSkip>();
+  groups.push({ id, limit: budgetAmountSchema.parse(group.limit), held, caps, candidates, skipped, previewing });
+  const works = allWork(store, id).sort((a, b) => a.workItemId < b.workItemId ? -1 : a.workItemId > b.workItemId ? 1 : 0);
+  // The preview can show proposed tasks before they become ready at confirm (#291).
+  const eligible = previewing ? ["draft", "pending", "ready", "continuing"] : ["ready", "continuing"];
+  for (const work of works) {
+   const state = work as { groupCapStop?: { runId: string }; currentRunId?: string; allowancePredecessorRunId?: string };
+   const parked = options.includeParked === true && work.status === "blocked" && state.groupCapStop !== undefined;
+   if (work.kind !== "task" || (!eligible.includes(work.status) && !parked) || store.db.prepare("SELECT id FROM runs WHERE group_id=? AND work_item_id=? AND active=1").get(id, work.workItemId)) continue;
+   if (parked && (!expectationModelApplies(group) || !hasTokenPolicy(store, id) || !continuesCeilingStop(store, id, work)
+       || state.groupCapStop!.runId !== state.currentRunId || state.groupCapStop!.runId !== state.allowancePredecessorRunId)) {
+    skipped.set(work.workItemId, "continuation-unverified");
+    continue;
    }
-   const minimum=fixed?remaining.tokens!:lineage.groupCeiling?Math.min(CONTINUATION_MIN_TOKENS,remaining.tokens??CONTINUATION_MIN_TOKENS):1;
-   // Historical confirmed Web allocations already hold their whole grant in the group reserve.
-   // Credit only that group's existing allocation; global/project caps still need the full fixed minimum.
-   const groupCredit=(b:Binder)=>fixed&&"planHash" in group&&b.cause==="group"?handoff.tokens+minimum:0;
-   if(mine.requiredLimit.tokens!==null)mine.requiredLimit.tokens+=handoff.tokens+minimum-(fixed&&"planHash" in group?handoff.tokens+minimum:0);
-   const short=applicable.find(b=>b.remaining+groupCredit(b)<handoff.tokens+minimum);
-   if(short){if(short.cause!=="group")mine.otherBinder=true;mine.refused.set(work.workItemId,{allowance:null,workItemId:work.workItemId,reason:short.cause==="group"?"group-budget-unavailable":"spend-cap-reached",...(short.cap?{cap:short.cap,minimumTokens:handoff.tokens+minimum}:{})});continue;}
-   for(const b of applicable){b.remaining+=groupCredit(b)-handoff.tokens-minimum;if(!fixed)b.candidates++;}
-   ready.push({groupId:id,workId:work.workItemId,minimum,fixed,binders:applicable,allowance:{authoredTokenCeiling:authored.tokens,bindingCauses:[...(authored.tokens===null?[]:["task" as const]),...new Set(applicable.map(b=>b.cause))],inheritedUsage,grant:{work:remaining,handoff},...(fixed ? {} : {runAccounting:{attemptAccounting:PROJECTED_ATTEMPTS, resumesAttemptOf:lineage.resumesAttemptOf}, ...(retained === null ? {} : { legacyNoStartHoldRunId: lineage.last!.runId })})}});
+   if ((parked || state.allowancePredecessorRunId !== undefined) && multiDirOf(group) !== null && continuesCeilingStop(store, id, work)) {
+    skipped.set(work.workItemId, "multi-dir-continuation-unsupported");
+    continue;
+   }
+   if (work.dependsOn.some(dep => !dependencyReady(store, id, dep))) { skipped.set(work.workItemId, "dependencies-pending"); continue; }
+   const fixed = !hasOptionalTaskPolicy(store, id, work.workItemId);
+   const lineage = workLineage(store, id, work.workItemId, fixed ? undefined : allowanceSourceId(work));
+   if (lineage === null) { skipped.set(work.workItemId, "usage-unknown"); continue; }
+   const inheritedUsage = fixed ? zero() : lineage.usage;
+   const authored = fixed ? budgetAmountSchema.parse(work.grant.work) : withTopUp(work.grant.work, topUpSum(store, id, work.workItemId, null));
+   const remaining = fixed ? amountSchema.parse(authored) : remainingBudget(authored, inheritedUsage);
+   if (exhaustedDimensions(remaining).length > 0) { skipped.set(work.workItemId, "grant-exhausted"); continue; }
+   const handoff = amountSchema.parse(work.grant.handoff);
+   const minimum = fixed ? remaining.tokens! : lineage.groupCeiling ? Math.min(CONTINUATION_MIN_TOKENS, remaining.tokens ?? CONTINUATION_MIN_TOKENS) : 1;
+   // Historical confirmed Web allocations already hold their token grant on the group ledger.
+   const groupCredit = fixed && "planHash" in group ? handoff.tokens + minimum : 0;
+   const retained = lineage.resumesAttemptOf === undefined ? null : legacyNoStartHold(lineage.last, lineage.resumesAttemptOf, work);
+   let renewal: Amount | null = null;
+   if ((work as { fundingReleased?: boolean }).fundingReleased || retained !== null) {
+    const workCommitment = groupWorkCommitment(remaining, 0, lineage.resumesAttemptOf !== undefined);
+    renewal = { tokens: 0, activeMs: 0, attempts: 0, sessions: 0 };
+    for (const dim of NON_TOKEN_DIMENSIONS) renewal[dim] = workCommitment[dim] + handoff[dim] - (retained?.[dim] ?? 0);
+   }
+   candidates.push({ workId: work.workItemId, minimum, fixed, groupCredit, renewal,
+    allowance: { authoredTokenCeiling: authored.tokens, bindingCauses: authored.tokens === null ? [] : ["task"], inheritedUsage, grant: { work: remaining, handoff },
+     ...(fixed ? {} : { runAccounting: { attemptAccounting: PROJECTED_ATTEMPTS, resumesAttemptOf: lineage.resumesAttemptOf },
+      ...(retained === null ? {} : { legacyNoStartHoldRunId: lineage.last!.runId }) }) } });
   }
  }
- for(const demand of ready) {
-  if(demand.fixed)continue;
-  const max=demand.allowance.grant.work.tokens;
-  let extra:number|null=max===null?null:Math.max(0,max-demand.minimum);
-  for(const b of demand.binders){const share=Math.floor(Math.max(0,b.remaining)/b.candidates);extra=extra===null?share:Math.min(extra,share);}
-  const tokens=extra===null?null:demand.minimum+extra;
-  demand.allowance.grant.work.tokens=tokens;
-  for(const b of demand.binders){b.remaining-=extra!;b.candidates--;}
+ return groups;
+}
+
+/** The minimum-reservation pass is the only stage that can admit or refuse a candidate. */
+function admitFundingGroup(group: FundingGroup, limit: BudgetAmount, spend: Binder[]) {
+ const { id, held, skipped } = group;
+ const required: BudgetAmount = { ...held, tokens: limit.tokens === null ? null : held.tokens };
+ const groupBinder: Binder | null = limit.tokens === null ? null : { cause: "group", remaining: limit.tokens - held.tokens, candidates: 0 };
+ const binders = groupBinder === null ? spend : [groupBinder, ...spend];
+ const refused = new Map<string, FundedDecision>(), ready: Demand[] = [];
+ if (group.previewing) for (const [workItemId, reason] of skipped) {
+  if (reason === "dependencies-pending") refused.set(workItemId, { allowance: null, workItemId, reason });
  }
- for(const demand of ready)part(demand.groupId).funded.set(demand.workId,{allowance:demand.allowance,workItemId:demand.workId,reason:"funded"});
+ const nonTokenHeld = { ...held };
+ for (const candidate of group.candidates) {
+  const { workId, minimum, fixed, groupCredit, renewal } = candidate;
+  const tokens = minimum + candidate.allowance.grant.handoff.tokens;
+  if (required.tokens !== null) required.tokens += tokens - groupCredit;
+  const short: Dimension[] = [];
+  if (groupBinder !== null && groupBinder.remaining + groupCredit < tokens) short.push("tokens");
+  if (renewal !== null) for (const dim of NON_TOKEN_DIMENSIONS) {
+   required[dim] += renewal[dim];
+   if (nonTokenHeld[dim] + renewal[dim] > limit[dim]) short.push(dim);
+  }
+  const spend = binders.find(b => b.cause === "spend-cap" && b.remaining < tokens);
+  if (short.length > 0 || spend !== undefined) {
+   refused.set(workId, { allowance: null, workItemId: workId, reason: short.length > 0 ? "group-budget-unavailable" : "spend-cap-reached",
+    ...(short.length === 0 ? {} : { dimensions: short }),
+    ...(spend === undefined ? {} : { cap: spend.cap!, minimumTokens: tokens, availableTokens: spend.remaining }) });
+   continue;
+  }
+  if (renewal !== null) for (const dim of NON_TOKEN_DIMENSIONS) nonTokenHeld[dim] += renewal[dim];
+  for (const b of binders) {
+   b.remaining += (b.cause === "group" ? groupCredit : 0) - tokens;
+   if (!fixed) b.candidates++;
+  }
+  ready.push({ groupId: id, candidate, binders });
+ }
+ return { required, refused, ready };
+}
+
+/** One ordered allocation across shared caps, followed by the residual-share pass. */
+export function jointFunding(store: ControlStore, at: number, options: FundedDecisionOptions = {}): JointFunding {
+ const parts = new Map<string, GroupFunding>(), evaluated = new Set<string>();
+ const prefixes = new Map<string, { group: FundingGroup; spend: Binder[] }>();
+ const result = (fallback: string): JointFunding => ({
+  evaluated, fallback,
+  of: id => parts.get(id) ?? { funded: new Map(), refused: new Map(), skipped: new Map(), requiredLimit: { ...zero(), tokens: null } },
+  dryGroupLimit: ({ groupId, limit }) => {
+   const prefix = prefixes.get(groupId);
+   if (prefix === undefined) return { funded: new Set(), refused: new Map() };
+   // A later group cannot affect an earlier group's admissions. Its residual share can affect grant size only.
+   const trial = admitFundingGroup(prefix.group, limit, prefix.spend.map(b => ({ ...b })));
+   return { funded: new Set(trial.ready.map(d => d.candidate.workId)), refused: trial.refused };
+  },
+ });
+ if (store.dispatchBlocked) return result("control-recovery-required");
+ const spendBinders = new Map<string, Binder>(), ready: Demand[] = [];
+ for (const group of fundingGroups(store, at, options)) {
+  const { id, skipped } = group;
+  const limit = options.groupLimitOverride?.groupId === id ? options.groupLimitOverride.limit : group.limit;
+  evaluated.add(id);
+  const spend = group.caps.map(cap => {
+   const key = `${cap.scope}:${cap.period}`;
+   let binder = spendBinders.get(key);
+   if (binder === undefined) {
+    binder = { cause: "spend-cap", remaining: cap.headroom, candidates: 0, cap };
+    spendBinders.set(key, binder);
+   }
+   return binder;
+  });
+  if (options.includeParked === true) prefixes.set(id, { group, spend: spend.map(b => ({ ...b })) });
+  const admitted = admitFundingGroup(group, limit, spend);
+  parts.set(id, { funded: new Map(), refused: admitted.refused, skipped, requiredLimit: admitted.required });
+  for (const demand of admitted.ready) ready.push(demand);
+ }
+ for (const { groupId, candidate, binders } of ready) {
+  const { allowance, minimum, fixed, workId } = candidate;
+  let tokens = allowance.grant.work.tokens;
+  if (!fixed) {
+   let extra = tokens === null ? null : Math.max(0, tokens - minimum);
+   for (const b of binders) {
+    const share = Math.floor(Math.max(0, b.remaining) / b.candidates);
+    extra = extra === null ? share : Math.min(extra, share);
+   }
+   tokens = extra === null ? null : minimum + extra;
+   for (const b of binders) { b.remaining -= extra!; b.candidates--; }
+  }
+  parts.get(groupId)!.funded.set(workId, { workItemId: workId, reason: "funded", allowance: {
+   ...allowance, bindingCauses: [...allowance.bindingCauses, ...new Set(binders.map(b => b.cause))],
+   grant: { ...allowance.grant, work: { ...allowance.grant.work, tokens } },
+  } });
+ }
  return result("task-budget-unavailable");
 }
 /** Display-only: what a claim would fund each task at the current group limit. */

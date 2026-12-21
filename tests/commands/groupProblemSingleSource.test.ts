@@ -148,16 +148,17 @@ describe("a blocked task's budget wait: group show's next and the brief's first 
     expect(taskCommands(brief, (line) => line.startsWith(`problem: ${failure.cause} — task a`))).toEqual(expected);
   }
 
-  it("at the group cap: the one group-level raise that continues every parked task", async () => {
+  it("an older group-cap record without a proved continuation shows a diagnostic, not a raise", async () => {
     const t = await driverHarness([{ taskId: "a" }]); try {
-      // Ruling: human approved rewriting necessary assertions (2026-12-18, #717/#718): the group-cap ask is one group-level
-      // limit that funds every parked task (usagePause.ts groupCapWait), asked only when nothing can return budget.
       patchGroup(t, { limit: { ...(JSON.parse(String(t.h.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body)) as { limit: object }).limit, tokens: 100_000 } });
       patchWork(t, "a", { status: "blocked", groupCapStop: { runId: "run-capped", at: 1, observedTokens: 2_900_000 } });
-      const wait = groupCapWait(t.h.store, "g")!;
-      expect(wait).toMatchObject({ state: "limit", taskIds: ["a"] });
-      expect(wait.requiredLimit!.tokens).toBeGreaterThan(100_000);
-      await expectBudgetWaitRendered(t, "group cap reached", [`orca group set-limit g --limit ${wait.requiredLimit!.tokens} --as-person`]);
+      expect(groupCapWait(t.h.store, "g")).toMatchObject({ state: "unknown", taskIds: ["a"], next: null });
+      const { show, brief } = await printed(t);
+      for (const lines of [show, brief]) {
+        const text = lines.join("\n");
+        expect(text).toContain("could not verify a limit");
+        expect(text).not.toContain("orca group set-limit g");
+      }
     } finally { await t.h.dispose(); }
   });
 
@@ -216,8 +217,8 @@ describe("the Overview's needs-you agrees with the group's problems and the card
   }
 
   const waits: Array<[string, Record<string, unknown>]> = [
-    // The harness's group has no token limit, so the current limit already funds the parked task: group-cap-waiting.
-    ["parked at the group cap that the limit funds again", { status: "blocked", groupCapStop: { runId: "run-capped", at: 1, observedTokens: 2_900_000 } }],
+    // An old stop without a recorded continuation is an unverified budget wait, not automatic progress.
+    ["parked at an older group cap", { status: "blocked", groupCapStop: { runId: "run-capped", at: 1, observedTokens: 2_900_000 } }],
     ["at its pause line", { status: "blocked", usagePause: { line: 10, multiple: 1, usedTokens: 12, expectationTokens: 1, runId: "run-paused", at: 1 } }],
     ["stopped over its expectation", { status: "blocked", usageStopped: { at: 1, principal: "user:owner" } }],
     // A pause line beside a stale group-cap record: the card names the pause (budgetWaitOf checks it first), so the

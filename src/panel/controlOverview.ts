@@ -10,8 +10,9 @@ import { hasRequirementBlock } from "../control/requirementRecords.js";
 import { awaitingPersonConfirm, type PersonConfirmCode } from "../control/autoConfirm.js";
 import type { ImportDefaults } from "../control/planImport.js";
 import { compareText, overviewSchema, type OverviewV1, type OverviewStepV1, type OverviewDestinationV1 } from "../control/webProtocol.js";
-import { BUSY_WORK, budgetWaitCause, decodeRecoveryBlockerRow, readOverviewGroupSource, withoutFlowGroups, type GroupSourceCache } from "./controlViews.js";
-import { groupCapWait, type GroupCapWait } from "../control/usagePause.js";
+import { BUSY_WORK, budgetWaitCause, budgetWaitOf, decodeRecoveryBlockerRow, readOverviewGroupSource, withoutFlowGroups, type GroupSourceCache } from "./controlViews.js";
+import { groupCapWait } from "../control/usagePause.js";
+import { withReadScope } from "../control/readScope.js";
 import { membershipIds, type MembershipRead } from "../control/groupMembershipProjection.js";
 
 type Source = NonNullable<ReturnType<typeof readOverviewGroupSource>>;
@@ -185,17 +186,15 @@ function groupSteps(store: ControlStore, source: Source, add: Add, confirmDefaul
     // Tester #328 residual: a decision a task's agent recorded that the landing refused to tier 0 waits for a person to
     // approve or reject it (the task's decisions, or `orca decision approve|reject`); the row names how many, per task.
     for (const { taskId, count } of summary.card?.tier0Pending ?? []) add("task-attention", groupId, repoId, `decision-tier0-pending:${count}`, groupDestination("problem", taskId), `tier0-decisions:${taskId ?? ""}`, taskId);
-    let capWait: GroupCapWait | null | undefined;
     for (const work of workItems) {
       const run = work.currentRunId == null ? undefined : runById.get(work.currentRunId);
-      // #717/#718 spec 2026-12-18 D4: a task parked at the group cap is not yours while budget can come back without you
-      // (or the limit already funds it again); a spend cap that refuses it has its own row.
-      // #668: the card's own decision (controlViews.ts budgetWaitCause), so a task its firstFailure names is never skipped.
-      if (budgetWaitCause(work, () => capWait === undefined ? (capWait = groupCapWait(store, groupId)) : capWait) === "group-cap-waiting") continue;
-      if (work.status === "blocked" || work.status === "held" || run?.state === "blocked") {
+      const waitCause = work.status === "ready" ? budgetWaitOf(store, groupId, work.taskId ?? work.workItemId, work)?.cause
+        : budgetWaitCause(work, () => groupCapWait(store, groupId));
+      if (waitCause === "group-cap-waiting") continue;
+      if (waitCause === "grant-exhausted" || work.status === "blocked" || work.status === "held" || run?.state === "blocked") {
         if (run !== undefined) attendedRuns.add(run.runId);
         // The needs-you rule: a task the escalation ladder is still debugging or rerunning is Orca's, not yet yours.
-        const reason = run?.drive?.blockedReason ?? run?.failureCode ?? `task-${work.status === "held" ? "held" : "blocked"}`;
+        const reason = waitCause ?? run?.drive?.blockedReason ?? run?.failureCode ?? `task-${work.status === "held" ? "held" : "blocked"}`;
         if (work.taskId === null || !ladderHolds.has(work.taskId)) add("task-attention", groupId, repoId, reason, groupDestination("problem", work.taskId, run?.runId ?? null), `task:${work.taskId}:${run?.runId ?? ""}`, work.taskId, run?.runId ?? null);
       }
       if (work.status === "start-unknown" && run === undefined) add("recovery-review", groupId, repoId, "start-unknown", groupDestination("problem", work.taskId), `task:${work.taskId}:start-unknown`, work.taskId);
@@ -268,7 +267,12 @@ function overviewGroupIds(store: ControlStore, changes: ReturnType<typeof readPr
 
 /** Synchronous, request-local stored facts only. Navigation never asserts command eligibility. `sinceChangeSeq`: only
  * the groups that moved since it, or -- when none did -- the tiny empty shape the summary also answers. */
-export function readControlOverview(store: ControlStore, epoch: string, sinceChangeSeq: number | null = null, cache?: GroupSourceCache, confirmDefaults?: ImportDefaults | null, selected?: { groupIds: readonly string[]; changeSeq: number; groupFactsOnly?: true }, membership?: MembershipRead, confirmations?: Map<string, PersonConfirmCode | null>): OverviewV1 {
+export function readControlOverview(store: ControlStore, epoch: string, sinceChangeSeq: number | null = null, cache?: GroupSourceCache, confirmDefaults?: ImportDefaults | null, selected?: OverviewSelection, membership?: MembershipRead, confirmations?: Map<string, PersonConfirmCode | null>): OverviewV1 {
+  return withReadScope(store, () => readControlOverviewScoped(store, epoch, sinceChangeSeq, cache, confirmDefaults, selected, membership, confirmations));
+}
+
+type OverviewSelection = { groupIds: readonly string[]; changeSeq: number; groupFactsOnly?: true };
+function readControlOverviewScoped(store: ControlStore, epoch: string, sinceChangeSeq: number | null, cache?: GroupSourceCache, confirmDefaults?: ImportDefaults | null, selected?: OverviewSelection, membership?: MembershipRead, confirmations?: Map<string, PersonConfirmCode | null>): OverviewV1 {
   const changes = sinceChangeSeq === null || selected !== undefined ? null : readProjectionChanges(store, sinceChangeSeq);
   const changed = selected?.groupIds ?? overviewGroupIds(store, changes);
   const changeSeq = selected?.changeSeq ?? changes?.changeSeq ?? readProjectionState(store).changeSeq;

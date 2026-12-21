@@ -1713,8 +1713,8 @@ export const groupSummarySchema = z
     // on the parent, instead of only on the judge's own group. Optional so a group without one parses unchanged.
     criteriaReviews: z.array(z.object({
       taskId: idSchema, debugGroupId: idSchema, state: z.enum(["debugging", "justified", "restored", "unfinished", "failed"]), reason: z.string().nullable(),
-      // Tester #485: on `group-cap-reached`, the debug group's limit that funds its stopped run again (limit + observed).
-      raiseLimitTo: positiveSafeInteger.optional(),
+      // A verified action from the debug group's parked funding decision, when available.
+      next: nonemptyString.optional(),
     }).strict()).min(1).optional(),
     // Tester follow-up E §5 (#241): the group's acceptance on its final tip (groupAcceptanceRecord.ts); `problem` is
     // `group-acceptance-failed:<command>` when it failed. Optional so a group without a record parses unchanged.
@@ -2173,11 +2173,12 @@ export const workItemViewSchema = z
       usagePause: z.object({ line: safeInteger, multiple: positiveSafeInteger, usedTokens: safeInteger, expectationTokens: safeInteger.nullable(), runId: idSchema, at: safeInteger, restartsFresh: z.literal(true).optional() }).strict().nullable(),
       usageStopped: z.object({ at: safeInteger, principal: nonemptyString, note: z.string().optional() }).strict().nullable(),
       groupCapStop: z.object({ runId: idSchema, at: safeInteger, observedTokens: safeInteger }).strict().nullable(),
+      budgetWaitDetail: nonemptyString.optional(),
       // Tester #432: beside a stop only, whether any task of the group is claimable now; absent otherwise.
       groupHasClaimableTask: z.boolean().optional(),
       // #478 §5.4: beside a wait after a live-ceiling stop, the stopped run and every way on -- the wait's own command, then
       // `task accept-attempt` on that run (usagePause.ts ceilingStopExits). Absent otherwise.
-      ceilingStop: z.object({ runId: idSchema, next: z.array(nonemptyString).min(1) }).strict().optional(),
+      ceilingStop: z.object({ runId: idSchema, next: z.array(nonemptyString) }).strict().optional(),
       // #668: the commands that answer a blocked task's budget wait, first one first -- the card's firstFailure next and
       // alternatives come from the same derivation (controlViews.ts budgetWaitOf). Absent with no wait.
       next: z.array(nonemptyString).min(1).optional(),
@@ -2729,7 +2730,7 @@ export const recoveryViewSchema = z
     // Stuck-runs spec 2026-11-17 S4: a task held behind a run a handoff stopped, outside any stop, with the commands that move it. Absent when none.
     heldTasks: z.array(z.object({ groupId: idSchema, taskId: idSchema, runId: idSchema, continuable: z.boolean(), next: z.array(nonemptyString).min(1) }).strict()).optional(),
     // #478 §5.4: a task waiting after a live-ceiling stop (group cap or pause line), with every way on. Absent when none.
-    ceilingStops: z.array(z.object({ groupId: idSchema, taskId: idSchema, runId: idSchema, cause: z.enum(["group", "pause-line"]), next: z.array(nonemptyString).min(1) }).strict()).optional(),
+    ceilingStops: z.array(z.object({ groupId: idSchema, taskId: idSchema, runId: idSchema, cause: z.enum(["group", "pause-line"]), next: z.array(nonemptyString), detail: nonemptyString.optional() }).strict()).optional(),
     // Stuck-runs spec 2026-11-17 S4 (third bullet): a run a stop could not end -- its handoff request's outcome is unknown
     // (handoff-unresolved) or ccloop did not stop it within the grace after an abandon (abandon-unresolved) -- still active.
     unresolvedRuns: z.array(z.object({ groupId: idSchema, taskId: idSchema, runId: idSchema, code: z.enum(["handoff-unresolved", "abandon-unresolved"]), next: z.array(nonemptyString).min(1) }).strict()).optional(),

@@ -59,21 +59,21 @@ describe("a criteria-review judge that cannot conclude is terminal for the paren
         { taskId: "a", debugGroupId: "sysdebug-criteria-review-aaaa", state: "failed", reason: "group-cap-reached" },
       ]);
       expect(criteriaReviewLines((await w.brief()).criteriaReviews as never)).toEqual([
-        "criteria-review a: failed (group-cap-reached) — sysdebug-criteria-review-aaaa; next: orca group set-limit sysdebug-criteria-review-aaaa --limit <tokens> --as-person; orca group show sysdebug-criteria-review-aaaa",
+        "criteria-review a: failed (group-cap-reached) — sysdebug-criteria-review-aaaa; next: orca group show sysdebug-criteria-review-aaaa",
       ]);
     } finally { await w.done(); }
   });
 
-  it("#485 a capped judge whose group has a token limit names the concrete limit to set (limit + observed)", async () => {
+  it("#485 a historical capped judge directs to its group until a raise can be verified", async () => {
     const w = await world();
     try {
       insertGroup(w.h, "sysdebug-criteria-review-aaaa", { status: "running", systemDebug: mark("a", null), limit: { tokens: 200_000 } });
       insertWork(w.h, "sysdebug-criteria-review-aaaa", "debug", {
         status: "blocked", groupCapStop: { runId: "run-debug", at: 1, observedTokens: 209_130 }, currentRunId: "run-debug",
       });
-      // mutation: drop raiseLimitTo from criteriaReviewsOf -> the brief has no number and the line prints <tokens>, red
+      // Reinstating the single-run arithmetic offers a limit without a fundable continuation.
       expect(criteriaReviewLines((await w.brief()).criteriaReviews as never)).toEqual([
-        "criteria-review a: failed (group-cap-reached) — sysdebug-criteria-review-aaaa; next: orca group set-limit sysdebug-criteria-review-aaaa --limit 409130 --as-person; orca group show sysdebug-criteria-review-aaaa",
+        "criteria-review a: failed (group-cap-reached) — sysdebug-criteria-review-aaaa; next: orca group show sysdebug-criteria-review-aaaa",
       ]);
     } finally { await w.done(); }
   });
@@ -105,7 +105,7 @@ describe("a criteria-review judge that cannot conclude is terminal for the paren
       expect(brief.requirementReview).toMatchObject({ state: "passed" });
       // mutation: drop the advisory sentence -> the line is a bare failure beside `review: passed`, red
       expect(criteriaReviewLines(brief.criteriaReviews as never, (brief.requirementReview as { state?: string } | undefined)?.state === "passed")).toEqual([
-        "criteria-review a: failed (group-cap-reached) — sysdebug-criteria-review-aaaa; the requirement review passed, so this criteria review is advisory and does not affect the main group; next: orca group set-limit sysdebug-criteria-review-aaaa --limit <tokens> --as-person; orca group show sysdebug-criteria-review-aaaa",
+        "criteria-review a: failed (group-cap-reached) — sysdebug-criteria-review-aaaa; the requirement review passed, so this criteria review is advisory and does not affect the main group; next: orca group show sysdebug-criteria-review-aaaa",
       ]);
     } finally { await w.done(); }
   });

@@ -1,7 +1,7 @@
 import { PROJECTED_ATTEMPTS } from "../control/runAttemptAccounting.js";
 import { asPerson } from "../control/asPerson.js";
 import { autoConfirmView } from "../control/autoConfirm.js";
-import { acceptanceAnswers, acceptanceTestChangeAnswers, deliveredAcceptanceAnswers, groupCapRaise, hasWorkFixable, leftToPerson, reviewAnswers } from "../control/groupProblemAnswers.js";
+import { acceptanceAnswers, acceptanceTestChangeAnswers, deliveredAcceptanceAnswers, hasWorkFixable, leftToPerson, reviewAnswers } from "../control/groupProblemAnswers.js";
 import {validSavedNoDispatch} from "../control/savedResultNoDispatch.js";
 import { flowGroupOf, flowRoleSql } from "../flow/groups.js";
 import {savedDispatchSchema,recoveryOfSchema,savedRecoverySchema,savedSourceSchema} from "../control/savedResultProtocol.js";
@@ -29,7 +29,7 @@ import { readAgentPreferences } from "../control/agentPreferences.js";
 import { liveUsageSchema, peerCode, sessionCleanupSchema } from "../control/ccloopPort.js";
 import { groupExecutionPending } from "../control/executionPending.js";
 import { nextClaimableTask } from "../control/webDispatch.js";
-import { ceilingStopExits, groupCapWait, type GroupCapWait } from "../control/usagePause.js";
+import { ceilingStopExits, groupCapAction, groupCapWait, personTaskRetry, type CeilingStopExits, type GroupCapWait } from "../control/usagePause.js";
 import { dependencyReady } from "../control/dependencyReady.js";
 import { readDebugMark } from "../control/debugGroup.js";
 import { dirWorkspaceOf, groupRepoId, readPlacement } from "../control/dirGroup.js";
@@ -935,7 +935,7 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
     tier0.set(taskId, (tier0.get(taskId) ?? 0) + 1);
   }
   const flagged = groupCardFlaggedCount(store, groupId);
-  let firstFailure: { taskId: string; cause: string; next?: string; alternatives?: string[]; failingCommand?: string } | null = null;
+  let firstFailure: { taskId: string; cause: string; next?: string; alternatives?: string[]; failingCommand?: string; note?: string } | null = null;
   for (const taskId of taskIds) {
     // Over the summary's own snapshot: each body is decoded once, shared with the counts (controlPollPerformance).
     type CardRunDrive = { blockedAt?: unknown; blockedReason?: unknown; outcome?: unknown; failureCause?: { cause?: unknown }; pathPolicyMisses?: unknown; parallelClaim?: { siblingIds?: unknown }; lastFailure?: { rejectCategory?: unknown; failingCommand?: unknown } };
@@ -951,12 +951,13 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
     // Tester follow-up G spec §2.1/§2.5: a task waiting at its pause line or at the group cap says so, with what answers it.
     // Tester follow-up G spec §2.1/§2.5, #432, #478: a task waiting on a budget decision says so, with what answers it --
     // the same commands as the task's budgetState.next (#668: budgetWaitOf is the one derivation).
-    const wait = budgetWaitOf(store, groupId, taskId, work as Record<string, unknown> | undefined, () => tokens(body.limit));
+    const wait = budgetWaitOf(store, groupId, taskId, work as Record<string, unknown> | undefined);
     // #717/#718: a group-cap wait that budget can still answer by itself is not the group's failure (nor is its run's stop).
     if (wait?.cause === "group-cap-waiting") continue;
     if (wait !== null) {
-      firstFailure = { taskId, cause: wait.cause, next: wait.next[0]!, ...(wait.next.length > 1 ? { alternatives: wait.next.slice(1) } : {}),
-        ...(wait.cause === "usage-paused" && continueRestartsFresh(store, work as never) ? { note: USAGE_PAUSE_FRESH_START } : {}) };
+      const note = wait.cause === "usage-paused" && continueRestartsFresh(store, work as never) ? USAGE_PAUSE_FRESH_START : wait.detail;
+      firstFailure = { taskId, cause: wait.cause, ...(wait.next.length > 0 ? { next: wait.next[0]! } : {}),
+        ...(wait.next.length > 1 ? { alternatives: wait.next.slice(1) } : {}), ...(note === undefined ? {} : { note }) };
       break;
     }
     // Stuck-runs spec 2026-11-17 S4: a task held behind a run a handoff stopped, once the stop is lifted, is the person's;
@@ -1823,7 +1824,10 @@ function noChangeView(value: unknown): { noChangeCompletion?: z.infer<typeof noC
 /** Tester follow-up G spec §2.3-§2.5: the task's budget state; absent when the work item has none of it. */
 function budgetStateView(store: ControlStore, groupId: string, body: Record<string, unknown>): { budgetState?: NonNullable<WorkItemViewV1["budgetState"]> } {
   const keys = ["tokenIntent", "overExpectation", "usagePause", "usageStopped", "groupCapStop"];
-  if (!keys.some(key => body[key] !== undefined)) return {};
+  // A normal ready task has no budget state. A ready ceiling continuation can still need a task top-up.
+  const exits = body.allowancePredecessorRunId === undefined && !keys.some(key => body[key] !== undefined) ? null : ceilingStopExits(store, groupId, body);
+  if (exits === null && !keys.some(key => body[key] !== undefined)) return {};
+  const wait = budgetWaitOf(store, groupId, String(body.taskId ?? ""), body, exits);
   return { budgetState: {
     hardCapTokens: hardCapOf(body),
     overExpectation: (body.overExpectation ?? null) as never,
@@ -1833,57 +1837,51 @@ function budgetStateView(store: ControlStore, groupId: string, body: Record<stri
     // Tester #432: whether any task of the group is claimable now (the driver's own test), beside a stop only -- the stop's
     // "continue the group's ready tasks" exit is named only when there is one.
     ...(body.usageStopped === undefined ? {} : { groupHasClaimableTask: nextClaimableTask(store, groupId) !== null }),
-    // #478 §5.4: beside a wait after a live-ceiling stop, the stopped run and every way on (usagePause.ts ceilingStopExits).
-    ...(() => { const exits = ceilingStopExits(store, groupId, body); return exits === null ? {} : { ceilingStop: { runId: exits.runId, next: exits.next } }; })(),
-    // #668: the commands that answer the task's budget wait, as the card's firstFailure names them; absent with no wait.
-    ...((wait) => wait === null || wait.next.length === 0 ? {} : { next: wait.next, ...(wait.raiseScope === undefined ? {} : { raiseScope: wait.raiseScope }) })(budgetWaitOf(store, groupId, String(body.taskId ?? ""), body,
-      () => ((groupBody(store, groupId).limit as { tokens?: unknown } | undefined)?.tokens ?? null) as number | null)),
+    ...(exits === null ? {} : { ceilingStop: { runId: exits.runId, next: exits.next } }),
+    ...(wait === null || wait.next.length === 0 ? {} : { next: wait.next }),
+    ...(wait?.raiseScope === undefined ? {} : { raiseScope: wait.raiseScope }),
+    ...(wait?.detail === undefined ? {} : { budgetWaitDetail: wait.detail }),
   } };
 }
 
-/**
- * #668: a blocked task waiting on a budget decision -- at its pause line, stopped over its expectation, or at the group
- * cap -- and the commands that answer it, first one first. The one derivation behind the card's firstFailure (group brief,
- * Board) and the task's budgetState.next (group show). A wait after a live-ceiling stop also offers taking the stopped
- * run's attempt (usagePause.ts ceilingStopExits). The group cap's raise is groupCapRaise's figure. Null with no wait.
- */
-function budgetWaitOf(store: ControlStore, groupId: string, taskId: string, work: Record<string, unknown> | undefined, limitTokens: () => number | null):
-  { cause: BudgetWaitCause; next: string[]; raiseScope?: "parked-tasks" | "group-forecast" } | null {
-  let read: GroupCapWait | null | undefined;
-  const capWait = (): GroupCapWait | null => read === undefined ? (read = groupCapWait(store, groupId)) : read;
+/** The next actions for group show, group brief and the board. */
+export function budgetWaitOf(store: ControlStore, groupId: string, taskId: string, work: Record<string, unknown> | undefined, exits?: CeilingStopExits | null):
+  { cause: BudgetWaitCause; next: string[]; detail?: string; raiseScope?: "parked-tasks" | "group-forecast" } | null {
+  if (work?.status === "ready" && typeof work.allowancePredecessorRunId === "string") {
+    const stopped = exits === undefined ? ceilingStopExits(store, groupId, work) : exits;
+    return stopped === null ? null : { cause: "grant-exhausted", next: stopped.next, ...(stopped.detail === undefined ? {} : { detail: stopped.detail }) };
+  }
+  const capWait = () => groupCapWait(store, groupId);
   const cause = budgetWaitCause(work, capWait);
   if (cause === null) return null;
-  const accept = (): string[] => {
-    const command = ceilingStopExits(store, groupId, work!)?.next.at(-1);
-    return command === undefined ? [] : [command];
-  };
+  if (cause === "usage-stopped") return { cause, next: [personTaskRetry(groupId, taskId)] };
+  if (exits === undefined) exits = ceilingStopExits(store, groupId, work!);
+  const accept = exits?.accept == null ? [] : [exits.accept];
   if (cause === "usage-paused") return { cause, next: [`orca task decide-usage ${groupId} ${taskId} --decision continue`,
-    `orca task decide-usage ${groupId} ${taskId} --decision stop`, ...accept()] };
-  if (cause === "usage-stopped") return { cause, next: [`orca task retry ${groupId} ${taskId} --as-person`] };
-  if (cause === "group-cap-waiting") return { cause, next: accept() };
+    `orca task decide-usage ${groupId} ${taskId} --decision stop`, ...accept] };
   const wait = capWait();
-  // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: beside the group's own raise, what it pays for.
-  return { cause, next: [wait?.next ?? groupCapRaise(groupId, limitTokens(), (work!.groupCapStop as { observedTokens?: number }).observedTokens), ...accept()],
-    ...(wait?.next != null && wait.raiseScope !== null ? { raiseScope: wait.raiseScope } : {}) };
+  const action = groupCapAction(wait);
+  return { cause, next: action === null ? accept : [action, ...accept],
+    ...(wait?.detail === undefined ? {} : { detail: wait.detail }),
+    ...(wait?.raiseScope == null ? {} : { raiseScope: wait.raiseScope }) };
 }
 
-export type BudgetWaitCause = "usage-paused" | "usage-stopped" | "group-cap-reached" | "group-cap-waiting";
+export type BudgetWaitCause = "usage-paused" | "usage-stopped" | "group-cap-reached" | "group-cap-waiting" | "spend-cap-reached" | "group-cap-unverified" | "grant-exhausted";
 
-/**
- * #668: which budget wait a blocked task is in, null with none -- the one decision behind budgetWaitOf (the card's
- * firstFailure, the task's budgetState.next) and the Overview's needs-you rule (controlOverview.ts), so a task the card
- * names is never one the Overview skips. A pause line or an expectation stop is checked before a group-cap record.
- * #717/#718 spec 2026-12-18 D4: a group-cap wait asks nobody while budget can come back without a person
- * (`group-cap-waiting`); `capWait` is read only for a task with a group-cap record.
- */
+/** Overview uses the same cause as the group's first failure. Live reservations and already funded tasks recheck automatically. */
 export function budgetWaitCause(work: { status?: unknown; usagePause?: unknown; usageStopped?: unknown; groupCapStop?: unknown } | undefined,
   capWait: () => GroupCapWait | null): BudgetWaitCause | null {
   if (work?.status !== "blocked") return null;
   if (work.usagePause !== undefined) return "usage-paused";
   if (work.usageStopped !== undefined) return "usage-stopped";
   if (work.groupCapStop === undefined) return null;
-  const wait = capWait();
-  return wait !== null && wait.state !== "limit" && wait.state !== "unknown" ? "group-cap-waiting" : "group-cap-reached";
+  switch (capWait()?.state) {
+    case "releasable":
+    case "continues": return "group-cap-waiting";
+    case "limit": return "group-cap-reached";
+    case "spend-cap": return "spend-cap-reached";
+    default: return "group-cap-unverified";
+  }
 }
 
 /** The task's top-up lines (spec §2 "The board"); absent when it has none, so a view without one is as it was. */
@@ -2865,8 +2863,8 @@ export function heldTaskOf(groupId: string, taskId: string, run: { state?: unkno
  * Tester #513: an auto-continued stop whose own grant the overshoot emptied is `ready` (not waiting), and is listed too --
  * its wait is the task's own budget, whose only exits are the top-up retry and accept-attempt.
  */
-function ceilingStopRows(store: ControlStore, unmarked: UnmarkedGroups): Array<{ groupId: string; taskId: string; runId: string; cause: "group" | "pause-line"; next: string[] }> {
-  const out: Array<{ groupId: string; taskId: string; runId: string; cause: "group" | "pause-line"; next: string[] }> = [];
+function ceilingStopRows(store: ControlStore, unmarked: UnmarkedGroups): NonNullable<RecoveryViewV1["ceilingStops"]> {
+  const out: NonNullable<RecoveryViewV1["ceilingStops"]> = [];
   const rows = store.db.prepare("SELECT group_id,id,body FROM work_items WHERE group_id IN (SELECT value FROM json_each(?)) AND json_valid(body) AND ("
     + "(json_extract(body,'$.status')='blocked' AND (json_extract(body,'$.groupCapStop') IS NOT NULL OR json_extract(body,'$.usagePause') IS NOT NULL))"
     + " OR (json_extract(body,'$.status')='ready' AND json_extract(body,'$.allowancePredecessorRunId') IS NOT NULL)) ORDER BY group_id,id").all(unmarked.ids);
@@ -2876,7 +2874,10 @@ function ceilingStopRows(store: ControlStore, unmarked: UnmarkedGroups): Array<{
     if (group === undefined || archivedMarkOf(JSON.parse(String(group.body))) !== null) continue;
     const work = parseJson(row.body, `work-invalid:${String(row.id)}`) as Record<string, unknown>;
     const exits = ceilingStopExits(store, groupId, work);
-    if (exits !== null) out.push({ groupId, taskId: String(work.taskId), ...exits });
+    if (exits !== null) {
+      const { runId, cause, next, detail } = exits;
+      out.push({ groupId, taskId: String(work.taskId), runId, cause, next, ...(detail === undefined ? {} : { detail }) });
+    }
   }
   return out;
 }
