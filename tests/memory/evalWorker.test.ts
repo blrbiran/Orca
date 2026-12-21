@@ -13,7 +13,7 @@ const row = (id: number, scope = "project", project_key: string | null = project
   id, scope, project_key, type: "rule", content: `${scope} memory`, pinned,
   source: "user_explicit", trust_score: 0.5, tags: null, created_at: 1, updated_at: 1,
 });
-const exportBytes = (version: string, ...memories: ReturnType<typeof row>[]) => Buffer.from(JSON.stringify({
+const exportBytes = (version: string, ...memories: Array<Omit<ReturnType<typeof row>, "tags"> & { tags: string | null }>) => Buffer.from(JSON.stringify({
   version, project_key: projectKey, exported_at: 1, memories,
 }) + "\n");
 const stdout = (bytes: Buffer) => ({ kind: "stdout", base64: bytes.toString("base64") });
@@ -75,6 +75,17 @@ describe("the standalone Orca memory evaluator", () => {
     expect(produced.bundle?.text).toBe("## ccmem context\n- (rule) project memory\n");
     expect(produced.bundle?.sha256).toBe("6a9018a135fe2c13e312081ed7cb751ec279c336e01ccd6c14294fbddf1d578b");
     expect(replay(request(1, false, bytes))).toEqual([{ id: 1, state: "delivered", ids: [11], tokens: 11, bytes: 41 }]);
+  });
+
+  it("keeps the default tie order, project corrections and shorter candidates after a long row", async () => {
+    const bytes = exportBytes("orca-run-memory-v1",
+      { ...row(10), content: "second" },
+      { ...row(2, "project", projectKey, 1), content: "z".repeat(5000) },
+      { ...row(8), content: "ordinary", tags: '["retrieval_only"]' },
+      { ...row(9), content: "first", tags: '["retrieval_only","orca-correction"]' });
+    const expected = "## ccmem context\n- (rule) first\n- (rule) second\n";
+    expect((await produce(bytes, false)).bundle).toMatchObject({ ids: [9, 10], text: expected });
+    expect(replay(request(1, false, bytes))).toEqual([{ id: 1, state: "delivered", ids: [9, 10], tokens: 12, bytes: 48 }]);
   });
 
   it("preserves the ranked order the CLI supplied", async () => {
