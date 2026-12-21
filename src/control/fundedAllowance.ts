@@ -109,10 +109,11 @@ export function workLineage(store: ControlStore, groupId: string, workItemId: st
  let inherited = zero();
  const runs: LineageRun[] = [];
  const rows = throughRunId === undefined
-  ? store.db.prepare("SELECT body,active FROM runs WHERE group_id=? AND work_item_id=? ORDER BY rowid").all(groupId, workItemId)
-  : store.db.prepare("SELECT body,active FROM runs WHERE group_id=? AND work_item_id=? AND rowid<=(SELECT rowid FROM runs WHERE id=?) ORDER BY rowid").all(groupId, workItemId, throughRunId);
+  ? store.db.prepare("SELECT id,body,active FROM runs WHERE group_id=? AND work_item_id=? ORDER BY rowid").all(groupId, workItemId)
+  : store.db.prepare("SELECT id,body,active FROM runs WHERE group_id=? AND work_item_id=? AND rowid<=(SELECT rowid FROM runs WHERE id=?) ORDER BY rowid").all(groupId, workItemId, throughRunId);
  for (const row of rows) {
   const run = JSON.parse(String(row.body)) as LineageRun;
+  if (run.runId !== row.id || run.groupId !== groupId || run.workItemId !== workItemId) return null;
   if ((run.runId !== throughRunId && (row.active === 1 || !isTerminalRunState(run.state))) || run.unknown.work || run.unknown.handoff) return null;
   if (store.db.prepare("SELECT seq FROM usage_events WHERE run_id=? AND seq>?").get(run.runId, run.highWater)) return null;
   inherited = add(inherited, amountSchema.parse(lineageWorkUsage(run)));
@@ -212,19 +213,22 @@ export interface FundedDecisionOptions {
  * would reload its context and stop again at once, a paid stop that buys nothing.
  */
 export const CONTINUATION_MIN_TOKENS = 1_000_000;
-/**
- * Spec D1: this task's next claim continues a run its group's slice stopped (the predecessor is its newest run and carries a
- * `group` live-ceiling stop). Pause-line continuations are a person's decision and keep the ordinary minimum.
- */
-export function continuesCeilingStop(store:ControlStore,groupId:string,work:unknown):boolean {
- const predecessor = allowanceSourceId(work), workItemId = (work as { workItemId?: unknown }).workItemId;
- if (typeof predecessor !== "string" || typeof workItemId !== "string") return false;
- const newest = store.db.prepare("SELECT body FROM runs WHERE group_id=? AND work_item_id=? ORDER BY rowid DESC LIMIT 1").get(groupId,workItemId);
- if (newest === undefined) return false;
+/** The group stop to resume. The task points at its newest run, which may be a proved no-start of the stopped attempt. */
+export function groupCeilingPredecessor(store: ControlStore, groupId: string, work: unknown): string | null {
+ const predecessor = allowanceSourceId(work);
+ const { workItemId, currentRunId, status, groupCapStop, usagePause, usageStopped } = work as {
+  workItemId?: string; currentRunId?: string; status?: string; groupCapStop?: { runId?: string }; usagePause?: unknown; usageStopped?: unknown;
+ };
+ if (typeof predecessor !== "string" || typeof workItemId !== "string") return null;
+ if (status === "blocked" && (groupCapStop?.runId !== predecessor || usagePause !== undefined || usageStopped !== undefined)) return null;
+ const newest = store.db.prepare("SELECT id,active,body FROM runs WHERE group_id=? AND work_item_id=? ORDER BY rowid DESC LIMIT 1").get(groupId, workItemId);
+ if (newest === undefined || newest.id !== currentRunId || newest.active !== 0) return null;
  const latest = JSON.parse(String(newest.body)) as LineageRun;
- if (latest.runId === predecessor) return latest.liveCeilingStop?.cause === "group";
- return latest.resumesAttemptOf === predecessor && provedNoStart(latest)
-  && workLineage(store, groupId, workItemId, predecessor)?.groupCeiling === true;
+ if (latest.runId !== currentRunId || latest.groupId !== groupId || latest.workItemId !== workItemId) return null;
+ if (latest.runId === predecessor) return latest.state === "settled-recoverable" && latest.liveCeilingStop?.cause === "group" ? predecessor : null;
+ if (latest.resumesAttemptOf !== predecessor || !provedNoStart(latest)) return null;
+ const lineage = workLineage(store, groupId, workItemId, predecessor);
+ return lineage?.groupCeiling === true && lineage.resumesAttemptOf === predecessor ? predecessor : null;
 }
 /** Null workId chooses the first jointly funded ready task, so an unfit earlier task cannot stall its group. */
 export function decideFundedAllowance(store:ControlStore,groupId:string,workId:string|null,at:number,options:FundedDecisionOptions = {}):FundedDecision {
@@ -270,15 +274,14 @@ function fundingGroups(store: ControlStore, at: number, options: FundedDecisionO
   // The preview can show proposed tasks before they become ready at confirm (#291).
   const eligible = previewing ? ["draft", "pending", "ready", "continuing"] : ["ready", "continuing"];
   for (const work of works) {
-   const state = work as { groupCapStop?: { runId: string }; currentRunId?: string; allowancePredecessorRunId?: string };
+   const state = work as { groupCapStop?: { runId: string }; allowancePredecessorRunId?: string };
    const parked = options.includeParked === true && work.status === "blocked" && state.groupCapStop !== undefined;
    if (work.kind !== "task" || (!eligible.includes(work.status) && !parked) || store.db.prepare("SELECT id FROM runs WHERE group_id=? AND work_item_id=? AND active=1").get(id, work.workItemId)) continue;
-   if (parked && (!expectationModelApplies(group) || !hasTokenPolicy(store, id) || !continuesCeilingStop(store, id, work)
-       || state.groupCapStop!.runId !== state.currentRunId || state.groupCapStop!.runId !== state.allowancePredecessorRunId)) {
+   if (parked && (!expectationModelApplies(group) || !hasTokenPolicy(store, id) || groupCeilingPredecessor(store, id, work) === null)) {
     skipped.set(work.workItemId, "continuation-unverified");
     continue;
    }
-   if ((parked || state.allowancePredecessorRunId !== undefined) && multiDirOf(group) !== null && continuesCeilingStop(store, id, work)) {
+   if ((parked || state.allowancePredecessorRunId !== undefined) && multiDirOf(group) !== null && (parked || groupCeilingPredecessor(store, id, work) !== null)) {
     skipped.set(work.workItemId, "multi-dir-continuation-unsupported");
     continue;
    }
@@ -286,6 +289,17 @@ function fundingGroups(store: ControlStore, at: number, options: FundedDecisionO
    const fixed = !hasOptionalTaskPolicy(store, id, work.workItemId);
    const lineage = workLineage(store, id, work.workItemId, fixed ? undefined : allowanceSourceId(work));
    if (lineage === null) { skipped.set(work.workItemId, "usage-unknown"); continue; }
+   const { last, resumesAttemptOf } = lineage;
+   let retained = resumesAttemptOf === undefined ? null : legacyNoStartHold(last, resumesAttemptOf, work);
+   if (parked && retained !== null) {
+    // Do not revive or suggest a raise on the strength of a hold the next claim cannot transfer.
+    try { retained = readVerifiedLegacyNoStartHold(store, id, work.workItemId, last!.runId, resumesAttemptOf!, work); }
+    catch (error) {
+     if (!(error instanceof ControlError) || error.code !== "recovery-blocked") throw error;
+     retained = null;
+    }
+    if (retained === null) { skipped.set(work.workItemId, "continuation-unverified"); continue; }
+   }
    const inheritedUsage = fixed ? zero() : lineage.usage;
    const authored = fixed ? budgetAmountSchema.parse(work.grant.work) : withTopUp(work.grant.work, topUpSum(store, id, work.workItemId, null));
    const remaining = fixed ? amountSchema.parse(authored) : remainingBudget(authored, inheritedUsage);
@@ -294,7 +308,6 @@ function fundingGroups(store: ControlStore, at: number, options: FundedDecisionO
    const minimum = fixed ? remaining.tokens! : lineage.groupCeiling ? Math.min(CONTINUATION_MIN_TOKENS, remaining.tokens ?? CONTINUATION_MIN_TOKENS) : 1;
    // Historical confirmed Web allocations already hold their token grant on the group ledger.
    const groupCredit = fixed && "planHash" in group ? handoff.tokens + minimum : 0;
-   const retained = lineage.resumesAttemptOf === undefined ? null : legacyNoStartHold(lineage.last, lineage.resumesAttemptOf, work);
    let renewal: Amount | null = null;
    if ((work as { fundingReleased?: boolean }).fundingReleased || retained !== null) {
     const workCommitment = groupWorkCommitment(remaining, 0, lineage.resumesAttemptOf !== undefined);

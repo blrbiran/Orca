@@ -158,6 +158,75 @@ describe("a resumed attempt spends once (#762)", { timeout: 300_000 }, () => {
     } finally { await t.h.dispose(); }
   });
 
+  it.each(["projected", "legacy"] as const)("releases a reparked continuation after a %s no-start", async (accounting) => {
+    const knobs: Knobs = { exhausted: true, workTokens: 0, cause: "group", nextPhase: "execute" };
+    const t = await harness(3 * M, knobs, authoredCap(3));
+    try {
+      const driver = t.driver();
+      const source = await t.claim();
+      knobs.workTokens = t.body(source).liveCeiling.tokens;
+      await t.until(driver, () => t.body(source).state === "settled-recoverable", 200);
+      expect(work(t)).toMatchObject({ status: "blocked", groupCapStop: { runId: source } });
+      expect(readControlRecovery(t.h.store, "epoch").ceilingStops).toMatchObject([
+        { runId: source, next: [expect.stringContaining("orca group set-limit"), expect.stringContaining(`--run ${source}`)] },
+      ]);
+      const used = readGroup(t.h.store, "g").used;
+      expect(setLimit(t, 20 * M)).toMatchObject({ result: { kind: "limit-set" } });
+      knobs.exhausted = false;
+      const missed = await nextRun(t, driver);
+      if (accounting === "legacy") {
+        restoreOldResumedClaim(t, missed, true);
+        expect(await t.service.handoffStop(t.h.command("handoff-stop", {}))).not.toHaveProperty("error");
+        await t.until(driver, () => t.body(missed).state === "settled-restartable", 200);
+        expect(await t.service.resumeFromHandoff(t.h.command("resume-from-handoff", { selections: [] }))).not.toHaveProperty("error");
+      } else {
+        expect(settleProviderAttempt(t.dispatch, { runId: missed, phase: "work", firstAttemptProof: "invalid" }).providerCalls).toBe(0);
+      }
+      expect(work(t)).toMatchObject({ status: "ready", currentRunId: missed, allowancePredecessorRunId: source });
+      const spend = { schema: "orca-raw-command-v1", actorId: "owner", target: { kind: "spend" } } as const;
+      const principal = { client: "web", principal: "user:owner" } as const;
+      const scope = { scope: "all", period: "total" } as const;
+      const set = { ...spend, commandId: "set-cap", expectedRevision: 0, verb: "set-spend-cap", payload: { ...scope, tokens: used.tokens } } as const;
+      expect(withCommandContext(set.commandId, principal, () => t.service.setSpendCap(set))).toMatchObject({ result: { kind: "spend-cap-set" } });
+      await driver.round();
+      expect(work(t)).toMatchObject({ status: "blocked", currentRunId: missed, groupCapStop: { runId: source } });
+      expect.soft(groupCapWait(t.h.store, "g")).toMatchObject({ state: "spend-cap", next: null });
+      expect.soft(readControlGroup(t.h.store, "epoch", "g").workItems[0]?.budgetState?.next).toEqual(["orca usage show"]);
+      expect.soft(readControlRecovery(t.h.store, "epoch").ceilingStops).toMatchObject([{ runId: source, next: ["orca usage show"] }]);
+      expect.soft(setLimit(t, 21 * M)).toMatchObject({ result: { kind: "limit-set" } });
+      const clear = { ...spend, commandId: "clear-cap", expectedRevision: 1, verb: "clear-spend-cap", payload: scope } as const;
+      expect(withCommandContext(clear.commandId, principal, () => t.service.clearSpendCap(clear))).toMatchObject({ result: { kind: "spend-cap-cleared" } });
+      const pointAt = t.h.store.db.prepare("UPDATE work_items SET body=json_set(body,'$.currentRunId',?) WHERE group_id='g' AND id='a'");
+      pointAt.run(source);
+      await driver.round();
+      expect(work(t).status).toBe("blocked");
+      expect(groupCapWait(t.h.store, "g")).toMatchObject({ state: "unknown", next: null });
+      expect(readControlRecovery(t.h.store, "epoch").ceilingStops).toMatchObject([{ runId: source, next: [] }]);
+      if (accounting === "legacy") expect(setLimit(t, 22 * M)).toMatchObject({ error: { code: "recovery-blocked" } });
+      pointAt.run(missed);
+      if (accounting === "legacy") {
+        const parked = work(t).groupCapStop;
+        t.h.store.db.prepare("UPDATE work_items SET body=json_remove(body,'$.groupCapStop') WHERE group_id='g' AND id='a'").run();
+        expect(setLimit(t, 22 * M)).toMatchObject({ error: { code: "recovery-blocked" } });
+        t.h.store.db.prepare("UPDATE work_items SET body=json_set(body,'$.groupCapStop',json(?)) WHERE group_id='g' AND id='a'").run(JSON.stringify(parked));
+        const holdOwner = t.h.store.db.prepare("UPDATE funded_allowances SET work_item_id=? WHERE run_id=?");
+        holdOwner.run("invalid-owner", missed);
+        await driver.round();
+        expect(work(t).status).toBe("blocked");
+        expect(groupCapWait(t.h.store, "g")).toMatchObject({ state: "unknown", next: null });
+        holdOwner.run("a", missed);
+      }
+      await driver.round();
+      expect(work(t)).toMatchObject({ status: "ready", allowancePredecessorRunId: source });
+      expect(work(t)).not.toHaveProperty("groupCapStop");
+      const resumed = await nextRun(t, driver);
+      await prepared(t, driver, resumed);
+      expectContinues(t, resumed, source);
+      expect(readGroup(t.h.store, "g").used).toEqual(used);
+      expect(groupAttempts(t)).toEqual([1, 2]);
+    } finally { await t.h.dispose(); }
+  });
+
   it("returns only the projected hold after a handoff proves no provider start", async () => {
     const knobs: Knobs = { exhausted: true, workTokens: 2 * M, cause: "group", nextPhase: "execute" };
     const t = await harness(20 * M, knobs, authoredCap(3));

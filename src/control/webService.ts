@@ -13,7 +13,7 @@ import { allocationCommitment, finiteCommitment, budgetFits, budgetShortfall, bu
 import { expectationModelApplies, taskExpectationsApply, writeTokenIntent } from "./expectationModel.js";
 import { costReferenceFromHistory, repoTaskHistory } from "./estimateHistory.js";
 import { applyUsagePauseDecide, ceilingStopWait, reconcileParkedWork, type UsagePauseDecideCommand } from "./usagePause.js";
-import { hasTokenPolicy, enableOptionalTokenPolicy, readVerifiedLegacyNoStartHold } from "./fundedAllowance.js";
+import { hasTokenPolicy, enableOptionalTokenPolicy, groupCeilingPredecessor, readVerifiedLegacyNoStartHold } from "./fundedAllowance.js";
 import { budgetAmountSchema, safeInteger } from "./schema.js";
 import { z } from "zod";
 import { applyWebCommand, lookupCommandResult, lookupWebCommandReplay, preflightWebCommand, type WebCommandContext } from "./commandLedger.js";
@@ -372,12 +372,15 @@ export function assertKnownConservation(store: ControlStore, group: Group, propo
       if(!prior||prior.active!==0||JSON.parse(String(prior.body)).unknown.work||JSON.parse(String(prior.body)).unknown.handoff)throw new ControlError("recovery-blocked","released-funding-invalid");
       return zero();
     }
-    // A schema-29 no-start could leave a ready task's whole non-token hold on its dormant run despite terminal
-    // allocations. Use the same proof as re-claim; include that task's two buckets once, not its authored allocations.
-    if (work.status === "ready" && typeof work.currentRunId === "string" && typeof work.allowancePredecessorRunId === "string"
-      && hasTokenPolicy(store, group.groupId)) {
-      if (!legacyHolds.has(allocation.ownerId)) legacyHolds.set(allocation.ownerId,
-        readVerifiedLegacyNoStartHold(store, group.groupId, allocation.ownerId, work.currentRunId, work.allowancePredecessorRunId, work));
+    // A schema-29 no-start can retain the non-token hold even after the same continuation parks again.
+    // Count both buckets once using the same owner proof as re-claim.
+    if (typeof work.currentRunId === "string" && typeof work.allowancePredecessorRunId === "string" && hasTokenPolicy(store, group.groupId)) {
+      if (!legacyHolds.has(allocation.ownerId)) {
+        const eligible = work.status === "ready" || (work.status === "blocked"
+          && groupCeilingPredecessor(store, group.groupId, work) === work.allowancePredecessorRunId);
+        legacyHolds.set(allocation.ownerId, eligible
+          ? readVerifiedLegacyNoStartHold(store, group.groupId, allocation.ownerId, work.currentRunId, work.allowancePredecessorRunId, work) : null);
+      }
       const held = legacyHolds.get(allocation.ownerId);
       if (held) return allocation.bucket === "work" ? held : zero();
     }

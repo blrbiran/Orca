@@ -19,7 +19,7 @@ import { PAUSE_LINE_MULTIPLE, pauseLineFor, taskExpectation } from "./expectatio
 import { refuseClarifying } from "./requirementRecords.js";
 import { commandSuccess, readStopIntent } from "./stopIntent.js";
 import { continueRestartsFresh, USAGE_PAUSE_FRESH_START } from "./driveRecord.js";
-import { CONTINUATION_MIN_TOKENS, continuesCeilingStop, exhaustedDimensions, groupForecast, hasOptionalTaskPolicy, hasTokenPolicy, inheritedWorkUsage, jointFunding } from "./fundedAllowance.js";
+import { CONTINUATION_MIN_TOKENS, exhaustedDimensions, groupCeilingPredecessor, groupForecast, hasOptionalTaskPolicy, hasTokenPolicy, inheritedWorkUsage, jointFunding } from "./fundedAllowance.js";
 import { expectationModelApplies } from "./expectationModel.js";
 import { allWork } from "./queries.js";
 import { reconcileWaitTokens } from "./liveCeiling.js";
@@ -172,9 +172,9 @@ export function groupCapAction(wait: GroupCapWait | null): string | null {
 /**
  * #478 (spec 2026-11-25-ceiling-stop-keeps-work-design.md §5.4): every way on for a task waiting after a live-ceiling stop
  * -- the wait's own (a top-up for the group cap, as ceilingStopWait names it; continue for the pause line) and taking what
- * the stopped run already made (`task accept-attempt`, which admits that run: acceptAttempt.ts `ceiling`). The task must
- * wait on its current run, settled-recoverable and exhausted at a live ceiling. Null otherwise. Shared by group show
- * (budgetState), group brief (firstFailure.next) and recovery list (ceilingStops).
+ * the stopped run already made (`task accept-attempt`, which requires the newest run: acceptAttempt.ts `ceiling`).
+ * A group-cap wait can still name the stopped run after a proved no-start. Shared by group show (budgetState), group
+ * brief (firstFailure.next) and recovery list (ceilingStops).
  */
 export interface CeilingStopExits { runId: string; cause: "group" | "pause-line"; next: string[]; accept: string | null; detail?: string }
 export function ceilingStopExits(store: ControlStore, groupId: string, work: Record<string, unknown>): CeilingStopExits | null {
@@ -182,13 +182,17 @@ export function ceilingStopExits(store: ControlStore, groupId: string, work: Rec
   const cap = work.groupCapStop as { runId?: unknown } | undefined, pause = work.usagePause as { runId?: unknown } | undefined;
   const predecessor = work.allowancePredecessorRunId;
   const runId = typeof cap?.runId === "string" ? cap.runId : typeof pause?.runId === "string" ? pause.runId : typeof predecessor === "string" ? predecessor : null;
-  if (runId === null || work.currentRunId !== runId) return null;
-  const row = store.db.prepare("SELECT body FROM runs WHERE id=?").get(runId);
-  if (row === undefined) return null;
-  const run = JSON.parse(String(row.body)) as { state?: unknown; liveCeilingStop?: unknown; drive?: { outcome?: unknown }; cumulative?: { work?: { tokens?: unknown } } };
-  if (run.state !== "settled-recoverable" || run.drive?.outcome !== "exhausted" || run.liveCeilingStop === undefined) return null;
+  if (runId === null) return null;
+  const current = work.currentRunId === runId;
+  if (!current && (work.status !== "blocked" || cap?.runId !== runId || groupCeilingPredecessor(store, groupId, work) !== runId)) return null;
   const taskId = work.taskId;
-  const accept = isMultiGroup(store, groupId) || isDirGroup(store, groupId) || isFlowChildGroup(store, groupId)
+  const row = store.db.prepare("SELECT r.body, EXISTS (SELECT 1 FROM runs newer WHERE newer.group_id=r.group_id"
+    + " AND newer.work_item_id=r.work_item_id AND newer.rowid>r.rowid) AS superseded FROM runs r WHERE r.id=? AND r.group_id=? AND r.work_item_id=?")
+    .get(runId, groupId, taskId);
+  if (row === undefined) return null;
+  const run = JSON.parse(String(row.body)) as { state?: unknown; liveCeilingStop?: unknown; drive?: { outcome?: unknown } };
+  if (run.state !== "settled-recoverable" || run.drive?.outcome !== "exhausted" || run.liveCeilingStop === undefined) return null;
+  const accept = !current || row.superseded !== 0 || isMultiGroup(store, groupId) || isDirGroup(store, groupId) || isFlowChildGroup(store, groupId)
     ? null : asPerson(`orca task accept-attempt ${groupId} ${taskId} --run ${runId} --note '<why the attempt is enough>'`);
   const acceptance = accept === null ? [] : [accept];
   const deficit = ceilingGrantDeficit(store, groupId, { runId, workItemId: String(work.workItemId ?? taskId), state: String(run.state), liveCeilingStop: run.liveCeilingStop });
@@ -322,8 +326,9 @@ export function reconcileParkedWork(store: ControlStore, at: number, onlyGroupId
         work.status = "ready";
         saveWork(store, groupId, work as never);
         revived.push(work.workItemId);
-      } else if (work.status === "ready" && refused.has(work.workItemId) && continuesCeilingStop(store, groupId, work)) {
-        const runId = String(work.allowancePredecessorRunId);
+      } else if (work.status === "ready" && refused.has(work.workItemId)) {
+        const runId = groupCeilingPredecessor(store, groupId, work);
+        if (runId === null) continue;
         const run = JSON.parse(String(store.db.prepare("SELECT body FROM runs WHERE id=?").get(runId)!.body)) as { liveCeilingStop?: { observedTokens?: number } };
         work.status = "blocked";
         work.groupCapStop = { runId, at, observedTokens: run.liveCeilingStop?.observedTokens ?? 0 };
