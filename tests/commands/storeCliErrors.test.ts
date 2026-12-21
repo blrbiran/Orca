@@ -102,7 +102,7 @@ describe("orca store backup keeps the newest automatic snapshots (#725)", () => 
     });
   });
 
-  it.each(["symlink", "case alias"])("uses directory identity for %s output", async (kind, context) => {
+  it.for(["symlink", "case alias"])("uses directory identity for %s output", async (kind, context) => {
     await withRoot(async (root) => {
       const stateDir = join(root, "state"), outside = join(root, "outside");
       const alias = join(root, kind === "symlink" ? "alias" : "STATE");
