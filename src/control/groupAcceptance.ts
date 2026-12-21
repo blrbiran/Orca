@@ -321,8 +321,11 @@ async function acceptGroup(deps: GroupAcceptanceDeps, checks: Map<string, GroupA
     });
     return true;
   }
-  // Legacy records remain display-only; do not infer a test disposition for an acceptance written before this gate existed.
-  if (recorded !== null && recorded.tip === tip && recorded.testChanges === undefined) return false;
+  // Keep legacy records and exact dispositions on this tip. A scanner update cannot rewrite their accepted evidence.
+  if (recorded?.tip === tip) {
+    const changes = recorded.testChanges;
+    if (changes === undefined || (changes.disposition?.tip === tip && changes.disposition.digest === changes.digest)) return false;
+  }
   const base = groupBaseCommit(store, groupId);
   if (base === null) throw new Error(`acceptance-base-unavailable:${groupId}`);
   const { setup, checks: commands, timeoutMs } = acceptanceCommands(store, groupId);

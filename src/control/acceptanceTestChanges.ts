@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { git } from "../scheduler/gitExec.js";
 import { QUIET_GIT } from "./workspace.js";
-import { checkPaths, definesChecks, isSectionedTestConfigurationPath, isTestConfigurationPath, isTestFilePath, packageTestFields, testConfigurationPart } from "./criteriaProtection.js";
+import { definesChecks, frozenCheckPaths, isSectionedTestConfigurationPath, isTestConfigurationPath, isTestFilePath, packageTestFields, testConfigurationPart } from "./criteriaProtection.js";
 
 export interface ExistingTestChanges {
   paths: string[];
@@ -37,8 +37,8 @@ const workflowPath = (path: string): boolean => path.startsWith(".github/workflo
 export async function existingTestChanges(
   repo: string, base: string, tip: string, inputs: AcceptanceCheckInputs = { checks: [], setupCommands: [] },
 ): Promise<ExistingTestChanges> {
-  const fromChecks = checkPaths(inputs.checks, inputs.setupCommands);
   const changed = (await git(repo, [...QUIET_GIT, "diff", "--no-renames", "--name-status", "-z", base, tip])).split("\0").filter((part) => part !== "");
+  const fromChecks = await frozenCheckPaths(repo, base, tip, inputs.checks, inputs.setupCommands, new Set(changed.filter((_, index) => index % 2 === 1)));
   const paths = new Set<string>();
   const weakeningSignals = new Set<string>();
   for (let index = 0; index + 1 < changed.length; index += 2) {
