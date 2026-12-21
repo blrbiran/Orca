@@ -10,8 +10,7 @@ import { hasRequirementBlock } from "../control/requirementRecords.js";
 import { awaitingPersonConfirm, type PersonConfirmCode } from "../control/autoConfirm.js";
 import type { ImportDefaults } from "../control/planImport.js";
 import { compareText, overviewSchema, type OverviewV1, type OverviewStepV1, type OverviewDestinationV1 } from "../control/webProtocol.js";
-import { BUSY_WORK, budgetWaitCause, budgetWaitOf, decodeRecoveryBlockerRow, readOverviewGroupSource, withoutFlowGroups, type GroupSourceCache } from "./controlViews.js";
-import { groupCapWait } from "../control/usagePause.js";
+import { BUSY_WORK, budgetWaitOf, decodeRecoveryBlockerRow, readOverviewGroupSource, withoutFlowGroups, type GroupSourceCache } from "./controlViews.js";
 import { withReadScope } from "../control/readScope.js";
 import { membershipIds, type MembershipRead } from "../control/groupMembershipProjection.js";
 
@@ -42,7 +41,8 @@ function projectHasFullSuite(store: ControlStore, repoId: string): boolean {
 }
 
 type Add = (kind: OverviewStepV1["kind"], groupId: string | null, repoId: string | null, reason: string,
-  destination: OverviewDestinationV1, identity: string, taskId?: string | null, runId?: string | null, ownerRequired?: boolean) => void;
+  destination: OverviewDestinationV1, identity: string, taskId?: string | null, runId?: string | null, ownerRequired?: boolean,
+  fundingWait?: OverviewStepV1["fundingWait"]) => void;
 
 /**
  * Tester follow-up K, item 1: THE needs-you rule. A group needs you exactly when the overview gives it a problem row --
@@ -63,9 +63,10 @@ const PROBLEM_KINDS: ReadonlySet<OverviewStepV1["kind"]> = new Set(["requirement
 
 function stepCollector(): { add: Add; values(): IterableIterator<OverviewStepV1> } {
   const rows = new Map<string, OverviewStepV1>();
-  const add: Add = (kind, groupId, repoId, reason, destination, identity, taskId = null, runId = null, ownerRequired = false) => {
+  const add: Add = (kind, groupId, repoId, reason, destination, identity, taskId = null, runId = null, ownerRequired = false, fundingWait) => {
     const key = JSON.stringify([kind, groupId, identity]);
-    rows.set(key, { key, kind, groupId, repoId, taskId, runId, reason, ownerRequired: ownerRequired || (rows.get(key)?.ownerRequired ?? false), destination });
+    rows.set(key, { key, kind, groupId, repoId, taskId, runId, reason, ownerRequired: ownerRequired || (rows.get(key)?.ownerRequired ?? false), destination,
+      ...(fundingWait === undefined ? {} : { fundingWait }) });
   };
   return { add, values: () => rows.values() };
 }
@@ -188,14 +189,13 @@ function groupSteps(store: ControlStore, source: Source, add: Add, confirmDefaul
     for (const { taskId, count } of summary.card?.tier0Pending ?? []) add("task-attention", groupId, repoId, `decision-tier0-pending:${count}`, groupDestination("problem", taskId), `tier0-decisions:${taskId ?? ""}`, taskId);
     for (const work of workItems) {
       const run = work.currentRunId == null ? undefined : runById.get(work.currentRunId);
-      const waitCause = work.status === "ready" ? budgetWaitOf(store, groupId, work.taskId ?? work.workItemId, work)?.cause
-        : budgetWaitCause(work, () => groupCapWait(store, groupId));
-      if (waitCause === "group-cap-waiting") continue;
-      if (waitCause === "grant-exhausted" || work.status === "blocked" || work.status === "held" || run?.state === "blocked") {
+      const budgetWait = budgetWaitOf(store, groupId, work.taskId ?? work.workItemId, work);
+      if (budgetWait?.cause === "group-cap-waiting") continue;
+      if (budgetWait !== null || work.status === "blocked" || work.status === "held" || run?.state === "blocked") {
         if (run !== undefined) attendedRuns.add(run.runId);
         // The needs-you rule: a task the escalation ladder is still debugging or rerunning is Orca's, not yet yours.
-        const reason = waitCause ?? run?.drive?.blockedReason ?? run?.failureCode ?? `task-${work.status === "held" ? "held" : "blocked"}`;
-        if (work.taskId === null || !ladderHolds.has(work.taskId)) add("task-attention", groupId, repoId, reason, groupDestination("problem", work.taskId, run?.runId ?? null), `task:${work.taskId}:${run?.runId ?? ""}`, work.taskId, run?.runId ?? null);
+        const reason = budgetWait?.cause ?? run?.drive?.blockedReason ?? run?.failureCode ?? `task-${work.status === "held" ? "held" : "blocked"}`;
+        if (work.taskId === null || !ladderHolds.has(work.taskId)) add("task-attention", groupId, repoId, reason, groupDestination("problem", work.taskId, run?.runId ?? null), `task:${work.taskId}:${run?.runId ?? ""}`, work.taskId, run?.runId ?? null, false, budgetWait?.fundingWait);
       }
       if (work.status === "start-unknown" && run === undefined) add("recovery-review", groupId, repoId, "start-unknown", groupDestination("problem", work.taskId), `task:${work.taskId}:start-unknown`, work.taskId);
     }

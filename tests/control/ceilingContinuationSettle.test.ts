@@ -12,7 +12,8 @@ import { collectInto, readStartEnvelope, replenishStartWakes, stepC } from "../.
 import { archiveAdmission } from "../../src/control/driverCore.js";
 import { commitCandidate, readCommittedCheckpoint } from "../../src/control/checkpoints.js";
 import { archiveRun } from "../../src/control/archive.js";
-import { readFundedAllowance } from "../../src/control/fundedAllowance.js";
+import { jointFunding, readFundedAllowance } from "../../src/control/fundedAllowance.js";
+import { readControlOverview } from "../../src/panel/controlOverview.js";
 import type { Candidate } from "../../src/control/types.js";
 import { readBudgetProposal, readGroup, readWork, saveGroup } from "../../src/control/queries.js";
 import { persistedRunProblem, readControlGroup, readControlRecovery, readGroupSummary } from "../../src/panel/controlViews.js";
@@ -523,10 +524,103 @@ describe("a resumable live-ceiling stop keeps its paid work (#478 §5.2)", { tim
       const answer = t.service.usagePauseDecide(t.h.taskCommand("usage-pause-decide", "a", { decision: "continue" } as never));
       expect(answer).toMatchObject({ result: { kind: "usage-pause-decided", decision: "continue" } });
       expect(answer).not.toMatchObject({ result: { note: expect.anything() } });
+      expect(readGroupSummary(t.h.store, "g").card?.firstFailure).toBeNull();
+      expect(readControlOverview(t.h.store, "epoch").steps.some(step => step.taskId === "a" && step.kind === "task-attention")).toBe(false);
+      expect(readControlRecovery(t.h.store, "epoch").ceilingStops).toBeUndefined();
       knobs.exhausted = false;
       const second = await nextRun(t, driver);
       await prepared(t, driver, second);
       expectContinues(t, second, first);
+      await driver.stop();
+    } finally { await t.h.dispose(); }
+  });
+
+  // Returning to the old ready-only grant check drops the refusal on every surface despite a real scheduler decision.
+  it.each(["group", "outer", "both", "no-start"] as const)("names a ready pause continuation's %s funding refusal on direct reads", async (binder) => {
+    const now = Date.UTC(2026, 11, 22, 12);
+    const knobs: Knobs = { exhausted: true, workTokens: 10_400_000, cause: "pause-line", nextPhase: "execute" };
+    const t = await harness(100 * M, knobs, { storeNow: () => now });
+    const { store } = t.h;
+    try {
+      setIntent(t, { tokens: M, hard: false, provenance: "human", estimateId: null });
+      const driver = t.driver();
+      const runId = await t.claim();
+      await t.until(driver, () => t.body(runId).state === "settled-recoverable", 200);
+      expect(t.service.usagePauseDecide(t.h.taskCommand("usage-pause-decide", "a", { decision: "continue" } as never)))
+        .toMatchObject({ result: { kind: "usage-pause-decided" } });
+      expect(work(t)).toMatchObject({ status: "ready", allowancePredecessorRunId: runId });
+      expect(work(t)).not.toHaveProperty("groupCapStop");
+      if (binder === "no-start") {
+        const missed = await nextRun(t, driver);
+        expect(settleProviderAttempt(t.dispatch, { runId: missed, phase: "work", firstAttemptProof: "invalid" }).providerCalls).toBe(0);
+        expect(work(t)).toMatchObject({ status: "ready", currentRunId: missed, allowancePredecessorRunId: runId });
+      }
+      const before = jointFunding(store, now).of("g").funded.get("a");
+      expect(before?.allowance?.grant.work.sessions).toBeGreaterThan(0);
+      const oldLimit = readWebGroup(store, "g").ledger.groupLimit;
+      const groupBinds = binder !== "outer", outerBinds = binder === "outer" || binder === "both";
+      if (groupBinds) {
+        const { used, reserved } = readGroup(store, "g");
+        expect(t.service.setLimit(t.h.command("set-limit", { limit: { ...oldLimit, sessions: used.sessions + reserved.sessions } })))
+          .toMatchObject({ result: { kind: "limit-set" } });
+      }
+      const spend = { schema: "orca-raw-command-v1", actorId: "owner", target: { kind: "spend" } } as const;
+      const principal = { client: "web", principal: "user:owner" } as const;
+      const scope = { scope: "all", period: "week" } as const;
+      if (outerBinds) {
+        const used = Number(store.db.prepare("SELECT SUM(tokens) AS used FROM usage_ledger").get()!.used);
+        const set = { ...spend, commandId: "ready-set-cap", expectedRevision: 0, verb: "set-spend-cap", payload: { ...scope, tokens: used } } as const;
+        expect(withCommandContext(set.commandId, principal, () => t.service.setSpendCap(set))).toMatchObject({ result: { kind: "spend-cap-set" } });
+      }
+      const allocation = jointFunding(store, now).of("g");
+      expect(allocation.skipped.has("a")).toBe(false);
+      expect(allocation.refused.get("a")).toMatchObject({ allowance: null, reason: groupBinds ? "group-budget-unavailable" : "spend-cap-reached" });
+      expect(allocation.refused.get("a")?.dimensions).toEqual(groupBinds ? ["sessions"] : undefined);
+      expect(allocation.refused.get("a")?.cap?.scope).toBe(outerBinds ? "all" : undefined);
+
+      const expected = { dimensions: groupBinds ? ["sessions"] : [], ...(outerBinds ? { cap: { scope: "all", period: "week" } } : {}) };
+      const cause = outerBinds ? "spend-cap-reached" : "group-cap-reached";
+      const state = readControlGroup(store, "epoch", "g").workItems[0]?.budgetState;
+      const card = readGroupSummary(store, "g").card?.firstFailure;
+      const row = readControlOverview(store, "epoch").steps.find(step => step.taskId === "a" && step.kind === "task-attention");
+      const recovery = readControlRecovery(store, "epoch").ceilingStops?.find(stop => stop.runId === runId);
+      expect.soft(state).toMatchObject({ fundingWait: expected, groupCapStop: null });
+      expect.soft(card).toMatchObject({ taskId: "a", cause, fundingWait: expected });
+      expect.soft(row).toMatchObject({ reason: cause, fundingWait: expected });
+      expect.soft(recovery).toMatchObject({ cause: "pause-line", fundingWait: expected, next: state?.next });
+      if (groupBinds) expect.soft(state?.budgetWaitDetail).toEqual(expect.stringContaining("sessions"));
+      if (outerBinds) {
+        expect.soft(state?.budgetWaitDetail).toEqual(expect.stringContaining("resets"));
+        expect.soft(state?.next?.[0]).toBe("orca usage show");
+        expect.soft(state?.next?.some(command => command.includes("set-limit"))).toBe(false);
+        const clear = { ...spend, commandId: "ready-clear-cap", expectedRevision: 1, verb: "clear-spend-cap", payload: scope } as const;
+        expect(withCommandContext(clear.commandId, principal, () => t.service.clearSpendCap(clear))).toMatchObject({ result: { kind: "spend-cap-cleared" } });
+      }
+      if (binder === "no-start") {
+        expect(recovery?.next.some(command => command.includes("accept-attempt"))).toBe(false);
+        // An imported or repaired task can have an exhausted authored grant. The old stop no longer takes a retry.
+        const sessions = store.db.prepare("UPDATE work_items SET body=json_set(body,'$.grant.work.sessions',?) WHERE group_id='g' AND id='a'");
+        const original = readWork(store, "g", "a").grant.work.sessions;
+        sessions.run(1);
+        expect(jointFunding(store, now).of("g").skipped.get("a")).toBe("grant-exhausted");
+        expect(readControlRecovery(store, "epoch").ceilingStops).toMatchObject([{ runId, cause: "pause-line", next: ["orca proposal show g"], detail: expect.stringContaining("own grant") }]);
+        sessions.run(original);
+      }
+      if (groupBinds) {
+        const command = readControlGroup(store, "epoch", "g").workItems[0]?.budgetState?.next?.[0];
+        const proposal = /^orca group set-limit g --limit '(.+)' --as-person$/.exec(command ?? "");
+        expect.soft(proposal).not.toBeNull();
+        if (proposal !== null) {
+          const limit = JSON.parse(proposal[1]!);
+          expect(limit).toMatchObject({ tokens: oldLimit.tokens, attempts: oldLimit.attempts, activeMs: oldLimit.activeMs });
+          expect(t.service.setLimit(t.h.command("set-limit", { limit }))).toMatchObject({ result: { kind: "limit-set" } });
+        }
+      }
+      expect(readControlRecovery(store, "epoch").ceilingStops).toBeUndefined();
+      knobs.exhausted = false;
+      const resumed = await nextRun(t, driver);
+      await prepared(t, driver, resumed);
+      expectContinues(t, resumed, runId);
       await driver.stop();
     } finally { await t.h.dispose(); }
   });

@@ -117,6 +117,13 @@ describe("read budgets: what the panel and the CLI poll never grows with archive
     expect({ sql: b.sql, groupParses: b.groupParses }).toEqual({ sql: a.sql, groupParses: a.groupParses });
   });
 
+  it.each(["/api/control/open-groups", "/api/control/overview"])("%s skips joint funding for ready tasks without predecessors", async (path) => {
+    const read = await many.read(path);
+    expect(read.status).toBe(200);
+    // Joint funding reads the cap definitions even when there are no configured spend caps.
+    expect(read.executions.filter(({ sql }) => /\bFROM spend_caps\b/i.test(sql))).toEqual([]);
+  });
+
   it("the open-groups poll parses each open group's body once (#644 S4), and no archived one", async () => {
     expect((await many.read("/api/control/open-groups")).groupParses).toBe(2);
   });

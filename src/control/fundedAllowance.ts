@@ -29,6 +29,7 @@ import { multiDirOf } from "./multiGroup.js";
 import type { Amount, Grant } from "./types.js";
 import { groupRepoIdOf } from "./usageLedger.js";
 import { topUpSum, withTopUp } from "./workTopUp.js";
+import { unmarkedFilter } from "./groupMembershipProjection.js";
 
 export interface FundedAllowance extends TokenPolicy { grant: Grant }
 export interface ClaimAllowance extends FundedAllowance { runAccounting?: RunAttemptAccounting; legacyNoStartHoldRunId?: string }
@@ -207,6 +208,8 @@ export interface FundedDecisionOptions {
  includeParked?: boolean;
  /** Test one complete proposed limit against the same authorities and candidate order without persisting it. */
  groupLimitOverride?: { groupId: string; limit: BudgetAmount };
+ /** View reads use live membership and retain the inputs for a read-only group-limit trial. */
+ forRead?: true;
 }
 /**
  * #717 (spec D1): the least a claim that continues a run stopped at a live ceiling is worth -- below it the continuation
@@ -258,7 +261,10 @@ export interface JointFunding {
 
 function fundingGroups(store: ControlStore, at: number, options: FundedDecisionOptions): FundingGroup[] {
  const groups: FundingGroup[] = [], readCapStatuses = capStatusReader(store, at);
- for (const row of store.db.prepare("SELECT id FROM groups ORDER BY id").all()) {
+ const filter = options.forRead ? unmarkedFilter(store, "g") : { sql: "", params: [] };
+ const rows = filter.sql === "" ? store.db.prepare("SELECT id FROM groups ORDER BY id").all()
+  : store.db.prepare(`SELECT g.id FROM groups g WHERE 1=1${filter.sql} ORDER BY g.id`).all(...filter.params);
+ for (const row of rows) {
   const id = String(row.id), group = readGroup(store, id), previewing = options.previewGroupId === id;
   if (group.stopped || archivedMarkOf(group) !== null || (!previewing && !["ready", "running", "review", "blocked"].includes(group.status))) continue;
   if (!previewing && "proposal" in group && (group.proposal as { state?: string })?.state !== "confirmed") continue;
@@ -391,7 +397,9 @@ export function jointFunding(store: ControlStore, at: number, options: FundedDec
    }
    return binder;
   });
-  if (options.includeParked === true) prefixes.set(id, { group, spend: spend.map(b => ({ ...b })) });
+  if (options.includeParked === true || options.forRead && group.candidates.length > 0) {
+   prefixes.set(id, { group, spend: spend.map(b => ({ ...b })) });
+  }
   const admitted = admitFundingGroup(group, limit, spend);
   parts.set(id, { funded: new Map(), refused: admitted.refused, skipped, requiredLimit: admitted.required });
   for (const demand of admitted.ready) ready.push(demand);

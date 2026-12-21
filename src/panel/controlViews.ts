@@ -935,7 +935,7 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
     tier0.set(taskId, (tier0.get(taskId) ?? 0) + 1);
   }
   const flagged = groupCardFlaggedCount(store, groupId);
-  let firstFailure: { taskId: string; cause: string; next?: string; alternatives?: string[]; failingCommand?: string; note?: string } | null = null;
+  let firstFailure: NonNullable<GroupSummaryV1["card"]>["firstFailure"] = null;
   for (const taskId of taskIds) {
     // Over the summary's own snapshot: each body is decoded once, shared with the counts (controlPollPerformance).
     type CardRunDrive = { blockedAt?: unknown; blockedReason?: unknown; outcome?: unknown; failureCause?: { cause?: unknown }; pathPolicyMisses?: unknown; parallelClaim?: { siblingIds?: unknown }; lastFailure?: { rejectCategory?: unknown; failingCommand?: unknown } };
@@ -957,7 +957,8 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
     if (wait !== null) {
       const note = wait.cause === "usage-paused" && continueRestartsFresh(store, work as never) ? USAGE_PAUSE_FRESH_START : wait.detail;
       firstFailure = { taskId, cause: wait.cause, ...(wait.next.length > 0 ? { next: wait.next[0]! } : {}),
-        ...(wait.next.length > 1 ? { alternatives: wait.next.slice(1) } : {}), ...(note === undefined ? {} : { note }) };
+        ...(wait.next.length > 1 ? { alternatives: wait.next.slice(1) } : {}), ...(note === undefined ? {} : { note }),
+        ...(wait.fundingWait === undefined ? {} : { fundingWait: wait.fundingWait }) };
       break;
     }
     // Stuck-runs spec 2026-11-17 S4: a task held behind a run a handoff stopped, once the stop is lifted, is the person's;
@@ -1824,10 +1825,11 @@ function noChangeView(value: unknown): { noChangeCompletion?: z.infer<typeof noC
 /** Tester follow-up G spec §2.3-§2.5: the task's budget state; absent when the work item has none of it. */
 function budgetStateView(store: ControlStore, groupId: string, body: Record<string, unknown>): { budgetState?: NonNullable<WorkItemViewV1["budgetState"]> } {
   const keys = ["tokenIntent", "overExpectation", "usagePause", "usageStopped", "groupCapStop"];
-  // A normal ready task has no budget state. A ready ceiling continuation can still need a task top-up.
-  const exits = body.allowancePredecessorRunId === undefined && !keys.some(key => body[key] !== undefined) ? null : ceilingStopExits(store, groupId, body);
-  if (exits === null && !keys.some(key => body[key] !== undefined)) return {};
+  const hasBudgetState = keys.some(key => body[key] !== undefined);
+  if (!hasBudgetState && typeof body.allowancePredecessorRunId !== "string") return {};
+  const exits = ceilingStopExits(store, groupId, body);
   const wait = budgetWaitOf(store, groupId, String(body.taskId ?? ""), body, exits);
+  if (!hasBudgetState && wait === null) return {};
   return { budgetState: {
     hardCapTokens: hardCapOf(body),
     overExpectation: (body.overExpectation ?? null) as never,
@@ -1841,15 +1843,18 @@ function budgetStateView(store: ControlStore, groupId: string, body: Record<stri
     ...(wait === null || wait.next.length === 0 ? {} : { next: wait.next }),
     ...(wait?.raiseScope === undefined ? {} : { raiseScope: wait.raiseScope }),
     ...(wait?.detail === undefined ? {} : { budgetWaitDetail: wait.detail }),
+    ...(wait?.fundingWait === undefined ? {} : { fundingWait: wait.fundingWait }),
   } };
 }
 
 /** The next actions for group show, group brief and the board. */
 export function budgetWaitOf(store: ControlStore, groupId: string, taskId: string, work: Record<string, unknown> | undefined, exits?: CeilingStopExits | null):
-  { cause: BudgetWaitCause; next: string[]; detail?: string; raiseScope?: "parked-tasks" | "group-forecast" } | null {
+  { cause: BudgetWaitCause; next: string[]; detail?: string; raiseScope?: "parked-tasks" | "group-forecast"; fundingWait?: NonNullable<WorkItemViewV1["budgetState"]>["fundingWait"] } | null {
   if (work?.status === "ready" && typeof work.allowancePredecessorRunId === "string") {
     const stopped = exits === undefined ? ceilingStopExits(store, groupId, work) : exits;
-    return stopped === null ? null : { cause: "grant-exhausted", next: stopped.next, ...(stopped.detail === undefined ? {} : { detail: stopped.detail }) };
+    return stopped === null ? null : { cause: stopped.readyFunding?.cause ?? "grant-exhausted", next: stopped.next,
+      ...(stopped.detail === undefined ? {} : { detail: stopped.detail }),
+      ...(stopped.readyFunding === undefined ? {} : { fundingWait: stopped.readyFunding.fundingWait }) };
   }
   const capWait = () => groupCapWait(store, groupId);
   const cause = budgetWaitCause(work, capWait);
@@ -1866,10 +1871,10 @@ export function budgetWaitOf(store: ControlStore, groupId: string, taskId: strin
     ...(wait?.raiseScope == null ? {} : { raiseScope: wait.raiseScope }) };
 }
 
-export type BudgetWaitCause = "usage-paused" | "usage-stopped" | "group-cap-reached" | "group-cap-waiting" | "spend-cap-reached" | "group-cap-unverified" | "grant-exhausted";
+type BudgetWaitCause = "usage-paused" | "usage-stopped" | "group-cap-reached" | "group-cap-waiting" | "spend-cap-reached" | "group-cap-unverified" | "grant-exhausted";
 
-/** Overview uses the same cause as the group's first failure. Live reservations and already funded tasks recheck automatically. */
-export function budgetWaitCause(work: { status?: unknown; usagePause?: unknown; usageStopped?: unknown; groupCapStop?: unknown } | undefined,
+/** Live reservations and already funded tasks recheck automatically. */
+function budgetWaitCause(work: { status?: unknown; usagePause?: unknown; usageStopped?: unknown; groupCapStop?: unknown } | undefined,
   capWait: () => GroupCapWait | null): BudgetWaitCause | null {
   if (work?.status !== "blocked") return null;
   if (work.usagePause !== undefined) return "usage-paused";
@@ -2875,8 +2880,9 @@ function ceilingStopRows(store: ControlStore, unmarked: UnmarkedGroups): NonNull
     const work = parseJson(row.body, `work-invalid:${String(row.id)}`) as Record<string, unknown>;
     const exits = ceilingStopExits(store, groupId, work);
     if (exits !== null) {
-      const { runId, cause, next, detail } = exits;
-      out.push({ groupId, taskId: String(work.taskId), runId, cause, next, ...(detail === undefined ? {} : { detail }) });
+      const { runId, cause, next, detail, readyFunding } = exits;
+      out.push({ groupId, taskId: String(work.taskId), runId, cause, next, ...(detail === undefined ? {} : { detail }),
+        ...(readyFunding === undefined ? {} : { fundingWait: readyFunding.fundingWait }) });
     }
   }
   return out;

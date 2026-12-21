@@ -19,14 +19,15 @@ import { PAUSE_LINE_MULTIPLE, pauseLineFor, taskExpectation } from "./expectatio
 import { refuseClarifying } from "./requirementRecords.js";
 import { commandSuccess, readStopIntent } from "./stopIntent.js";
 import { continueRestartsFresh, USAGE_PAUSE_FRESH_START } from "./driveRecord.js";
-import { CONTINUATION_MIN_TOKENS, exhaustedDimensions, groupCeilingPredecessor, groupForecast, hasOptionalTaskPolicy, hasTokenPolicy, inheritedWorkUsage, jointFunding } from "./fundedAllowance.js";
+import { CONTINUATION_MIN_TOKENS, exhaustedDimensions, groupCeilingPredecessor, groupForecast, hasOptionalTaskPolicy, hasTokenPolicy, inheritedWorkUsage, jointFunding, workLineage } from "./fundedAllowance.js";
 import { expectationModelApplies } from "./expectationModel.js";
 import { allWork } from "./queries.js";
 import { reconcileWaitTokens } from "./liveCeiling.js";
 import { retryFundingOf } from "./retryFunding.js";
 import { costReferenceOf } from "./estimateHistory.js";
 import { topUpSum, withTopUp } from "./workTopUp.js";
-import type { CommandErrorBodyV1, CommandSuccessV1, RawAuthorityCommandV1 } from "./webProtocol.js";
+import type { CommandErrorBodyV1, CommandSuccessV1, ContinuationFundingWaitV1, RawAuthorityCommandV1 } from "./webProtocol.js";
+import { archivedMarkOf } from "./archivedMark.js";
 
 /**
  * Tester follow-up G spec §2.1 / §2.5 (plan Part B, O4, D3): what a run ccloop stopped at its live ceiling becomes. The run
@@ -110,8 +111,12 @@ function ceilingGrantDeficit(store: ControlStore, groupId: string, run: CeilingS
   const { currentRunId, allowancePredecessorRunId } = work as unknown as { currentRunId?: unknown; allowancePredecessorRunId?: unknown };
   if (work.status !== "ready" || currentRunId !== run.runId || allowancePredecessorRunId !== run.runId
     || !hasOptionalTaskPolicy(store, groupId, run.workItemId)) return [];
-  const observed = inheritedWorkUsage(store, groupId, run.workItemId);
-  const authored = withTopUp(work.grant.work, topUpSum(store, groupId, run.workItemId, null));
+  return taskGrantDeficit(store, groupId, work);
+}
+
+function taskGrantDeficit(store: ControlStore, groupId: string, work: ReturnType<typeof readWork>, predecessor?: string) {
+  const observed = inheritedWorkUsage(store, groupId, work.workItemId, predecessor);
+  const authored = withTopUp(work.grant.work, topUpSum(store, groupId, work.workItemId, null));
   return observed === null ? [] : exhaustedDimensions(remainingBudget(authored, observed));
 }
 
@@ -176,38 +181,74 @@ export function groupCapAction(wait: GroupCapWait | null): string | null {
  * A group-cap wait can still name the stopped run after a proved no-start. Shared by group show (budgetState), group
  * brief (firstFailure.next) and recovery list (ceilingStops).
  */
-export interface CeilingStopExits { runId: string; cause: "group" | "pause-line"; next: string[]; accept: string | null; detail?: string }
+interface ReadyFundingWait {
+  cause: "group-cap-reached" | "group-cap-waiting" | "spend-cap-reached";
+  fundingWait: ContinuationFundingWaitV1;
+  detail: string;
+  next?: string;
+}
+export interface CeilingStopExits {
+  runId: string;
+  cause: "group" | "pause-line";
+  next: string[];
+  accept: string | null;
+  detail?: string;
+  readyFunding?: ReadyFundingWait;
+}
 export function ceilingStopExits(store: ControlStore, groupId: string, work: Record<string, unknown>): CeilingStopExits | null {
-  if (typeof work.taskId !== "string") return null;
+  if (typeof work.taskId !== "string" || (work.status !== "ready" && work.status !== "blocked")) return null;
+  const taskId = work.taskId;
+  return memoized(store, "funding", `ceiling-exits:${groupId}:${taskId}`, () => readCeilingStopExits(store, groupId, taskId, work));
+}
+
+function readCeilingStopExits(store: ControlStore, groupId: string, taskId: string, work: Record<string, unknown>): CeilingStopExits | null {
   const cap = work.groupCapStop as { runId?: unknown } | undefined, pause = work.usagePause as { runId?: unknown } | undefined;
   const predecessor = work.allowancePredecessorRunId;
   const runId = typeof cap?.runId === "string" ? cap.runId : typeof pause?.runId === "string" ? pause.runId : typeof predecessor === "string" ? predecessor : null;
   if (runId === null) return null;
   const current = work.currentRunId === runId;
-  if (!current && (work.status !== "blocked" || cap?.runId !== runId || groupCeilingPredecessor(store, groupId, work) !== runId)) return null;
-  const taskId = work.taskId;
+  if (!current && work.status === "blocked" && (cap?.runId !== runId || groupCeilingPredecessor(store, groupId, work) !== runId)) return null;
+  const workItemId = String(work.workItemId ?? taskId);
   const row = store.db.prepare("SELECT r.body, EXISTS (SELECT 1 FROM runs newer WHERE newer.group_id=r.group_id"
-    + " AND newer.work_item_id=r.work_item_id AND newer.rowid>r.rowid) AS superseded FROM runs r WHERE r.id=? AND r.group_id=? AND r.work_item_id=?")
-    .get(runId, groupId, taskId);
+    + " AND newer.work_item_id=r.work_item_id AND newer.rowid>r.rowid) AS superseded FROM runs r WHERE r.id=? AND r.group_id=? AND r.work_item_id=? AND r.active=0")
+    .get(runId, groupId, workItemId);
   if (row === undefined) return null;
-  const run = JSON.parse(String(row.body)) as { state?: unknown; liveCeilingStop?: unknown; drive?: { outcome?: unknown } };
-  if (run.state !== "settled-recoverable" || run.drive?.outcome !== "exhausted" || run.liveCeilingStop === undefined) return null;
+  const run = JSON.parse(String(row.body)) as { runId?: unknown; groupId?: unknown; workItemId?: unknown; state?: unknown; liveCeilingStop?: { cause?: unknown }; drive?: { outcome?: unknown } };
+  const cause = run.liveCeilingStop?.cause;
+  if (run.runId !== runId || run.groupId !== groupId || run.workItemId !== workItemId || run.state !== "settled-recoverable"
+    || run.drive?.outcome !== "exhausted" || (cause !== "group" && cause !== "pause-line")) return null;
   const accept = !current || row.superseded !== 0 || isMultiGroup(store, groupId) || isDirGroup(store, groupId) || isFlowChildGroup(store, groupId)
     ? null : asPerson(`orca task accept-attempt ${groupId} ${taskId} --run ${runId} --note '<why the attempt is enough>'`);
   const acceptance = accept === null ? [] : [accept];
-  const deficit = ceilingGrantDeficit(store, groupId, { runId, workItemId: String(work.workItemId ?? taskId), state: String(run.state), liveCeilingStop: run.liveCeilingStop });
-  if (deficit.length > 0) {
-    return { runId, cause: "group", accept, next: [ceilingRetryNext(store, groupId, taskId, runId, deficit), ...acceptance],
-      detail: `The task's own grant is exhausted (${deficit.join(", ")}).` };
+  if (work.status === "ready") {
+    if (predecessor !== runId) return null;
+    if (!current || row.superseded !== 0) {
+      // A no-start may advance currentRunId without replacing the verified stopped attempt.
+      const lineage = workLineage(store, groupId, workItemId, runId);
+      if (lineage?.resumesAttemptOf !== runId || lineage.last?.runId !== work.currentRunId) return null;
+    }
+    const group = readGroup(store, groupId);
+    if (archivedMarkOf(group) !== null || !hasOptionalTaskPolicy(store, groupId, workItemId)) return null;
+    const funding = readJointFunding(store, "ready");
+    const allocation = funding.of(groupId);
+    if (allocation.skipped.get(workItemId) === "grant-exhausted") {
+      const deficit = taskGrantDeficit(store, groupId, readWork(store, groupId, workItemId), runId);
+      if (deficit.length === 0) return null;
+      // The top-up command still requires this stop to be the current run.
+      const next = current ? ceilingRetryNext(store, groupId, taskId, runId, deficit) : `orca proposal show ${groupId}`;
+      return { runId, cause, accept, next: [next, ...acceptance], detail: `The task's own grant is exhausted (${deficit.join(", ")}).` };
+    }
+    const readyFunding = readyContinuationFunding(store, groupId, workItemId, group, funding);
+    return readyFunding === null ? null : { runId, cause, accept, readyFunding, detail: readyFunding.detail,
+      next: readyFunding.next === undefined ? acceptance : [readyFunding.next, ...acceptance] };
   }
-  if (work.status !== "blocked") return null;
   if (cap?.runId === runId) {
     const wait = groupCapWait(store, groupId);
     const action = groupCapAction(wait);
-    return { runId, cause: "group", accept, next: action === null ? acceptance : [action, ...acceptance], ...(wait?.detail === undefined ? {} : { detail: wait.detail }) };
+    return { runId, cause, accept, next: action === null ? acceptance : [action, ...acceptance], ...(wait?.detail === undefined ? {} : { detail: wait.detail }) };
   }
   if (pause?.runId !== runId) return null;
-  return { runId, cause: "pause-line", accept, next: [`orca task decide-usage ${groupId} ${taskId} --decision continue`, ...acceptance] };
+  return { runId, cause, accept, next: [`orca task decide-usage ${groupId} ${taskId} --decision continue`, ...acceptance] };
 }
 
 /**
@@ -340,6 +381,52 @@ export function reconcileParkedWork(store: ControlStore, at: number, onlyGroupId
   return { revived, parked };
 }
 
+function readJointFunding(store: ControlStore, mode: "ready" | "parked", at = memoized(store, "funding", "clock", () => store.now())) {
+  return memoized(store, "funding", `baseline:${mode}:${at}`, () => jointFunding(store, at, { includeParked: mode === "parked", forRead: true }));
+}
+
+/** A ready task competes only with the candidates of a normal claim. */
+function readyContinuationFunding(store: ControlStore, groupId: string, workItemId: string, group: ReturnType<typeof readGroup>, funding: ReturnType<typeof jointFunding>): ReadyFundingWait | null {
+  const allocation = funding.of(groupId), refusal = allocation.refused.get(workItemId);
+  const dimensions = refusal?.dimensions ?? [];
+  const cap = refusal?.cap;
+  if (dimensions.length === 0 && cap === undefined) return null;
+  const groupDetail = dimensions.length === 0 ? "" : `The group limit cannot fund this continuation (${dimensions.join(", ")}).`;
+  if (cap !== undefined) {
+    const availableTokens = Math.max(0, refusal!.availableTokens!), minimumTokens = refusal!.minimumTokens!;
+    const reset = cap.to === null ? "" : ` The window resets at ${new Date(cap.to).toISOString()}.`;
+    return { cause: "spend-cap-reached", next: "orca usage show",
+      fundingWait: { dimensions, cap: { scope: cap.scope, period: cap.period, availableTokens, minimumTokens, resetsAt: cap.to } },
+      detail: [`The ${cap.scope} ${cap.period} spend cap leaves ${availableTokens} tokens after earlier commitments. This continuation needs at least ${minimumTokens}.${reset}`, groupDetail].filter(Boolean).join(" ") };
+  }
+
+  const fundingWait = { dimensions };
+  const limit = budgetAmountSchema.parse(group.limit);
+  const required = allocation.requiredLimit;
+  if (dimensions.every(d => group.reserved[d] > 0 && required[d]! - limit[d]! <= group.reserved[d]) && hasLiveBudgetHolders(store, groupId)) {
+    return { cause: "group-cap-waiting", fundingWait, detail: `${groupDetail} Other work still holds budget. Orca will recheck when it settles.` };
+  }
+  // Keep any dimension that did not refuse this task at its existing limit. A change can admit earlier work too.
+  const needed = { ...limit, ...Object.fromEntries(dimensions.map(d => [d, required[d]])) };
+  const proposal = capRaise(limit, needed, null);
+  const raisesTokens = proposal.limit.tokens !== limit.tokens;
+  // A token raise can revive parked work before the next claim, changing the very population the normal trial checked.
+  const mayRevive = raisesTokens && store.db.prepare("SELECT 1 FROM work_items WHERE group_id=? AND json_extract(body,'$.status')='blocked'"
+    + " AND json_extract(body,'$.groupCapStop') IS NOT NULL LIMIT 1").get(groupId) !== undefined;
+  const verified = !mayRevive && ["ready", "running", "review"].includes(group.status) && budgetAmountSchema.safeParse(proposal.limit).success
+    && funding.dryGroupLimit({ groupId, limit: proposal.limit }).funded.has(workItemId);
+  return verified
+    ? { cause: "group-cap-reached", fundingWait, detail: groupDetail, next: asPerson(`orca group set-limit ${groupId} --limit ${proposal.raised}`) }
+    : { cause: "group-cap-reached", fundingWait, detail: `${groupDetail} Orca could not verify a limit change for this continuation.`, next: `orca proposal show ${groupId}` };
+}
+
+function hasLiveBudgetHolders(store: ControlStore, groupId: string): boolean {
+  return store.db.prepare("SELECT body FROM runs WHERE group_id=? AND active=1").all(groupId).some(row => {
+    const run = JSON.parse(String(row.body)) as { drive?: { blockedAt?: string | null }; abandon?: unknown };
+    return (run.drive?.blockedAt ?? null) === null && run.abandon === undefined;
+  });
+}
+
 /** The group-level answer for every parked task in one funding snapshot. */
 export interface GroupCapWait {
   taskIds: string[];
@@ -368,13 +455,10 @@ function readGroupCapWait(store: ControlStore, groupId: string, at: number): Gro
   const ids = parked.map(row => String(row.id));
   const noRaise = (state: Exclude<GroupCapWait["state"], "limit">, detail: string, requiredLimit: BudgetAmount | null = null): GroupCapWait =>
     ({ taskIds, state, detail, requiredLimit, forecastLimit: null, raiseScope: null, next: null });
-  if (reconcileWaitTokens(store, groupId) > 0 || store.db.prepare("SELECT body FROM runs WHERE group_id=? AND active=1").all(groupId).some(row => {
-    const run = JSON.parse(String(row.body)) as { drive?: { blockedAt?: string | null }; abandon?: unknown };
-    return (run.drive?.blockedAt ?? null) === null && run.abandon === undefined;
-  })) return noRaise("releasable", "Other work still holds budget. Orca will recheck funding when that work settles.");
+  if (reconcileWaitTokens(store, groupId) > 0 || hasLiveBudgetHolders(store, groupId)) return noRaise("releasable", "Other work still holds budget. Orca will recheck funding when that work settles.");
   const group = readGroup(store, groupId);
   if (!usesParkedFunding(store, groupId, group)) return noRaise("unknown", "This older group has a recorded ceiling stop, but Orca could not verify a limit that resumes it.");
-  const funding = memoized(store, "funding", `baseline:${at}`, () => jointFunding(store, at, { includeParked: true }));
+  const funding = readJointFunding(store, "parked", at);
   if (!funding.evaluated.has(groupId)) return noRaise("unknown", "Funding could not be verified. Check the group’s stop, recovery, or usage state.");
   const mine = funding.of(groupId), required = mine.requiredLimit;
   const allFunded = (funded: { has(id: string): boolean }): boolean => ids.every(id => funded.has(id));

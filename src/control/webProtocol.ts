@@ -964,6 +964,13 @@ export const applyAgentUpdatePayloadSchema = z.object({
 export const spendTokensSchema = safeInteger.positive();
 export const spendScopeSchema = z.string().refine((scope) => scope === "all" || (scope.startsWith("repo:") && idSchema.safeParse(scope.slice(5)).success), "spend-scope-invalid");
 export const spendPeriodSchema = z.enum(["total", "week", "month"]);
+/** Current blockers for a ready continuation. Historical stop records and spend-cap blocks are independent. */
+const continuationFundingWaitSchema = z.object({
+  dimensions: z.array(z.enum(["tokens", "activeMs", "attempts", "sessions"])),
+  cap: z.object({ scope: spendScopeSchema, period: spendPeriodSchema, availableTokens: safeInteger,
+    minimumTokens: positiveSafeInteger, resetsAt: safeInteger.nullable() }).strict().optional(),
+}).strict();
+export type ContinuationFundingWaitV1 = z.infer<typeof continuationFundingWaitSchema>;
 /** Accounts spec §6.3.1, D9: why a group's claim waits (spend_cap_blocks); projected on views, never a command outcome. */
 export const spendCapBlockSchema = z.object({ code: z.literal("spend-cap-reached"), scope: spendScopeSchema, period: spendPeriodSchema, capTokens: spendTokensSchema, grantTokens: safeInteger.positive() }).strict();
 export const setSpendCapPayloadSchema = z.object({ scope: spendScopeSchema, period: spendPeriodSchema, tokens: spendTokensSchema }).strict();
@@ -1675,7 +1682,7 @@ export const groupSummarySchema = z
       // only when it is blocked at a step other than C. Tester #605: a settled required-check failure adds the owner's other
       // exit (`alternatives`, accept-attempt), present only where that command would be taken; absent for every other cause.
       firstFailure: z.object({ taskId: idSchema, cause: nonemptyString, next: nonemptyString.optional(), note: nonemptyString.optional(),
-        alternatives: z.array(nonemptyString).min(1).optional(), failingCommand: nonemptyString.optional() }).strict().nullable(),
+        alternatives: z.array(nonemptyString).min(1).optional(), failingCommand: nonemptyString.optional(), fundingWait: continuationFundingWaitSchema.optional() }).strict().nullable(),
       // Checks spec 2026-10-22 §6.6, §7: model-review findings waiting on this group (not dismissed) that another group
       // -- the review -- owns and names this one among its involved groups; present only when there is one.
       reviewFindings: z.object({ major: safeInteger, minor: safeInteger }).strict().optional(),
@@ -1893,6 +1900,7 @@ export const overviewStepSchema = z.object({
   key: nonemptyString, groupId: idSchema.nullable(), repoId: idSchema.nullable(), taskId: idSchema.nullable(), runId: idSchema.nullable(),
   kind: z.enum(OVERVIEW_STEP_KINDS),
   reason: nonemptyString, ownerRequired: z.boolean(), destination: overviewDestinationSchema,
+  fundingWait: continuationFundingWaitSchema.optional(),
 }).strict();
 export const overviewIssueSchema = z.object({ groupId: idSchema.nullable(), repoId: idSchema.nullable(), reason: nonemptyString }).strict();
 export const overviewSchema = z.object({
@@ -2174,6 +2182,7 @@ export const workItemViewSchema = z
       usageStopped: z.object({ at: safeInteger, principal: nonemptyString, note: z.string().optional() }).strict().nullable(),
       groupCapStop: z.object({ runId: idSchema, at: safeInteger, observedTokens: safeInteger }).strict().nullable(),
       budgetWaitDetail: nonemptyString.optional(),
+      fundingWait: continuationFundingWaitSchema.optional(),
       // Tester #432: beside a stop only, whether any task of the group is claimable now; absent otherwise.
       groupHasClaimableTask: z.boolean().optional(),
       // #478 §5.4: beside a wait after a live-ceiling stop, the stopped run and every way on -- the wait's own command, then
@@ -2730,7 +2739,8 @@ export const recoveryViewSchema = z
     // Stuck-runs spec 2026-11-17 S4: a task held behind a run a handoff stopped, outside any stop, with the commands that move it. Absent when none.
     heldTasks: z.array(z.object({ groupId: idSchema, taskId: idSchema, runId: idSchema, continuable: z.boolean(), next: z.array(nonemptyString).min(1) }).strict()).optional(),
     // #478 §5.4: a task waiting after a live-ceiling stop (group cap or pause line), with every way on. Absent when none.
-    ceilingStops: z.array(z.object({ groupId: idSchema, taskId: idSchema, runId: idSchema, cause: z.enum(["group", "pause-line"]), next: z.array(nonemptyString), detail: nonemptyString.optional() }).strict()).optional(),
+    ceilingStops: z.array(z.object({ groupId: idSchema, taskId: idSchema, runId: idSchema, cause: z.enum(["group", "pause-line"]), next: z.array(nonemptyString), detail: nonemptyString.optional(),
+      fundingWait: continuationFundingWaitSchema.optional() }).strict()).optional(),
     // Stuck-runs spec 2026-11-17 S4 (third bullet): a run a stop could not end -- its handoff request's outcome is unknown
     // (handoff-unresolved) or ccloop did not stop it within the grace after an abandon (abandon-unresolved) -- still active.
     unresolvedRuns: z.array(z.object({ groupId: idSchema, taskId: idSchema, runId: idSchema, code: z.enum(["handoff-unresolved", "abandon-unresolved"]), next: z.array(nonemptyString).min(1) }).strict()).optional(),
