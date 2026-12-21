@@ -7,8 +7,8 @@ import { profileSnapshot, webFixture } from "../control/fixtures/web.js";
 /**
  * Spec 2026-12-21-retire-estimate-history-forecast-design.md D2 (review B3): a retired estimate's run stays readable in
  * the group view without the `estimates` table (migration 29 drops it) -- its identity is checked by what the run itself
- * carries. The run is a claimed work run's row rewritten as an older Orca's estimate run (inactive), and the table is
- * dropped in this test store before the read.
+ * carries. The run is a claimed work run's row rewritten as an older Orca's estimate run (inactive); the store has no
+ * estimates table (migration 29).
  */
 const ZERO = { tokens: 0, activeMs: 0, attempts: 0, sessions: 0 };
 async function withEstimateRun() {
@@ -24,8 +24,9 @@ async function withEstimateRun() {
     executionProfile: { ...work.executionProfile, workKind: "budget-estimate" }, grant: { ...work.grant, handoff: ZERO }, remaining: { ...work.remaining, handoff: ZERO }, state: "settled-restartable" };
   const write = (body: { workItemId: string }) => h.store.db.prepare("INSERT OR REPLACE INTO runs(id,group_id,work_item_id,generation,active,body) VALUES (?,'g',?,1,0,?)").run(runId, body.workItemId, JSON.stringify(body));
   write(estimateRun);
-  // mutation: read the estimates table again for an estimate run (or any group read) -> "no such table", red
-  h.store.db.prepare("DROP TABLE estimates").run();
+  // Migration 29 dropped the table (spec 2026-12-21 D3). mutation: read the estimates table again for an estimate run (or
+  // any group read) -> "no such table", red
+  expect(h.store.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='estimates'").get()).toBeUndefined();
   return { h, runId, estimateRun, write };
 }
 

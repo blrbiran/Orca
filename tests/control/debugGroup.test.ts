@@ -199,7 +199,6 @@ describe("correction-debug-open (debug task Task 6)", () => {
       const wakes = () => Number(w.store.db.prepare("SELECT COUNT(*) AS n FROM scheduler_wakes").get()!.n);
       const before = wakes();
       const gid = opened(await w.open(w.correction.id)).groupId;
-      expect(Number(w.store.db.prepare("SELECT COUNT(*) AS n FROM estimates WHERE group_id=?").get(gid)!.n)).toBe(0);
       expect(wakes()).toBe(before);
       // The non-queued reserve: the goal review and the one task, no estimate grant.
       const committed = (w.body(gid).ledger as { committedRemaining: Record<string, number> }).committedRemaining;

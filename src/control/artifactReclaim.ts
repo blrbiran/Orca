@@ -96,7 +96,6 @@ export const ARTIFACT_HOLDER_TABLES: Readonly<Record<string, HolderTable>> = {
   context_latches: { kind: "owned", retention: "orphan-reclaim", owners: [run("run_id")], columns: ["run_id", "generation", "reason", "request_id"] },
   context_observations: { kind: "owned", retention: "orphan-reclaim", owners: [run("run_id")], columns: ["run_id", "generation", "sequence", "body"] },
   effect_records: { kind: "owned", retention: "orphan-reclaim", owners: [flow("flow_run_id")], columns: ["id", "flow_run_id", "step_key", "seq", "effect_kind", "class", "level", "policy", "state", "payload_hash", "remote_ref", "by", "via", "created_at", "updated_at"] },
-  estimates: { kind: "owned", retention: "orphan-reclaim", owners: [group("group_id")], columns: ["group_id", "id", "estimate_version", "state", "body"] },
   execution_snapshots: { kind: "owned", retention: "pruned-field", owners: [group("group_id")], columns: ["hash", "group_id", "body"] },
   flagged_decisions: { kind: "owned", retention: "orphan-reclaim", owners: [run("run_id"), group("group_id")], columns: ["decision_id", "group_id", "run_id", "source", "state", "body"] },
   flow_decisions: { kind: "owned", retention: "orphan-reclaim", owners: [flow("flow_run_id")], columns: ["flow_run_id", "seq", "grade", "step_key", "body", "by"] },

@@ -580,6 +580,8 @@ export const nonDurableControlErrorClassifications = {
   "control-response-invalid": "transient",
   "control-response-too-large": "transient",
   "control-schema-unsupported": "internal",
+  // Spec 2026-12-21-retire-estimate-history-forecast-design.md D3: migration 28 -> 29 refuses while an estimate runs.
+  "control-migration-refused": "internal",
   "control-sequence-overflow": "internal",
   "control-store-closed": "internal",
   "control-trusted-config-invalid": "internal",

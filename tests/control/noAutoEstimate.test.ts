@@ -20,7 +20,8 @@ import { VALID_SPLIT } from "./fixtures/requirementOutputs.js";
  * parses, retired.ts). Mutation for every criterion here: put the import-time estimate back for a limited import ->
  * a limited case writes an estimate row, a wake or a probe, red.
  */
-const estimates = (store: ControlStore, groupId: string) => Number(store.db.prepare("SELECT COUNT(*) AS n FROM estimates WHERE group_id=?").get(groupId)!.n);
+// Migration 29 (spec 2026-12-21 D3) dropped the estimates table, so no row can be queued; a wake or a probe is what
+// an import-time estimate would still leave, and these cases pin both.
 const estimateWakes = (store: ControlStore, groupId: string) => Number(store.db.prepare("SELECT COUNT(*) AS n FROM scheduler_wakes WHERE group_id=? AND kind='budget-estimate'").get(groupId)!.n);
 type Answer = { result?: { kind: string; estimateId?: string | null; estimateState?: string; entryId?: string; sha256?: string }; error?: { code: string } };
 /** The result names the group only: no estimateId, estimateState or estimateReasonCode key. */
@@ -50,12 +51,10 @@ describe("criterion 14: import-plan", () => {
       // The fixture's own planId import (no token limit) already went this way.
       expect(w.f.imported).toMatchObject({ result: { kind: "imported" } });
       noEstimateKeys((w.f.imported as Answer).result);
-      expect(estimates(w.f.store, "g")).toBe(0);
       const answer = await w.importFrom("g2", {});
       expect(answer.result).toMatchObject({ kind: "imported", groupId: "g2" });
       noEstimateKeys(answer.result);
       expect(parses(answer)).toBe(true);
-      expect(estimates(w.f.store, "g2")).toBe(0);
       expect(estimateWakes(w.f.store, "g2")).toBe(0);
     } finally { await w.f.dispose(); }
   });
@@ -66,7 +65,6 @@ describe("criterion 14: import-plan", () => {
       expect(answer.result).toMatchObject({ kind: "imported", groupId: "g3" });
       noEstimateKeys(answer.result);
       expect(parses(answer)).toBe(true);
-      expect(estimates(w.f.store, "g3")).toBe(0);
       expect(estimateWakes(w.f.store, "g3")).toBe(0);
     } finally { await w.f.dispose(); }
   });
@@ -92,9 +90,7 @@ describe("criterion 15: requirement-accept and a schedule's fire", () => {
     const w = await libraryWorld(); try {
       const origin = { origin: { kind: "schedule" as const, scheduleId: "sch-x", slot: 1234 } };
       noEstimateKeys((await w.importFrom("s1", {}, origin)).result);
-      expect(estimates(w.f.store, "s1")).toBe(0);
       noEstimateKeys((await w.importFrom("s2", { tokenLimit: 50_000_000 }, origin)).result);
-      expect(estimates(w.f.store, "s2")).toBe(0);
     } finally { await w.f.dispose(); }
   });
 
@@ -109,7 +105,6 @@ describe("criterion 15: requirement-accept and a schedule's fire", () => {
         expect(parses(answer)).toBe(true);
         expect((answer as Answer).result).toMatchObject({ kind: "requirement-draft-accepted" });
         noEstimateKeys((answer as Answer).result);
-        expect(estimates(x.store, "r")).toBe(0);
         expect(estimateWakes(x.store, "r")).toBe(0);
       } finally { await x.dispose(); }
     });

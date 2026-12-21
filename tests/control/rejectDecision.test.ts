@@ -72,7 +72,6 @@ describe("reject-pending-decision opens the debug group (debug task Task 12)", {
       expect(readDebugMark(group)!.correctionId).toBe(cid);
       const contract = JSON.parse(readArchivedPlan(t.h.store, gid).plan.tasks[0]!.originalContractCanonicalJson) as { objective: { goal: string } };
       expect(contract.objective.goal).toContain("question: q0");
-      expect(Number(t.h.store.db.prepare("SELECT COUNT(*) AS n FROM estimates WHERE group_id=?").get(gid)!.n)).toBe(0);
       // The open's outcome is its own booked row, in the debug group's scope.
       expect(lookupCommandResult(t.h.store, gid, "rej-1.debug-open")!.body).toMatchObject({ result: { kind: "debug-group-opened", groupId: gid, created: true } });
       expect(lookupCommandResult(t.h.store, "g", "rej-1")!.body).toMatchObject({ result: { kind: "pending-decision-rejected" } });

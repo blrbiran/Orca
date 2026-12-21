@@ -108,7 +108,9 @@ describe("control storage", () => {
         expect(migrated.db.prepare("SELECT value FROM meta WHERE key='schemaVersion'").get()?.value).toBe(schemaVersion);
         expect(migrated.db.prepare("SELECT revision,projection_seq FROM groups WHERE id='legacy'").get()).toEqual({revision:4,projection_seq:1});
         const tables = new Set(migrated.db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(row=>String(row.name)));
-        for (const table of ["projection_state","projection_journal","budget_proposals","estimates","execution_snapshots","stop_intents","recovery_blockers","scheduler_wakes","handoff_requests","handoff_request_joins"]) expect(tables).toContain(table);
+        for (const table of ["projection_state","projection_journal","budget_proposals","execution_snapshots","stop_intents","recovery_blockers","scheduler_wakes","handoff_requests","handoff_request_joins"]) expect(tables).toContain(table);
+        // Spec 2026-12-21 D3: the legacy schema's estimates table is created on the way and dropped by 28 -> 29.
+        expect(tables).not.toContain("estimates");
       } finally {
         migrated.close();
       }

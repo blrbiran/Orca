@@ -38,18 +38,10 @@ export function add(a:Amount,b:Amount):Amount {
   }
   return result;
 }
-export function subtract(a:Amount,b:Amount):Amount {
-  amountSchema.parse(a);amountSchema.parse(b);
-  const result={...a};for(const k of dimensions) {
-    const value=BigInt(a[k])-BigInt(b[k]);
-    if(value<0n)throw new ControlError("usage-regression");
-    result[k]=Number(value);
-  }
-  return result;
-}
-// Moved to the leaf budgetBalance.ts (survey 2026-11-17 item 11); re-exported so callers keep importing it from here.
-import { budgetBalance } from "./budgetBalance.js";
-export { budgetBalance };
+// Moved to the leaf budgetBalance.ts (survey 2026-11-17 item 11; subtract with migration 29, which releases a grant
+// before any ControlStore exists); re-exported so callers keep importing them from here.
+import { budgetBalance, setCommitted, subtract } from "./budgetBalance.js";
+export { budgetBalance, subtract };
 export function isTerminalRunState(state:string):boolean {
   return state==="settled" || ["failed-before-provider","settled-recoverable","settled-restartable","settled-unrecoverable","settled-failed"].includes(state);
 }
@@ -247,16 +239,7 @@ export function reserveCommitment(store: ControlStore, groupId: string, reserved
 function moveCommitment(store: ControlStore, groupId: string, next: (reserved: Amount) => Amount): void {
   const group = readGroupBody(store, groupId);
   const proposal = readBudgetProposal(store, groupId);
-  group.reserved = next(group.reserved);
-  const balance = budgetBalance(group.limit, group.used, group.reserved);
-  group.ledger = {
-    ...group.ledger, used: group.used, committedRemaining: group.reserved,
-    explicitUnallocatedReserve: balance.reserve, budgetDeficit: balance.deficit,
-  };
-  const reserve = proposal.allocations.find(allocation => allocation.ownerKind === "reserve");
-  if (!reserve) return blocked("reserve-allocation-missing");
-  reserve.amount = balance.reserve;
-  proposal.explicitUnallocatedReserve = balance.reserve;
+  if (!setCommitted(group, proposal, next(group.reserved))) return blocked("reserve-allocation-missing");
   writeGroupBody(store, groupId, JSON.stringify(group));
   store.db.prepare("UPDATE budget_proposals SET body=? WHERE group_id=?").run(canonicalBytes(proposal).toString("utf8"), groupId);
   recordProjectionChange(store, [groupId]);

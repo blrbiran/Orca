@@ -74,9 +74,8 @@ describe("the driver-backed child port (§6.2)", () => {
       expect(child.limit.tokens).toBe(70_000);
       const works = h.store.db.prepare("SELECT body FROM work_items WHERE group_id=?").all(request.childGroupId).map((row) => JSON.parse(String(row.body)));
       expect(works.map((w) => [w.taskId, w.grant.work.tokens, w.grant.handoff.tokens])).toEqual([["step", 70_000, 0]]);
-      // The parent never gets a task, an estimate or a proposal.
+      // The parent never gets a task or a proposal (no estimate exists since migration 29 dropped its table).
       expect(count(h, "SELECT count(*) AS n FROM work_items WHERE group_id='flow-1'")).toBe(0);
-      expect(count(h, "SELECT count(*) AS n FROM estimates WHERE group_id=?", request.childGroupId)).toBe(0);
       const proposal = readBudgetProposal(h.store, request.childGroupId);
       expect(proposal.state).toBe("confirmed");
       expect(proposal.profiles!.worker).toEqual({ profileId: "all", profileHash: h.frozen.profileHash });

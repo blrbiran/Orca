@@ -274,7 +274,7 @@ describe("immutable plan import", () => {
     const h = await setup();
     try {
       expect(() => importControlPlan({ ...h.deps, beforeCommit: () => { throw new Error("crash-before-commit"); } }, command())).toThrow("crash-before-commit");
-      for (const table of ["groups", "work_items", "budget_proposals", "estimates", "execution_snapshots", "scheduler_wakes", "commands"]) {
+      for (const table of ["groups", "work_items", "budget_proposals", "execution_snapshots", "scheduler_wakes", "commands"]) {
         expect(h.store.db.prepare(`SELECT count(*) AS n FROM ${table}`).get()?.n).toBe(0);
       }
     } finally { await h.dispose(); }
@@ -288,7 +288,7 @@ describe("immutable plan import", () => {
       await writeFile(h.planPath, JSON.stringify(h.plan));
       const deps = { ...h.deps, trustedConfig: { resolveTarget: () => resolved } };
       expect(() => importControlPlan(deps, command())).toThrow("control-path-changed");
-      for (const table of ["groups", "work_items", "budget_proposals", "estimates", "execution_snapshots", "scheduler_wakes", "commands"]) {
+      for (const table of ["groups", "work_items", "budget_proposals", "execution_snapshots", "scheduler_wakes", "commands"]) {
         expect(h.store.db.prepare(`SELECT count(*) AS n FROM ${table}`).get()?.n).toBe(0);
       }
     } finally { await h.dispose(); }
@@ -336,7 +336,7 @@ describe("immutable plan import", () => {
       const recovered = await openControlStore({ stateDir: h.store.stateDir, recovery: true });
       try {
         if (point === "before-commit") {
-          for (const table of ["groups", "work_items", "budget_proposals", "estimates", "execution_snapshots", "scheduler_wakes", "commands"]) {
+          for (const table of ["groups", "work_items", "budget_proposals", "execution_snapshots", "scheduler_wakes", "commands"]) {
             expect(recovered.db.prepare(`SELECT count(*) AS n FROM ${table}`).get()?.n).toBe(0);
           }
         } else {
@@ -480,11 +480,11 @@ describe("plan task labels through the import (labels and progress spec §2.3, c
   // D1: re-recorded -- no import writes an estimate, its artifacts or a wake, or freezes a group estimator slot, and the
   // default limit holds no estimate grant. Two scenarios are left (the three estimate outcomes were one import's). Against
   // the old "blocked-capability" and "no-estimator-profile" scenarios the only differences are: the group body has no
-  // `estimatorSlot`; the estimates row is gone; and the limit and the unallocated reserve (proposal, ledger and group)
+  // `estimatorSlot`; the estimates row is gone (and, since migration 29, the table: its empty dump left the golden); and the limit and the unallocated reserve (proposal, ledger and group)
   // each lose ESTIMATE_GRANT plus the 20% reserve on it -- 2,160,000 ms, 1 attempt and 1 session (tokens are null here).
   it("an import's stored bytes are byte-equal to their goldens", async () => {
     const goldenPath = join(import.meta.dirname, "fixtures", "importPlanStoredBytes.golden.json");
-    const tables = ["groups", "work_items", "budget_proposals", "estimates", "scheduler_wakes", "execution_snapshots", "outbox"] as const;
+    const tables = ["groups", "work_items", "budget_proposals", "scheduler_wakes", "execution_snapshots", "outbox"] as const;
     const scenarios: Record<string, (h: Awaited<ReturnType<typeof setup>>) => unknown> = {
       "with-estimator-profile": h => importControlPlan(h.deps, command()),
       "no-estimator-profile": h => importControlPlan({ ...h.deps, defaults: () => null }, command()),
@@ -524,7 +524,8 @@ describe("plan task labels through the import (labels and progress spec §2.3, c
       h.store.transaction(() => writeImportedPlan(deps, { groupId: "shared", repoId: "repo", planId: "plan", plan, actorId: "operator", commandId: "import-shared",
         estimatorProfileId: "estimator", estimatorProfileHash: h.frozen.profileHash, estimateMode: "strict" }, null));
       const count = (sql: string) => Number(h.store.db.prepare(sql).get()!.n);
-      expect(count("SELECT COUNT(*) AS n FROM estimates")).toBe(0);
+      // Migration 29 (spec 2026-12-21 D3): the table itself is gone, so no estimate row can be written.
+      expect(count("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='estimates'")).toBe(0);
       expect(count("SELECT COUNT(*) AS n FROM scheduler_wakes")).toBe(0);
       expect(count("SELECT COUNT(*) AS n FROM outbox WHERE kind LIKE 'estimate-%'")).toBe(0);
       expect(probe).not.toHaveBeenCalled();

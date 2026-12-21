@@ -26,3 +26,36 @@ export function budgetBalance(limit:BudgetAmount,used:Amount,committed:Amount):{
   }
   return {reserve,deficit};
 }
+
+/** `a - b` per dimension; a negative result is a regression of recorded usage or commitment and is refused. */
+export function subtract(a:Amount,b:Amount):Amount {
+  amountSchema.parse(a);amountSchema.parse(b);
+  const result={...a};for(const k of dimensions) {
+    const value=BigInt(a[k])-BigInt(b[k]);
+    if(value<0n)throw new ControlError("usage-regression");
+    result[k]=Number(value);
+  }
+  return result;
+}
+
+/**
+ * A group's committed amount set to `reserved`, with every ledger mirror recomputed from it: the group's `reserved` and
+ * ledger (used, committedRemaining, explicitUnallocatedReserve, budgetDeficit), the proposal's reserve row and its
+ * explicitUnallocatedReserve. False, with nothing changed, when the proposal has no reserve row. The one rule behind
+ * budget.ts's releaseCommitment / reserveCommitment and migration 28 -> 29's release of a retired estimate's grant
+ * (spec 2026-12-21-retire-estimate-history-forecast-design.md D3), which runs on bare bodies before any ControlStore exists.
+ */
+export function setCommitted(
+  group: { limit: BudgetAmount; used: Amount; reserved: Amount; ledger: object },
+  proposal: { allocations: Array<{ ownerKind: string; amount: unknown }>; explicitUnallocatedReserve: unknown },
+  reserved: Amount,
+): boolean {
+  const reserve = proposal.allocations.find(allocation => allocation.ownerKind === "reserve");
+  if (!reserve) return false;
+  const balance = budgetBalance(group.limit, group.used, reserved);
+  group.reserved = reserved;
+  group.ledger = { ...group.ledger, used: group.used, committedRemaining: reserved, explicitUnallocatedReserve: balance.reserve, budgetDeficit: balance.deficit };
+  reserve.amount = balance.reserve;
+  proposal.explicitUnallocatedReserve = balance.reserve;
+  return true;
+}

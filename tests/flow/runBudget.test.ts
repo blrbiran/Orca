@@ -43,7 +43,6 @@ describe("run budget pool (C15)", () => {
       const second = childGroupIdOf(flowRunId, "polish", 1);
       expect(children.opened.get(second)!.work.tokens).toBe(80_000);
       expect(getFlowRun(w.store, flowRunId)!.poolDrawn).toBe(20_000 + 80_000);
-      expect(w.store.db.prepare("SELECT count(*) AS n FROM estimates WHERE group_id=?").get(groupId)).toMatchObject({ n: 0 });
     } finally { await w.dispose(); }
   });
 
@@ -74,7 +73,6 @@ describe("run budget pool (C15)", () => {
       expect(body.limit.tokens).toBe(70_000);
       expect(body.used).toEqual({ tokens: 0, activeMs: 0, attempts: 0, sessions: 0 });
       expect(body.flow).toMatchObject({ role: "parent", flowRunId });
-      expect(w.store.db.prepare("SELECT count(*) AS n FROM estimates").get()).toMatchObject({ n: 0 });
       expect(w.store.db.prepare("SELECT count(*) AS n FROM budget_proposals").get()).toMatchObject({ n: 0 });
     } finally { await w.dispose(); }
   });

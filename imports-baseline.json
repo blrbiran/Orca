@@ -52,6 +52,7 @@
     "src/control/integrationResolve.ts -> src/control/integrationPass.ts",
     "src/control/liveCeiling.ts -> src/control/budget.ts",
     "src/control/liveCeiling.ts -> src/control/queries.ts",
+    "src/control/migrations.ts -> src/control/budgetBalance.ts",
     "src/control/migrations.ts -> src/control/overGrantBlock.ts",
     "src/control/migrations.ts -> src/control/proposalReopen.ts",
     "src/control/noChangeJudge.ts -> src/control/groupSingleCall.ts",

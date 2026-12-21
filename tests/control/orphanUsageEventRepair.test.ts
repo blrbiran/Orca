@@ -65,13 +65,13 @@ describe("usage events whose run is gone (#670 R4)", () => {
     const db = new DatabaseSync(join(stateDir, "control.sqlite"));
     try {
       // One version behind: the 27->28 step is IF NOT EXISTS, so it re-runs cleanly on this store.
-      expect((db.prepare("SELECT value FROM meta WHERE key='schemaVersion'").get() as { value: string }).value).toBe("28");
+      expect((db.prepare("SELECT value FROM meta WHERE key='schemaVersion'").get() as { value: string }).value).toBe("29");
       db.prepare("UPDATE meta SET value='27' WHERE key='schemaVersion'").run();
     } finally { db.close(); }
     const store = await openControlStore({ stateDir });
     try {
       expect(events(store.db)).toEqual(["kept#1"]);
-      expect((store.db.prepare("SELECT value FROM meta WHERE key='schemaVersion'").get() as { value: string }).value).toBe("28");
+      expect((store.db.prepare("SELECT value FROM meta WHERE key='schemaVersion'").get() as { value: string }).value).toBe("29");
     } finally { store.close(); }
   });
 });

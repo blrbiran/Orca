@@ -3,8 +3,11 @@ import { canonicalBytes } from "./canonicalJson.js";
 import { mirrorWebAuthority, reopenProposalBodies, type Body } from "./proposalReopen.js";
 import { overGrantBlockRuns } from "./overGrantBlock.js";
 import { INSTALL_DEBUG_PARENT_INDEX_SQL } from "./systemDebugMark.js";
+import { setCommitted, subtract } from "./budgetBalance.js";
+import { ControlError } from "./errors.js";
+import { amountSchema } from "./schema.js";
 
-export const schemaVersion = "28";
+export const schemaVersion = "29";
 /**
  * Spec 2026-12-09 (#644 round eight) §1.2 D3 (controller decision, review finding 4): stop/context `handoff-request`
  * rows whose request settled before saveHandoffRequest marked them stay delivered=0. Run at every writable open, after
@@ -342,6 +345,49 @@ CREATE INDEX IF NOT EXISTS scheduler_wakes_undelivered ON scheduler_wakes(delive
 `;
 
 /**
+ * 28 → 29 (spec 2026-12-21-retire-estimate-history-forecast-design.md D3): the estimate step is retired, so its table goes.
+ * What a retired estimate left is settled first, in this one migration transaction (the pre-migration snapshot `release
+ * use` takes is the rollback):
+ *
+ * 1. A running estimate -- an active run with phase `estimate`, or a row `running` / `start-unknown` -- refuses the
+ *    migration, naming its groups. Its spend is booked only when the driver collects it; dropping it would drop real
+ *    provider spend, and nothing would be left to settle unknown usage. The transaction rolls back, the store stays 28 and
+ *    the previous release still opens it: the person waits for the estimate (seconds) or stops the group, then deploys again.
+ * 2. Every `queued` row's grant leaves the group's committed amount by the commitment-release rule (budgetBalance.ts
+ *    setCommitted, as budget.ts releaseCommitment and the retired withdrawEstimate), so the ledger conserves with no
+ *    estimate term (webService.ts assertKnownConservation).
+ * 3. The SQL below: undelivered `budget-estimate` wakes are delivered (no handler is left); spend-cap blocks whose claim
+ *    is `estimate` are deleted (nothing else would ever clear them); the table is dropped. Fresh stores run the same SQL
+ *    after the legacy schema creates the table (initialSchema), so old and new stores end the same.
+ *
+ * Idempotent: a store with no `estimates` table has nothing to settle.
+ */
+export const schema28To29 = `UPDATE scheduler_wakes SET delivered=1 WHERE kind='budget-estimate' AND delivered=0;
+DELETE FROM spend_cap_blocks WHERE json_valid(body) AND json_extract(body,'$.claim')='estimate';
+DROP TABLE IF EXISTS estimates;
+`;
+
+function migrate28To29(store: DatabaseSync): void {
+  if (store.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='estimates'").get() === undefined) return;
+  const running = store.prepare(`SELECT group_id FROM runs WHERE active=1 AND json_valid(body) AND json_extract(body,'$.phase')='estimate'
+    UNION SELECT group_id FROM estimates WHERE state IN ('running','start-unknown') ORDER BY group_id`).all().map((row) => String(row.group_id));
+  if (running.length > 0) {
+    throw new ControlError("control-migration-refused", `28 -> 29: an estimate is running in group${running.length === 1 ? "" : "s"} ${running.join(", ")}; `
+      + "wait for it to finish or stop the group, then deploy again (the store stays at 28 and the previous release still opens it)");
+  }
+  for (const row of store.prepare("SELECT group_id, body FROM estimates WHERE state='queued' ORDER BY group_id, estimate_version").all()) {
+    const groupId = String(row.group_id);
+    const grant = amountSchema.parse((JSON.parse(String(row.body)) as { grant?: unknown }).grant);
+    const group = JSON.parse(String(store.prepare("SELECT body FROM groups WHERE id=?").get(groupId)!.body));
+    const proposal = JSON.parse(String(store.prepare("SELECT body FROM budget_proposals WHERE group_id=?").get(groupId)!.body));
+    if (!setCommitted(group, proposal, subtract(group.reserved, grant))) throw new ControlError("recovery-blocked", "reserve-allocation-missing");
+    store.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify(group), groupId);
+    store.prepare("UPDATE budget_proposals SET body=? WHERE group_id=?").run(canonicalBytes(proposal).toString("utf8"), groupId);
+  }
+  store.exec(schema28To29);
+}
+
+/**
  * #644 §9.5 A0: read-path indexes created idempotently at every writable open, with no schema-version step. A version
  * bump would make the previous binary refuse the store (store.ts admits only known versions), so a purely additive
  * index rides outside the version marker instead: an older binary opens the store and ignores an index it does not know.
@@ -396,7 +442,7 @@ function rekeyRequirementRounds(store: DatabaseSync): void {
 
 // A fresh store has no groups, so the pre-ledger insert adds nothing.
 export const initialSchema = legacySchema + schema1To2 + schema2To3 + schema3To4 + schema4To5 + schema5To6 + schema6To7 + schema7To8 + schema8To9 + schema10To11 + schema12To13 + schema13To14 + schema14To15 + schema15To16
-  + requirementRoundsKeyed + schema16To17 + schema17To18 + schema19To20 + schema20To21 + schema22To23WorkTopUps + schema23To24 + schema24To25 + schema25To26 + schema26To27 + schema27To28;
+  + requirementRoundsKeyed + schema16To17 + schema17To18 + schema19To20 + schema20To21 + schema22To23WorkTopUps + schema23To24 + schema24To25 + schema25To26 + schema26To27 + schema27To28 + schema28To29;
 
 /**
  * Checks spec 2026-10-22 §4.1 "Migration (no aliases, P1)": each repository settings body's `integrationCheck
@@ -523,7 +569,7 @@ export function repairOverGrantUnlimitedGroups(store: DatabaseSync, now: () => n
   }
 }
 
-/** The steps every older version ends with: 15 → 16, 16 → 17, 17 → 18, 18 → 19, 19 → 20, 20 → 21, 21 → 22, 22 → 23, 23 → 24, 24 → 25, then the version marker. */
+/** The steps every older version up to 15 ends with: 15 → 16 through 27 → 28 (migrateSchema then runs 28 → 29 and writes the marker). */
 function finishMigration(store: DatabaseSync, now: () => number): void {
   store.exec(schema15To16);
   migrateSettings15To16(store);
@@ -537,9 +583,8 @@ function finishMigration(store: DatabaseSync, now: () => number): void {
   migrate23To24(store);
   store.exec(schema24To25);
   store.exec(schema25To26);
-    store.exec(schema26To27);
+  store.exec(schema26To27);
   store.exec(schema27To28);
-  store.prepare("UPDATE meta SET value=? WHERE key='schemaVersion'").run(schemaVersion);
 }
 
 /**
@@ -556,31 +601,31 @@ function migrate7To8(store: DatabaseSync): boolean {
   return !ledgerExisted;
 }
 
-export function migrateSchema(store: DatabaseSync, fromVersion: string, now: () => number = Date.now): void {
+/**
+ * Every older version up to 28: each branch runs the steps from its version on, without the version marker (migrateSchema
+ * writes it once, after 28 -> 29).
+ */
+function migrateTo28(store: DatabaseSync, fromVersion: string, now: () => number): void {
   if (fromVersion === "27") {
     store.exec(schema27To28);
-    store.prepare("UPDATE meta SET value=? WHERE key='schemaVersion'").run(schemaVersion);
     return;
   }
   if (fromVersion === "26") {
     store.exec(schema26To27);
-  store.exec(schema27To28);
-    store.prepare("UPDATE meta SET value=? WHERE key='schemaVersion'").run(schemaVersion);
+    store.exec(schema27To28);
     return;
   }
   if (fromVersion === "25") {
     store.exec(schema25To26);
     store.exec(schema26To27);
-  store.exec(schema27To28);
-    store.prepare("UPDATE meta SET value=? WHERE key='schemaVersion'").run(schemaVersion);
+    store.exec(schema27To28);
     return;
   }
   if (fromVersion === "24") {
     store.exec(schema24To25);
     store.exec(schema25To26);
     store.exec(schema26To27);
-  store.exec(schema27To28);
-  store.prepare("UPDATE meta SET value=? WHERE key='schemaVersion'").run(schemaVersion);
+    store.exec(schema27To28);
     return;
   }
   if (fromVersion === "23") {
@@ -588,8 +633,7 @@ export function migrateSchema(store: DatabaseSync, fromVersion: string, now: () 
     store.exec(schema24To25);
     store.exec(schema25To26);
     store.exec(schema26To27);
-  store.exec(schema27To28);
-  store.prepare("UPDATE meta SET value=? WHERE key='schemaVersion'").run(schemaVersion);
+    store.exec(schema27To28);
     return;
   }
   if (fromVersion === "22") {
@@ -598,8 +642,7 @@ export function migrateSchema(store: DatabaseSync, fromVersion: string, now: () 
     store.exec(schema24To25);
     store.exec(schema25To26);
     store.exec(schema26To27);
-  store.exec(schema27To28);
-  store.prepare("UPDATE meta SET value=? WHERE key='schemaVersion'").run(schemaVersion);
+    store.exec(schema27To28);
     return;
   }
   if (fromVersion === "21") {
@@ -609,8 +652,7 @@ export function migrateSchema(store: DatabaseSync, fromVersion: string, now: () 
     store.exec(schema24To25);
     store.exec(schema25To26);
     store.exec(schema26To27);
-  store.exec(schema27To28);
-  store.prepare("UPDATE meta SET value=? WHERE key='schemaVersion'").run(schemaVersion);
+    store.exec(schema27To28);
     return;
   }
   // Saved recovery's 11→12 marker fenced older owners. The current 11/12→13 upgrade also
@@ -623,8 +665,7 @@ export function migrateSchema(store: DatabaseSync, fromVersion: string, now: () 
     store.exec(schema24To25);
     store.exec(schema25To26);
     store.exec(schema26To27);
-  store.exec(schema27To28);
-  store.prepare("UPDATE meta SET value=? WHERE key='schemaVersion'").run(schemaVersion);
+    store.exec(schema27To28);
     return;
   }
   if (fromVersion === "19") {
@@ -636,8 +677,7 @@ export function migrateSchema(store: DatabaseSync, fromVersion: string, now: () 
     store.exec(schema24To25);
     store.exec(schema25To26);
     store.exec(schema26To27);
-  store.exec(schema27To28);
-  store.prepare("UPDATE meta SET value=? WHERE key='schemaVersion'").run(schemaVersion);
+    store.exec(schema27To28);
     return;
   }
   if (fromVersion === "18") {
@@ -650,8 +690,7 @@ export function migrateSchema(store: DatabaseSync, fromVersion: string, now: () 
     store.exec(schema24To25);
     store.exec(schema25To26);
     store.exec(schema26To27);
-  store.exec(schema27To28);
-  store.prepare("UPDATE meta SET value=? WHERE key='schemaVersion'").run(schemaVersion);
+    store.exec(schema27To28);
     return;
   }
   if (fromVersion === "17") {
@@ -665,8 +704,7 @@ export function migrateSchema(store: DatabaseSync, fromVersion: string, now: () 
     store.exec(schema24To25);
     store.exec(schema25To26);
     store.exec(schema26To27);
-  store.exec(schema27To28);
-  store.prepare("UPDATE meta SET value=? WHERE key='schemaVersion'").run(schemaVersion);
+    store.exec(schema27To28);
     return;
   }
   if (fromVersion === "16") {
@@ -681,8 +719,7 @@ export function migrateSchema(store: DatabaseSync, fromVersion: string, now: () 
     store.exec(schema24To25);
     store.exec(schema25To26);
     store.exec(schema26To27);
-  store.exec(schema27To28);
-  store.prepare("UPDATE meta SET value=? WHERE key='schemaVersion'").run(schemaVersion);
+    store.exec(schema27To28);
     return;
   }
   if (fromVersion === "15") {
@@ -722,4 +759,11 @@ export function migrateSchema(store: DatabaseSync, fromVersion: string, now: () 
   finishMigration(store, now);
   // Raw usage detail spec §8.3: pre-ledger rows booked by this very upgrade say so; rows booked by an earlier one stay NULL.
   if (preLedgerBooked) store.exec("UPDATE usage_ledger SET basis='pre-ledger' WHERE source='pre-ledger'");
+}
+
+/** One migration transaction (store.ts): every step from `fromVersion` to 28, then 28 → 29, then the version marker. */
+export function migrateSchema(store: DatabaseSync, fromVersion: string, now: () => number = Date.now): void {
+  if (fromVersion !== "28") migrateTo28(store, fromVersion, now);
+  migrate28To29(store);
+  store.prepare("UPDATE meta SET value=? WHERE key='schemaVersion'").run(schemaVersion);
 }
