@@ -6,7 +6,6 @@ import { INSTALL_DEBUG_PARENT_INDEX_SQL } from "./systemDebugMark.js";
 import { setCommitted, subtract } from "./budgetBalance.js";
 import { ControlError } from "./errors.js";
 import { amountSchema } from "./schema.js";
-import { installInactiveCommitmentsIndex } from "./spendCommitmentSql.js";
 
 // 29 → 30 is a data-format fence. New claims may hold fewer group attempts than their raw grant; v29 cannot book or release them.
 export const schemaVersion = "30";
@@ -468,11 +467,16 @@ export const streakRowsSql = `(${streakSql.ok} OR ${streakSql.quota}) AND ${stre
 /** #644: the groups markGroupsDone (groupDone.ts) can act on -- with a plan, in review, running or ready; shared verbatim. */
 export const doneCandidateSql = "CASE WHEN json_valid(body) THEN json_type(body,'$.planHash') IS NOT NULL AND json_extract(body,'$.status') IN ('review','running','ready') ELSE 0 END";
 
+// The spend reader and the partial-index predicate must use the same term. Invalid JSON remains a candidate:
+// the reader must refuse it, not lose a potentially outstanding commitment by treating it as settled.
+export const unknownUsageOf = (body: string) => `(json_extract(${body},'$.unknown.work')=1 OR json_extract(${body},'$.unknown.handoff')=1)`;
+export const inactiveCommitmentCandidate = (body: string) => `CASE WHEN json_valid(${body}) THEN ${unknownUsageOf(body)} ELSE 1 END`;
+
 export const readPathIndexes = `${INSTALL_DEBUG_PARENT_INDEX_SQL};
 CREATE INDEX IF NOT EXISTS groups_done_candidates ON groups(id) WHERE ${doneCandidateSql};
 CREATE INDEX IF NOT EXISTS runs_streak ON runs(${streakSql.installation}, ${streakSql.ended}) WHERE ${streakRowsSql};
 CREATE INDEX IF NOT EXISTS runs_active ON runs(active) WHERE active=1;
-${installInactiveCommitmentsIndex}
+CREATE INDEX IF NOT EXISTS runs_inactive_commitment_candidates ON runs(active) WHERE active=0 AND (${inactiveCommitmentCandidate("body")});
 CREATE INDEX IF NOT EXISTS runs_by_group ON runs(group_id);
 CREATE INDEX IF NOT EXISTS recovery_blockers_by_group ON recovery_blockers(group_id);
 CREATE INDEX IF NOT EXISTS runs_checkpoint_conflict ON runs(active) WHERE active=0 AND json_valid(body) AND json_extract(body,'$.drive.blockedReason')='checkpoint-id-conflict';

@@ -7,7 +7,13 @@ import { periodBounds, readUsageCalendar } from "./usageCalendar.js";
 import { groupRepoIdOf } from "./usageLedger.js";
 import { usedTokens, type UsageScope } from "./usageQuery.js";
 import { compareText } from "./webProtocol.js";
-import { spendCommitmentRowsSql } from "./spendCommitmentSql.js";
+import { inactiveCommitmentCandidate, unknownUsageOf } from "./migrations.js";
+
+const rowsSql = "SELECT r.group_id,r.body,g.body AS gbody FROM runs r JOIN groups g ON g.id=r.group_id";
+const spendCommitmentRowsSql = `${rowsSql} WHERE r.active=1
+  UNION ALL ${rowsSql} WHERE r.active=0 AND (${inactiveCommitmentCandidate("r.body")})
+    AND CASE WHEN ${unknownUsageOf("r.body")} THEN EXISTS(SELECT 1 FROM funded_allowances f WHERE f.run_id=r.id)
+      ELSE 0 END`;
 
 export type SpendPeriod = "total" | "week" | "month";
 /** Accounts spec §6.1: one row of spend_caps. */
