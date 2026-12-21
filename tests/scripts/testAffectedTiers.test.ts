@@ -126,8 +126,8 @@ function resultKeyAtVersion(version: number, { suite, files, identity, env }: {
 
 /**
  * Seeds a green the way a gate computed it *before* 2026-12-12: key version 1 and, for a panel test, a
- * `["web", "web/dist", …]` row. `webMarker: null` seeds a file with no web row (every non-panel test), whose key the
- * marker bump must not move.
+ * `['web', 'web/dist', …]` row relative to the current common inputs. Ruling 2026-12-21 (#1221 selector): the root
+ * manifest is now a common key input; vary only the web marker here to keep both panel-cache criteria discriminating.
  */
 function seedGreen(repo: string, log: string, lock: string, file: string, webMarker: "web" | null, suite = "root") {
   const hasher = cache.makeHasher(repo);
@@ -136,7 +136,7 @@ function seedGreen(repo: string, log: string, lock: string, file: string, webMar
   const keyRows: [string, string, string][] = [["file", file, hasher.hash(file)]];
   for (const f of closure) if (f !== file) keyRows.push(["dep", f, hasher.hash(f)]);
   for (const f of data.files) keyRows.push(["data", f, hasher.hash(f)]);
-  for (const f of ["package-lock.json", "vitest.config.ts", "web/package.json", "web/vite.config.ts", "web/tsconfig.json", "web/tests/setup.ts"]) {
+  for (const f of ["package.json", "package-lock.json", "vitest.config.ts", "web/package.json", "web/vite.config.ts", "web/tsconfig.json", "web/tests/setup.ts"]) {
     keyRows.push(["config", f, hasher.hash(f)]);
   }
   for (const name of readdirSync(repo).filter((n) => /^tsconfig[^/]*\.json$/.test(n))) keyRows.push(["config", name, hasher.hash(name)]);
