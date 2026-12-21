@@ -131,7 +131,7 @@ describe("group-cap waits re-decided by funding (#717 #718)", { timeout: 300_000
         view = readControlGroup(t.h.store, "epoch", "g");
         const { executions } = counters.snapshot();
         // Removing the scoped funding-input memo re-reads the joint population for the dry proposal or the next task.
-        expect.soft(executions.filter(q => q.sql === "SELECT id FROM groups ORDER BY id")).toHaveLength(1);
+        expect.soft(executions.filter(q => /\bFROM spend_caps\b/i.test(q.sql))).toHaveLength(1);
         expect(executions.filter(q => q.method === "run")).toEqual([]);
       } finally { counters.restore(); }
       // Checking one task or only the present refusals would offer a group-only raise here.
@@ -169,6 +169,17 @@ describe("group-cap waits re-decided by funding (#717 #718)", { timeout: 300_000
       await driver.round();
       expect([work(t, "a").status, work(t, "b").status]).toEqual(["ready", "blocked"]);
       expect(groupCapWait(t.h.store, "g")).toMatchObject({ state: "spend-cap", taskIds: ["b"] });
+      if (period === "week") {
+        // Clear the spend cap before the next tick. B is still parked and could take part in that tick's allocation.
+        const { store } = t.h;
+        store.db.prepare("DELETE FROM spend_caps WHERE scope='all' AND period='week'").run();
+        const group = readGroup(store, "g");
+        expect(t.service.setLimit(t.h.command("set-limit", { limit: { ...group.limit, sessions: group.used.sessions + group.reserved.sessions } })))
+          .toMatchObject({ result: { kind: "limit-set" } });
+        expect([work(t, "a").status, work(t, "b").status]).toEqual(["ready", "blocked"]);
+        const wait = readControlGroup(store, "epoch", "g").workItems.find(item => item.taskId === "a")?.budgetState;
+        expect(wait).toMatchObject({ fundingWait: { dimensions: ["sessions"] }, next: ["orca proposal show g", expect.stringContaining("accept-attempt")] });
+      }
       await driver.stop();
     } finally { await t.h.dispose(); }
   });

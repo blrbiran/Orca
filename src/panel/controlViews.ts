@@ -1854,7 +1854,7 @@ export function budgetWaitOf(store: ControlStore, groupId: string, taskId: strin
     const stopped = exits === undefined ? ceilingStopExits(store, groupId, work) : exits;
     return stopped === null ? null : { cause: stopped.readyFunding?.cause ?? "grant-exhausted", next: stopped.next,
       ...(stopped.detail === undefined ? {} : { detail: stopped.detail }),
-      ...(stopped.readyFunding === undefined ? {} : { fundingWait: stopped.readyFunding.fundingWait }) };
+      ...(stopped.readyFunding?.fundingWait === undefined ? {} : { fundingWait: stopped.readyFunding.fundingWait }) };
   }
   const capWait = () => groupCapWait(store, groupId);
   const cause = budgetWaitCause(work, capWait);
@@ -2882,7 +2882,7 @@ function ceilingStopRows(store: ControlStore, unmarked: UnmarkedGroups): NonNull
     if (exits !== null) {
       const { runId, cause, next, detail, readyFunding } = exits;
       out.push({ groupId, taskId: String(work.taskId), runId, cause, next, ...(detail === undefined ? {} : { detail }),
-        ...(readyFunding === undefined ? {} : { fundingWait: readyFunding.fundingWait }) });
+        ...(readyFunding?.fundingWait === undefined ? {} : { fundingWait: readyFunding.fundingWait }) });
     }
   }
   return out;

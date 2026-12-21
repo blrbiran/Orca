@@ -51,6 +51,7 @@ import { AgentCeilingRefusal } from "../control/spendCaps.js";
 import type { WebControlService } from "../control/webService.js";
 import type { ExecutionPort } from "../control/executionPort.js";
 import { readOnlySnapshot, type ControlStore } from "../control/store.js";
+import { withReadScope } from "../control/readScope.js";
 import { suiteCountEvidenceOf } from "../control/groupAcceptanceRecord.js";
 import { suiteCountEvidenceBriefOmittedSchema, suiteCountEvidenceViewSchema, suiteCountEvidenceWithBriefSchema } from "../control/webProtocol.js";
 import type { TrustedControlConfig } from "./controlConfig.js";
@@ -401,7 +402,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
       sendControlError(res, 400, "query-invalid", "sinceChangeSeq (and optionally generation) must be canonical decimal safe integers");
       return;
     }
-    const view = readOnlySnapshot(deps.store, () => {
+    const view = readOnlySnapshot(deps.store, () => withReadScope(deps.store, () => {
       // Open-deltas spec §2.4: the first statement fixes the snapshot; the generation is observed inside it. A cursor of
       // another generation may have missed a write the journal never saw, so it is answered as if it had none (reset).
       readProjectionState(deps.store);
@@ -419,7 +420,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
       return { ...summary, schema: "orca-control-open-groups-v1", groups, removedGroupIds, ...(deletedGroupIds.length === 0 ? {} : { deletedGroupIds }),
         generation, since: cursor === null ? null : { changeSeq: cursor.since, generation: cursor.generation },
         ...(moved ? { terminalCounts: currentTerminalCounts(deps.store, membershipMode(deps), generation) } : {}) };
-    });
+    }));
     res.json(view);
   }));
 

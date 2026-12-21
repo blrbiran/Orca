@@ -29,7 +29,8 @@ import { multiDirOf } from "./multiGroup.js";
 import type { Amount, Grant } from "./types.js";
 import { groupRepoIdOf } from "./usageLedger.js";
 import { topUpSum, withTopUp } from "./workTopUp.js";
-import { unmarkedFilter } from "./groupMembershipProjection.js";
+import { membershipIds, membershipReadOf } from "./groupMembershipProjection.js";
+import { memoized } from "./readScope.js";
 
 export interface FundedAllowance extends TokenPolicy { grant: Grant }
 export interface ClaimAllowance extends FundedAllowance { runAccounting?: RunAttemptAccounting; legacyNoStartHoldRunId?: string }
@@ -183,7 +184,7 @@ interface FundingCandidate {
 }
 interface FundingGroup {
  id: string; limit: BudgetAmount; held: Amount; caps: CapStatus[]; candidates: FundingCandidate[];
- skipped: Map<string, FundingSkip>; previewing: boolean;
+ skipped: Map<string, FundingSkip>; previewing: boolean; hasParked: boolean;
 }
 interface Demand { groupId: string; candidate: FundingCandidate; binders: Binder[] }
 /**
@@ -255,17 +256,17 @@ export interface GroupFunding {
 }
 interface FundingFeasibility { funded: ReadonlySet<string>; refused: ReadonlyMap<string, FundedDecision> }
 export interface JointFunding {
- evaluated: ReadonlySet<string>; fallback: string; of(groupId: string): GroupFunding;
+ evaluated: ReadonlySet<string>; fallback: string; hasParked: boolean; of(groupId: string): GroupFunding;
  dryGroupLimit(proposal: NonNullable<FundedDecisionOptions["groupLimitOverride"]>): FundingFeasibility;
 }
 
 function fundingGroups(store: ControlStore, at: number, options: FundedDecisionOptions): FundingGroup[] {
  const groups: FundingGroup[] = [], readCapStatuses = capStatusReader(store, at);
- const filter = options.forRead ? unmarkedFilter(store, "g") : { sql: "", params: [] };
- const rows = filter.sql === "" ? store.db.prepare("SELECT id FROM groups ORDER BY id").all()
-  : store.db.prepare(`SELECT g.id FROM groups g WHERE 1=1${filter.sql} ORDER BY g.id`).all(...filter.params);
- for (const row of rows) {
-  const id = String(row.id), group = readGroup(store, id), previewing = options.previewGroupId === id;
+ const ids = options.forRead
+  ? memoized(store, "funding", "group-ids", () => membershipIds(store, "unmarked", membershipReadOf(store)))
+  : store.db.prepare("SELECT id FROM groups ORDER BY id").all().map(row => String(row.id));
+ for (const id of ids) {
+  const group = readGroup(store, id), previewing = options.previewGroupId === id;
   if (group.stopped || archivedMarkOf(group) !== null || (!previewing && !["ready", "running", "review", "blocked"].includes(group.status))) continue;
   if (!previewing && "proposal" in group && (group.proposal as { state?: string })?.state !== "confirmed") continue;
   if (store.db.prepare("SELECT group_id FROM stop_intents WHERE group_id=?").get(id) || store.db.prepare("SELECT id FROM recovery_blockers WHERE group_id=?").get(id) || groupUsageUnknown(store, id)) continue;
@@ -275,14 +276,16 @@ function fundingGroups(store: ControlStore, at: number, options: FundedDecisionO
   if (previewing) held.tokens += options.extraReserved?.tokens ?? 0;
   const caps = readCapStatuses(groupRepoIdOf(group as unknown as Record<string, unknown>));
   const candidates: FundingCandidate[] = [], skipped = new Map<string, FundingSkip>();
-  groups.push({ id, limit: budgetAmountSchema.parse(group.limit), held, caps, candidates, skipped, previewing });
+  const fundingGroup: FundingGroup = { id, limit: budgetAmountSchema.parse(group.limit), held, caps, candidates, skipped, previewing, hasParked: false };
+  groups.push(fundingGroup);
   const works = allWork(store, id).sort((a, b) => a.workItemId < b.workItemId ? -1 : a.workItemId > b.workItemId ? 1 : 0);
   // The preview can show proposed tasks before they become ready at confirm (#291).
   const eligible = previewing ? ["draft", "pending", "ready", "continuing"] : ["ready", "continuing"];
   for (const work of works) {
    const state = work as { groupCapStop?: { runId: string }; allowancePredecessorRunId?: string };
-   const parked = options.includeParked === true && work.status === "blocked" && state.groupCapStop !== undefined;
-   if (work.kind !== "task" || (!eligible.includes(work.status) && !parked) || store.db.prepare("SELECT id FROM runs WHERE group_id=? AND work_item_id=? AND active=1").get(id, work.workItemId)) continue;
+   const parked = work.kind === "task" && work.status === "blocked" && state.groupCapStop !== undefined;
+   if (parked) fundingGroup.hasParked = true;
+   if (work.kind !== "task" || (!eligible.includes(work.status) && !(options.includeParked === true && parked)) || store.db.prepare("SELECT id FROM runs WHERE group_id=? AND work_item_id=? AND active=1").get(id, work.workItemId)) continue;
    if (parked && (!expectationModelApplies(group) || !hasTokenPolicy(store, id) || groupCeilingPredecessor(store, id, work) === null)) {
     skipped.set(work.workItemId, "continuation-unverified");
     continue;
@@ -371,8 +374,9 @@ function admitFundingGroup(group: FundingGroup, limit: BudgetAmount, spend: Bind
 export function jointFunding(store: ControlStore, at: number, options: FundedDecisionOptions = {}): JointFunding {
  const parts = new Map<string, GroupFunding>(), evaluated = new Set<string>();
  const prefixes = new Map<string, { group: FundingGroup; spend: Binder[] }>();
+ let hasParked = false;
  const result = (fallback: string): JointFunding => ({
-  evaluated, fallback,
+  evaluated, fallback, hasParked,
   of: id => parts.get(id) ?? { funded: new Map(), refused: new Map(), skipped: new Map(), requiredLimit: { ...zero(), tokens: null } },
   dryGroupLimit: ({ groupId, limit }) => {
    const prefix = prefixes.get(groupId);
@@ -386,6 +390,7 @@ export function jointFunding(store: ControlStore, at: number, options: FundedDec
  const spendBinders = new Map<string, Binder>(), ready: Demand[] = [];
  for (const group of fundingGroups(store, at, options)) {
   const { id, skipped } = group;
+  hasParked ||= group.hasParked;
   const limit = options.groupLimitOverride?.groupId === id ? options.groupLimitOverride.limit : group.limit;
   evaluated.add(id);
   const spend = group.caps.map(cap => {

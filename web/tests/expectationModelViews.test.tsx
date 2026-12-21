@@ -81,14 +81,18 @@ describe("a task's budget state (spec §2.4, §2.5)", () => {
     expect(screen.queryByText(/raise the group's token limit/i)).toBeNull();
   });
 
-  it("the Problems list holds only paused and capped tasks", () => {
+  it("the Problems list includes a ready continuation's budget wait", () => {
     const items = [
       workItem({ taskId: "a", status: "blocked", budgetState: capped }),
       workItem({ taskId: "b", budgetState: { ...NONE, overExpectation: { at: 1, usedTokens: 2, expectationTokens: 1 } } }),
       workItem({ taskId: "c" }),
       workItem({ taskId: "d", status: "blocked", budgetState: { ...NONE, usagePause: { line: 10, multiple: 1, usedTokens: 11, expectationTokens: 10, runId: "run-d", at: 1 } } }),
+      workItem({ taskId: "e", status: "ready", budgetState: { ...NONE, fundingWait: { dimensions: ["sessions"] }, budgetWaitDetail: "The group limit cannot fund this continuation (sessions)." } }),
     ];
-    expect(budgetWaiting({ workItems: items }).map(item => item.taskId)).toEqual(["a", "d"]);
+    expect(budgetWaiting({ workItems: items }).map(item => item.taskId)).toEqual(["a", "d", "e"]);
+    show(items[4]!.budgetState!);
+    expect(screen.getByTestId("budget-wait-detail").textContent).toContain("sessions");
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });
 

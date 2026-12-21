@@ -42,7 +42,8 @@ import { UsagePause } from "./UsagePause.js";
 
 /** Tester follow-up G spec §2.1/§2.5: the tasks that wait on a person -- at their pause line or at the group cap. */
 export const budgetWaiting = (view: { workItems: readonly WorkItemViewV1[] }): WorkItemViewV1[] =>
-  view.workItems.filter(item => item.budgetState !== undefined && (item.budgetState.usagePause !== null || item.budgetState.groupCapStop !== null));
+  view.workItems.filter(item => item.budgetState !== undefined && (item.budgetState.usagePause !== null
+    || item.budgetState.groupCapStop !== null || item.budgetState.budgetWaitDetail !== undefined));
 import { archiveOpen, hasFailureOutcome, retryRunOpen, runNumberOf, shownWorkStatus } from "./runFacts.js";
 import { UsageSettlement } from "./UsageSettlement.js";
 import { SkillsGiven } from "./SkillsGiven.js";

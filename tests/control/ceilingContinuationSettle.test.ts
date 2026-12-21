@@ -5,6 +5,10 @@
 // The synthetic ccloop (fixtures/driverPort.ts `ceilingContinuation`) writes ccloop's packet shape (ccloop handoff.ts).
 import { groupCapWait } from "../../src/control/usagePause.js";
 import { describe, expect, it } from "vitest";
+import express from "express";
+import type { AddressInfo } from "node:net";
+import { registerControlReadRoutes } from "../../src/panel/controlApi.js";
+import { installControlReadCounters } from "./fixtures/controlReadCounters.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readGroupActivity } from "../../src/control/activity.js";
@@ -595,6 +599,38 @@ describe("a resumable live-ceiling stop keeps its paid work (#478 §5.2)", { tim
         expect.soft(state?.next?.some(command => command.includes("set-limit"))).toBe(false);
         const clear = { ...spend, commandId: "ready-clear-cap", expectedRevision: 1, verb: "clear-spend-cap", payload: scope } as const;
         expect(withCommandContext(clear.commandId, principal, () => t.service.clearSpendCap(clear))).toMatchObject({ result: { kind: "spend-cap-cleared" } });
+      }
+      if (binder === "group") {
+        const app = express();
+        registerControlReadRoutes(app, { store, epoch: "epoch", config: { readView: async () => { throw new Error("unused"); } } }, "web");
+        const server = app.listen(0, "127.0.0.1");
+        try {
+          await new Promise<void>(resolve => server.once("listening", resolve));
+          const port = (server.address() as AddressInfo).port;
+          const read = async () => {
+            const counters = installControlReadCounters(store);
+            try {
+              const response = await fetch(`http://127.0.0.1:${port}/api/control/open-groups`);
+              const body = await response.json();
+              expect(response.status).toBe(200);
+              return { body, ...counters.snapshot() };
+            } finally { counters.restore(); }
+          };
+          const initial = await read();
+          expect(initial.body).toMatchObject({ groups: [{ groupId: "g", needsYou: true, card: { firstFailure: { fundingWait: expected } } }] });
+          expect.soft(initial.executions.filter(({ sql }) => /\bFROM spend_caps\b/i.test(sql))).toHaveLength(1);
+          const insert = store.db.prepare("INSERT INTO groups(id,revision,graph_version,body) VALUES (?,0,1,?)");
+          for (let i = 0; i < 12; i++) insert.run(`archive-${i}`, JSON.stringify({ groupId: `archive-${i}`, archived: { at: now, actor: "fixture" } }));
+          const after = await read();
+          expect.soft([...after.groupParses.keys()].filter(key => key.includes("groups:archive-"))).toEqual([]);
+          expect.soft(after.executions.some(q => q.method === "run")).toBe(false);
+          insert.run("unrelated-invalid", "{");
+          const damaged = await read();
+          expect.soft(damaged.body).toMatchObject({ groups: [{ groupId: "g", card: { firstFailure: { note: expect.stringContaining("could not verify") } } }] });
+          expect.soft(JSON.stringify(damaged.body)).not.toContain("orca group set-limit g");
+          expect.soft(readControlGroup(store, "epoch", "g").workItems[0]?.budgetState?.budgetWaitDetail).toEqual(expect.stringContaining("could not verify"));
+          store.db.prepare("DELETE FROM groups WHERE id=?").run("unrelated-invalid");
+        } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
       }
       if (binder === "no-start") {
         expect(recovery?.next.some(command => command.includes("accept-attempt"))).toBe(false);

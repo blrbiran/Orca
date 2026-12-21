@@ -1,3 +1,4 @@
+import { ZodError } from "zod";
 import { asPerson } from "./asPerson.js";
 import { memoized, withReadScope } from "./readScope.js";
 import { budgetAmountSchema } from "./schema.js";
@@ -182,8 +183,8 @@ export function groupCapAction(wait: GroupCapWait | null): string | null {
  * brief (firstFailure.next) and recovery list (ceilingStops).
  */
 interface ReadyFundingWait {
-  cause: "group-cap-reached" | "group-cap-waiting" | "spend-cap-reached";
-  fundingWait: ContinuationFundingWaitV1;
+  cause: "group-cap-reached" | "group-cap-waiting" | "group-cap-unverified" | "spend-cap-reached";
+  fundingWait?: ContinuationFundingWaitV1;
   detail: string;
   next?: string;
 }
@@ -230,8 +231,7 @@ function readCeilingStopExits(store: ControlStore, groupId: string, taskId: stri
     const group = readGroup(store, groupId);
     if (archivedMarkOf(group) !== null || !hasOptionalTaskPolicy(store, groupId, workItemId)) return null;
     const funding = readJointFunding(store, "ready");
-    const allocation = funding.of(groupId);
-    if (allocation.skipped.get(workItemId) === "grant-exhausted") {
+    if (funding?.of(groupId).skipped.get(workItemId) === "grant-exhausted") {
       const deficit = taskGrantDeficit(store, groupId, readWork(store, groupId, workItemId), runId);
       if (deficit.length === 0) return null;
       // The top-up command still requires this stop to be the current run.
@@ -382,11 +382,19 @@ export function reconcileParkedWork(store: ControlStore, at: number, onlyGroupId
 }
 
 function readJointFunding(store: ControlStore, mode: "ready" | "parked", at = memoized(store, "funding", "clock", () => store.now())) {
-  return memoized(store, "funding", `baseline:${mode}:${at}`, () => jointFunding(store, at, { includeParked: mode === "parked", forRead: true }));
+  return memoized(store, "funding", `baseline:${mode}:${at}`, () => {
+    try { return jointFunding(store, at, { includeParked: mode === "parked", forRead: true }); }
+    catch (error) {
+      // Another group's unreadable record can affect shared cap order. Keep this view readable and withhold advice.
+      if (error instanceof SyntaxError || error instanceof ZodError || error instanceof ControlError && error.code === "recovery-blocked") return null;
+      throw error;
+    }
+  });
 }
 
 /** A ready task competes only with the candidates of a normal claim. */
-function readyContinuationFunding(store: ControlStore, groupId: string, workItemId: string, group: ReturnType<typeof readGroup>, funding: ReturnType<typeof jointFunding>): ReadyFundingWait | null {
+function readyContinuationFunding(store: ControlStore, groupId: string, workItemId: string, group: ReturnType<typeof readGroup>, funding: ReturnType<typeof readJointFunding>): ReadyFundingWait | null {
+  if (funding === null) return { cause: "group-cap-unverified", detail: "Orca could not verify funding for this continuation." };
   const allocation = funding.of(groupId), refusal = allocation.refused.get(workItemId);
   const dimensions = refusal?.dimensions ?? [];
   const cap = refusal?.cap;
@@ -409,11 +417,8 @@ function readyContinuationFunding(store: ControlStore, groupId: string, workItem
   // Keep any dimension that did not refuse this task at its existing limit. A change can admit earlier work too.
   const needed = { ...limit, ...Object.fromEntries(dimensions.map(d => [d, required[d]])) };
   const proposal = capRaise(limit, needed, null);
-  const raisesTokens = proposal.limit.tokens !== limit.tokens;
-  // A token raise can revive parked work before the next claim, changing the very population the normal trial checked.
-  const mayRevive = raisesTokens && store.db.prepare("SELECT 1 FROM work_items WHERE group_id=? AND json_extract(body,'$.status')='blocked'"
-    + " AND json_extract(body,'$.groupCapStop') IS NOT NULL LIMIT 1").get(groupId) !== undefined;
-  const verified = !mayRevive && ["ready", "running", "review"].includes(group.status) && budgetAmountSchema.safeParse(proposal.limit).success
+  // The next driver tick can revive parked work after any raise, changing the population the normal trial checked.
+  const verified = !funding.hasParked && ["ready", "running", "review"].includes(group.status) && budgetAmountSchema.safeParse(proposal.limit).success
     && funding.dryGroupLimit({ groupId, limit: proposal.limit }).funded.has(workItemId);
   return verified
     ? { cause: "group-cap-reached", fundingWait, detail: groupDetail, next: asPerson(`orca group set-limit ${groupId} --limit ${proposal.raised}`) }
@@ -459,7 +464,7 @@ function readGroupCapWait(store: ControlStore, groupId: string, at: number): Gro
   const group = readGroup(store, groupId);
   if (!usesParkedFunding(store, groupId, group)) return noRaise("unknown", "This older group has a recorded ceiling stop, but Orca could not verify a limit that resumes it.");
   const funding = readJointFunding(store, "parked", at);
-  if (!funding.evaluated.has(groupId)) return noRaise("unknown", "Funding could not be verified. Check the group’s stop, recovery, or usage state.");
+  if (funding === null || !funding.evaluated.has(groupId)) return noRaise("unknown", "Funding could not be verified. Check the group’s stop, recovery, or usage state.");
   const mine = funding.of(groupId), required = mine.requiredLimit;
   const allFunded = (funded: { has(id: string): boolean }): boolean => ids.every(id => funded.has(id));
   if (allFunded(mine.funded)) return noRaise("continues", "Current funding covers the parked tasks. Orca will continue them on the next driver pass.", required);
