@@ -1,3 +1,4 @@
+import { PROJECTED_ATTEMPTS } from "../control/runAttemptAccounting.js";
 import { asPerson } from "../control/asPerson.js";
 import { autoConfirmView } from "../control/autoConfirm.js";
 import { acceptanceAnswers, acceptanceTestChangeAnswers, deliveredAcceptanceAnswers, groupCapRaise, hasWorkFixable, leftToPerson, reviewAnswers } from "../control/groupProblemAnswers.js";
@@ -317,6 +318,7 @@ const persistedRunSchema = z.object({
   // resumed (webDispatch.ts createStartingRun), so the lineage counts that attempt once (fundedAllowance.ts resumedAttempts).
   ceilingContinuation: z.object({ nextPhase: z.enum(["plan", "execute", "verify"]), resumesAttempt: z.boolean() }).strict().optional(),
   resumesAttemptOf: idSchema.optional(),
+  attemptAccounting: z.literal(PROJECTED_ATTEMPTS).optional(),
   // Reviewed acceptance (spec 2026-11-11 §7, #227): an owner's accept-attempt intent and its outcome (acceptAttempt.ts
   // OperatorAcceptance). The fields the view shows are checked; the driver's own bookkeeping passes through untouched.
   // Tester #294 (follow-up J): the operator's note a claim copies onto the run (webDispatch.ts createStartingRun: a

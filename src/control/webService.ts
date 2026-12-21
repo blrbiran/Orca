@@ -1,3 +1,4 @@
+import { groupWorkCommitment, projectedPredecessor } from "./runAttemptAccounting.js";
 import { join } from "node:path";
 import { autoConfirmCandidates, integrationConflictCandidates } from "./groupScans.js";
 import { applyFlowCommand, type FlowCommand } from "../flow/flowCommands.js";
@@ -378,8 +379,12 @@ export function assertKnownConservation(store: ControlStore, group: Group, propo
     if (!current) throw new ControlError("recovery-blocked");
     const run = JSON.parse(String(current.body));
     const remaining = budgetAmountSchema.safeParse(run.remaining?.[allocation.bucket]);
-    if (!remaining.success || !budgetFits(finiteCommitment(remaining.data),allocation.amount)) throw new ControlError("recovery-blocked");
-    return finiteCommitment(remaining.data);
+    if (!remaining.success) throw new ControlError("recovery-blocked");
+    const overlaps = allocation.bucket === "work" && projectedPredecessor(run) !== null;
+    const cumulative = overlaps ? safeInteger.parse(run.cumulative?.work?.attempts) : 0;
+    const held = groupWorkCommitment(remaining.data, cumulative, overlaps);
+    if (!budgetFits(held, allocation.amount)) throw new ControlError("recovery-blocked");
+    return held;
   });
   // Tester follow-up G spec §2.1 (liveCeiling.ts): the active runs' outstanding live ceilings are a part of the reserve.
   const ceilings = (group as { liveCeilingReserved?: number }).liveCeilingReserved ?? 0;

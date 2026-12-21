@@ -1,3 +1,4 @@
+import { projectedPredecessor } from "./runAttemptAccounting.js";
 import { hasValidUsageSettlement, settlementArtifact as settlementArtifactBytes } from "./usageSettlement.js";
 import { singleCallUsageLowerBoundSchema } from "./usageSettlementSchema.js";
 import { stackBaseOf } from "./groupEdges.js";
@@ -504,6 +505,7 @@ export async function stepA2(deps: ExecutionDriverDeps, runId: string): Promise<
     operatorNote = parsed.data;
   }
   const drive = run.drive;
+  const frozenPredecessor = projectedPredecessor(run);
   // Multi-directory projects spec §7.1/§7.4: a multi group has no single repository, and A2 reads its frozen list (never
   // the live registry). What a multi run cannot do (continuation, allowance resume, saved-result recovery) is named here,
   // before any workspace exists.
@@ -512,7 +514,7 @@ export async function stepA2(deps: ExecutionDriverDeps, runId: string): Promise<
     if (run.mode === "verify-saved-result" || run.recoveryOf !== undefined) { blockRun(deps, runId, "A2", "multi-dir-recovery-unsupported"); return true; }
     const allowancePredecessor = (allowanceWork(store, run.groupId, run.workItemId) as { allowancePredecessorRunId?: string }).allowancePredecessorRunId;
     const allowanceBase = allowancePredecessor === undefined ? null : readDriverRun(store, allowancePredecessor).drive?.base ?? null;
-    if (run.continuationIntentId || allowanceBase !== null) { blockRun(deps, runId, "A2", "multi-dir-continuation-unsupported"); return true; }
+    if (run.continuationIntentId || allowanceBase !== null || frozenPredecessor !== null) { blockRun(deps, runId, "A2", "multi-dir-continuation-unsupported"); return true; }
     // Task setup spec 2026-11-04 §5.3 (final-review fix wave, minor 3): setup is refused on a multi-directory task (the
     // split refuses it; a contract that reached here anyway is blocked by name, before any workspace exists).
     if (readConfirmedTaskExecution(store, run.groupId, run.taskId).contract.context.setupCommands !== undefined) { blockRun(deps, runId, "A2", "setup-unsupported-here"); return true; }
@@ -528,7 +530,8 @@ export async function stepA2(deps: ExecutionDriverDeps, runId: string): Promise<
   catch { blockRun(deps, runId, "A2", "repository-path"); return true; }
   if(run.mode==="verify-saved-result"||run.recoveryOf!==undefined)assertCurrentSavedRecovery(store,run,(deps.now?.()??new Date()).getTime());
   const savedAllowance=(allowanceWork(store,run.groupId,run.workItemId) as {allowancePredecessorRunId?:string}).allowancePredecessorRunId;
-  const savedSource=savedAllowance?readDriverRun(store,savedAllowance):null;
+  const sourceId = frozenPredecessor ?? savedAllowance;
+  const savedSource=sourceId?readDriverRun(store,sourceId):null;
   // Tester follow-up I (seat L; dogfood g-28d9b560): a stopped run is continued from only when exportResumeBundle can
   // continue from it -- its own precondition, `recoverable` (commitCandidate sets it for a complete checkpoint alone). A
   // run stopped mid-phase (a codex execute at its pause line: its attempt's execution and verify evidence missing) has
@@ -539,6 +542,11 @@ export async function stepA2(deps: ExecutionDriverDeps, runId: string): Promise<
   const skippedPredecessor=savedSource!==null&&allowanceSource===null&&run.continuationIntentId==null?savedSource.runId:null;
   const continued = run.continuationIntentId ? continuationOf(store, run) : allowanceSource?.drive?.base?{predecessorRunId:allowanceSource.runId,base:allowanceSource.drive.base}:null;
   if (run.continuationIntentId && continued === null) { blockRun(deps, runId, "A2", "continuation-registration"); return true; }
+  if (frozenPredecessor !== null && (continued?.predecessorRunId !== frozenPredecessor || allowanceSource?.groupId !== run.groupId
+    || allowanceSource.workItemId !== run.workItemId || allowanceSource.taskId !== run.taskId)) {
+    blockRun(deps, runId, "A2", "resume-attempt-predecessor");
+    return true;
+  }
   // Handoff delivery spec §4 (human ruling, plan X): a continuation keeps its predecessor's base and never reads
   // the current tip -- ccloop rebuilds the predecessor's tree on the snapshot HEAD, a descendant of that base
   // (spec §11 I6), so C's bounds check, D's findLanding and the other side of a conflict all count from it.

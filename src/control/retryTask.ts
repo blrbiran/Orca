@@ -1,8 +1,9 @@
 import {validSavedNoDispatch} from "./savedResultNoDispatch.js";
 import { activeAllowances, pathsCovered } from "./groupAllowances.js";
 import {claimCapBlocking} from "./spendCaps.js";
-import { readFundedAllowance, hasOptionalTaskPolicy } from "./fundedAllowance.js";
-import { finiteCommitment, remainingBudget, type BudgetAmount } from "./tokenPolicy.js";
+import { fundedUsageAfterRun, workLineage, readFundedAllowance, hasOptionalTaskPolicy } from "./fundedAllowance.js";
+import { remainingBudget, type BudgetAmount } from "./tokenPolicy.js";
+import { groupWorkCommitment } from "./runAttemptAccounting.js";
 import { readGroup, saveGroup } from "./queries.js";
 import { createHash } from "node:crypto";
 import { readWorkClaimEnvelope } from "./webDispatch.js";
@@ -27,7 +28,7 @@ import { hasValidUsageSettlement, lineageWorkUsage, releasedSettlementCheckpoint
 import { readConfirmedTaskExecution } from "./executionSnapshot.js";
 import { applyRetryAfter, refuseRetryAfter } from "./retryAfter.js";
 import { recordActivity } from "./activity.js";
-import { add, groupUsageUnknown, readGroupBody, releaseCommitment, reserveCommitment, setAllocationStates } from "./budget.js";
+import { add, groupUsageUnknown, readGroupBody, releaseCommitment, reserveCommitment, runGroupCommitment, setAllocationStates } from "./budget.js";
 import { applyWebCommand } from "./commandLedger.js";
 import { dimensions } from "./commands.js";
 import { ControlError } from "./errors.js";
@@ -362,7 +363,10 @@ export function applyRetryTask(deps: RetryTaskDeps, command: RetryTaskCommand): 
         const overGrantBlocked = group.status === "blocked" && overGrantBlockRuns(store.db, groupId).length > 0;
         if(hasOptionalTaskPolicy(store,groupId,taskId)) {
           const funding=readFundedAllowance(store,run as never);if(!funding)throw new ControlError("recovery-blocked","retry-funding-missing");
-          const inherited=add(funding.inheritedUsage,lineageWorkUsage(run));
+          const continuation = ceilingReady ? workLineage(store, groupId, taskId, runId) : null;
+          if (ceilingReady && continuation === null) throw new ControlError("recovery-blocked", "usage-unknown");
+          const inherited = continuation?.usage ?? fundedUsageAfterRun(funding.inheritedUsage, run);
+          const overlaps = continuation?.resumesAttemptOf !== undefined;
           // Retry work top-up spec 2026-11-06 §2: the new run (the newest) reads the authored grant plus every top-up, and this one.
           if(incoming!==null&&dimensions.every(d=>incoming[d]===0))throw new ControlError("retry-top-up-empty");
           if(incoming!==null&&incoming.tokens>0&&work.grant.work.tokens===null)throw new ControlError("retry-top-up-no-effect","tokens");
@@ -376,7 +380,7 @@ export function applyRetryTask(deps: RetryTaskDeps, command: RetryTaskCommand): 
           let left=remainingBudget(authored,inherited);
           if(dimensions.some(d=>left[d]===0))throw new ControlError("task-not-retryable",authoredBudgetExhausted(groupId,taskId,authored,inherited,left));
           const personAuthority=incoming===null?false:authorizeWorkTopUp(store,groupId,command.commandId,incoming,'retry-top-up');
-          if(!released && !closed && !abandoned && !ceilingReady){saveRunBody(store,{...run,state:"settled-failed",recoverable:false,drive:{...drive,cleanedUp:false}},false);if(!heldReleased)releaseCommitment(store,groupId,add(finiteCommitment(run.remaining.work),run.remaining.handoff));}
+          if(!released && !closed && !abandoned && !ceilingReady){saveRunBody(store,{...run,state:"settled-failed",recoverable:false,drive:{...drive,cleanedUp:false}},false);if(!heldReleased)releaseCommitment(store,groupId,runGroupCommitment(run));}
           let freshStart:Amount|null=null;
           if(want!==null){
             // Never more than the group's own non-token limits leave the claim (decideFundedAllowance, fundingReleased), read
@@ -384,7 +388,8 @@ export function applyRetryTask(deps: RetryTaskDeps, command: RetryTaskCommand): 
             const live=readGroup(store,groupId),handoff=work.grant.handoff,credit={...want};
             // Worker-lost recovery spec §5.4: a lost run's sessions are credited too (workerLostWant), capped the same way; the
             // fresh-start rule credits none, so its arithmetic is unchanged.
-            for(const d of ["activeMs","attempts","sessions"] as const)credit[d]=Math.min(want[d],Math.max(0,live.limit[d]-live.used[d]-live.reserved[d]-handoff[d]-(left[d]-want[d])));
+            const held = groupWorkCommitment(left, 0, overlaps);
+            for(const d of ["activeMs","attempts","sessions"] as const)credit[d]=Math.min(want[d],Math.max(0,live.limit[d]-live.used[d]-live.reserved[d]-handoff[d]-(held[d]-want[d])));
             left={...left,activeMs:left.activeMs-(want.activeMs-credit.activeMs),attempts:left.attempts-(want.attempts-credit.attempts),sessions:left.sessions-(want.sessions-credit.sessions)};
             if(left.attempts===0||left.activeMs===0||left.sessions===0)throw new ControlError("task-not-retryable",authoredBudgetExhausted(groupId,taskId,{...authored,attempts:authored.attempts-(want.attempts-credit.attempts),activeMs:authored.activeMs-(want.activeMs-credit.activeMs),sessions:authored.sessions-(want.sessions-credit.sessions)},inherited,left));
             if(credit.attempts>0||credit.activeMs>0||credit.sessions>0){
@@ -397,7 +402,8 @@ export function applyRetryTask(deps: RetryTaskDeps, command: RetryTaskCommand): 
             // after the failed run's remainder is released as the claim will see it; refused here so the task is never left
             // ready and unclaimable. A refusal rolls back the release above with the command's savepoint.
             const live=readGroup(store,groupId),limit=live.limit,handoff=work.grant.handoff;
-            for(const d of ["activeMs","attempts","sessions"] as const)if(live.used[d]+live.reserved[d]+left[d]+handoff[d]>limit[d])throw new ControlError("group-budget-unavailable",d);
+            const held = groupWorkCommitment(left, 0, overlaps);
+            for(const d of ["activeMs","attempts","sessions"] as const)if(live.used[d]+live.reserved[d]+held[d]+handoff[d]>limit[d])throw new ControlError("group-budget-unavailable",d);
             appendTopUp(store,groupId,taskId,runId,{amount:incoming,commandId:command.commandId,by:commandPrincipalFor(command.commandId)??command.actorId,personAuthority,at:store.now()});
           }
           Object.assign(work,{status:"ready",fundingReleased:true,pendingRunId:null});
@@ -416,7 +422,7 @@ export function applyRetryTask(deps: RetryTaskDeps, command: RetryTaskCommand): 
           return commandSuccess(context,{kind:"task-retried",taskId,fromRunId:runId,...(want===null?{}:{nextRun:{attempts:left.attempts,activeMs:left.activeMs,because:unlimitedWant!==null?"no-token-limit":"worker-lost"}})});
         }
         const retrying = held || released || closed || abandoned || work.retryGrantSourceRunId !== undefined || allocations.some(a => a.state === "continuing");
-        const grant = both(retrying ? run.grant : work.grant), remaining = released || closed || abandoned ? { tokens: 0, activeMs: 0, attempts: 0, sessions: 0 } : both(run.remaining);
+        const grant = both(retrying ? run.grant : work.grant), remaining = released || closed || abandoned ? { tokens: 0, activeMs: 0, attempts: 0, sessions: 0 } : runGroupCommitment(run);
         const reserve = readBudgetProposal(store, groupId).explicitUnallocatedReserve;
         for (const d of dimensions) {
           if(reserve[d]===null)continue;

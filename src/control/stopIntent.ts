@@ -1,4 +1,5 @@
-import { finiteCommitment } from "./tokenPolicy.js";
+import { projectedPredecessor } from "./runAttemptAccounting.js";
+import { freshCeilingReserve } from "./liveCeiling.js";
 import { writeGroupBody } from "./groupWrites.js";
 import { interruptFlowCall, isFlowCallRun } from "../flow/calls.js";
 import { refuseFlowChild } from "../flow/groups.js";
@@ -11,7 +12,7 @@ import { z } from "zod";
 import { ceilingStopWait } from "./usagePause.js";
 import { applyWebCommand, updateRevision, type WebCommandContext } from "./commandLedger.js";
 import { canonicalBytes, sha256Canonical } from "./canonicalJson.js";
-import { add, blocked, hasObservedUsage, readGroupBody, readRun, releaseCommitment, same, setAllocationStates, type GroupBody } from "./budget.js";
+import { blocked, hasObservedUsage, readGroupBody, readRun, releaseCommitment, runGroupCommitment, same, setAllocationStates, type GroupBody } from "./budget.js";
 import { latestRequestForRun, parseStored, readHandoffRequest, readRunBody, SETTLED_STATES, type HandoffRequestBody, type RunBody } from "./handoffRequest.js";
 export { latestRequestForRun, readHandoffRequest, readRunBody, type HandoffRequestBody, type RunBody } from "./handoffRequest.js";
 import { ControlError } from "./errors.js";
@@ -942,7 +943,7 @@ export function settleAbandonedRunInTransaction(store: ControlStore, groupId: st
 function terminaliseRun(store: ControlStore, groupId: string, run: RunBody, outcome: HandoffDisposition, reasonCode: string | null, settledAs: string = outcome): void {
   const settled: RunBody = { ...run, state: settledAs, failureCode: reasonCode };
   saveRunBody(store, settled, false);
-  const released = add(finiteCommitment(settled.remaining.work), settled.remaining.handoff);
+  const released = runGroupCommitment(settled);
   // N1 spec §5.1: a single call's stop is settled by its purpose.
   const purpose = singleCallPurposeOf(run);
   // N1 spec §5.2: a requirement call's round or draft is interrupted and its unused grant goes back to the clarifying
@@ -967,7 +968,12 @@ function terminaliseRun(store: ControlStore, groupId: string, run: RunBody, outc
     // Optional claims add tokens at claim time, but retain draft non-token promises.
     // A proved no-start releases only those funded tokens; the next claim adds them once.
     if (hasOptionalTaskPolicy(store, groupId, run.workItemId) && !settled.unknown.work && !settled.unknown.handoff) {
-      releaseCommitment(store, groupId, { tokens: released.tokens, activeMs: 0, attempts: 0, sessions: 0 });
+      const projected = projectedPredecessor(settled) !== null;
+      releaseCommitment(store, groupId, projected ? released : { tokens: released.tokens, activeMs: 0, attempts: 0, sessions: 0 });
+      if (projected) {
+        Object.assign(work, { fundingReleased: true });
+        freshCeilingReserve(store, groupId);
+      }
     }
     // Handoff delivery spec §11 I9, §13.2 C-6, Minor a (controller decisions, 2026-09-25): a run proved never to
     // have started keeps its non-token promises (and all fixed legacy commitments). A plain run's task is claimable again and

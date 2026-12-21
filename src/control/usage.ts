@@ -10,6 +10,7 @@ import { readGroup, saveGroup } from "./queries.js";
 import { bookUsageDelta, byModelSchema } from "./usageLedger.js";
 import { boundingCeilingOf, syncCeilingReserve } from "./liveCeiling.js";
 import { noteOverExpectation } from "./overExpectation.js";
+import { groupWorkAttemptDelta, groupWorkCommitment, projectedPredecessor } from "./runAttemptAccounting.js";
 const eventSchema=z.object({runId:idSchema,generation:safeInteger.positive(),eventSeq:safeInteger.positive(),bucket:z.enum(["work","handoff"]),cumulative:amountSchema.nullable(),source:z.object({artifactId:idSchema,hash:z.string().regex(/^[a-f0-9]{64}$/)}).strict(),byModel:byModelSchema.nullable().optional(),phase:z.enum(["plan","execute","verify","setup"]).optional()}).strict();
 /** Accounts spec §5.1: `appliedAt` (ms) stamps the usage-ledger rows this call books; callers with a clock pass it. */
 export function recordUsage(store:ControlStore,event:UsageEvent,appliedAt:number=Date.now()):{applied:boolean;highWater:number} {
@@ -26,6 +27,7 @@ export function recordUsage(store:ControlStore,event:UsageEvent,appliedAt:number
     if(isTerminalRunState(run.state)) throw new ControlError("run-already-settled");
     store.db.prepare("INSERT INTO usage_events VALUES (?,?,?,?)").run(event.runId,event.eventSeq,hash,JSON.stringify(event));
     const group=readGroup(store,run.groupId);
+    const overlaps = projectedPredecessor(run) !== null;
     for(;;){
       const row=store.db.prepare("SELECT body FROM usage_events WHERE run_id=? AND seq=?").get(event.runId,run.highWater+1);
       if(!row) break;
@@ -34,8 +36,14 @@ export function recordUsage(store:ControlStore,event:UsageEvent,appliedAt:number
       else {
         const delta=subtract(next.cumulative,run.cumulative[next.bucket]);
         bookUsageDelta(store,{run:run as typeof run&{phase?:string;purpose?:string},groupBody:group as unknown as Record<string,unknown>,event:next,deltaTokens:delta.tokens,appliedAt});
-        const released=componentMin(delta,finiteCommitment(run.remaining[next.bucket]));
-        group.used=add(group.used,delta);group.reserved=subtract(group.reserved,released);
+        const cumulative = run.cumulative[next.bucket];
+        const work = next.bucket === "work";
+        const booked = work && overlaps ? {
+          ...delta, attempts: groupWorkAttemptDelta(cumulative.attempts, next.cumulative.attempts, overlaps),
+        } : delta;
+        const held = work ? groupWorkCommitment(run.remaining.work, cumulative.attempts, overlaps) : finiteCommitment(run.remaining.handoff);
+        const released=componentMin(booked,held);
+        group.used=add(group.used,booked);group.reserved=subtract(group.reserved,released);
         if(next.bucket==="work")run.remaining.work=remainingBudget(run.grant.work,next.cumulative);
         else run.remaining.handoff=subtract(run.remaining.handoff,released);
         run.cumulative[next.bucket]=next.cumulative;run.unknown[next.bucket]=false;

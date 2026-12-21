@@ -196,7 +196,7 @@ function registerContinuation(store: ControlStore, groupId: string, selection: {
       if (allocation.amount[dimension]!==null&&allocation.amount[dimension]! < remaining[dimension]!) throw new ControlError("recovery-blocked", `continuation-commitment:${work.workItemId}:${allocation.bucket}`);
     }
   }
-  const inherited=hasTokenPolicy(store,groupId)?inheritedWorkUsage(store,groupId,work.workItemId):undefined;
+  const inherited=hasTokenPolicy(store,groupId)?inheritedWorkUsage(store,groupId,work.workItemId,selection.predecessorRunId):undefined;
   if(inherited===null)throw new ControlError("recovery-blocked","usage-unknown");
   // Retry work top-up spec 2026-11-06 §2: an allowance continuation is a later run, so every top-up of the task applies.
   const available=inherited?remainingBudget(withTopUp(work.grant.work,topUpSum(store,groupId,work.workItemId,null)),inherited):work.grant.work;

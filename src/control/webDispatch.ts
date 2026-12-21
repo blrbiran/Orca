@@ -2,9 +2,9 @@ import { dependencyReady } from "./dependencyReady.js";
 import {hasSavedOrdinaryRetryAuthorization} from "./savedResultNoDispatch.js";
 import { groupRepoIdOf } from "./usageLedger.js";
 import { queueStartForSlot, readGroupOrchestration, recordStarted } from "./orchestration.js";
-import { allocateFundedAllowance, decideFundedAllowance, hasTokenPolicy, pendingResumedAttemptOf, persistFundedAllowance, type FundedAllowance } from "./fundedAllowance.js";
-import { finiteCommitment, tokenProofCovers } from "./tokenPolicy.js";
-import { add, releaseCommitment, syncWebBudget } from "./budget.js";
+import { allocateFundedAllowance, decideFundedAllowance, hasTokenPolicy, persistFundedAllowance, verifyAttemptPredecessor, type ClaimAllowance, type FundedAllowance } from "./fundedAllowance.js";
+import { tokenProofCovers } from "./tokenPolicy.js";
+import { add, releaseCommitment, runGroupCommitment, setAllocationStates, subtract, syncWebBudget } from "./budget.js";
 import { validateRetryGrantSource } from "./retryGrant.js";
 import { createHash, randomUUID } from "node:crypto";
 import { applyWebCommand, preflightWebCommand, type WebCommandContext } from "./commandLedger.js";
@@ -32,8 +32,9 @@ import { claimCapBlocking, gateClaim, clearSpendCapBlock, recordCapBlock, capSta
 import { noteRunWrite, recordActivity } from "./activity.js";
 import { groupExecutionPendingInStore } from "./executionPending.js";
 import type { OperatorNote } from "./schema.js";
+import type { Amount, Grant } from "./types.js";
 import { expectationModelApplies } from "./expectationModel.js";
-import { claimCeiling, syncCeilingReserve, WATCH_ONLY_CEILING_TOKENS, type LiveCeilingCause } from "./liveCeiling.js";
+import { claimCeiling, freshCeilingReserve, syncCeilingReserve, WATCH_ONLY_CEILING_TOKENS, type LiveCeilingCause } from "./liveCeiling.js";
 
 export type Phase = "work" | "handoff" | "single-call";
 export type StartCommand = Extract<RawAuthorityCommandV1, { verb: "start" }>;
@@ -49,8 +50,8 @@ export interface DispatchRun {
   runId: string; groupId: string; workItemId: string; taskId: string | null; generation: number;
   graphVersion: number; targetVersion: number; commandId: string; configHash: string; agent: AgentSelection;
   grant: { work: unknown; handoff: unknown }; ownerToken: string; state: string; phase: Phase;
-  claimOrdinal: number | null; providerAttemptOrdinal: number; remaining: { work: unknown; handoff: unknown };
-  cumulative: unknown; unknown: { work: boolean; handoff: boolean }; highWater: number; breaches: unknown[];
+  claimOrdinal: number | null; providerAttemptOrdinal: number; remaining: Grant;
+  cumulative: { work: Amount; handoff: Amount }; unknown: { work: boolean; handoff: boolean }; highWater: number; breaches: unknown[];
   executionProfile: unknown; handoffProfile: unknown;
   failureCode: string | null;
   /** Live transcript spec §10.5.2: the operator note a flow continuation carries into its start envelope (A2). */
@@ -417,7 +418,7 @@ export function createStartingRun(
   snapshot: ExecutionSnapshotV1,
   startRevision: number,
   continuation?: RegisteredContinuation,
-  allowance?:FundedAllowance,
+  allowance?:ClaimAllowance,
   recovery?:{commandId:string;grant:import("./types.js").Grant;initialize(run:DispatchRun):void},
 ): DispatchRun {
   const work = readWork(store, groupId, target.workItemId);
@@ -428,7 +429,14 @@ export function createStartingRun(
     ? `${continuation.desiredIntentId}:attempt:${claimOrdinal}`
     : `task:${groupId}:${startRevision}:${work.taskId}:attempt:${claimOrdinal}`;
   const grant = structuredClone(recovery?.grant??allowance?.grant??work.grant);
-  const resumedOf = allowance !== undefined && !recovery ? pendingResumedAttemptOf(store, groupId, work.workItemId) : null;
+  const accounting = recovery === undefined ? allowance?.runAccounting : undefined;
+  const predecessor = accounting?.resumesAttemptOf;
+  if (predecessor !== undefined) {
+    const expected = continuation?.predecessorRunId ?? (work as { allowancePredecessorRunId?: string }).allowancePredecessorRunId;
+    if (predecessor !== expected || (work.status === "continuing" && continuation === undefined))
+      throw new ControlError("recovery-blocked", "resume-attempt-registration");
+    verifyAttemptPredecessor(store, groupId, work.workItemId, predecessor);
+  }
   // Tester follow-up G spec §2.1 (plan Part B, O2): a task run of an expectation-model group has no token grant -- ccloop
   // neither parks it nor applies its 1.2 threshold -- and a live ceiling instead: the group slice the allowance computed,
   // the task's pause line or a person's hard cap, whichever binds. Its outstanding part is reserved below.
@@ -477,9 +485,7 @@ export function createStartingRun(
       : (work as { reopenNote?: OperatorNote }).reopenNote !== undefined ? { operatorNote: (work as { reopenNote?: OperatorNote }).reopenNote }
       : pendingNote !== undefined ? { operatorNote: pendingNote } : {}),
     continuationIntentId: continuation?.continuationIntentId ?? null,
-    // #478 goal 2: the stopped run whose attempt this claim resumes; its allowance inherited that attempt once
-    // (fundedAllowance.ts inheritedWorkUsage), and readFundedAllowance re-derives the same lineage from this mark.
-    ...(allowance !== undefined && !recovery && resumedOf !== null ? { resumesAttemptOf: resumedOf } : {}),
+    ...accounting,
     executionProfile: { workKind: "task", ...binding(snapshot.profiles.worker) }, handoffProfile: { workKind: "handoff", ...binding(snapshot.profiles.handoff) },
     ...(ceiling === null ? {} : { liveCeiling: { revision: 1, tokens: ceiling.tokens, cause: ceiling.cause, deliveredRevision: 0 } }),
     ...(watchOnly ? { liveCeiling: { revision: 1, tokens: WATCH_ONLY_CEILING_TOKENS, cause: "group" as const, deliveredRevision: 0, watchOnly: true as const } } : {}),
@@ -489,7 +495,17 @@ export function createStartingRun(
   if(allowance){
     persistFundedAllowance(store,runId,groupId,work.workItemId,allowance);
     const group=readGroup(store,groupId);const renewed=(work as {fundingReleased?:boolean}).fundingReleased===true;
-    group.reserved=add(group.reserved,renewed?add(finiteCommitment(grant.work),grant.handoff):{tokens:(grant.work.tokens??0)+grant.handoff.tokens,activeMs:0,attempts:0,sessions:0});
+    const commitment = runGroupCommitment(run);
+    if (renewed && continuation === undefined) setAllocationStates(store, groupId, work.workItemId, "confirmed");
+    group.reserved = add(group.reserved, renewed ? commitment : { tokens: commitment.tokens, activeMs: 0, attempts: 0, sessions: 0 });
+    if (!renewed && predecessor !== undefined) {
+      // A proved no-start under the old accounting may have left the original non-token allocation held.
+      const allocation = readBudgetProposal(store, groupId).allocations.find(item =>
+        item.ownerKind === "task" && item.ownerId === work.workItemId && item.bucket === "work");
+      if (!allocation || allocation.state === "terminal" || allocation.amount.attempts !== grant.work.attempts)
+        throw new ControlError("recovery-blocked", "resume-attempt-commitment");
+      group.reserved = subtract(group.reserved, { tokens: 0, activeMs: 0, attempts: 1, sessions: 0 });
+    }
     if(ceiling!==null)syncCeilingReserve(store,group);
     syncWebBudget(store,group,null);saveGroup(store,group);
   }
@@ -515,6 +531,13 @@ export function settleProviderAttempt(deps: WebDispatchDeps, input: { runId: str
   const { store } = deps;
   return store.transaction(() => {
     const run = readDispatchRun(store, input.runId);
+    const wakeIdFor = (ordinal: number) => run.continuationIntentId ? null : `scheduler-wake:${run.groupId}:no-start:${run.runId}:${ordinal}`;
+    if (run.phase !== input.phase) throw new ControlError("start-state-conflict", "no-start-phase");
+    if (run.state === "failed-before-provider" && run.failureCode === "request-bound-proof-invalid")
+      return { run, providerCalls: 0, wakeId: wakeIdFor(run.providerAttemptOrdinal) };
+    if (!["starting", "start-pending"].includes(run.state) || run.executionId !== null || run.highWater !== 0
+      || store.db.prepare("SELECT seq FROM usage_events WHERE run_id=?").get(run.runId))
+      throw new ControlError("start-state-conflict", "no-start-state");
     validateRetryGrantSource(store, run.groupId, readWork(store, run.groupId, run.workItemId));
     const ordinal = run.providerAttemptOrdinal + 1;
     run.providerAttemptOrdinal = ordinal;
@@ -529,8 +552,9 @@ export function settleProviderAttempt(deps: WebDispatchDeps, input: { runId: str
     // `currentRunId` names the most recent run for the work item, not an active one,
     // so the failed run keeps it until a re-armed claim replaces it.
     if(hasTokenPolicy(store,run.groupId)){
-      const remaining=run.remaining as {work:import("./tokenPolicy.js").BudgetAmount;handoff:import("./types.js").Amount};
-      releaseCommitment(store,run.groupId,add(finiteCommitment(remaining.work),remaining.handoff));Object.assign(work,{fundingReleased:true});
+      releaseCommitment(store, run.groupId, runGroupCommitment(run));
+      Object.assign(work, { fundingReleased: true });
+      freshCeilingReserve(store, run.groupId);
     }
     work.status = run.continuationIntentId ? "continuing" : "ready";
     saveWork(store, run.groupId, work as never);
@@ -539,7 +563,7 @@ export function settleProviderAttempt(deps: WebDispatchDeps, input: { runId: str
       // the same intent with a fresh claim ordinal.
       return { run, providerCalls: 0, wakeId: null };
     }
-    const wakeId = `scheduler-wake:${run.groupId}:no-start:${run.runId}:${ordinal}`;
+    const wakeId = wakeIdFor(ordinal)!;
     const startRevision = claimStartRevision(readWorkClaimEnvelope(store, run.groupId, run.runId).claimIdentity, run.groupId);
     store.db.prepare("INSERT INTO scheduler_wakes(id,group_id,kind,body,delivered) VALUES (?,?,'no-start',?,0) ON CONFLICT(id) DO NOTHING")
       .run(wakeId, run.groupId, canonicalBytes({ groupId: run.groupId, runId: run.runId, phase: input.phase, providerAttemptOrdinal: ordinal, startRevision }).toString("utf8"));

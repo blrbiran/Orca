@@ -14,7 +14,9 @@ import { packetSchema } from "./handoff.js";
 import type { Candidate } from "./types.js";
 import type { StartEnvelope } from "./executionPort.js";
 import { canonicalBytes } from "./canonicalJson.js";
-import { add, groupUsageUnknown, isTerminalRunState, type RunRecord } from "./budget.js";
+import { add, groupUsageUnknown, hasObservedUsage, isTerminalRunState, type RunRecord } from "./budget.js";
+import { committedCheckpoint } from "./committedCheckpoint.js";
+import { groupWorkAttempts, groupWorkCommitment, PROJECTED_ATTEMPTS, projectedPredecessor, type RunAttemptAccounting } from "./runAttemptAccounting.js";
 import { zero } from "./commands.js";
 import { ControlError } from "./errors.js";
 import { continuableRun } from "./driveRecord.js";
@@ -28,6 +30,7 @@ import { groupRepoIdOf } from "./usageLedger.js";
 import { topUpSum, withTopUp } from "./workTopUp.js";
 
 export interface FundedAllowance extends TokenPolicy { grant: Grant }
+export interface ClaimAllowance extends FundedAllowance { runAccounting?: RunAttemptAccounting }
 export function saveTokenPolicy(store:ControlStore,groupId:string,workItemId:string,tokens:number|null,mode:"finite-legacy"|"optional-v1"="optional-v1"):void {
   if(tokens!==null)safeInteger.parse(tokens);
   store.db.prepare("INSERT INTO token_policies VALUES (?,?,?,?) ON CONFLICT(group_id,work_item_id) DO UPDATE SET mode=excluded.mode,tokens=excluded.tokens").run(groupId,workItemId,mode,tokens);
@@ -54,56 +57,107 @@ export function ceilingContinuationOf(run:unknown):CeilingContinuationMark|null 
  const mark=(run as {ceilingContinuation?:CeilingContinuationMark}|null)?.ceilingContinuation;
  return mark===undefined||mark===null?null:mark;
 }
-/**
- * #478 goal 2: the run a claim of this task now would continue by resuming its stopped attempt -- the task's newest run,
- * named by its `allowancePredecessorRunId`, continuable (driveRecord.ts continuableRun, the predicate stepA2 continues on)
- * and marked as resuming its attempt. That attempt is then counted once, in the stopped run: the claim inherits one
- * attempt fewer, and the new run records `resumesAttemptOf` so every later lineage sum subtracts it the same way.
- */
-export function pendingResumedAttemptOf(store:ControlStore,groupId:string,workItemId:string):string|null {
- const work=readWork(store,groupId,workItemId) as unknown as {allowancePredecessorRunId?:unknown};
- const predecessor=work.allowancePredecessorRunId;
- if(typeof predecessor!=="string")return null;
- const newest=store.db.prepare("SELECT id,body FROM runs WHERE group_id=? AND work_item_id=? ORDER BY rowid DESC LIMIT 1").get(groupId,workItemId);
- if(newest===undefined||String(newest.id)!==predecessor)return null;
- const run=JSON.parse(String(newest.body)) as Record<string,unknown>;
- return ceilingContinuationOf(run)?.resumesAttempt===true&&continuableRun(run)?predecessor:null;
+type LineageRun = Omit<RunRecord, "state"> & RunAttemptAccounting & { state: string; failureCode?: string; usageSettlement?: unknown; liveCeilingStop?: { cause: string } };
+
+function allowanceSourceId(work: unknown): string | undefined {
+ const source = work as { status?: string; allowancePredecessorRunId?: string; continuation?: { predecessorRunId?: string } };
+ return source.status === "continuing" ? source.continuation?.predecessorRunId : source.allowancePredecessorRunId;
 }
-/** #478 goal 2: how many attempts of these runs (rowid order) the run after each resumed -- and so counted again. */
-export function resumedAttempts(runs:readonly unknown[]):number {
- let resumed=0;
- for(let i=1;i<runs.length;i++){
-  const previous=runs[i-1] as {runId?:unknown},resumes=(runs[i] as {resumesAttemptOf?:unknown}).resumesAttemptOf;
-  if(resumes!==undefined&&resumes===previous.runId&&ceilingContinuationOf(previous)?.resumesAttempt===true)resumed++;
+
+/** Old funded allowances include an overlap even when the continuation never started. Keep their original validator. */
+function legacyResumedAttempts(runs: readonly unknown[]): number {
+ let resumed = 0;
+ for (let i = 1; i < runs.length; i++) {
+  const previous = runs[i - 1] as LineageRun, current = runs[i] as LineageRun;
+  if (current.resumesAttemptOf !== undefined && current.resumesAttemptOf === previous.runId && ceilingContinuationOf(previous)?.resumesAttempt === true) resumed++;
  }
  return resumed;
 }
-/** Every observation is run-local: summing settled work once carries overshoot and every non-token dimension. */
-export function inheritedWorkUsage(store:ControlStore,groupId:string,workItemId:string):Amount|null {
- let total=zero();
- const runs:RunRecord[]=[];
- for(const row of store.db.prepare("SELECT body,active FROM runs WHERE group_id=? AND work_item_id=? ORDER BY rowid").all(groupId,workItemId)) {
-  const run=JSON.parse(String(row.body)) as RunRecord;
-  if(row.active===1||!isTerminalRunState(run.state)||run.unknown.work||run.unknown.handoff)return null;
-  if(store.db.prepare("SELECT seq FROM usage_events WHERE run_id=? AND seq>?").get(run.runId,run.highWater))return null;
-  total=add(total,amountSchema.parse(lineageWorkUsage(run)));
+
+/** A settlement may conservatively book unobserved attempts. It cannot prove that the provider started an attempt. */
+function observedAttempts(run: LineageRun): number {
+ const settlement = run.usageSettlement as { charged?: { work: { attempts: number } } } | undefined;
+ return Math.max(0, run.cumulative.work.attempts - (settlement?.charged?.work.attempts ?? 0));
+}
+
+function isOverlapSource(run: LineageRun): boolean {
+ return ceilingContinuationOf(run)?.resumesAttempt === true && !run.unknown.work && !run.unknown.handoff && observedAttempts(run) > 0;
+}
+
+function provedNoStart(run: LineageRun): boolean {
+ return run.executionId === null && run.highWater === 0 && !run.unknown.work && !run.unknown.handoff
+  && ((run.state === "failed-before-provider" && run.failureCode === "request-bound-proof-invalid") || run.state === "settled-restartable");
+}
+
+function actualLineage(runs: readonly LineageRun[], inherited: Amount): { usage: Amount; latest: LineageRun | null } {
+ let overlapCount = 0, latest: LineageRun | null = null;
+ for (const run of runs) {
+  const overlaps = latest !== null && run.resumesAttemptOf === latest.runId && isOverlapSource(latest);
+  if (overlaps && provedNoStart(run)) continue;
+  if (overlaps && observedAttempts(run) > 0 && lineageWorkUsage(run).attempts > 0) overlapCount++;
+  latest = run;
+ }
+ return { usage: { ...inherited, attempts: inherited.attempts - overlapCount }, latest };
+}
+
+function providerInheritance(usage: Amount, overlaps: boolean): Amount {
+ return overlaps ? { ...usage, attempts: usage.attempts - 1 } : usage;
+}
+
+export function workLineage(store: ControlStore, groupId: string, workItemId: string, predecessor?: string) {
+ let inherited = zero();
+ const runs: LineageRun[] = [];
+ for (const row of store.db.prepare("SELECT body,active FROM runs WHERE group_id=? AND work_item_id=? ORDER BY rowid").all(groupId, workItemId)) {
+  const run = JSON.parse(String(row.body)) as LineageRun;
+  if (row.active === 1 || !isTerminalRunState(run.state) || run.unknown.work || run.unknown.handoff) return null;
+  if (store.db.prepare("SELECT seq FROM usage_events WHERE run_id=? AND seq>?").get(run.runId, run.highWater)) return null;
+  inherited = add(inherited, amountSchema.parse(lineageWorkUsage(run)));
   runs.push(run);
  }
- // #478 goal 2: a resumed attempt is counted once -- in the run that stopped in it, not again in its continuation.
- const pending=pendingResumedAttemptOf(store,groupId,workItemId);
- const resumed=resumedAttempts(pending===null?runs:[...runs,{resumesAttemptOf:pending}]);
- return resumed===0?total:{...total,attempts:total.attempts-resumed};
+ const { usage, latest } = actualLineage(runs, inherited);
+ const resumesAttemptOf = latest !== null && latest.runId === predecessor && latest.groupId === groupId && latest.workItemId === workItemId
+  && continuableRun(latest) && isOverlapSource(latest) && usage.attempts > 0 ? latest.runId : undefined;
+ return { usage: providerInheritance(usage, resumesAttemptOf !== undefined), resumesAttemptOf,
+  groupCeiling: latest !== null && latest.runId === predecessor && latest.liveCeilingStop?.cause === "group" };
 }
+
+/** Without a proposed predecessor this is the task's actual inherited usage. */
+export function inheritedWorkUsage(store: ControlStore, groupId: string, workItemId: string, predecessor?: string): Amount | null {
+ return workLineage(store, groupId, workItemId, predecessor)?.usage ?? null;
+}
+
+/** Verify the frozen source once in the claim transaction. Polling only reads the lineage it already needs. */
+export function verifyAttemptPredecessor(store: ControlStore, groupId: string, workItemId: string, predecessor: string): void {
+ const row = store.db.prepare("SELECT body FROM runs WHERE id=? AND group_id=? AND work_item_id=? AND active=0").get(predecessor, groupId, workItemId);
+ if (!row) throw new ControlError("recovery-blocked", "resume-attempt-predecessor");
+ const run = JSON.parse(String(row.body)) as LineageRun;
+ if (run.runId !== predecessor || run.groupId !== groupId || run.workItemId !== workItemId || !run.checkpointId
+  || !continuableRun(run) || !isOverlapSource(run) || !hasObservedUsage(store, run)) throw new ControlError("recovery-blocked", "resume-attempt-predecessor");
+ const { candidate } = committedCheckpoint(store, predecessor, run.checkpointId);
+ if (candidate.runId !== predecessor || candidate.groupId !== groupId || candidate.workItemId !== workItemId || candidate.taskId !== run.taskId
+  || candidate.checkpointId !== run.checkpointId || candidate.usageHighWater !== run.highWater || candidate.result !== "partial" || candidate.snapshot === null || candidate.missing.length !== 0)
+  throw new ControlError("recovery-blocked", "resume-attempt-checkpoint");
+}
+
+/** Provider inheritance excludes a pending slot. Restore it when calculating the lineage after that run. */
+export function fundedUsageAfterRun(inherited: Amount, source: { cumulative: { work: Amount }; usageSettlement?: unknown }): Amount {
+ const run = source as LineageRun;
+ const used = lineageWorkUsage(run);
+ if (projectedPredecessor(run) === null) return add(inherited, used);
+ const newAttempts = groupWorkAttempts(used.attempts, observedAttempts(run) > 0);
+ return add(inherited, { ...used, attempts: 1 + newAttempts });
+}
+
 interface Binder { id:string; cause:"group"|"spend-cap"; remaining:number; candidates:number;cap?:CapStatus }
-interface Demand { groupId:string;workId:string;allowance:FundedAllowance;binders:Binder[];minimum:number;fixed:boolean }
+interface Demand { groupId:string;workId:string;allowance:ClaimAllowance;binders:Binder[];minimum:number;fixed:boolean }
 /**
  * Token policy §6.1: use inside the claim transaction. This computes the joint prospective
  * allocation; the caller persists ONLY its own claim. No speculative reservations are written.
  */
-export function allocateFundedAllowance(store:ControlStore,groupId:string,workId:string,at:number):FundedAllowance|null {
+export function allocateFundedAllowance(store:ControlStore,groupId:string,workId:string,at:number):ClaimAllowance|null {
  return decideFundedAllowance(store,groupId,workId,at).allowance;
 }
-export interface FundedDecision {allowance:FundedAllowance|null;workItemId:string|null;reason:string;cap?:CapStatus;minimumTokens?:number;
+export interface FundedDecision {allowance:ClaimAllowance|null;workItemId:string|null;reason:string;cap?:CapStatus;minimumTokens?:number;
  /** Spec D4: the group's non-token limits a released allowance does not fit. */
  dimensions?:Array<"activeMs"|"attempts"|"sessions">}
 export interface FundedDecisionOptions {
@@ -125,11 +179,14 @@ export const CONTINUATION_MIN_TOKENS = 1_000_000;
  * `group` live-ceiling stop). Pause-line continuations are a person's decision and keep the ordinary minimum.
  */
 export function continuesCeilingStop(store:ControlStore,groupId:string,work:unknown):boolean {
- const predecessor=(work as {allowancePredecessorRunId?:unknown}).allowancePredecessorRunId,workItemId=(work as {workItemId?:unknown}).workItemId;
- if(typeof predecessor!=="string"||typeof workItemId!=="string")return false;
- const newest=store.db.prepare("SELECT id,body FROM runs WHERE group_id=? AND work_item_id=? ORDER BY rowid DESC LIMIT 1").get(groupId,workItemId);
- if(newest===undefined||String(newest.id)!==predecessor)return false;
- return (JSON.parse(String(newest.body)) as {liveCeilingStop?:{cause?:unknown}}).liveCeilingStop?.cause==="group";
+ const predecessor = allowanceSourceId(work), workItemId = (work as { workItemId?: unknown }).workItemId;
+ if (typeof predecessor !== "string" || typeof workItemId !== "string") return false;
+ const newest = store.db.prepare("SELECT body FROM runs WHERE group_id=? AND work_item_id=? ORDER BY rowid DESC LIMIT 1").get(groupId,workItemId);
+ if (newest === undefined) return false;
+ const latest = JSON.parse(String(newest.body)) as LineageRun;
+ if (latest.runId === predecessor) return latest.liveCeilingStop?.cause === "group";
+ return latest.resumesAttemptOf === predecessor && provedNoStart(latest)
+  && workLineage(store, groupId, workItemId, predecessor)?.groupCeiling === true;
 }
 /** Null workId chooses the first jointly funded ready task, so an unfit earlier task cannot stall its group. */
 export function decideFundedAllowance(store:ControlStore,groupId:string,workId:string|null,at:number,options:FundedDecisionOptions = {}):FundedDecision {
@@ -195,18 +252,20 @@ export function jointFunding(store:ControlStore,at:number,options:FundedDecision
    // Tester follow-up I (seat K): the preview names that wait instead of the generic task-budget-unavailable.
    if(work.dependsOn.some(dep=>!dependencyReady(store,id,dep))){mine.skipped.set(work.workItemId,"dependencies-pending");if(previewing&&id===options.previewGroupId)mine.refused.set(work.workItemId,{allowance:null,workItemId:work.workItemId,reason:"dependencies-pending"});continue;}
    const fixed=!hasOptionalTaskPolicy(store,id,work.workItemId);
-   const observed=inheritedWorkUsage(store,id,work.workItemId);if(observed===null){mine.skipped.set(work.workItemId,"usage-unknown");continue;}
-   const inheritedUsage=fixed?zero():observed;
+   const lineage = workLineage(store, id, work.workItemId, fixed ? undefined : allowanceSourceId(work));
+   if (lineage === null) { mine.skipped.set(work.workItemId, "usage-unknown"); continue; }
+   const inheritedUsage = fixed ? zero() : lineage.usage;
    // Retry work top-up spec 2026-11-06 §2: the claim sizes the new (newest) run from the authored grant plus every top-up.
    const authored=fixed?budgetAmountSchema.parse(work.grant.work):withTopUp(work.grant.work,topUpSum(store,id,work.workItemId,null)),remaining=fixed?amountSchema.parse(authored):remainingBudget(authored,inheritedUsage),handoff=amountSchema.parse(work.grant.handoff);
    if(remaining.tokens===0||remaining.activeMs===0||remaining.attempts===0||remaining.sessions===0){mine.skipped.set(work.workItemId,"grant-exhausted");continue;}
    // A released allowance must fit the group's own non-token limits; that shortfall is the group's (spec D4 names it).
    if((work as {fundingReleased?:boolean}).fundingReleased){
-    const shortDims=(["activeMs","attempts","sessions"] as const).filter(k=>group.used[k]+group.reserved[k]+remaining[k]+handoff[k]>limit[k]);
-    for(const k of ["activeMs","attempts","sessions"] as const)if(limit[k]!==null)mine.requiredLimit[k]=Math.max(mine.requiredLimit[k]!,group.used[k]+group.reserved[k]+remaining[k]+handoff[k]);
+    const renewedWork = groupWorkCommitment(remaining, 0, lineage.resumesAttemptOf !== undefined);
+    const shortDims=(["activeMs","attempts","sessions"] as const).filter(k=>group.used[k]+group.reserved[k]+renewedWork[k]+handoff[k]>limit[k]);
+    for(const k of ["activeMs","attempts","sessions"] as const)if(limit[k]!==null)mine.requiredLimit[k]=Math.max(mine.requiredLimit[k]!,group.used[k]+group.reserved[k]+renewedWork[k]+handoff[k]);
     if(shortDims.length>0){mine.refused.set(work.workItemId,{allowance:null,workItemId:work.workItemId,reason:"group-budget-unavailable",dimensions:shortDims});continue;}
    }
-   const minimum=fixed?remaining.tokens!:continuesCeilingStop(store,id,work)?Math.min(CONTINUATION_MIN_TOKENS,remaining.tokens??CONTINUATION_MIN_TOKENS):1;
+   const minimum=fixed?remaining.tokens!:lineage.groupCeiling?Math.min(CONTINUATION_MIN_TOKENS,remaining.tokens??CONTINUATION_MIN_TOKENS):1;
    // Historical confirmed Web allocations already hold their whole grant in the group reserve.
    // Credit only that group's existing allocation; global/project caps still need the full fixed minimum.
    const groupCredit=(b:Binder)=>fixed&&"planHash" in group&&b.cause==="group"?handoff.tokens+minimum:0;
@@ -214,7 +273,7 @@ export function jointFunding(store:ControlStore,at:number,options:FundedDecision
    const short=applicable.find(b=>b.remaining+groupCredit(b)<handoff.tokens+minimum);
    if(short){if(short.cause!=="group")mine.otherBinder=true;mine.refused.set(work.workItemId,{allowance:null,workItemId:work.workItemId,reason:short.cause==="group"?"group-budget-unavailable":"spend-cap-reached",...(short.cap?{cap:short.cap,minimumTokens:handoff.tokens+minimum}:{})});continue;}
    for(const b of applicable){b.remaining+=groupCredit(b)-handoff.tokens-minimum;if(!fixed)b.candidates++;}
-   ready.push({groupId:id,workId:work.workItemId,minimum,fixed,binders:applicable,allowance:{authoredTokenCeiling:authored.tokens,bindingCauses:[...(authored.tokens===null?[]:["task" as const]),...new Set(applicable.map(b=>b.cause))],inheritedUsage,grant:{work:remaining,handoff}}});
+   ready.push({groupId:id,workId:work.workItemId,minimum,fixed,binders:applicable,allowance:{authoredTokenCeiling:authored.tokens,bindingCauses:[...(authored.tokens===null?[]:["task" as const]),...new Set(applicable.map(b=>b.cause))],inheritedUsage,grant:{work:remaining,handoff},...(fixed ? {} : {runAccounting:{attemptAccounting:PROJECTED_ATTEMPTS, resumesAttemptOf:lineage.resumesAttemptOf}})}});
   }
  }
  for(const demand of ready) {
@@ -346,7 +405,7 @@ function previewSkipReason(store:ControlStore,groupId:string,work:{workItemId:st
  if(work.dependsOn.some((dep)=>!dependencyReady(store,groupId,dep)))return "dependencies-pending";
  if(!["ready","continuing","draft","pending"].includes(work.status))return "not-ready";
  const fixed=!hasOptionalTaskPolicy(store,groupId,work.workItemId),authored=budgetAmountSchema.parse(work.grant.work);
- const observed=inheritedWorkUsage(store,groupId,work.workItemId);
+ const observed=inheritedWorkUsage(store,groupId,work.workItemId,allowanceSourceId(work));
  if(observed===null)return "usage-unknown";
  const remaining=fixed?authored:remainingBudget(withTopUp(authored,topUpSum(store,groupId,work.workItemId,null)),observed);
  if(remaining.tokens===0||remaining.activeMs===0||remaining.attempts===0||remaining.sessions===0)return "no-remaining-grant";
@@ -354,8 +413,9 @@ function previewSkipReason(store:ControlStore,groupId:string,work:{workItemId:st
  return "task-budget-unavailable";
 }
 /** Null commitments have their own record; never encode them as a finite sentinel. */
-export function persistFundedAllowance(store:ControlStore,runId:string,groupId:string,workId:string,allowance:FundedAllowance):void {
- store.db.prepare("INSERT INTO funded_allowances VALUES (?,?,?,?)").run(runId,groupId,workId,JSON.stringify(allowance));
+export function persistFundedAllowance(store:ControlStore,runId:string,groupId:string,workId:string,allowance:ClaimAllowance):void {
+ const { runAccounting: _accounting, ...policy } = allowance;
+ store.db.prepare("INSERT INTO funded_allowances VALUES (?,?,?,?)").run(runId,groupId,workId,JSON.stringify(policy));
 }
 
 /**
@@ -363,7 +423,7 @@ export function persistFundedAllowance(store:ControlStore,runId:string,groupId:s
  * (rowid order) when the caller already holds them (the group view's read snapshot), so a view of N runs does no per-run
  * work_items or runs read; absent, they are read here. Same checks either way.
  */
-export function readFundedAllowance(store:ControlStore,run:{runId:string;groupId:string;workItemId:string;grant:unknown;tokenPolicy?:unknown;savedRecovery?:unknown;mode?:unknown;recoveryOf?:unknown;generation?:number;configHash?:string;commandId?:string;ownerToken?:string},preRead?:{work:{taskId:string|null;grant:{work:unknown}};earlierRuns:readonly unknown[]}):FundedAllowance|null {
+export function readFundedAllowance(store:ControlStore,run:{runId:string;groupId:string;workItemId:string;grant:unknown;tokenPolicy?:unknown;savedRecovery?:unknown;mode?:unknown;recoveryOf?:unknown;generation?:number;configHash?:string;commandId?:string;ownerToken?:string} & RunAttemptAccounting,preRead?:{work:{taskId:string|null;grant:{work:unknown}};earlierRuns:readonly unknown[]}):FundedAllowance|null {
  if(run.savedRecovery!==undefined){
   const record=savedRecoverySchema.parse(run.savedRecovery),admission=savedResultAdmissionSchema.parse(JSON.parse(settlementArtifact(store,record.admission).toString())),funding=record.funding;
   const policy=recoveryPolicyAuthoritySchema.parse(JSON.parse(settlementArtifact(store,funding.historicalPolicy.authority).toString()));
@@ -393,9 +453,16 @@ export function readFundedAllowance(store:ControlStore,run:{runId:string;groupId
   const source=previous as {unknown:{work:boolean;handoff:boolean};cumulative:{work:Amount};usageSettlement?:unknown};if(source.unknown.work||source.unknown.handoff)throw new ControlError("recovery-blocked","funded-unknown-lineage");
   inherited=add(inherited,amountSchema.parse(lineageWorkUsage(source)));
  }
- // #478 goal 2: the claim counted a resumed attempt once (inheritedWorkUsage); this run's own mark included.
- const resumed=resumedAttempts([...earlier,run]);
- if(resumed>0)inherited={...inherited,attempts:inherited.attempts-resumed};
+ if (run.attemptAccounting === PROJECTED_ATTEMPTS) {
+  const { usage, latest } = actualLineage(earlier as LineageRun[], inherited);
+  const predecessor = projectedPredecessor(run);
+  if (predecessor !== null && (latest === null || latest.runId !== predecessor || latest.groupId !== run.groupId
+    || latest.workItemId !== run.workItemId || !isOverlapSource(latest) || usage.attempts === 0))
+   throw new ControlError("recovery-blocked", "funded-resume-attempt-predecessor");
+  inherited = providerInheritance(usage, predecessor !== null);
+ } else {
+  inherited = { ...inherited, attempts: inherited.attempts - legacyResumedAttempts([...earlier, run]) };
+ }
  if(!canonicalBytes(inherited).equals(canonicalBytes(parsed.data.inheritedUsage)))throw new ControlError("recovery-blocked","funded-lineage");
  const remaining=remainingBudget(authored,inherited),actual=parsed.data.grant.work;
  // Tester #307 (follow-up J): an expectation-model group's task run has no work-token grant whatever its authored ceiling --

@@ -10,14 +10,14 @@ import {createStartingRun,readFrozenSnapshot,probeBlocksDispatch} from './webDis
 import {readStopIntent,readRunBody,saveRunBody,commandSuccess,ADOPTABLE_STATES} from './stopIntent.js';
 import {latestRequestForRun} from './handoffRequest.js';
 import {hasValidUsageSettlement,lineageWorkUsage,settlementProof,settlementArtifact,settlementSame} from './usageSettlement.js';
-import {hasOptionalTaskPolicy,decideFundedAllowance,readFundedAllowance} from './fundedAllowance.js';
+import {fundedUsageAfterRun,hasOptionalTaskPolicy,decideFundedAllowance,readFundedAllowance} from './fundedAllowance.js';
 import {validTerminalClosure} from './terminalRunClosure.js';
 import {finiteCommitment} from './tokenPolicy.js';
 import {appendTopUp,topUpSum,withTopUp} from './workTopUp.js';
 import {authorizeWorkTopUp} from './authorizeWorkTopUp.js';
 import {commandPrincipalFor} from './commandClient.js';
 import {recordActivity} from './activity.js';
-import {groupUsageUnknown,add,releaseCommitment,reserveCommitment,setAllocationStates} from './budget.js';
+import {groupUsageUnknown,add,releaseCommitment,reserveCommitment,runGroupCommitment,setAllocationStates} from './budget.js';
 import {zero,dimensions} from './commands.js';
 import {claimCapBlocking} from './spendCaps.js';
 import {frozenWorkAgent} from './agentFreeze.js';
@@ -154,7 +154,7 @@ export async function applyVerifySavedResult(deps:StopDeps,command:VerifySavedRe
    // Rehash the entire source closure in the authoritative transaction after the asynchronous probe.
    recoveryClosure(deps.store,[source.source]);
    // Lineage inherits observed usage only (lineageWorkUsage, ruling 2026-10-13); savedRecoveryAccounting below keeps the raw run accounting.
-   const inheritedBase=add(current.source.tokenPolicy?.inheritedUsage??zero(),lineageWorkUsage(current.run));
+   const inheritedBase=fundedUsageAfterRun(current.source.tokenPolicy?.inheritedUsage??zero(),current.run);
    let inherited=inheritedBase;
    if(current.predecessor){if(!settlementSame(current.predecessor.recoveryOf,of))throw new ControlError('saved-result-source-stale');inherited=add(current.predecessor.funding.inheritedUsage,lineageWorkUsage(current.current));}
    const originalAccounting=savedRecoveryAccounting(deps.store,current.run);
@@ -166,7 +166,7 @@ export async function applyVerifySavedResult(deps:StopDeps,command:VerifySavedRe
    const personAuthority=incoming===null?false:authorizeWorkTopUp(deps.store,current.run.groupId,command.commandId,incoming,'saved-result-top-up');
    const old=current.current;
    if(Number(deps.store.db.prepare('SELECT active FROM runs WHERE id=?').get(old.runId)?.active)===1){
-    saveRunBody(deps.store,{...old,state:'settled-failed',recoverable:false},false);releaseCommitment(deps.store,old.groupId,add(finiteCommitment(old.remaining.work),old.remaining.handoff));
+    saveRunBody(deps.store,{...old,state:'settled-failed',recoverable:false},false);releaseCommitment(deps.store,old.groupId,runGroupCommitment(old));
    }
    const work={...current.work,status:'ready',fundingReleased:true};saveWork(deps.store,current.run.groupId,work);
    if(incoming!==null)appendTopUp(deps.store,current.run.groupId,work.workItemId,current.run.runId,{amount:incoming,commandId:command.commandId,by:commandPrincipalFor(command.commandId)??command.actorId,personAuthority,at:deps.store.now()});

@@ -8,25 +8,29 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readGroupActivity } from "../../src/control/activity.js";
-import { collectInto, readStartEnvelope, stepC } from "../../src/control/executionDriver.js";
+import { collectInto, readStartEnvelope, replenishStartWakes, stepC } from "../../src/control/executionDriver.js";
 import { archiveAdmission } from "../../src/control/driverCore.js";
 import { commitCandidate, readCommittedCheckpoint } from "../../src/control/checkpoints.js";
 import { archiveRun } from "../../src/control/archive.js";
 import { readFundedAllowance } from "../../src/control/fundedAllowance.js";
 import type { Candidate } from "../../src/control/types.js";
-import { readWork } from "../../src/control/queries.js";
+import { readGroup, readWork, saveGroup } from "../../src/control/queries.js";
 import { persistedRunProblem, readControlGroup, readControlRecovery, readGroupSummary } from "../../src/panel/controlViews.js";
 import { withCommandContext } from "../../src/control/commandClient.js";
 import { budgetStateLines, ceilingStopNext } from "../../src/commands/domains/verbs.js";
-import { readWebGroup } from "../../src/control/webService.js";
-import { deliverScheduledStart } from "../../src/control/webDispatch.js";
+import { readWebGroup, WebControlService } from "../../src/control/webService.js";
+import { recordUsage } from "../../src/control/usage.js";
+import { claimWork, syncWebBudget } from "../../src/control/budget.js";
+import { settle } from "./fixtures/unknownFailure.js";
+import { caps } from "./fixtures/store.js";
+import { deliverScheduledStart, settleProviderAttempt } from "../../src/control/webDispatch.js";
 import type { StartEnvelope } from "../../src/control/executionPort.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 
 type Harness = Awaited<ReturnType<typeof driverHarness>>;
 const M = 1_000_000;
 
-interface Knobs { exhausted: boolean; workTokens: number; cause: "group" | "pause-line" | "task-cap"; nextPhase: "plan" | "execute" | "verify" | null; phase?: "plan" | "execute" | "verify"; at?: "mid-call" | "boundary"; savedStop?: unknown }
+interface Knobs { exhausted: boolean; workTokens: number; cause: "group" | "pause-line" | "task-cap"; nextPhase: "plan" | "execute" | "verify" | null; phase?: "plan" | "execute" | "verify"; at?: "mid-call" | "boundary"; savedStop?: unknown; currentAttempt?: number }
 async function harness(limit: number, knobs: Knobs, extra: Parameters<typeof driverHarness>[1] = {}): Promise<Harness> {
   const stopOf = (envelope: StartEnvelope) => ({ revision: envelope.liveCeiling!.revision, tokens: envelope.liveCeiling!.tokens, cause: knobs.cause, observedTokens: knobs.workTokens, phase: knobs.phase ?? "execute", at: knobs.at ?? "mid-call" });
   const t = await driverHarness([{ taskId: "a" }], {
@@ -34,16 +38,16 @@ async function harness(limit: number, knobs: Knobs, extra: Parameters<typeof dri
     behaviour: () => knobs.exhausted ? "exhausted" : "stoppable",
     workTokens: () => knobs.workTokens,
     liveCeilingStop: (_id: string, envelope: StartEnvelope) => knobs.exhausted && envelope.liveCeiling !== undefined ? stopOf(envelope) : undefined,
-    ceilingContinuation: () => knobs.nextPhase === null ? undefined : { nextPhase: knobs.nextPhase, ...(knobs.savedStop === undefined ? {} : { savedStop: knobs.savedStop }) },
+    ceilingContinuation: () => knobs.nextPhase === null ? undefined : { nextPhase: knobs.nextPhase, currentAttempt: knobs.currentAttempt, ...(knobs.savedStop === undefined ? {} : { savedStop: knobs.savedStop }) },
     stopReason: () => knobs.exhausted ? "live token ceiling reached" : null,
     ...extra,
   });
   setLimit(t, limit);
   return t;
 }
-function setLimit(t: Harness, tokens: number): unknown {
+function setLimit(t: Harness, tokens: number, attempts?: number): unknown {
   const limit = readWebGroup(t.h.store, "g").ledger.groupLimit;
-  return t.service.setLimit(t.h.command("set-limit", { limit: { ...limit, tokens } }));
+  return t.service.setLimit(t.h.command("set-limit", { limit: { ...limit, tokens, attempts: attempts ?? limit.attempts } }));
 }
 const work = (t: Harness) => readWork(t.h.store, "g", "a") as unknown as Record<string, unknown> & { status: string; grant: { work: { attempts: number } } };
 /** The task's authored attempts, set before its first claim (a 1-attempt task, spec §6 criterion 3's Orca half). */
@@ -77,6 +81,220 @@ function expectContinues(t: Harness, second: string, first: string): void {
   expect(persistedRunProblem(t.body(first))).toBeNull();
   expect(persistedRunProblem(t.body(second))).toBeNull();
 }
+
+const authoredCap = (attempts: number): Parameters<typeof driverHarness>[1] => ({
+  beforeConfirm(h) {
+    const service = new WebControlService(h.deps);
+    expect(service.editProposal(h.command("proposal-edit", { baseProposalVersion: 1, operations: [
+      { target: { scope: "task", taskId: "a", allocation: "work", dimension: "attempts" }, value: attempts, provenance: "human" },
+      { target: { scope: "goal-review", dimension: "attempts" }, value: 0, provenance: "human" },
+    ] }))).toMatchObject({ result: expect.anything() });
+  },
+});
+
+function groupAttempts(t: Harness): [number, number] {
+  const group = readGroup(t.h.store, "g");
+  return [group.used.attempts, group.reserved.attempts];
+}
+
+describe("a resumed attempt spends once (#762)", { timeout: 300_000 }, () => {
+  // Raw renewed holds refuse both tight limits. Projecting the raw remainder alone returns a slot too early at count 1.
+  it.each([1, 3])("continues under a %i-attempt group cap and books only new attempts", async (cap) => {
+    const knobs: Knobs = { exhausted: true, workTokens: 2 * M, cause: "group", nextPhase: "execute" };
+    const t = await harness(20 * M, knobs, authoredCap(cap));
+    try {
+      expect(setLimit(t, 20 * M, cap)).toMatchObject({ result: { kind: "limit-set" } });
+      const driver = t.driver();
+      const first = await t.claim();
+      await t.until(driver, () => t.body(first).state === "settled-recoverable", 200);
+      expect(groupAttempts(t)).toEqual([1, 0]);
+      knobs.exhausted = false;
+      const second = await nextRun(t, driver);
+      await prepared(t, driver, second);
+      expectContinues(t, second, first);
+      expect(t.body(second).grant.work.attempts).toBe(cap);
+      expect(groupAttempts(t)).toEqual(cap === 1 ? [1, 0] : [1, 2]);
+      const expected = cap === 1 ? [[1, 0], [1, 0]] : [[1, 2], [1, 2], [2, 1], [3, 0]];
+      for (const [attempts, balance] of expected.entries()) {
+        const event = { runId: second, generation: 1, eventSeq: attempts + 1, bucket: "work" as const,
+          cumulative: { tokens: 0, activeMs: 0, attempts, sessions: attempts > 0 ? 1 : 0 },
+          source: { artifactId: `usage-${second}-${attempts}`, hash: "a".repeat(64) } };
+        expect(recordUsage(t.h.store, event).applied).toBe(true);
+        expect(groupAttempts(t)).toEqual(balance);
+        expect(t.body(second).remaining.work.attempts).toBe(cap - attempts);
+        expect(recordUsage(t.h.store, event).applied).toBe(false);
+        expect(groupAttempts(t)).toEqual(balance);
+      }
+      expect(readGroup(t.h.store, "g").used.sessions).toBe(2);
+      expect(setLimit(t, 21 * M, cap)).toMatchObject({ result: { kind: "limit-set" } });
+      await driver.stop();
+    } finally { await t.h.dispose(); }
+  });
+
+  it("re-arms the same predecessor after proved no-start and returns its unused hold", async () => {
+    const knobs: Knobs = { exhausted: true, workTokens: 2 * M, cause: "group", nextPhase: "execute" };
+    const t = await harness(20 * M, knobs, authoredCap(1));
+    try {
+      expect(setLimit(t, 20 * M, 1)).toMatchObject({ result: { kind: "limit-set" } });
+      const driver = t.driver();
+      const first = await t.claim();
+      await t.until(driver, () => t.body(first).state === "settled-recoverable", 200);
+      knobs.exhausted = false;
+      const second = await nextRun(t, driver);
+      const noStart = { runId: second, phase: "work", firstAttemptProof: "invalid" } as const;
+      const settled = settleProviderAttempt(t.dispatch, noStart);
+      expect(settled.providerCalls).toBe(0);
+      expect(groupAttempts(t)).toEqual([1, 0]);
+      expect(settleProviderAttempt(t.dispatch, noStart).wakeId).toBe(settled.wakeId);
+      expect(groupAttempts(t)).toEqual([1, 0]);
+      expect(setLimit(t, 21 * M, 1)).toMatchObject({ result: { kind: "limit-set" } });
+      const third = await nextRun(t, driver);
+      await prepared(t, driver, third);
+      expectContinues(t, third, first);
+      expect(groupAttempts(t)).toEqual([1, 0]);
+      expect(readGroup(t.h.store, "g").used.sessions).toBe(1);
+      await driver.stop();
+    } finally { await t.h.dispose(); }
+  });
+
+  it("returns only the projected hold after a handoff proves no provider start", async () => {
+    const knobs: Knobs = { exhausted: true, workTokens: 2 * M, cause: "group", nextPhase: "execute" };
+    const t = await harness(20 * M, knobs, authoredCap(3));
+    try {
+      const driver = t.driver();
+      const source = await t.claim();
+      await t.until(driver, () => t.body(source).state === "settled-recoverable", 200);
+      knobs.exhausted = false;
+      const next = await nextRun(t, driver);
+      expect(groupAttempts(t)).toEqual([1, 2]);
+      expect(await t.service.handoffStop(t.h.command("handoff-stop", {}))).not.toHaveProperty("error");
+      await t.until(driver, () => t.body(next).state === "settled-restartable", 200);
+      expect(groupAttempts(t)).toEqual([1, 0]);
+      expect(await t.service.resumeFromHandoff(t.h.command("resume-from-handoff", { selections: [] }))).not.toHaveProperty("error");
+      const third = await nextRun(t, driver);
+      await prepared(t, driver, third);
+      expectContinues(t, third, source);
+      expect(groupAttempts(t)).toEqual([1, 2]);
+    } finally { await t.h.dispose(); }
+  });
+
+  it("follows its frozen predecessor despite a changed task pointer and can stop there again", async () => {
+    const knobs: Knobs = { exhausted: true, workTokens: 2 * M, cause: "group", nextPhase: "execute" };
+    const t = await harness(20 * M, knobs, authoredCap(3));
+    try {
+      const driver = t.driver();
+      const first = await t.claim();
+      await t.until(driver, () => t.body(first).state === "settled-recoverable", 200);
+      const second = await nextRun(t, driver);
+      t.h.store.db.prepare("UPDATE work_items SET body=json_remove(body,'$.allowancePredecessorRunId') WHERE group_id='g' AND id='a'").run();
+      await prepared(t, driver, second);
+      expectContinues(t, second, first);
+      await t.until(driver, () => t.body(second).state === "settled-recoverable", 200);
+      expect(groupAttempts(t)).toEqual([1, 0]);
+      const third = await nextRun(t, driver);
+      await prepared(t, driver, third);
+      expect(readStartEnvelope(t.h.store, t.body(third)).inputCheckpoint).toMatchObject({ predecessorRunId: second });
+      expect(t.body(third).grant.work.attempts).toBe(3);
+      expect(readFundedAllowance(t.h.store, t.body(third))?.inheritedUsage.attempts).toBe(0);
+      expect(groupAttempts(t)).toEqual([1, 2]);
+    } finally { await t.h.dispose(); }
+  });
+
+  it("books a forced unknown-usage charge in group units and keeps the raw receipt", async () => {
+    const knobs: Knobs = { exhausted: true, workTokens: 2 * M, cause: "group", nextPhase: "execute" };
+    const t = await harness(20 * M, knobs, { ...authoredCap(3), behaviour: () => knobs.exhausted ? "exhausted" : "failed-usage-unknown" });
+    try {
+      const driver = t.driver();
+      const first = await t.claim();
+      await t.until(driver, () => t.body(first).state === "settled-recoverable", 200);
+      knobs.exhausted = false;
+      const second = await nextRun(t, driver);
+      await t.until(driver, () => t.body(second).state === "blocked", 200);
+      expect(t.body(second)).toMatchObject({ unknown: { work: true }, remaining: { work: { attempts: 3 } } });
+      expect(groupAttempts(t)).toEqual([1, 2]);
+      const result = await settle(t, second);
+      expect(result).toMatchObject({ result: { method: "remaining-grant", charged: { work: { attempts: 3 } } } });
+      expect(t.body(second)).toMatchObject({ cumulative: { work: { attempts: 3 } }, remaining: { work: { attempts: 0 } } });
+      expect(groupAttempts(t)).toEqual([3, 0]);
+      expect(setLimit(t, 21 * M)).toMatchObject({ result: { kind: "limit-set" } });
+    } finally { await t.h.dispose(); }
+  });
+
+  it.each(["new-attempt boundary", "zero attempts observed"] as const)("does not credit a %s", async (mode) => {
+    const boundary = mode === "new-attempt boundary";
+    const knobs: Knobs = { exhausted: true, workTokens: 2 * M, cause: "group", nextPhase: boundary ? "plan" : "execute",
+      ...(boundary ? { currentAttempt: 2, phase: "plan", at: "boundary" } : {}) };
+    const t = await harness(20 * M, knobs, { ...authoredCap(3), workAttempts: () => boundary ? 1 : 0 });
+    try {
+      const driver = t.driver();
+      const source = await t.claim();
+      await t.until(driver, () => t.body(source).state === "settled-recoverable", 200);
+      expect(t.body(source).ceilingContinuation.resumesAttempt).toBe(!boundary);
+      knobs.exhausted = false;
+      const next = await nextRun(t, driver);
+      expect(t.body(next)).not.toHaveProperty("resumesAttemptOf");
+      expect(t.body(next).grant.work.attempts).toBe(boundary ? 2 : 3);
+      expect(groupAttempts(t)).toEqual(boundary ? [1, 2] : [0, 3]);
+    } finally { await t.h.dispose(); }
+  });
+
+  it("refuses the projected claim if the predecessor's committed bytes no longer match", async () => {
+    const knobs: Knobs = { exhausted: true, workTokens: 2 * M, cause: "group", nextPhase: "execute" };
+    const t = await harness(20 * M, knobs, authoredCap(3));
+    try {
+      const driver = t.driver();
+      const source = await t.claim();
+      await t.until(driver, () => t.body(source).state === "settled-recoverable", 200);
+      const before = groupAttempts(t);
+      t.h.store.db.prepare("UPDATE checkpoints SET body=body||' ' WHERE id=?").run(t.body(source).checkpointId);
+      replenishStartWakes(t.dispatch);
+      await expect(deliverScheduledStart(t.dispatch, "g")).rejects.toThrow("checkpoint-hash-mismatch");
+      expect(t.h.store.db.prepare("SELECT id FROM runs WHERE group_id='g' AND active=1").all()).toEqual([]);
+      expect(groupAttempts(t)).toEqual(before);
+    } finally { await t.h.dispose(); }
+  });
+
+  it("refuses an overlapping claim through the bridge that cannot bind its start envelope", async () => {
+    const knobs: Knobs = { exhausted: true, workTokens: 2 * M, cause: "group", nextPhase: "execute" };
+    const t = await harness(20 * M, knobs, authoredCap(3));
+    try {
+      const driver = t.driver();
+      const source = await t.claim();
+      await t.until(driver, () => t.body(source).state === "settled-recoverable", 200);
+      const group = readGroup(t.h.store, "g"), target = readWork(t.h.store, "g", "a");
+      expect(() => claimWork(t.h.store, { groupId: "g", workItemId: "a", graphVersion: group.graphVersion, targetVersion: target.targetVersion,
+        expectedRevision: group.revision, commandId: "bridge-claim", by: "service", capabilities: caps })).toThrow("resume-attempt-requires-web-dispatch");
+      expect(groupAttempts(t)).toEqual([1, 0]);
+    } finally { await t.h.dispose(); }
+  });
+
+  it("uses the raw hold and original allowance digest for an older resumed run", async () => {
+    const knobs: Knobs = { exhausted: true, workTokens: 2 * M, cause: "group", nextPhase: "execute" };
+    const t = await harness(20 * M, knobs, authoredCap(3));
+    try {
+      const driver = t.driver();
+      const first = await t.claim();
+      await t.until(driver, () => t.body(first).state === "settled-recoverable", 200);
+      const second = await nextRun(t, driver);
+      // Restore the older persisted form: only its reservation and discriminator differed.
+      const run = t.body(second);
+      const oldAllowance = readFundedAllowance(t.h.store, run);
+      if (run.attemptAccounting !== undefined) t.h.store.transaction(() => {
+        t.h.store.db.prepare("UPDATE runs SET body=json_remove(body,'$.attemptAccounting') WHERE id=?").run(second);
+        const group = readGroup(t.h.store, "g");
+        group.reserved.attempts += 1;
+        syncWebBudget(t.h.store, group, null);
+        saveGroup(t.h.store, group);
+      });
+      expect(readFundedAllowance(t.h.store, t.body(second))).toEqual(oldAllowance);
+      expect(groupAttempts(t)).toEqual([1, 3]);
+      expect(setLimit(t, 21 * M)).toMatchObject({ result: { kind: "limit-set" } });
+      settleProviderAttempt(t.dispatch, { runId: second, phase: "work", firstAttemptProof: "invalid" });
+      expect(groupAttempts(t)).toEqual([1, 0]);
+    } finally { await t.h.dispose(); }
+  });
+
+});
 
 describe("a resumable live-ceiling stop keeps its paid work (#478 §5.2)", { timeout: 300_000 }, () => {
   // mutation: drop `ceilingContinuation=mark` in settleCeilingStop's onSettled -> no mark, no resumesAttemptOf, red

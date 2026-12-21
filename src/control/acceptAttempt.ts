@@ -1,6 +1,6 @@
 import { readConfirmedTaskExecution } from "./executionSnapshot.js";
 import { readArtifact } from "./archive.js";
-import { add, readGroupBody, releaseCommitment, setAllocationStates } from "./budget.js";
+import { readGroupBody, releaseCommitment, runGroupCommitment, setAllocationStates } from "./budget.js";
 import { snapshotSchema, verifySnapshot } from "./snapshot.js";
 import { snapshotVersionOf, verifySnapshotInRepository } from "./snapshotV2.js";
 import { applyWebCommand } from "./commandLedger.js";
@@ -11,7 +11,6 @@ import { isMultiGroup } from "./multiGroup.js";
 import { ControlError } from "./errors.js";
 import { groupHasReconcilingRun, readWork, saveWork } from "./queries.js";
 import { commandSuccess, groupCommandTarget, readRunBody, readStopIntent, saveRunBody, type RunBody } from "./stopIntent.js";
-import { finiteCommitment } from "./tokenPolicy.js";
 import { refuseFlowChild } from "../flow/groups.js";
 import type { AdmissionGate } from "./admissionGate.js";
 import type { CheckFailure } from "./checkCommand.js";
@@ -184,7 +183,7 @@ export function applyAcceptAttempt(deps: AcceptAttemptDeps, command: AcceptAttem
           // settled still holds its remainder, so release it as close-run would; a ceiling settle
           // already released its own.
           if (eBlock) {
-            if (run.remaining !== undefined) releaseCommitment(store, groupId, add(finiteCommitment(run.remaining.work as never), run.remaining.handoff as never));
+            if (run.remaining !== undefined) releaseCommitment(store, groupId, runGroupCommitment(run));
             setAllocationStates(store, groupId, run.workItemId, "terminal");
           }
           if (work.status !== "blocked") { work.status = "blocked"; saveWork(store, groupId, work as never); }
