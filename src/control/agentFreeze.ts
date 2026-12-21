@@ -1,12 +1,13 @@
 import { readAgentPreferences } from "./agentPreferences.js";
 import { descriptorProvenance, frozenSlotOf, resolveSelection, selectionsHashV2, slotLayers, type AgentResolution, type FrozenSlot, type GroupAgentOverrides, type PanelPartialSelection, type PartialSelection, type ProvenanceSource } from "./agentSelection.js";
 import { canonicalBytes } from "./canonicalJson.js";
-import { peerCode } from "./ccloopPort.js";
+import { peerCode, peerFailure } from "./ccloopPort.js";
 import { ControlError, nonDurableControlErrorClassifications } from "./errors.js";
 import { catalogMissOf, catalogMissReason } from "./estimatorCompatibility.js";
 import type { ExecutionPort } from "./executionPort.js";
 import { readArchivedPlan, readBudgetProposal } from "./queries.js";
 import type { ControlStore } from "./store.js";
+import { readSystemDebugMark } from "./systemDebugMark.js";
 import { frozenTaskAgentSchema, groupAgentOverridesSchema, panelPartialSelectionSchema } from "./webProtocol.js";
 
 /**
@@ -26,6 +27,8 @@ export interface SlotResolution {
    * a confirm rethrows it so the command is retried rather than bound to a resolution it could not complete.
    */
   outcome: { kind: "resolved"; frozen: FrozenSlot } | { kind: "rejected"; code: string } | { kind: "unavailable"; code: string };
+  /** The peer's original named refusal, retained for the automated review's status. */
+  refusalDetail?: string;
   /** Issue #209: a resolved slot whose model the read catalog does not list; the confirm still proceeds. */
   warning?: string;
 }
@@ -64,10 +67,12 @@ export function groupSelectionPartials(store: ControlStore, groupId: string, ope
   proposalVersion: number; groupOverrides: GroupAgentOverrides; taskOverrides: Record<string, PanelPartialSelection | null>;
   planLayers: GroupSelectionResolution["planLayers"]; slots: SlotPartial[];
 } {
-  const prefs = readAgentPreferences(store, operatorId).preferences;
   const row = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
   if (!row) throw new ControlError("group-not-found");
-  const groupOverrides = readGroupAgentOverrides(JSON.parse(String(row.body)));
+  const group = JSON.parse(String(row.body));
+  const review = readSystemDebugMark(group)?.review?.admission;
+  const prefs = review === undefined ? readAgentPreferences(store, operatorId).preferences : { perAgent: {} };
+  const groupOverrides = readGroupAgentOverrides(group);
   const plan = readArchivedPlan(store, groupId).plan;
   const proposalVersion = readBudgetProposal(store, groupId).proposalVersion;
   const attempt = (resolve: () => Resolved): { resolved: Resolved } | { code: "agent-unselected" } => {
@@ -80,6 +85,9 @@ export function groupSelectionPartials(store: ControlStore, groupId: string, ope
   const taskOverrides: Record<string, PanelPartialSelection | null> = {};
   // Ruling review R7: the plan's layers are read from the archived plan every time, never copied into the group.
   const planGroup = { ...(plan.agent ? { worker: plan.agent } : {}), ...(plan.reconcileAgent ? { reconcile: plan.reconcileAgent } : {}) };
+  const reviewSlot = review === undefined ? null : attempt(() => resolveSelection(
+    [{ name: "group-plan", partial: review.choice?.partial ?? {} }], {},
+  ));
   const planTasks: Record<string, PartialSelection | null> = {};
   const slots: SlotPartial[] = [];
   for (const task of plan.tasks) {
@@ -93,10 +101,10 @@ export function groupSelectionPartials(store: ControlStore, groupId: string, ope
     planTasks[task.taskId] = task.agent ?? null;
     const plan = { group: planGroup.worker, task: task.agent };
     slots.push({ key: taskSlotKey(task.taskId), slot: "worker", taskId: task.taskId,
-      ...attempt(() => resolveSelection(slotLayers("worker", prefs, groupOverrides, partial ?? undefined, plan), prefs.perAgent)) });
+      ...(reviewSlot ?? attempt(() => resolveSelection(slotLayers("worker", prefs, groupOverrides, partial ?? undefined, plan), prefs.perAgent))) });
   }
   slots.push({ key: RECONCILE_SLOT_KEY, slot: "reconcile", taskId: null,
-    ...attempt(() => resolveSelection(slotLayers("reconcile", prefs, groupOverrides, undefined, { group: planGroup.worker, reconcile: planGroup.reconcile }), prefs.perAgent)) });
+    ...(reviewSlot ?? attempt(() => resolveSelection(slotLayers("reconcile", prefs, groupOverrides, undefined, { group: planGroup.worker, reconcile: planGroup.reconcile }), prefs.perAgent))) });
   slots.sort((left, right) => (left.key < right.key ? -1 : left.key > right.key ? 1 : 0));
   return { proposalVersion, groupOverrides, taskOverrides, planLayers: { group: planGroup, tasks: planTasks }, slots };
 }
@@ -140,10 +148,13 @@ export async function resolveGroupSelections(
       if (error.code === "control-port-unconfigured") throw error;
       if ((nonDurableControlErrorClassifications as Record<string, string>)[error.code] === "transient") {
         if (mode === "confirm") throw error;
-        slots.push({ ...identity, outcome: { kind: "unavailable", code: peerCode(error) } });
+        const detail = peerFailure(error)?.detail ?? error.detail;
+        slots.push({ ...identity, outcome: { kind: "unavailable", code: peerCode(error) },
+          ...(detail === undefined ? {} : { refusalDetail: detail }) });
         continue;
       }
-      slots.push({ ...identity, outcome: { kind: "rejected", code: error.code } });
+      slots.push({ ...identity, outcome: { kind: "rejected", code: error.code },
+        ...(error.detail === undefined ? {} : { refusalDetail: error.detail }) });
     }
   }
   const frozen: Record<string, FrozenSlot> = {};

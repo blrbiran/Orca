@@ -236,7 +236,7 @@ function groupSteps(store: ControlStore, source: Source, add: Add, confirmDefaul
     // step, so the plain budget row below is not said beside it.
     const confirmCode = confirmDefaults === undefined ? null : awaitingPersonConfirm(store, body as Record<string, unknown>, confirmDefaults);
     if (confirmCode !== null) add("confirm-review", groupId, repoId, confirmCode, groupDestination("preparation"), `confirm:${proposal?.proposalVersion ?? ""}`);
-    if (proposal?.state === "editable" && confirmCode === null) {
+    if (proposal?.state === "editable" && confirmCode === null && summary.systemDebug === undefined) {
       // §9.2 (M-3): a fired group's waiting fire names why it waits; the step stays the budget review at the budget region.
       const scheduled = scheduledWaitingReason(store, groupId, body);
       add("budget-review", groupId, repoId, scheduled ?? "proposal-editable", groupDestination("preparation"), `proposal:${proposal.proposalVersion}`, null, null, integration !== null);

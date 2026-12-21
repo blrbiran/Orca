@@ -53,6 +53,28 @@ it("every region of an archived group remains read-only with unarchive available
  }
  expect(screen.getByRole("button",{name:"Unarchive"})).toBeTruthy();
 });
+it("an editable system draft has no manual confirmation controls", () => {
+ const value = view([]);
+ value.summary.state = "draft";
+ value.proposal.state = "editable";
+ const app = mount(value);
+ expect(screen.queryAllByRole("button", { name: /^Confirm/ })).toHaveLength(2);
+ app.rerender(<ControlGroupView view={{ ...value, summary: { ...value.summary,
+   systemDebug: { source: { kind: "criteria-review", groupId: "source", taskId: "a", runId: "r" }, stackOn: null, settled: null },
+ } }} config={config} uncertain={[]} drafts={{}} onDraft={vi.fn()} onCommand={vi.fn()} />);
+ expect(screen.queryAllByRole("button", { name: /^Confirm/ })).toHaveLength(0);
+});
+it("a refused model review shows its recorded reason in the group", () => {
+ const value = view([]);
+ value.summary.state = "done";
+ value.summary.storedState = "draft";
+ value.summary.systemDebug = { source: { kind: "model-review", repoId: "orca", target: "main", from: "1".repeat(40), to: "2".repeat(40), runSeq: 1 },
+   stackOn: null, settled: { state: "errored", at: 1, detail: "confirm-refused:task:debug:agent-installation-missing" } };
+ mount(value);
+ expect(screen.getByText("confirm-refused:task:debug:agent-installation-missing")).toBeTruthy();
+ expect(screen.queryByRole("button", { name: "Close group" })).toBeNull();
+ expect(screen.getByRole("button", { name: "Archive group" })).toBeTruthy();
+});
 it("member preparation preserves the owner-only limit restriction", () => {
  render(<AccountContext.Provider value={{user:{id:"m",name:"Member",roles:["member"],mustChangePassword:false},expiresAt:0,sessionDays:1}}><ControlGroupView view={view([])} config={config} uncertain={[]} drafts={{}} onDraft={vi.fn()} onCommand={vi.fn()} /></AccountContext.Provider>);
  select("Preparation"); expect(screen.queryByRole("button",{name:"Set limit"})).toBeNull();expect(screen.getByText("Only an owner can change the group limit.")).toBeTruthy();

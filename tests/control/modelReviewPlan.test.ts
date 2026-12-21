@@ -28,8 +28,8 @@ const input = (over: Partial<ModelReviewPlanInput> = {}): ModelReviewPlanInput =
 
 describe("the model-review plan", () => {
   it("writes only the findings file and its decision ledger, under the union denylist, held to the validator", () => {
-    const plan = buildModelReviewPlanSource(input(), "/repo", { agent: "codex" });
-    expect(canonicalBytes(buildModelReviewPlanSource(input(), "/repo", { agent: "codex" }))).toEqual(canonicalBytes(plan));
+    const plan = buildModelReviewPlanSource(input(), "/repo");
+    expect(canonicalBytes(buildModelReviewPlanSource(input(), "/repo"))).toEqual(canonicalBytes(plan));
     expect(plan.tasks).toHaveLength(1);
     const contract = taskContractSchema.parse(plan.tasks[0]!.originalContract);
     expect(contract.context.targetPaths).toEqual([FINDINGS_PATH, ".decisions/**"]);
@@ -39,7 +39,7 @@ describe("the model-review plan", () => {
     expect(contract.executionPolicy.tokenBudget).toBe(1_000_000);
     expect(contract.objective.goal).toContain(`- the range ${FROM}..${TO} on main`);
     expect(contract.objective.goal).toContain("/runs/review-input");
-    expect(plan.agent).toEqual({ agent: "codex" });
+    expect(plan.agent).toBeUndefined();
     expect(FINDINGS_PATH).toBe(".orca-review/findings.json");
   });
 

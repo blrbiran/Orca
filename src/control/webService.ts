@@ -15,10 +15,10 @@ import { applyUsagePauseDecide, ceilingStopWait, reconcileParkedWork, type Usage
 import { hasTokenPolicy, enableOptionalTokenPolicy } from "./fundedAllowance.js";
 import { budgetAmountSchema, safeInteger } from "./schema.js";
 import { z } from "zod";
-import { applyWebCommand, lookupWebCommandReplay, preflightWebCommand, type WebCommandContext } from "./commandLedger.js";
+import { applyWebCommand, lookupCommandResult, lookupWebCommandReplay, preflightWebCommand, type WebCommandContext } from "./commandLedger.js";
 import { canonicalBytes, sha256Canonical } from "./canonicalJson.js";
 import { dimensions, zero } from "./commands.js";
-import { ControlError, type KnownControlErrorCode } from "./errors.js";
+import { ControlError, nonDurableControlErrorClassifications, type KnownControlErrorCode, type NonDurableControlErrorCode } from "./errors.js";
 import { GOAL_REVIEW, TASK_HANDOFF, TASK_WORK, residual, sumAmounts, singleCallOutputBound } from "./estimator.js";
 import { deriveContract, offPlanEntryOf, prepareExecutionSnapshot, readConfirmedTaskExecution, replaceTaskInSnapshot } from "./executionSnapshot.js";
 import { ownWritesDenied } from "./parallelClaims.js";
@@ -71,7 +71,8 @@ import { refuseUnnamedDebugChecks } from "./debugChecks.js";
 import { readCorrectionList, type CorrectionListItemV1 } from "./correctionState.js";
 import { applyCorrectionDebugOpen, archiveUnstartedDebugGroups, debugGroupIdFor, type CorrectionDebugOpenCommand } from "./debugGroup.js";
 import { DEBUG_SETTLE_FAILED, stuckDebugRun, writeSystemDebugSettled } from "./systemDebug.js";
-import { CRITERIA_REVIEW_BUDGET_EXHAUSTED, readSystemDebugMark, type SystemDebugMark, type SystemDebugSource } from "./systemDebugMark.js";
+import { CRITERIA_REVIEW_BUDGET_EXHAUSTED, modelReviewAdmissionExpired, readSystemDebugMark, refuseModelReviewDelivery, type ModelReviewAdmission, type SystemDebugMark, type SystemDebugSource } from "./systemDebugMark.js";
+import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { ladderDecisionOf, type LadderSkip } from "./ladderSkip.js";
 import { claimQuotaProbeInTransaction, probeStateOf, quotaProbeWorkItemId } from "./quotaProbeCall.js";
 import { allTasksDone, anyTaskFailed, applySystemDebugOpen, terminallyFailedRun, quotaProbeCandidates, ladderCandidates, ladderLevelOneCommandId, ladderFacts, quotaWaitCandidates, failoverCandidates, failoverCommandId, isFailoverGroup, SWITCHABLE_AGENT_SOURCES, settleSystemDebug, systemDebugGroupId, systemDebugGroups, type SystemDebugOpenCommand, isGroupSource, workerLostCandidates, parallelClaimCandidates, workerLostCommandId, WORKER_LOST_RESTARTS, criteriaReviewBudgetExhausted } from "./systemDebug.js";
@@ -83,7 +84,7 @@ import { parentGroupTerminal } from "./criteriaReviewLifecycle.js";
 import { flagDecision, ratifyFlag, readFlaggedDecision } from "./flaggedDecisions.js";
 import { join as joinPath } from "node:path";
 import { authoredAllocationTokens, decideFundedAllowance } from "./fundedAllowance.js";
-import { failedRunDetail, groupWorkerAgent, MODEL_REVIEW_ADMIT_MS, newestConfirmedGroup, rangeDenylist, reviewAgentOf, reviewInputsOf, reviewPathDenied, type ReviewRunFacts } from "./modelReview/run.js";
+import { failedRunDetail, groupWorkerAgent, modelReviewAdmission, newestConfirmedGroup, rangeDenylist, reviewAgentOf, reviewInputsOf, reviewPathDenied, type ReviewRunFacts } from "./modelReview/run.js";
 import { writeReviewInputs } from "./modelReview/inputs.js";
 import { FINDINGS_PATH, validatorCommand } from "./modelReview/plan.js";
 import { parseFindings, validateFindings, type Finding } from "./modelReview/findings.js";
@@ -102,8 +103,8 @@ import type { CheckKind } from "./checks/settingsSchema.js";
 import { readUsageCalendar } from "./usageCalendar.js";
 import { effectiveChecks } from "./checks/settings.js";
 import { applySetFlowLocks, applySetFlowSettings, type FlowSettingsCommand } from "../flow/settingsCommands.js";
-import { readCheckState, type CheckState } from "./checks/state.js";
-import { evaluateTrigger } from "./checks/trigger.js";
+import { readCheckState, writeCheckState, type CheckState } from "./checks/state.js";
+import { evaluateTrigger, hasElapsedTrigger } from "./checks/trigger.js";
 import { gitChild } from "./integrationGit.js";
 import { applyCorrectionClose, applyCorrectionRecord, applyCorrectionWithdraw, type CorrectionCloseCommand, type CorrectionRecordCommand, type CorrectionWithdrawCommand } from "./correctionCommands.js";
 import { recordActivity } from "./activity.js";
@@ -1143,7 +1144,8 @@ export class WebControlService {
     const end = (detail: string): "settled" => { this.endModelReview(groupId, source, { state: "errored", at: this.store.now(), detail }); return "settled"; };
     if (isGroupArchived(this.store, groupId)) return end("archived");
     const orchestration = readGroupOrchestration(this.store, groupId);
-    if ((orchestration?.startedRevision ?? null) === null && mark.openedAt !== undefined && this.store.now() - mark.openedAt >= MODEL_REVIEW_ADMIT_MS) {
+    if ((orchestration?.startedRevision ?? null) === null && modelReviewAdmissionExpired(mark, this.store.now())
+      && this.store.db.prepare("SELECT 1 FROM runs WHERE group_id=? LIMIT 1").get(groupId) === undefined) {
       const revision = Number(this.store.db.prepare("SELECT revision FROM groups WHERE id=?").get(groupId)?.revision ?? 0);
       // A refused archive (something in motion) leaves the group live: not ended, retried on a later pass under a new
       // command id (a refusal is booked under its id and would only replay).
@@ -1152,12 +1154,7 @@ export class WebControlService {
     }
     const stop = groupStopState(this.store, groupId);
     if (stop === "handoff-complete" || stop === "handoff-partial") return end("stopped");
-    if (group.status === "draft") {
-      const profileGroup = newestConfirmedGroup(this.store, source.repoId);
-      if (profileGroup === null) return end("no-profiles");
-      const refused = await this.autoConfirmSystemDebug(groupId, profileGroup);
-      return refused === null ? "confirmed" : end(`confirm-refused:${refused}`);
-    }
+    if (group.status === "draft") return this.confirmModelReview(groupId, source, mark.review?.admission);
     const row = this.store.db.prepare("SELECT id, body FROM runs WHERE group_id=? ORDER BY rowid DESC LIMIT 1").get(groupId);
     if (row === undefined) {
       // §6.1: a claim refused for lack of grant or limit before any run is the budget's end; any other refusal is its own.
@@ -1188,6 +1185,69 @@ export class WebControlService {
     }
     if (run.state !== "settled" || !allTasksDone(this.store, groupId)) return null;
     return this.completeModelReview(groupId, source, mark, run.runId, facts);
+  }
+  private async confirmModelReview(groupId: string, source: Extract<SystemDebugMark["source"], { kind: "model-review" }>, admission: ModelReviewAdmission | undefined): Promise<"confirmed" | "settled" | null> {
+    const revision = Number(this.store.db.prepare("SELECT revision FROM groups WHERE id=?").get(groupId)?.revision ?? 0);
+    const record = (state: "waiting" | "refused" | "fallback", reason: string): "settled" | null => {
+      const detail = `confirm-${state === "waiting" ? "unavailable" : "refused"}:${reason}`.slice(0, 500);
+      return this.store.transaction(() => {
+        const row = this.store.db.prepare("SELECT revision, body FROM groups WHERE id=?").get(groupId);
+        if (row === undefined || Number(row.revision) !== revision) return null;
+        const group = JSON.parse(String(row.body));
+        const mark = readSystemDebugMark(group);
+        if (group.status !== "draft" || mark?.settled !== null || !same(mark.review?.admission ?? null, admission ?? null)) return null;
+        const check = this.runningModelReview(groupId, source);
+        if (check === null) return null;
+        if (state === "refused") {
+          const at = this.store.now();
+          if (!writeSystemDebugSettled(this.store, groupId, "errored", detail)) return null;
+          applyCheckEnded(this.store, source.repoId, "model-review", source.target, { state: "errored", at, detail, reviewGroupId: groupId });
+          return "settled";
+        }
+        // Only a named refusal of the inherited reconcile selection can switch the bound choice.
+        if (state === "fallback" && mark.review?.admission?.workerFallback !== undefined) {
+          const { workerFallback, ...binding } = mark.review.admission;
+          mark.review.admission = { ...binding, choice: workerFallback, reconcileRefusal: detail };
+          writeGroupBodyInTransaction(this.store, groupId, JSON.stringify({ ...group, systemDebug: mark }));
+        }
+        if (check.last.detail !== detail) writeCheckState(this.store, source.repoId, "model-review", source.target, { ...check, last: { ...check.last, detail } });
+        return null;
+      });
+    };
+    if (admission === undefined) return record("refused", "review-admission-unbound");
+    if (this.runningModelReview(groupId, source) === null) return null;
+    const refusal = ({ code, message }: { code: string; message: string }): "settled" | null => {
+      if (code === "revision-conflict") return null;
+      return record("refused", message === code || message.startsWith(`${code}:`) ? message : `${code}:${message}`);
+    };
+    const { proposalVersion } = readBudgetProposal(this.store, groupId);
+    const commandId = `orca-auto-confirm-v${proposalVersion}-r${revision}-${sha256Canonical(admission).slice(0, 12)}`;
+    const booked = lookupCommandResult(this.store, groupId, commandId)?.body;
+    if (booked !== undefined && "error" in booked) return refusal(booked.error);
+    try {
+      const resolution = await resolveGroupSelections({ store: this.store, port: this.deps.port }, groupId, admission.operatorId ?? ORCHESTRATION_ACTOR, "preview");
+      // Both of this single-task review's slots resolve the same partial. Name the worker the review actually runs.
+      const slot = resolution.slots.find((entry) => entry.outcome.kind !== "resolved" && entry.slot === "worker");
+      if (slot !== undefined && slot.outcome.kind !== "resolved") {
+        const reason = [slot.key, slot.outcome.code, slot.refusalDetail].filter(Boolean).join(":");
+        if (slot.outcome.kind === "unavailable") return record("waiting", reason);
+        const canFallback = admission.choice?.kind === "reconcile" && admission.workerFallback !== undefined
+          && !same(admission.choice.partial, admission.workerFallback.partial)
+          && ["agent-installation-missing", "agent-context-unsupported", "agent-selection-invalid", "agent-version-drift"].includes(slot.outcome.code);
+        return record(canFallback ? "fallback" : "refused", reason);
+      }
+      if (resolution.selectionsHash === null) return record("refused", "agent-unselected");
+      const command = this.systemDebugConfirmCommand(groupId, admission, resolution.selectionsHash, { revision, commandId });
+      const answer = await this.confirmGroup(command, { admission, resolution });
+      return "error" in answer ? refusal(answer.error) : "confirmed";
+    } catch (error) {
+      if (!(error instanceof ControlError)) throw error;
+      return record(nonDurableControlErrorClassifications[error.code as NonDurableControlErrorCode] === "transient" ? "waiting" : "refused", error.message);
+    }
+  }
+  private runningModelReview(groupId: string, source: Extract<SystemDebugMark["source"], { kind: "model-review" }>) {
+    const state = readCheckState(this.store, source.repoId, "model-review", source.target);
+    return state?.last?.state === "running" && state.last.reviewGroupId === groupId && state.runSeq === source.runSeq ? { ...state, last: state.last } : null;
   }
   /** §5.2, §6.1: the review's end on its mark and on the check state, in one transaction. */
   private endModelReview(groupId: string, source: { repoId: string; target: string }, end: CheckEnd, extra: () => void = () => {}): void {
@@ -1265,7 +1325,7 @@ export class WebControlService {
   private async autoConfirmSystemDebug(groupId: string, sourceGroupId: string): Promise<string | null> {
     const source = readBudgetProposal(this.store, sourceGroupId);
     if (source.state !== "confirmed" || source.profiles === null || source.budgetMode === null) return "source-not-confirmed";
-    const proposal = readBudgetProposal(this.store, groupId), plan = readArchivedPlan(this.store, groupId);
+    const proposal = readBudgetProposal(this.store, groupId);
     const commandId = `orca-auto-confirm-v${proposal.proposalVersion}`;
     if (this.store.db.prepare("SELECT 1 FROM commands WHERE group_id=? AND id=?").get(groupId, commandId) !== undefined) return "confirm-already-refused";
     let selectionsHash: string | null;
@@ -1274,20 +1334,27 @@ export class WebControlService {
     try { selectionsHash = (await resolveGroupSelections({ store: this.store, port: this.deps.port }, groupId, selectionOperatorOf(this.store, sourceBody) ?? ORCHESTRATION_ACTOR)).selectionsHash; }
     catch (error) { return describeError(error); }
     if (selectionsHash === null) return "agent-selection-rejected";
-    const row = this.store.db.prepare("SELECT revision, body FROM groups WHERE id=?").get(groupId)!;
-    const integration = readGroupIntegration(JSON.parse(String(row.body)));
-    const { profiles } = source;
-    const answer = await this.confirm({
-      schema: "orca-raw-command-v1", commandId, actorId: ORCHESTRATION_ACTOR, expectedRevision: Number(row.revision), verb: "confirm", target: { kind: "group", groupId },
-      payload: {
-        planHash: plan.planHash, proposalVersion: proposal.proposalVersion, budgetMode: source.budgetMode,
-        profileIds: { estimator: profiles.estimator?.profileId ?? null, worker: profiles.worker.profileId, handoff: profiles.handoff.profileId, goalReview: profiles.goalReview.profileId },
-        profileHashes: { estimator: profiles.estimator?.profileHash ?? null, worker: profiles.worker.profileHash, handoff: profiles.handoff.profileHash, goalReview: profiles.goalReview.profileHash },
-        contextPolicy: source.contextPolicy, selectionsHash, ...(integration === null ? {} : { integrationHash: integration.schemeHash }),
-      },
-    });
+    const answer = await this.confirm(this.systemDebugConfirmCommand(groupId, {
+      profiles: source.profiles, budgetMode: source.budgetMode, contextPolicy: source.contextPolicy,
+    }, selectionsHash));
     const error = (answer as { error?: { code?: unknown } }).error;
     return error === undefined ? null : error.code === "task-run-moved" ? "source-superseded" : String(error.code);
+  }
+  private systemDebugConfirmCommand(groupId: string, binding: Pick<ModelReviewAdmission, "profiles" | "budgetMode" | "contextPolicy">, selectionsHash: string, review?: { revision: number; commandId: string }): ConfirmCommand {
+    const { proposalVersion } = readBudgetProposal(this.store, groupId);
+    const row = this.store.db.prepare("SELECT revision, body FROM groups WHERE id=?").get(groupId)!;
+    const integration = readGroupIntegration(JSON.parse(String(row.body)));
+    const { profiles } = binding;
+    return {
+      schema: "orca-raw-command-v1", commandId: review?.commandId ?? `orca-auto-confirm-v${proposalVersion}`,
+      actorId: ORCHESTRATION_ACTOR, expectedRevision: review?.revision ?? Number(row.revision), verb: "confirm", target: { kind: "group", groupId },
+      payload: {
+        planHash: readArchivedPlan(this.store, groupId).planHash, proposalVersion, budgetMode: binding.budgetMode,
+        profileIds: { estimator: profiles.estimator?.profileId ?? null, worker: profiles.worker.profileId, handoff: profiles.handoff.profileId, goalReview: profiles.goalReview.profileId },
+        profileHashes: { estimator: profiles.estimator?.profileHash ?? null, worker: profiles.worker.profileHash, handoff: profiles.handoff.profileHash, goalReview: profiles.goalReview.profileHash },
+        contextPolicy: binding.contextPolicy, selectionsHash, ...(integration === null ? {} : { integrationHash: integration.schemeHash }),
+      },
+    };
   }
   /**
    * Protect-acceptance-criteria spec §5 (criteriaReview.ts): the judge's verdict. Justified (an empty attempt) or
@@ -1538,6 +1605,12 @@ export class WebControlService {
     const due = await this.dueCheck(repoId, repo, "model-review", target, now, out);
     if (due === null) return;
     const { groups, to } = await cutRange(gitChild, repo, due.range, settings.maxGroupsPerReview.value);
+    // The overlap/count predicates can stay true indefinitely on the same unreviewed range. After an
+    // admission refusal, a new range, a scheduled/manual request or an elapsed-time trigger can try again.
+    const previous = due.state.last;
+    const elapsed = due.state.lastStartAt === null ? null : now - due.state.lastStartAt;
+    if (previous?.state === "errored" && previous.detail?.startsWith("confirm-refused:") && previous.from === due.range.from && previous.to === to
+      && !asked(due.starters) && !hasElapsedTrigger(settings.trigger.value, elapsed)) return;
     const source = { kind: "model-review" as const, repoId, target, from: due.range.from, to, runSeq: due.state.runSeq + 1 };
     const reviewId = systemDebugGroupId(source);
     recordCheckStarted(this.store, repoId, "model-review", target, now, { from: source.from, to, groups }, { reviewGroupId: reviewId }, due.starters);
@@ -1545,6 +1618,7 @@ export class WebControlService {
     try {
       const profileGroup = newestConfirmedGroup(this.store, repoId);
       if (profileGroup === null) { end("no-profiles"); return; }
+      const admission = modelReviewAdmission(this.store, profileGroup);
       const denylist = rangeDenylist(this.store, groups);
       if (reviewPathDenied(denylist)) { end("findings-path-denied"); return; }
       const stats = new Map<string, string>();
@@ -1562,9 +1636,9 @@ export class WebControlService {
         verb: "system-debug-open", target: { kind: "group", groupId: reviewId },
         payload: {
           source, stackOn: null, repoId, facts: [`model review of ${source.from}..${to} on ${target}; inputs: ${dir}`.slice(0, 4096)], checks: [validatorCommand(source.from, to)],
-          review: { inputDir: dir, inputSha256: written.sha256, groups: groups.map((group) => group.groupId), budgetTokens: settings.budgetTokens.value, denylistPaths: denylist },
+          review: { inputDir: dir, inputSha256: written.sha256, groups: groups.map((group) => group.groupId), budgetTokens: settings.budgetTokens.value, denylistPaths: denylist, admission },
         },
-      }, reviewAgentOf(this.store, profileGroup));
+      });
       const error = (answer as { error?: { code?: unknown } }).error;
       if (error !== undefined) { end(`open-refused:${String(error.code)}`); return; }
       out.opened.push(reviewId);
@@ -2261,14 +2335,18 @@ export class WebControlService {
    * transaction, after every existing check, so the precedence of the existing error codes is unchanged.
    */
   async confirm(command: ConfirmCommand): Promise<WebCommandResult> {
+    return this.confirmGroup(command);
+  }
+  private async confirmGroup(command: ConfirmCommand, review?: { admission: ModelReviewAdmission; resolution: GroupSelectionResolution }): Promise<WebCommandResult> {
     const release = this.deps.admissionGate?.enter();
     try {
       const replay = preflightWebCommand<WebCommandResult>(this.store, command); if (replay) return replay.body;
       // #388: a pass-made confirm resolves the slots under the group creator's preferences (the operator whose layer the
       // automatic pass used), so the resolution and the in-transaction layer check share this one value. A person's own
       // confirm keeps its actor.
-      const resolvedFor = command.actorId === ORCHESTRATION_ACTOR ? selectionOperatorOf(this.store, readWebGroup(this.store, groupId(command)) as unknown as Record<string, unknown>) ?? command.actorId : command.actorId;
-      const prepared: GroupSelectionResolution | { failure: unknown } = await resolveGroupSelections({ store: this.store, port: this.deps.port }, groupId(command), resolvedFor, "confirm")
+      const resolvedFor = review !== undefined ? review.admission.operatorId ?? command.actorId
+        : command.actorId === ORCHESTRATION_ACTOR ? selectionOperatorOf(this.store, readWebGroup(this.store, groupId(command))) ?? command.actorId : command.actorId;
+      const prepared: GroupSelectionResolution | { failure: unknown } = review?.resolution ?? await resolveGroupSelections({ store: this.store, port: this.deps.port }, groupId(command), resolvedFor, "confirm")
         .catch((failure: unknown) => ({ failure }));
       let optionalSupported=true,featureError:unknown=null;
       try {
@@ -2280,7 +2358,7 @@ export class WebControlService {
       // Integration spec §3.3: a non-keep scheme's preflight, decided inside the transaction. The group revision the
       // command is checked against there covers any set-group-integration since this read. It stays after the selection
       // resolution, which must start before anything awaits (agentFreeze: a layer change during it is refused).
-      const preflight = await this.integrationPreflight(groupId(command));
+      const preflight = review === undefined ? await this.integrationPreflight(groupId(command)) : null;
       return applyWebCommand<WebCommandResult>(this.store, {
         rawCommand: command, expand: () => ({ ...command, schema: "orca-authority-command-v1" }),
         apply: context => {
@@ -2288,7 +2366,16 @@ export class WebControlService {
           // A draft ladder may be superseded while its agent selections resolve. Recheck in the confirming write,
           // so an obsolete debug group never starts spending after the person's retry.
           const rawGroup = this.store.db.prepare("SELECT body FROM groups WHERE id=?").get(id);
-          const mark = rawGroup === undefined ? null : readSystemDebugMark(JSON.parse(String(rawGroup.body)));
+          const mark = readSystemDebugMark(group);
+          if (mark !== null && group.status === "draft") {
+            if (mark.settled !== null) throw new ControlError("group-closed", "system-debug-settled");
+            if (command.actorId !== ORCHESTRATION_ACTOR || (mark.source.kind === "model-review" && review === undefined))
+              throw new ControlError("group-state-invalid", "system-debug-owned");
+          }
+          const reviewSource = mark?.source.kind === "model-review" ? mark.source : null;
+          const check = reviewSource === null ? null : this.runningModelReview(id, reviewSource);
+          if (review !== undefined && (check === null || !same(mark?.review?.admission ?? null, review.admission)))
+            throw new ControlError("group-state-invalid", "review-admission-moved");
           if (mark?.source.kind === "ladder" && mark.settled === null
             && terminallyFailedRun(this.store, mark.source.groupId, mark.source.taskId!)?.runId !== mark.source.runId)
             throw new ControlError("task-run-moved", "ladder-source-superseded");
@@ -2373,6 +2460,7 @@ export class WebControlService {
           // Integration spec §3.2 (ruling R2): a non-keep scheme is approved by the hash of the scheme the owner saw; a keep
           // group carries none. Then the preflight's finding refuses by name.
           const integration = readGroupIntegration(group);
+          refuseModelReviewDelivery(mark, integration?.scheme.delivery ?? "keep");
           if (integration === null ? payload.integrationHash !== undefined : payload.integrationHash !== integration.schemeHash) throw new ControlError("integration-unapproved");
           if (integration !== null && preflight !== null) throw new ControlError("integration-preflight-failed", preflight);
           if (integration?.scheme.delivery === "local" && integration.scheme.historyExpectation)
@@ -2412,6 +2500,8 @@ export class WebControlService {
           saveWebAuthority(this.store, group, proposal);
           // Kanban spec 2026-10-20 §3.1: confirming authorizes the start unless the person chose "Confirm only".
           recordConfirmed(this.store, id, payload.hold === true ? "hold" : "run", context.nextCommandRevision);
+          if (reviewSource !== null && check !== null && check.last.detail !== null)
+            writeCheckState(this.store, reviewSource.repoId, "model-review", reviewSource.target, { ...check, last: { ...check.last, detail: null } });
           this.deps.beforeCommit?.();
           return success(context, { kind: "confirmed", executionSnapshotHash: built.snapshotHash });
         },

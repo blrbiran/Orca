@@ -14,6 +14,7 @@ import { ENVIRONMENT_CHECKS, integrationChosen, newGroupIntegration, readGroupIn
 import { readRepositorySettingsBody, writeRepositorySettingsBody, type RepositorySettingsBody } from "./repositorySettingsRecord.js";
 import type { AdmissionGate } from "./admissionGate.js";
 import type { ControlStore } from "./store.js";
+import { readSystemDebugMark, refuseModelReviewDelivery } from "./systemDebugMark.js";
 import type { CommandErrorBodyV1, CommandSuccessV1, RawAuthorityCommandV1 } from "./webProtocol.js";
 
 /** Integration spec §3.4: the integration verbs' apply functions, each run inside applyWebCommand's transaction. */
@@ -103,10 +104,11 @@ export function applySetGroupIntegration(
       if (multiDirOf(group) !== null) throw new ControlError("multi-dir-delivery-fixed");
       // A clarifying group has no plan yet; it gets its copy when its split is accepted.
       if (group.status === "clarifying") throw new ControlError("group-state-invalid");
+      const scheme = command.payload.integration;
+      refuseModelReviewDelivery(readSystemDebugMark(group), scheme.delivery);
       refuseFailedCheck(failedCheck);
       const current = readGroupIntegration(group);
       if (current?.state === "resolving") throw new ControlError("integration-busy");
-      const scheme = (context.effectiveCommand.payload as { integration: IntegrationScheme }).integration;
       if (canonicalBytes(current?.scheme ?? { delivery: "keep" }).equals(canonicalBytes(scheme))) throw new ControlError("no-op-command");
       const frozen = (group.proposal as { state?: unknown } | undefined)?.state === "confirmed";
       if (frozen && (current?.scheme.delivery === "local" && current.scheme.historyExpectation || scheme.delivery === "local" && scheme.historyExpectation))

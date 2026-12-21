@@ -520,7 +520,9 @@ export function ControlGroupView(props: ControlGroupViewProps): JSX.Element {
   // Issue-fixes spec §6.3: the server refuses every command of an archived group but the unarchive (group-archived).
   const archived = view.summary.archived === true;
   // Tester round 2 §4.2.3: the server refuses every prestart command of a blocked group, so its editors are read-only.
-  const preparationReadOnly = archived || view.summary.state === "blocked";
+  const systemDraft = view.summary.systemDebug !== undefined && view.proposal.state === "editable";
+  const preparationReadOnly = archived || systemDraft || view.summary.state === "blocked";
+  const modelReview = view.summary.systemDebug?.source.kind === "model-review" ? view.summary.systemDebug : null;
   const continuable = continuableRuns(view);
   const retryableCount = view.runs.filter((run) => retryRunOpen(view, run)).length;
   const unresolvedWork = new Set(view.workItems.filter((item) => item.status === "start-unknown").map((item) => `task:${item.taskId}`));
@@ -725,7 +727,7 @@ export function ControlGroupView(props: ControlGroupViewProps): JSX.Element {
             </button>
           )}
           {/* Tester #355: a done group closes (the server refuses any other); the archive guards hold for it too. */}
-          {archiveOpen(view) && view.summary.state === "done" && (
+          {archiveOpen(view) && (view.summary.storedState ?? view.summary.state) === "done" && (
             <button type="button" onClick={() => onCommand({ verb: "close-group", groupId, expectedRevision: revision, payload: {} })}>
               {t("control.group.close")}
             </button>
@@ -791,7 +793,8 @@ export function ControlGroupView(props: ControlGroupViewProps): JSX.Element {
         </p>
       ))}
       {/* Checks spec 2026-10-22 §7: a review group's own view shows its review's detail (the card opens this view). */}
-      {view.summary.systemDebug?.source.kind === "model-review" && <ReviewDetail reviewGroupId={groupId} />}
+      {modelReview?.settled?.state === "completed" && <ReviewDetail reviewGroupId={groupId} />}
+      {modelReview?.settled?.detail != null && <p role="status" data-tone="warn">{modelReview.settled.detail}</p>}
       {/* Final review T11 (Rule 12): a failed decisions read is said for the group too, not only inside an open task. */}
       {decisionsFailed !== null && <p data-testid="group-decisions-read-failed">{t("control.decisions.readFailed", { code: decisionsFailed })}</p>}
       {view.summary.claimBlocked && <p role="alert">{t("control.group.claimBlocked")}</p>}
@@ -952,7 +955,7 @@ export function ControlGroupView(props: ControlGroupViewProps): JSX.Element {
           agentsFailure={props.agentsFailure}
           retryNotice={props.retryNotice}
           models={props.models} onRefreshModels={props.onRefreshModels}
-          archived={archived} blocked={view.summary.state === "blocked"}
+          archived={archived || systemDraft} blocked={view.summary.state === "blocked"}
           drafts={drafts} onDraft={onDraft} onCommand={onCommand}
         />
       )}

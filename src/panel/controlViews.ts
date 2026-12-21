@@ -1249,7 +1249,8 @@ function readGroupSummaryScoped(store: ControlStore, groupId: string, snapshot?:
   const blockedOnly = (counts?.blocked ?? 0) > escalating && (counts?.running ?? 0) === 0 && (counts?.settling ?? 0) === 0
     && tally?.allPendingBehindBlocked === true;
   const terminal = terminalKindOf(body as Record<string, unknown>);
-  const shownState = terminal ?? (blockedOnly ? "blocked" : (body.status === "ready" || body.status === "review") && ((counts?.running ?? 0) > 0 || (counts?.settling ?? 0) > 0)
+  const settledDraft = body.status === "draft" && systemDebugMark?.settled != null;
+  const shownState = terminal ?? (settledDraft ? "done" : blockedOnly ? "blocked" : (body.status === "ready" || body.status === "review") && ((counts?.running ?? 0) > 0 || (counts?.settling ?? 0) > 0)
     ? "running" : body.status);
   const summary = {
     groupId,

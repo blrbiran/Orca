@@ -56,13 +56,20 @@ export interface RangeFacts {
   scheduleDue: (cron: string) => boolean;
 }
 
+const sinceLastHolds = (requiredMs: number, elapsedMs: number | null): boolean => elapsedMs === null || elapsedMs >= requiredMs;
+
+/** A held time condition can re-authorize an already due trigger on the same range. */
+export function hasElapsedTrigger(t: Trigger, elapsedMs: number | null): boolean {
+  return elapsedMs !== null && t.all.some(({ any }) => any.some((c) => c.kind === "since-last" && sinceLastHolds(c.ms, elapsedMs)));
+}
+
 function holds(condition: Condition, f: RangeFacts): boolean {
   switch (condition.kind) {
     case "landed-groups": return f.landed >= condition.min;
     case "conflict-reconciled": return f.conflictReconciled;
     case "overlapping-files": return f.overlapGroups >= condition.minGroups;
     case "queue-idle": return f.queueIdle;
-    case "since-last": return f.msSinceLastStart === null || f.msSinceLastStart >= condition.ms;
+    case "since-last": return sinceLastHolds(condition.ms, f.msSinceLastStart);
     case "schedule": return f.scheduleDue(condition.cron);
   }
 }

@@ -1,7 +1,6 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { taskContractSchema, type SchedulerControlPlanSource } from "../../scheduler/planFile.js";
-import type { PartialSelection } from "../agentSelection.js";
 import { canonicalBytes, sha256Canonical } from "../canonicalJson.js";
 import { DEBUG_DEFAULT_EXECUTION_POLICY, DEBUG_REJECT_ON, DEBUG_TASK_ID, DEBUG_VERIFIER_TYPE } from "../debugPlan.js";
 import { SYSTEM_DEBUG_INPUT_SCHEMA, systemDebugGoalText } from "../systemDebugInput.js";
@@ -33,7 +32,7 @@ export interface ModelReviewPlanInput {
   denylistPaths: string[];
 }
 
-export function buildModelReviewPlanSource(input: ModelReviewPlanInput, repoPath: string, agent?: PartialSelection): SchedulerControlPlanSource {
+export function buildModelReviewPlanSource(input: ModelReviewPlanInput, repoPath: string): SchedulerControlPlanSource {
   const { source } = input;
   const check = validatorCommand(source.from, source.to);
   const goal = systemDebugGoalText({
@@ -56,7 +55,6 @@ export function buildModelReviewPlanSource(input: ModelReviewPlanInput, repoPath
   return {
     goal: goal.split("\n", 1)[0]!,
     successConditions: [contract.objective.successCondition],
-    ...(agent ? { agent } : {}),
     tasks: [{
       taskId: DEBUG_TASK_ID, dependencyTaskIds: [], targetVersion: 1,
       originalContract: contract, originalContractCanonicalJson: canonicalBytes(contract).toString("utf8"), originalContractHash: sha256Canonical(contract),

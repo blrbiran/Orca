@@ -91,13 +91,14 @@ export function selectionOperatorOf(store: ControlStore, group: Body): string | 
 
 const CHECKS: ReadonlyArray<readonly [AutoConfirmBlocker["condition"], Check]> = [
   [1, (_store, group) => group.status === "draft" && Object.hasOwn(group, "planHash") ? null : { condition: 1, code: "not-draft" }],
-  [2, (_store, group) => (group.limit as { tokens?: unknown } | undefined)?.tokens === null ? null : { condition: 2, code: "limited" }],
   [3, (store, group) => archivedMarkOf(group) !== null ? { condition: 3, code: "archived" }
     : group.stopped === true ? { condition: 3, code: "stopped" }
       : readStopIntent(store, groupIdOf(group)) !== null ? { condition: 3, code: "stop-intent" } : null],
+  // Ownership comes before the allowance: a system draft never enters the person's confirmation queue.
   [4, (_store, group) => Object.hasOwn(group, "flow") ? { condition: 4, code: "flow-child" }
     : readSystemDebugMark(group) !== null ? { condition: 4, code: "system-debug" }
       : typeof group.debug === "object" && group.debug !== null ? { condition: 4, code: "correction-debug" } : null],
+  [2, (_store, group) => (group.limit as { tokens?: unknown } | undefined)?.tokens === null ? null : { condition: 2, code: "limited" }],
   [5, (store, group) => readBudgetProposal(store, groupIdOf(group)).state === "editable" ? null : { condition: 5, code: "proposal-not-editable" }],
   [6, (store, group) => workingTreeDefaultCopy(store, group) !== null || readGroupIntegration(group) === null ? null : { condition: 6, code: "delivery-scheme" }],
   [8, (_store, _group, defaults) => defaults !== null && defaults.estimatorProfileId !== null && defaults.estimatorProfileHash !== null

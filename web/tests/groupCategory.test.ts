@@ -24,6 +24,12 @@ describe("groupCategory (spec §6.4)", () => {
     }
   });
   it("3: done when every task is done", () => expect(groupCategory(g({ completion: { done: 2, total: 2 }, counts: { ...zero, done: 2 } }))).toBe("done"));
+  it("keeps system drafts out of the confirmation column and files a settled draft under Done", () => {
+    const draft = g({ state: "draft", systemDebug: { source: { kind: "criteria-review", groupId: "source", taskId: "a", runId: "r" }, stackOn: null, settled: null } });
+    expect(boardColumn(draft)).toBe("queued");
+    expect(boardColumn(g({ state: "draft" }))).toBe("awaiting-confirmation");
+    expect(groupCategory({ ...draft, state: "done", storedState: "draft" })).toBe("done");
+  });
   it("4: running when a task runs or waits, or the group runs or is in review", () => {
     expect(groupCategory(g({ counts: { ...zero, running: 1, idle: 1 } }))).toBe("running");
     expect(groupCategory(g({ counts: { ...zero, waiting: 1, idle: 1 } }))).toBe("running");

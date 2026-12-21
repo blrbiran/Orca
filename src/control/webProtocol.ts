@@ -19,7 +19,7 @@ import { pathPolicyMissesSchema } from "./pathPolicyMisses.js";
 import { historyExpectationSchema } from "./historyExpectation.js";
 export { historyExpectationSchema } from "./historyExpectation.js";
 import { DECISION_IMPORTANCES } from "../ledger/types.js";
-import { systemDebugSourceSchema } from "./systemDebugMark.js";
+import { modelReviewAdmissionSchema, systemDebugSourceSchema } from "./systemDebugMark.js";
 export { SYSTEM_DEBUG_SOURCE_KINDS, systemDebugSourceSchema } from "./systemDebugMark.js";
 // Agent selection spec §12 I10 (plan-review P18): the selection/context/partial schemas are T7's, defined once
 // in schema.ts; webProtocol.ts re-exports them so every downstream import can come from one wire module.
@@ -1187,6 +1187,8 @@ export const systemDebugOpenPayloadSchema = z.object({
   review: z.object({
     inputDir: z.string().min(1).max(4096), inputSha256: hashSchema, groups: z.array(idSchema).min(1).max(50),
     budgetTokens: safeInteger.positive(), denylistPaths: z.array(z.string().min(1).max(4096)).max(256),
+    // Optional on stored commands from before #760.
+    admission: modelReviewAdmissionSchema.optional(),
   }).strict().optional(),
 }).strict();
 // Debug task plan Task 11 (design §12.4): the panel form's record, the UI's manual close (`orca dev correct --close`'s

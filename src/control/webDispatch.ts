@@ -13,6 +13,7 @@ import { readBudgetProposal, readGroup, saveGroup, allWork, readWork, saveWork }
 import { readCanonicalRecord, writeCanonicalRecord } from "./snapshot.js";
 import { ControlError } from "./errors.js";
 import { refuseUnnamedDebugChecks } from "./debugChecks.js";
+import { modelReviewAdmissionExpired, readSystemDebugMark } from "./systemDebugMark.js";
 import { zero } from "./commands.js";
 import { dispatchEnvelopeSchema, executionSnapshotSchema, type CapabilityViewV1, type CommandErrorBodyV1, type CommandSuccessV1, type DispatchEnvelopeV1, type ExecutionSnapshotV1, type NoProviderStartProofV1, type ProfileBindingV1, type ProviderStartMarkerV1, type ProofAcceptedRecordV1, type RawAuthorityCommandV1 } from "./webProtocol.js";
 import type { ExecutionProfileRouter, FrozenProfile, ObservedProfile } from "./profiles.js";
@@ -196,7 +197,10 @@ export async function scheduleStart(deps: WebDispatchDeps, command: StartCommand
         if (degraded||observations.some(entry=>scopedProbeBlocks(store,groupId,entry,snapshot.budgetMode,(deps.now?.()??new Date()).getTime()))) throw new ControlError("control-capability-unsupported");
         // Review-exit spec 2026-11-05 §3.4 (D4): the running-group cap, last -- a group that cannot start is refused above,
         // never queued. Every actor, orca-auto included (a pass start that lost the slot is queued and not refused).
-        const ahead = queueStartForSlot(store, { groupId, revision: context.nextCommandRevision, actorId: command.actorId, commandId: command.commandId, now: (deps.now?.() ?? new Date()).getTime(), prerequisites: deps.waitingPrerequisites ?? (() => []) });
+        const now = (deps.now?.() ?? new Date()).getTime();
+        if (modelReviewAdmissionExpired(readSystemDebugMark(group), store.now()) && (readGroupOrchestration(store, groupId)?.startedRevision ?? null) === null)
+          throw new ControlError("group-state-invalid", "review-admission-expired");
+        const ahead = queueStartForSlot(store, { groupId, revision: context.nextCommandRevision, actorId: command.actorId, commandId: command.commandId, now, prerequisites: deps.waitingPrerequisites ?? (() => []) });
         if (ahead !== null) return success(context, { kind: "queued-for-slot", operation: "start", ahead }, 202);
         const queued = readGroupOrchestration(store, groupId)?.queued;
         if (queued !== undefined) activityFields = { queuedCommandId: queued.commandId, queuedBy: queued.actorId };

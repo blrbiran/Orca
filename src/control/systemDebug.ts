@@ -194,7 +194,7 @@ export function applySystemDebugOpen(deps: SystemDebugOpenDeps, command: SystemD
       const criteriaFunding = source.kind === "criteria-review" ? criteriaReviewFunding(deps, source) : undefined;
       // Checks spec §6.1 step 0: a review has its own read-only plan builder (the debug builder's write set is `**`).
       const planSource = source.kind === "model-review" && review !== undefined
-        ? buildModelReviewPlanSource({ source, inputDir: review.inputDir, inputSha256: review.inputSha256, groups: [...review.groups], budgetTokens: review.budgetTokens, denylistPaths: [...review.denylistPaths] }, repoPath!, reviewAgent)
+        ? buildModelReviewPlanSource({ source, inputDir: review.inputDir, inputSha256: review.inputSha256, groups: [...review.groups], budgetTokens: review.budgetTokens, denylistPaths: [...review.denylistPaths] }, repoPath!)
         : buildSystemDebugPlanSource(input, contract, repoPath!, source.kind === "model-review-finding" ? reviewAgent : sourceAgent(deps.store, source), criteriaFunding?.workTokens);
       const plan = normalizeControlPlan({ ...planSource, repoId, planId });
       const stripped = review === undefined ? criteriaFunding : { workTokens: review.budgetTokens };
@@ -210,7 +210,8 @@ export function applySystemDebugOpen(deps: SystemDebugOpenDeps, command: SystemD
       const unfinished = criteriaFunding?.unfinished;
       const mark: SystemDebugMark = {
         source, stackOn, inputHash, settled: unfinished === undefined ? null : { state: "unfinished", detail: unfinished, at: deps.store.now() },
-        ...(review === undefined ? {} : { openedAt: deps.store.now(), review: { inputDir: review.inputDir, inputSha256: review.inputSha256, groups: [...review.groups], budgetTokens: review.budgetTokens } }),
+        ...(review === undefined ? {} : { openedAt: deps.store.now(), review: { inputDir: review.inputDir, inputSha256: review.inputSha256, groups: [...review.groups], budgetTokens: review.budgetTokens,
+          ...(review.admission === undefined ? {} : { admission: review.admission }) } }),
       };
       writeGroupBodyInTransaction(deps.store, groupId, JSON.stringify({ ...body, systemDebug: mark,
         ...(unfinished === undefined ? {} : { status: "done" }),
