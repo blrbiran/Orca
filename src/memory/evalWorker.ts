@@ -12,7 +12,7 @@ const requestSchema = z.object({
   goal: z.string().optional(),
   export: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("stdout"), base64: z.string() }).strict(),
-    z.object({ kind: z.literal("unavailable") }).strict(),
+    z.object({ kind: z.literal("unavailable"), code: z.union([z.literal(1), z.literal("ERR_CHILD_PROCESS_STDIO_MAXBUFFER")]).optional() }).strict(),
   ]),
 }).strict();
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
@@ -36,9 +36,10 @@ function decodeStdout(base64: string): Buffer {
 function answer(frame: Buffer, lastId: number) {
   const { id, ranked, goal, export: transport } = requestSchema.parse(JSON.parse(utf8.decode(frame)));
   if (id <= lastId || frame.length > frameMaxBytes(ranked)) throw new Error("invalid request sequence or size");
-  const stdout = transport.kind === "stdout" ? decodeStdout(transport.base64) : null;
+  const stdout = transport.kind === "stdout" ? decodeStdout(transport.base64) : undefined;
   const outcome = (ranked ? rankedMemoryGoalError(goal) : undefined)
-    ?? (stdout === null ? memoryExportFailure(ranked) : consumeMemoryExport(stdout, ranked));
+    ?? (transport.kind === "stdout" ? consumeMemoryExport(stdout!, ranked)
+      : memoryExportFailure(ranked, transport.code === undefined ? undefined : { code: transport.code }));
   const { bundle, error, none } = outcome;
   if (bundle) return { id, state: "delivered", ids: bundle.ids, tokens: bundle.tokens, bytes: Buffer.byteLength(bundle.text) };
   return { id, state: error === undefined ? "none" : "error", ids: [], tokens: 0, bytes: 0, reason: error ?? none };
