@@ -506,9 +506,9 @@ describe("release use takes the store snapshot a rollback needs (#725)", () => {
     expect(w.autos()).toHaveLength(5);
   });
 
-  // R6/C6 protect half: a snapshot the activation records but whose manifest has no reason (written before 2026-12-20)
-  // is kept only because the activation names it. Mutation: drop the protect argument in runStoreBackup -> removed, red.
-  it("store backup keeps the snapshot the current activation records even without a reason", async () => {
+  // R6/C6: the marker still makes this copy automatic after its reason is removed, so it uses no release-switch slot.
+  // Mutation: drop the protect argument in runStoreBackup -> the aged pair is removed, red.
+  it("store backup keeps the current activation's automatic pair outside the release-switch slots", async () => {
     const w = await world();
     const last = await w.run(w.b.dir);
     const recorded = last.body.storeSnapshot!;
@@ -523,6 +523,7 @@ describe("release use takes the store snapshot a rollback needs (#725)", () => {
       expect(await runStoreBackup({ global: { controlStateDir: w.stateDir, json: true }, flags: {}, positionals: {} } as never, io as never)).toBe(0);
     }
     expect(existsSync(recorded)).toBe(true);
+    expect(existsSync(manifest)).toBe(true);
   });
 
   // C10 (rev2 review B1): after a rollback the activation records only the rollback's snapshot. The hint's snapshot S_B

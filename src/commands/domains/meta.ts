@@ -88,10 +88,10 @@ export const META_ROWS: CommandDef[] = [
   // P0.4 of the 2026-12-06 refactor plan: a consistent, verified snapshot of the control store, and a restore that
   // refuses to lose newer accepted work. Both read --control-state-dir/ORCA_CONTROL_DIR (Rule 17).
   {
-    domain: "store", action: "backup", summary: "write a consistent, integrity-checked snapshot of the control store (VACUUM INTO; works with the panel running); unnamed, it is an automatic copy under the one retention rule (the newest 3 and the last 2 release switches); --name keeps it until you remove it",
+    domain: "store", action: "backup", summary: "write a consistent, integrity-checked snapshot of the control store (works with the panel running). Orca rotates unnamed snapshots in the state directory, keeping the newest 3 and the last 2 release switches",
     positionals: [], flags: [
-      { name: "output", type: "string", summary: "directory for the snapshot and its manifest (default: the control state dir)" },
-      { name: "name", type: "string", summary: "base name for the files; Orca never removes a named snapshot (default: control-<timestamp>, an automatic copy)" },
+      { name: "output", type: "string", summary: "directory for the snapshot and its manifest (default: the control state dir). Copies in a different directory are kept until you remove them" },
+      { name: "name", type: "string", summary: "keep this snapshot until you remove it. Choose a base name such as before-upgrade. Orca reserves the generated control-<timestamp> names" },
     ], access: "panel-local",
     mapsTo: { kind: "local", load: async () => (await import("../local/store.js")).runStoreBackup },
     exitCodes: { 0: "the snapshot was written and passed an integrity check", 1: "refused (no store, an existing name, a failed integrity check)" },
