@@ -996,7 +996,7 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
   // legacy group's estimate-derived one left with the estimate), so every other card keeps its bytes.
   const model = expectationModelApplies(body);
   // Review M3: each task's use, one pass over the snapshot's runs, shared by the expectation and the forecast.
-  const uses = model ? taskUses(snapshot) : null;
+  const uses = model ? taskUses(snapshot, taskIds) : null;
   const expectation = uses !== null ? modelCardExpectation(store, groupId, body, taskIds, snapshot, uses) : null;
   // Tester follow-up G spec §2.4/§2.5: how many tasks are over their expectation, wait for a decision, or wait at the cap.
   const alerts = model ? budgetAlerts(snapshot, taskIds) : null;
@@ -2409,7 +2409,7 @@ function readControlGroupScoped(store: ControlStore, epoch: string, groupId: str
     return result?.ok === true && (result.value as { usageSettlement?: { method?: unknown } } | null)?.usageSettlement?.method === "owner-acknowledged-unmetered";
   }).length;
   // Review M3: each task's use, one pass over the snapshot's runs, shared by the expectations and the forecast.
-  const uses = expectationModelApplies(body) ? taskUses(readSnapshot) : null;
+  const uses = expectationModelApplies(body) ? taskUses(readSnapshot, plan.tasks.map((task) => task.taskId)) : null;
   if (uses !== null) deriveExpectations(store, groupId, view, readSnapshot, preview, uses);
   // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4 (review S7): what the group's work is expected to cost,
   // from the reference above and the snapshot this read holds (no history scan after confirm, I3).
@@ -2504,13 +2504,17 @@ function deriveExpectations(store: ControlStore, groupId: string, view: Pick<Gro
   }
 }
 /**
- * Each work item's use, one pass over the snapshot's runs (review M3: not one pass per task): the known runs' work tokens,
- * and `unknown` when any run's usage is unknown or only approximate -- or (tester #348) the run does not decode.
+ * Each plan task's use, one pass over the snapshot's runs (review M3: not one pass per task): the known runs' work tokens,
+ * and `unknown` when any run's usage is unknown or only approximate -- or (tester #348) the run does not decode. Only the
+ * named tasks' runs are decoded: a summary never decodes a run no task owns (an unreferenced legacy run, a converted
+ * requirement's history run), so one broken body there cannot cost the card its read.
  */
-function taskUses(snapshot: GroupReadSnapshot): ReadonlyMap<string, TaskUse> {
-  const uses = new Map<string, TaskUse>();
+function taskUses(snapshot: GroupReadSnapshot, taskIds: readonly string[]): ReadonlyMap<string, TaskUse> {
+  const uses = new Map<string, TaskUse>(), tasks = new Set(taskIds);
   for (const row of snapshot.runsByRowid) {
-    const id = String(row.work_item_id), prior = uses.get(id) ?? NO_USE;
+    const id = String(row.work_item_id);
+    if (!tasks.has(id)) continue;
+    const prior = uses.get(id) ?? NO_USE;
     const decoded = runDecode(snapshot, String(row.id));
     const run = "run" in decoded ? decoded.run : null;
     uses.set(id, run === null || run.unknown.work || run.usageApproximate !== undefined
