@@ -5,6 +5,7 @@ import { isFollowupG } from "./modelVersion.js";
 import { costReferenceFromHistory, costReferenceOf, repoTaskHistory, type CostReference, type RepoTaskHistory } from "./estimateHistory.js";
 import { idSchema, safeInteger } from "./schema.js";
 import type { ControlStore } from "./store.js";
+import { isCriteriaReviewGroup } from "./systemDebugMark.js";
 
 /**
  * Tester follow-up G spec §2 (budget) and §10.3: in a group created under the follow-up G model, a task's token amount
@@ -17,6 +18,11 @@ export const PAUSE_LINE_MULTIPLE = 10;
 
 export function expectationModelApplies(group: unknown): boolean {
   return isFollowupG(group) && flowBlockOf(group)?.role !== "child";
+}
+
+/** Criteria judges use the ceiling accounting model without the ordinary expectation and pause. */
+export function taskExpectationsApply(group: unknown): boolean {
+  return expectationModelApplies(group) && !isCriteriaReviewGroup(group);
 }
 
 /** The group's frozen cost reference (estimateHistory.ts costReferenceOf), read from its stored body. */
@@ -36,7 +42,7 @@ export function previewCostReference(store: ControlStore, groupId: string, body:
   if (proposalState !== "editable") return undefined;
   const stored = body as Record<string, unknown> | null;
   if (stored !== null && typeof stored === "object" && (Object.hasOwn(stored, "costReference") || Object.hasOwn(stored, "expectationFloorTokens"))) return undefined;
-  return expectationModelApplies(body) ? costReferenceFromHistory(history ?? repoTaskHistory(store, groupId)) : null;
+  return taskExpectationsApply(body) ? costReferenceFromHistory(history ?? repoTaskHistory(store, groupId)) : null;
 }
 
 /**

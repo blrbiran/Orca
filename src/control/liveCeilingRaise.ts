@@ -7,6 +7,7 @@ import { capStatuses } from "./spendCaps.js";
 import type { ControlStore } from "./store.js";
 import { groupRepoIdOf } from "./usageLedger.js";
 import { nextClaimableTask } from "./webDispatch.js";
+import { isCriteriaReviewGroup } from "./systemDebugMark.js";
 
 /**
  * Tester follow-up G spec §2.1 (plan Part B, O3, D2): while a finite expectation-model group has free headroom and no task
@@ -50,7 +51,10 @@ export function planCeilingRaises(store: ControlStore, groupId: string, at: numb
     const inherited = inheritedWorkUsageBefore(store, groupId, run.workItemId);
     const hard = hardCapOf(work);
     const pause = hard === null ? pauseLineOf(store, group, work)?.line ?? null : null;
-    const next = runCeiling({ groupSliceTokens: run.tokens + delta, pauseLineTokens: pause, hardCapTokens: hard, inheritedTaskTokens: inherited });
+    const workLimit = isCriteriaReviewGroup(group) ? work.grant.work.tokens : null;
+    // A judge has one live bound on the wire; raising its group slice cannot raise its frozen work cap.
+    const slice = workLimit === null ? run.tokens + delta : Math.min(run.tokens + delta, Math.max(0, workLimit - inherited));
+    const next = runCeiling({ groupSliceTokens: slice, pauseLineTokens: pause, hardCapTokens: hard, inheritedTaskTokens: inherited });
     if (next === null || next.tokens <= run.tokens) continue;
     raises.push({ runId: run.runId, revision: run.revision + 1, tokens: next.tokens, cause: next.cause });
   }

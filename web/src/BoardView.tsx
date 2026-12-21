@@ -156,10 +156,10 @@ function BoardCard(props: { group: GroupSummaryV1; epoch?: string; advisoryScope
               : t("board.card.escalationExhausted", { taskId: entry.taskId, reason: entry.reason ?? "" })}
         </p>
       ))}
-      {(group.criteriaReviews ?? []).filter((entry) => entry.state === "failed" || entry.state === "debugging").map((entry) => (
+      {(group.criteriaReviews ?? []).filter((entry) => entry.state === "failed" || entry.state === "unfinished" || entry.state === "debugging").map((entry) => (
         <p key={entry.debugGroupId} className="detail-note" data-testid="board-card-criteria-review">
           {entry.state === "debugging" ? t("board.card.criteriaReviewDebugging", { taskId: entry.taskId })
-            : t("board.card.criteriaReviewFailed", { taskId: entry.taskId, reason: entry.reason ?? "" })}
+            : t(entry.state === "unfinished" ? "board.card.criteriaReviewUnfinished" : "board.card.criteriaReviewFailed", { taskId: entry.taskId, reason: entry.reason ?? "" })}
         </p>
       ))}
       {/* Tester follow-up E §5 (#241): the group's final tree failed its tasks' checks, so it is not done. */}

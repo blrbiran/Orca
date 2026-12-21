@@ -611,7 +611,7 @@ export interface CriteriaReviewView { taskId: string; debugGroupId: string; stat
 export function criteriaReviewLines(reviews: CriteriaReviewView[] | undefined, reviewPassed = false): string[] {
   if (reviews === undefined) return [];
   const advisory = reviewPassed ? "the requirement review passed, so this criteria review is advisory and does not affect the main group" : null;
-  return reviews.filter((review) => review.state === "failed" || review.state === "debugging").map((review) => {
+  return reviews.filter((review) => review.state === "failed" || review.state === "unfinished" || review.state === "debugging").map((review) => {
     if (review.state === "debugging") return `criteria-review ${review.taskId}: debugging (${review.debugGroupId})${advisory === null ? "" : `; ${advisory}`}`;
     const why = review.reason === null ? "" : ` (${review.reason})`;
     const next = review.reason === "group-cap-reached"
@@ -824,7 +824,7 @@ export function formatWithUnestimated(body: unknown): string {
     ...criteriaReviewLines((b?.summary as { criteriaReviews?: CriteriaReviewView[]; requirementReview?: { state?: string } } | undefined)?.criteriaReviews,
       (b?.summary as { requirementReview?: { state?: string } } | undefined)?.requirementReview?.state === "passed"),
     // Tester #419/#485: a criteria-review judge's code-defined work cap, so `group show` never hides the bound it died at.
-    ...((budget) => typeof budget === "number" ? [`criteria review budget: ${budget} tokens (the judge's work grant when its source task has no token ceiling; the orchestration setting criteriaReviewTokens overrides it)`] : [])((b?.summary as { systemDebug?: { criteriaReviewBudget?: number } } | undefined)?.systemDebug?.criteriaReviewBudget),
+    ...((budget) => typeof budget === "number" ? [`criteria review budget: ${budget} tokens (frozen when the judge opened)`] : [])((b?.summary as { systemDebug?: { criteriaReviewBudget?: number } } | undefined)?.systemDebug?.criteriaReviewBudget),
     ...(typeof groupId === "string" ? landingWatchLines(groupId, b?.summary?.landingWatch) : []),
     ...allowanceLines(b?.summary?.allowances),
     ...((h) => h === undefined ? [] : [`named-source history: ${h.state}${h.targetTip ? `, target ${h.targetTip}` : ""}${h.reason ? ` (${h.reason})` : ""}`,

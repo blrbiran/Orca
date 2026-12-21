@@ -95,7 +95,7 @@ import { orchestrationSummary } from "../control/orchestration.js";
 import { liveNotesOf } from "../control/liveNotes.js";
 import { readHandoffRecords, readStoredHandoff, type TaskHandoffRecord } from "../control/taskHandoffs.js";
 import type { LiveNoteViewV1, TaskHandoffViewV1 } from "../control/webProtocol.js";
-import { expectationModelApplies, groupTaskExpectations, hardCapOf, previewCostReference, storedExpectationBase } from "../control/expectationModel.js";
+import { expectationModelApplies, groupTaskExpectations, hardCapOf, previewCostReference, storedExpectationBase, taskExpectationsApply } from "../control/expectationModel.js";
 import { costReferenceOf, repoTaskHistory, type CostReference } from "../control/estimateHistory.js";
 import { NO_USE, type GroupForecast, type TaskUse } from "../control/costForecast.js";
 import { boundingCeilingOf, groupHeadroom, liveCeilingRecordSchema } from "../control/liveCeiling.js";
@@ -997,7 +997,7 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
   const model = expectationModelApplies(body);
   // Review M3: each task's use, one pass over the snapshot's runs, shared by the expectation and the forecast.
   const uses = model ? taskUses(snapshot, taskIds) : null;
-  const expectation = uses !== null ? modelCardExpectation(store, groupId, taskIds, snapshot, uses, storedExpectationBase(body, () => proposal.state)) : null;
+  const expectation = uses !== null && taskExpectationsApply(body) ? modelCardExpectation(store, groupId, taskIds, snapshot, uses, storedExpectationBase(body, () => proposal.state)) : null;
   // Tester follow-up G spec §2.4/§2.5: how many tasks are over their expectation, wait for a decision, or wait at the cap.
   const alerts = model ? budgetAlerts(snapshot, taskIds) : null;
   const headroomTokens = groupHeadroom(body as unknown as Parameters<typeof groupHeadroom>[0]);
@@ -2410,7 +2410,7 @@ function readControlGroupScoped(store: ControlStore, epoch: string, groupId: str
   }).length;
   // Review M3: each task's use, one pass over the snapshot's runs, shared by the expectations and the forecast.
   const uses = expectationModelApplies(body) ? taskUses(readSnapshot, plan.tasks.map((task) => task.taskId)) : null;
-  if (uses !== null) deriveExpectations(store, groupId, view, readSnapshot, preview, uses);
+  if (uses !== null && taskExpectationsApply(body)) deriveExpectations(store, groupId, view, readSnapshot, preview, uses);
   // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4 (review S7): what the group's work is expected to cost,
   // from the reference above and the snapshot this read holds (no history scan after confirm, I3).
   const forecast = uses !== null ? { forecast: snapshotForecast(store, groupId, body, view.costReference ?? null, plan.tasks.map((task) => task.taskId), readSnapshot, uses, proposal) } : {};
@@ -2490,8 +2490,7 @@ function preexistingFailuresView(store: ControlStore, groupId: string, body: unk
  * approximate usage. Derived from rows the view already read, never stored. Every other group gets none (spec 2026-12-21
  * D1: a legacy group's estimate-derived expectation left with the estimate; it never funded anything).
  */
-function deriveExpectations(store: ControlStore, groupId: string, view: Pick<GroupViewV1, "workItems" | "expectationModel">, snapshot: GroupReadSnapshot, preview: CostReference | null | undefined, uses: ReadonlyMap<string, TaskUse>): void {
-  if (view.expectationModel !== true) return;
+function deriveExpectations(store: ControlStore, groupId: string, view: Pick<GroupViewV1, "workItems">, snapshot: GroupReadSnapshot, preview: CostReference | null | undefined, uses: ReadonlyMap<string, TaskUse>): void {
   const works = view.workItems.map((item) => ({ item, work: { ...(decodedValue(snapshot.decodeWork(item.taskId)) as Record<string, unknown> | null ?? {}), taskId: item.taskId } }));
   // Review S1: before confirm nothing is frozen yet; an editable proposal's view previews the reference confirm would
   // freeze (previewCostReference, the walk the view already took), so it does not say "no expectation" falsely.

@@ -271,14 +271,12 @@ export interface RequirementCarryOver {
  * reserve, `limit - used - committed`, is what a fresh import would have). Spec 2026-12-21-retire-estimate-history-
  * forecast-design.md D1: no import prepares, records or queues an estimate, and no estimate grant is in its arithmetic.
  *
- * `stripped` (checks spec 2026-10-22 §6.1, a model review; a fresh import only): the task's work grant is `workTokens`
- * tokens (non-token dimensions from TASK_WORK), the group limit equals it, and the handoff and goal-review allocations are
- * present (the protocol requires them) with zero amounts, as is every non-token reserve. So the review budget caps the
- * whole group.
+ * `stripped` is a fresh review import. The group defaults to the work ceiling; a criteria judge can also have an approved
+ * handoff allocation and a separate total ceiling. Goal review and unallocated non-token reserve are zero here.
  */
-export function writeImportedPlan(deps: ImportDeps, input: ImportedPlanWrite, carry: RequirementCarryOver | null, opts: { stripped?: { workTokens: number } } = {}): void {
+export function writeImportedPlan(deps: ImportDeps, input: ImportedPlanWrite, carry: RequirementCarryOver | null, opts: { stripped?: { workTokens: number; groupTokens?: number; handoff?: Amount } } = {}): void {
   const stripped = carry === null ? opts.stripped ?? null : null;
-  const handoffAmount = stripped === null ? TASK_HANDOFF : zero(), reviewAmount = stripped === null ? GOAL_REVIEW : zero();
+  const handoffAmount = stripped === null ? TASK_HANDOFF : stripped.handoff ?? zero(), reviewAmount = stripped === null ? GOAL_REVIEW : zero();
   const plan = input.plan;
   const planCanonicalJson = canonicalBytes(plan).toString("utf8");
   const planHash = sha256Canonical(plan);
@@ -290,8 +288,8 @@ export function writeImportedPlan(deps: ImportDeps, input: ImportedPlanWrite, ca
     { ownerKind: "task", ownerId: task.taskId, bucket: "work", state: "draft-encumbered", amount: {...TASK_WORK,tokens:authoredTokens(task)}, fieldProvenance: defaultProvenance() },
     { ownerKind: "task", ownerId: task.taskId, bucket: "handoff", state: "draft-encumbered", amount: cloneAmount(handoffAmount), fieldProvenance: defaultProvenance() },
   ]);
-  let base = stripped === null ? cloneAmount(GOAL_REVIEW) : zero();
-  for (const _task of plan.tasks) base = checkedAdd(base, stripped === null ? checkedAdd(TASK_WORK, TASK_HANDOFF) : { ...TASK_WORK, tokens: stripped.workTokens });
+  let base = cloneAmount(reviewAmount);
+  for (const _task of plan.tasks) base = checkedAdd(base, checkedAdd(TASK_WORK, handoffAmount));
   const initialReserve = stripped === null ? reserve20(base, plan.tasks.length) : zero();
   const explicitUnallocatedReserve:BudgetAmount = cloneAmount(initialReserve);
   const groupLimit = checkedAdd(base, initialReserve);
@@ -303,9 +301,8 @@ export function writeImportedPlan(deps: ImportDeps, input: ImportedPlanWrite, ca
     if (blocking !== null) throw new AgentCeilingRefusal(blocking, groupLimit.tokens);
   }
   const used = carry === null ? zero() : { ...carry.used };
-  const limit:BudgetAmount = {...checkedAdd(groupLimit, used),tokens:stripped!==null?groupLimit.tokens:carry===null?input.tokenLimit??null:legacyCarry?checkedAdd(groupLimit,used).tokens:(carry.existingBody.limit as BudgetAmount).tokens};
-  let committedRemaining = checkedAdd(reviewAmount, zero());
-  for (const _task of plan.tasks) committedRemaining = checkedAdd(committedRemaining, stripped === null ? checkedAdd(TASK_WORK, TASK_HANDOFF) : TASK_WORK);
+  const limit:BudgetAmount = {...checkedAdd(groupLimit, used),tokens:stripped!==null?stripped.groupTokens??stripped.workTokens:carry===null?input.tokenLimit??null:legacyCarry?checkedAdd(groupLimit,used).tokens:(carry.existingBody.limit as BudgetAmount).tokens};
+  const committedRemaining = cloneAmount(base);
   if(!legacyCarry)committedRemaining.tokens=reviewAmount.tokens;
   explicitUnallocatedReserve.tokens=limit.tokens===null?null:limit.tokens-used.tokens-committedRemaining.tokens;
   if(explicitUnallocatedReserve.tokens!==null&&explicitUnallocatedReserve.tokens<0)throw new ControlError("group-budget-unavailable");

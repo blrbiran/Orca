@@ -16,6 +16,7 @@ import { hasOptionalTaskPolicy, validateAllowanceCheckpoint, type CeilingContinu
 import { topUpSum } from "./workTopUp.js";
 import { minTokenCeiling } from "./tokenPolicy.js";
 import { boundingCeilingOf, liveCeilingOf, refreshCeilingReserves } from "./liveCeiling.js";
+import { isCriteriaReviewGroup } from "./systemDebugMark.js";
 import { abandonOf, abandonSettlementOf, lowerAbandonedCeiling, RUN_ABANDONED } from "./abandonRun.js";
 import { raiseCeilings } from "./liveCeilingRaise.js";
 import { classifyCeilingStop, reconcileParkedWork } from "./usagePause.js";
@@ -573,9 +574,13 @@ export async function stepA2(deps: ExecutionDriverDeps, runId: string): Promise<
   const confirmed = readConfirmedTaskExecution(store, run.groupId, run.taskId);
   // ccloop opens its attempt worktrees from repoPath's HEAD, not from `base` (spec §3.2), so the
   // contract points at this run's own workspace. The frozen derivedContractHash is unchanged.
+  const policy = dispatchedPolicy(store, run, confirmed.contract.executionPolicy, (run.grant as { work: { tokens: number|null; activeMs: number; attempts: number } }).work);
+  // #763: at the plan boundary ccloop checks a finite contract budget before the live ceiling. Give the judge
+  // one runtime token bound so its exhausted attempt keeps the reported ceiling stop and checkpoint.
+  const ceilingOnly = boundingCeilingOf(run) !== null && isCriteriaReviewGroup(readGroup(store, run.groupId));
   const runtime = {
     ...confirmed.contract, context: { ...confirmed.contract.context, repoPath: workspaceOf(drive) },
-    executionPolicy: dispatchedPolicy(store, run, confirmed.contract.executionPolicy, (run.grant as { work: { tokens: number|null; activeMs: number; attempts: number } }).work),
+    executionPolicy: ceilingOnly ? { ...policy, tokenBudget: null } : policy,
   };
   const prepared = await skillFilledRuntime(deps, run, targetRepo, runtime, confirmed);
   if ("blocked" in prepared) { blockRun(deps, runId, "A2", prepared.blocked); return true; }

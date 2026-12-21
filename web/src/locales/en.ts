@@ -292,6 +292,7 @@ export const en = {
       escalationExhaustedCause: "{{taskId}}: automatic debugging did not fix it; the original cause: {{cause}}",
       criteriaReviewDebugging: "{{taskId}}: criteria review running",
       criteriaReviewFailed: "{{taskId}}: criteria review failed ({{reason}})",
+      criteriaReviewUnfinished: "{{taskId}}: criteria review unfinished ({{reason}})",
       budget: "{{used}} of {{limit}} tokens",
       // Tester #438: used/limit alone read as free budget while the headroom a claim sees was 0.
       budgetReserved: "{{used}} of {{limit}} tokens · {{reserved}} reserved · {{headroom}} left",
@@ -614,7 +615,7 @@ export const en = {
       criteriaReview: {
         heading: "Criteria reviews",
         status: "{{taskId}}: {{state}}",
-        state: { debugging: "in progress", justified: "change justified", restored: "original checks restored", failed: "failed" },
+        state: { debugging: "in progress", justified: "change justified", restored: "original checks restored", unfinished: "unfinished", failed: "failed" },
         open: "Open criteria review {{groupId}}",
       },
       claimBlocked: "claim blocked · new runs are not being started",

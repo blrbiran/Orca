@@ -9,7 +9,7 @@ import {portFor,readDriverRun,describeError,groupStopped} from "./driverCore.js"
 import {readStartEnvelope,retainSavedInterruption} from "./executionDriver.js";
 import { readSavedResultEligibility,applyVerifySavedResult,type VerifySavedResultCommand } from "./savedResultRecovery.js";
 import { allocationCommitment, finiteCommitment, budgetFits, budgetShortfall, budgetShortfallDetail, type BudgetAmount } from "./tokenPolicy.js";
-import { expectationModelApplies, writeTokenIntent } from "./expectationModel.js";
+import { expectationModelApplies, taskExpectationsApply, writeTokenIntent } from "./expectationModel.js";
 import { costReferenceFromHistory, repoTaskHistory } from "./estimateHistory.js";
 import { applyUsagePauseDecide, ceilingStopWait, reconcileParkedWork, type UsagePauseDecideCommand } from "./usagePause.js";
 import { hasTokenPolicy, enableOptionalTokenPolicy } from "./fundedAllowance.js";
@@ -71,14 +71,15 @@ import { refuseUnnamedDebugChecks } from "./debugChecks.js";
 import { readCorrectionList, type CorrectionListItemV1 } from "./correctionState.js";
 import { applyCorrectionDebugOpen, archiveUnstartedDebugGroups, debugGroupIdFor, type CorrectionDebugOpenCommand } from "./debugGroup.js";
 import { DEBUG_SETTLE_FAILED, stuckDebugRun, writeSystemDebugSettled } from "./systemDebug.js";
-import { readSystemDebugMark, type SystemDebugMark } from "./systemDebugMark.js";
+import { CRITERIA_REVIEW_BUDGET_EXHAUSTED, readSystemDebugMark, type SystemDebugMark, type SystemDebugSource } from "./systemDebugMark.js";
 import { ladderDecisionOf, type LadderSkip } from "./ladderSkip.js";
 import { claimQuotaProbeInTransaction, probeStateOf, quotaProbeWorkItemId } from "./quotaProbeCall.js";
-import { allTasksDone, anyTaskFailed, applySystemDebugOpen, terminallyFailedRun, quotaProbeCandidates, ladderCandidates, ladderLevelOneCommandId, ladderFacts, quotaWaitCandidates, failoverCandidates, failoverCommandId, isFailoverGroup, SWITCHABLE_AGENT_SOURCES, settleSystemDebug, systemDebugGroupId, systemDebugGroups, type SystemDebugOpenCommand, isGroupSource, workerLostCandidates, parallelClaimCandidates, workerLostCommandId, WORKER_LOST_RESTARTS } from "./systemDebug.js";
+import { allTasksDone, anyTaskFailed, applySystemDebugOpen, terminallyFailedRun, quotaProbeCandidates, ladderCandidates, ladderLevelOneCommandId, ladderFacts, quotaWaitCandidates, failoverCandidates, failoverCommandId, isFailoverGroup, SWITCHABLE_AGENT_SOURCES, settleSystemDebug, systemDebugGroupId, systemDebugGroups, type SystemDebugOpenCommand, isGroupSource, workerLostCandidates, parallelClaimCandidates, workerLostCommandId, WORKER_LOST_RESTARTS, criteriaReviewBudgetExhausted } from "./systemDebug.js";
 import { QUIET_GIT, revParse, workBranchRef } from "./workspace.js";
 import { git } from "../scheduler/gitExec.js";
 
-import { applySetCriteriaReview, criteriaDecisionIdOf, criteriaReviewCandidates, criteriaReviewFacts, criteriaReviewVerdict, type SetCriteriaReviewCommand } from "./criteriaReview.js";
+import { applySetCriteriaReview, CRITERIA_REVIEW_FLAG_SOURCE, criteriaDecisionIdOf, criteriaReviewCandidates, criteriaReviewFacts, criteriaReviewVerdict, type SetCriteriaReviewCommand } from "./criteriaReview.js";
+import { parentGroupTerminal } from "./criteriaReviewLifecycle.js";
 import { flagDecision, ratifyFlag, readFlaggedDecision } from "./flaggedDecisions.js";
 import { join as joinPath } from "node:path";
 import { authoredAllocationTokens, decideFundedAllowance } from "./fundedAllowance.js";
@@ -1076,6 +1077,11 @@ export class WebControlService {
         continue;
       }
       if (mark.settled !== null || isGroupArchived(this.store, groupId)) continue;
+      if (mark.source.kind === "criteria-review" && criteriaReviewBudgetExhausted(this.store, groupId)) {
+        settleSystemDebug(this.store, groupId, "unfinished", CRITERIA_REVIEW_BUDGET_EXHAUSTED);
+        out.settled.push(groupId);
+        continue;
+      }
       if (anyTaskFailed(this.store, groupId)) { settleSystemDebug(this.store, groupId, "debug-failed", null); out.settled.push(groupId); continue; }
       // Tester #332: a ladder's debug run that ended without failing but can never complete its task (settled partial or
       // empty, or blocked where no recovery resumes it) ends the ladder by name, releasing the original task to the person.
@@ -1288,26 +1294,36 @@ export class WebControlService {
    * restored (a stacked judge's fix is fast-forwarded into the flagged group's branch) clears the flag as orca-auto; an
    * unreadable verdict or a refused fold leaves it red for the person.
    */
-  private async settleCriteriaReview(debugGroupId: string, source: { groupId: string; runId: string | null }, stackOn: string | null): Promise<{ state: string; detail: string | null }> {
+  private async settleCriteriaReview(debugGroupId: string, source: Extract<SystemDebugSource, { kind: "criteria-review" }>, stackOn: string | null): Promise<{ state: string; detail: string | null }> {
     const verdict = criteriaReviewVerdict(this.store, debugGroupId);
     if (verdict === null) return { state: "verdict-unknown", detail: null };
+    const decisionId = criteriaDecisionIdOf(source);
+    const refusal = (): string | null => {
+      if (isGroupArchived(this.store, debugGroupId)) return "judge-terminal";
+      if (parentGroupTerminal(this.store, source.groupId)) return "source-parent-terminal";
+      const work = this.store.db.prepare("SELECT body FROM work_items WHERE group_id=? AND id=?").get(source.groupId, source.taskId);
+      if (source.runId === null || work === undefined || JSON.parse(String(work.body)).currentRunId !== source.runId) return "source-run-moved";
+      const flag = readFlaggedDecision(this.store, decisionId);
+      if (flag?.state !== "flagged" || flag.source !== CRITERIA_REVIEW_FLAG_SOURCE || flag.groupId !== source.groupId || flag.runId !== source.runId) return "source-flag-moved";
+      return null;
+    };
+    const before = refusal();
+    if (before !== null) return { state: "superseded", detail: before };
     if (verdict === "restored" && stackOn !== null) {
-      const refused = await this.fastForwardGroupBranch(debugGroupId, stackOn);
+      const refused = await this.fastForwardGroupBranch(debugGroupId, stackOn, refusal);
       if (refused !== null) return refused;
     }
-    const decisionId = criteriaDecisionIdOf({ kind: "criteria-review", groupId: source.groupId, taskId: null, runId: source.runId });
-    try {
-      this.store.transaction(() => ratifyFlag(this.store, source.groupId, decisionId, {
+    return this.store.transaction(() => {
+      const after = refusal();
+      if (after !== null) return { state: "superseded", detail: after };
+      ratifyFlag(this.store, source.groupId, decisionId, {
         actorId: ORCHESTRATION_ACTOR, commandId: `orca-auto-criteria-review-${debugGroupId}`, at: new Date(this.store.now()).toISOString(),
-      }));
-    } catch (error) {
-      // A person ratified it first, or the flag is gone: the verdict stands, nothing to clear.
-      if (!(error instanceof ControlError)) throw error;
-    }
-    return { state: verdict, detail: null };
+      });
+      return { state: verdict, detail: null };
+    });
   }
   /** Fast-forward `orca/<original>` to the debug group's branch when it is an ancestor; null, or why not. */
-  private async fastForwardGroupBranch(debugGroupId: string, originalGroupId: string): Promise<{ state: string; detail: string | null } | null> {
+  private async fastForwardGroupBranch(debugGroupId: string, originalGroupId: string, sourceRefusal?: () => string | null): Promise<{ state: string; detail: string | null } | null> {
     const repoId = this.planRepository(originalGroupId);
     if (repoId === null) return { state: "fold-refused", detail: "original-repository-unknown" };
     try {
@@ -1316,6 +1332,8 @@ export class WebControlService {
       if (debugHead !== originalHead) {
         try { await git(repo, [...QUIET_GIT, "merge-base", "--is-ancestor", originalHead, debugHead]); }
         catch { return { state: "fold-refused", detail: `orca/${originalGroupId} moved: not an ancestor of orca/${debugGroupId}` }; }
+        const refusal = sourceRefusal?.();
+        if (refusal != null) return { state: "superseded", detail: refusal };
         await git(repo, [...QUIET_GIT, "update-ref", workBranchRef(originalGroupId), debugHead, originalHead]);
       }
     } catch (error) { return { state: "fold-refused", detail: describeError(error) }; }
@@ -2390,7 +2408,7 @@ export class WebControlService {
           proposal.allocations.forEach(a => { a.state = "confirmed"; }); group.status = "ready"; group.budgetMode = payload.budgetMode;
           // Spec 2026-12-21-task-cost-reference-design.md D1 (#718): what this repository's tasks actually cost, frozen once
           // here -- the reference a task's expectation and the outlier rule read; null below three finished tasks.
-          if (expectationModelApplies(group)) (group as Record<string, unknown>).costReference = costReferenceFromHistory(repoTaskHistory(this.store, id));
+          if (taskExpectationsApply(group)) (group as Record<string, unknown>).costReference = costReferenceFromHistory(repoTaskHistory(this.store, id));
           saveWebAuthority(this.store, group, proposal);
           // Kanban spec 2026-10-20 §3.1: confirming authorizes the start unless the person chose "Confirm only".
           recordConfirmed(this.store, id, payload.hold === true ? "hold" : "run", context.nextCommandRevision);

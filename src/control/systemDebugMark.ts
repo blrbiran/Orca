@@ -61,6 +61,12 @@ export function readSystemDebugMark(group: unknown): SystemDebugMark | null {
   return parsed.data;
 }
 
+export const CRITERIA_REVIEW_BUDGET_EXHAUSTED = "budget-exhausted";
+
+export function isCriteriaReviewGroup(group: unknown): boolean {
+  return (group as { systemDebug?: { source?: { kind?: unknown } } } | null)?.systemDebug?.source?.kind === "criteria-review";
+}
+
 /** An unsettled judge's terminal state determines its source group's criteria-review summary. */
 export function criteriaReviewTerminalDependents(db: DatabaseSync, groupId: string, body: unknown): string[] {
   if (!groupId.startsWith("sysdebug-criteria-review-")) return [];

@@ -1,5 +1,5 @@
 import { recordActivity } from "./activity.js";
-import { expectationModelApplies, groupCostReference, groupTaskExpectations, hardCapOf } from "./expectationModel.js";
+import { taskExpectationsApply, groupCostReference, groupTaskExpectations, hardCapOf } from "./expectationModel.js";
 import { groupCostRuns } from "./runUsageView.js";
 import { taskCosts } from "../shared/taskCost.js";
 import { readWork, saveWork, type GroupRecord } from "./queries.js";
@@ -16,7 +16,7 @@ import type { ControlStore } from "./store.js";
  * Call inside recordUsage's transaction, with the run being booked already saved.
  */
 export function noteOverExpectation(store: ControlStore, group: GroupRecord, current: { runId: string; workItemId: string; taskId: string | null; phase?: string }, at: number): boolean {
-  if (current.taskId === null || !expectationModelApplies(group)) return false;
+  if (current.taskId === null || !taskExpectationsApply(group)) return false;
   if (current.phase !== undefined && current.phase !== "work") return false;
   const work = readWork(store, group.groupId, current.workItemId) as unknown as Record<string, unknown> & { kind: string; taskId: string | null };
   if (work.kind !== "task" || work.overExpectation !== undefined || hardCapOf(work) !== null) return false;

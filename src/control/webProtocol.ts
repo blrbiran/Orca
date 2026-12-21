@@ -1700,7 +1700,7 @@ export const groupSummarySchema = z
     systemDebug: z.object({
       source: systemDebugSourceSchema, stackOn: idSchema.nullable(),
       settled: z.object({ state: nonemptyString, at: safeInteger, detail: z.string().nullable() }).strict().nullable(),
-      // Tester #419/#485: the criteria-review judge's code-defined work cap, when its source task had no token ceiling.
+      // The judge's token budget frozen at open.
       criteriaReviewBudget: positiveSafeInteger.optional(),
     }).strict().optional(),
     // §3.5: a task of this group escalated by the ladder; `exhausted` is level 3 (needs you), the others are Orca's work.
@@ -1710,7 +1710,7 @@ export const groupSummarySchema = z
     // Tester #174: the criteria-review judges opened for this group's flagged tasks; a failed judge stays visible here,
     // on the parent, instead of only on the judge's own group. Optional so a group without one parses unchanged.
     criteriaReviews: z.array(z.object({
-      taskId: idSchema, debugGroupId: idSchema, state: z.enum(["debugging", "justified", "restored", "failed"]), reason: z.string().nullable(),
+      taskId: idSchema, debugGroupId: idSchema, state: z.enum(["debugging", "justified", "restored", "unfinished", "failed"]), reason: z.string().nullable(),
       // Tester #485: on `group-cap-reached`, the debug group's limit that funds its stopped run again (limit + observed).
       raiseLimitTo: positiveSafeInteger.optional(),
     }).strict()).min(1).optional(),
