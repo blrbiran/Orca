@@ -1,5 +1,7 @@
 import { dependencyReady } from "./dependencyReady.js";
-import { expectationModelApplies, hardCapOf, taskExpectation } from "./expectationModel.js";
+import { expectationModelApplies, groupTaskExpectations, hardCapOf, previewCostReference, tokenIntentOf } from "./expectationModel.js";
+import { costReferenceOf } from "./estimateHistory.js";
+import { FORECAST_FINISHED, forecastNeed, type ForecastReference, type ForecastTask, type GroupForecast } from "./costForecast.js";
 import { reconcileWaitTokens } from "./liveCeiling.js";
 import {readCanonicalRecord} from "./snapshot.js";
 import {savedRecoverySchema,savedResultAdmissionSchema,recoveryPolicyAuthoritySchema} from "./savedResultProtocol.js";
@@ -287,18 +289,26 @@ export function authoredAllocationTokens(proposal:{allocations:ReadonlyArray<{ow
  }
  return {goalReviewTokens,handoffTokens,allocationTokens:goalReviewTokens+handoffTokens};
 }
-export interface LimitWarning { code:"limit-below-allocations"|"lane-below-expected"; message:string }
-export interface LimitCheck { limitTokens:number; goalReviewTokens:number; handoffTokens:number; allocationTokens:number; lanes:number; laneTokens:number|null; largestExpected:{taskId:string;tokens:number}|null; warnings:LimitWarning[] }
+export interface LimitWarning { code:"limit-below-allocations"|"lane-below-expected"|"limit-below-forecast"; message:string }
+export interface LimitCheck { limitTokens:number; goalReviewTokens:number; handoffTokens:number; allocationTokens:number; lanes:number; laneTokens:number|null; largestExpected:{taskId:string;tokens:number}|null;
+ /** Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: what the group's work is expected to cost (costForecast.ts); null when unknown. */
+ forecast:GroupForecast|null; warnings:LimitWarning[] }
 const thousands=(n:number):string=>n.toLocaleString("en-US");
 /**
  * Tester #479: the arithmetic `proposal show` and `group confirm` (CLI and Web) print beside the funding preview -- (a) the
  * authored allocations above the limit, (b) an expectation above that task's currently offered share. The largest share
  * and largest expectation are independent descriptive facts. Display only, like the preview (ruling #212).
+ * Spec 2026-12-21-retire-estimate-history-forecast-design.md D4 (review S4): before confirm the expectations and the
+ * forecast read the preview reference (what confirm would freeze now), so the check says something before it matters;
+ * (c) a finite limit below the group's forecast is `limit-below-forecast` -- still display only.
  */
 export function limitCheck(store:ControlStore,groupId:string,rows:readonly FundingPreviewRow[]):LimitCheck|null {
- const limitTokens=(readGroup(store,groupId).limit as {tokens:number|null}).tokens;
+ const group=readGroup(store,groupId);
+ const limitTokens=(group.limit as {tokens:number|null}).tokens;
  if(limitTokens===null||!store.db.prepare("SELECT group_id FROM budget_proposals WHERE group_id=?").get(groupId))return null;
- const sums=authoredAllocationTokens(readBudgetProposal(store,groupId));
+ const proposal=readBudgetProposal(store,groupId);
+ const sums=authoredAllocationTokens(proposal);
+ const preview=previewCostReference(store,groupId,group,proposal.state);
  const funded=new Map<string,number>();
  let laneTokens:number|null=null;
  for(const row of rows)if(row.reason===null&&row.fundableTokens!==null){
@@ -307,9 +317,11 @@ export function limitCheck(store:ControlStore,groupId:string,rows:readonly Fundi
  }
  let largestExpected:{taskId:string;tokens:number}|null=null;
  let underfunded:{taskId:string;tokens:number;offer:number}|null=null;
- for(const work of allWork(store,groupId)){
+ const works=allWork(store,groupId);
+ const expectations=groupTaskExpectations(store,groupId,works,preview);
+ for(const work of works){
   if(work.kind!=="task"||work.taskId===null||["done","completed"].includes(work.status))continue;
-  const expected=taskExpectation(store,groupId,work)?.tokens;
+  const expected=expectations.get(work)?.tokens;
   if(expected===undefined)continue;
   if(largestExpected===null||expected>largestExpected.tokens)largestExpected={taskId:work.taskId,tokens:expected};
   const offer=funded.get(work.taskId);
@@ -320,9 +332,13 @@ export function limitCheck(store:ControlStore,groupId:string,rows:readonly Fundi
  const warnings:LimitWarning[]=[];
  if(sums.allocationTokens>limitTokens)warnings.push({code:"limit-below-allocations",message:`allocations ${thousands(sums.allocationTokens)} > limit ${thousands(limitTokens)}; ${first}; ${lane}`});
  if(underfunded!==null)warnings.push({code:"lane-below-expected",message:`task ${underfunded.taskId} expects ${thousands(underfunded.tokens)} tokens > the ${thousands(underfunded.offer)} a claim gets now; ${first}; ${lane}`});
- return {limitTokens,...sums,lanes:funded.size,laneTokens,largestExpected,warnings};
+ const forecast=groupForecast(store,groupId,preview===undefined?costReferenceOf(group):preview,{group:group as never,works:works as never});
+ if(forecast!==null&&limitTokens<forecast.tokens)warnings.push({code:"limit-below-forecast",message:`limit ${thousands(limitTokens)} < the ${thousands(forecast.tokens)} this group is expected to need (${forecastBasisText(forecast.basis)}); tasks will park at the cap before the work is done`});
+ return {limitTokens,...sums,lanes:funded.size,laneTokens,largestExpected,forecast,warnings};
 }
 
+/** What a forecast was priced from, in a warning's words. */
+export const forecastBasisText=(basis:GroupForecast["basis"]):string=>basis==="peers"?"the mean of this group's finished tasks":basis==="history"?"this repository's finished tasks":"the amounts persons set";
 /** #291 display-only: the reason a ready task's claim would still be skipped, named from the same facts the claim reads. */
 function previewSkipReason(store:ControlStore,groupId:string,work:{workItemId:string;status:string;dependsOn:string[];grant:{work:unknown};fundingReleased?:boolean}):string {
  if(groupUsageUnknown(store,groupId))return "usage-unknown";
@@ -440,4 +456,73 @@ export function enableOptionalTokenPolicy(store:ControlStore,groupId:string):voi
  if(store.db.prepare("SELECT r.id FROM runs r JOIN work_items w ON w.group_id=r.group_id AND w.id=r.work_item_id WHERE r.group_id=? AND json_extract(w.body,'$.kind')='task' LIMIT 1").get(groupId))throw new ControlError("grant-amendment-unsupported","historical-task-policy-already-started");
  const group=readGroup(store,groupId);saveTokenPolicy(store,groupId,"",group.limit.tokens);
  for(const work of allWork(store,groupId))if(work.kind==="task")saveTokenPolicy(store,groupId,work.workItemId,work.grant.work.tokens);
+}
+
+// Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: costForecast.ts's store adapter (here, beside limitCheck,
+// because this module already reads the group, its work items and its proposal).
+/** A person's token amount on a task's stored body (forecast reads hard caps too); a body that does not validate gives none. */
+function intentTokensOf(work: unknown): number | null {
+  try {
+    const intent = tokenIntentOf(work);
+    return intent !== null && (intent.provenance === "human" || intent.provenance === "system") ? intent.tokens : null;
+  } catch { return null; }
+}
+
+/** What a caller already holds, so the adapter reads nothing twice (the views pass their read snapshot's facts). */
+export interface ForecastReads {
+  /** The group's stored body (used, reviewRemaining). */
+  group?: { used?: { tokens?: unknown }; reviewRemaining?: { tokens?: unknown } };
+  /** The group's task work bodies (kind, status, taskId, tokenIntent). */
+  works?: ReadonlyArray<{ kind?: unknown; status?: unknown; taskId?: unknown; workItemId?: unknown }>;
+  /** A task's work tokens used, null when unknown. */
+  usedOf?: (workItemId: string) => number | null;
+}
+
+/**
+ * The store adapter: the group's forecast under `reference` (its frozen one, or before confirm the preview). Reads the
+ * group, its work items, its proposal's allocations and its runs once each, unless the caller passes them. Null when a task
+ * is unpriced, or when the group has no proposal yet (a requirement still clarifying).
+ */
+export function groupForecast(store: ControlStore, groupId: string, reference: ForecastReference | null, reads: ForecastReads = {}): GroupForecast | null {
+  // One row, read leniently (no plan or contract reads: the polled card calls this): a proposal that does not parse prices
+  // nothing; its own reads name it.
+  const row = store.db.prepare("SELECT body FROM budget_proposals WHERE group_id=?").get(groupId);
+  if (row === undefined) return null;
+  let proposal: { state?: unknown; allocations?: Array<{ ownerKind?: unknown; ownerId?: unknown; bucket?: unknown; amount?: { tokens?: unknown } }> };
+  try { proposal = JSON.parse(String(row.body)); } catch { return null; }
+  if (!Array.isArray(proposal?.allocations)) return null;
+  const group = reads.group ?? readGroup(store, groupId) as unknown as NonNullable<ForecastReads["group"]>;
+  const works = reads.works ?? allWork(store, groupId) as unknown as NonNullable<ForecastReads["works"]>;
+  const usedOf = reads.usedOf ?? storedWorkUsed(store, groupId);
+  const handoff = new Map<string, number>();
+  let reviewAllocation = 0;
+  for (const a of proposal.allocations) {
+    const tokens = numberOr0(a.amount?.tokens);
+    if (a.ownerKind === "task" && a.bucket === "handoff" && typeof a.ownerId === "string") handoff.set(a.ownerId, tokens);
+    else if (a.ownerKind === "goal-review") reviewAllocation += tokens;
+  }
+  // Before confirm the allocation is what review will get; after, the group's own remainder (spent as review claims).
+  const reviewRemaining = proposal.state === "confirmed" ? numberOr0(group.reviewRemaining?.tokens) : reviewAllocation;
+  const tasks: ForecastTask[] = [];
+  for (const work of works) {
+    if (work.kind !== "task" || typeof work.taskId !== "string") continue;
+    const id = typeof work.workItemId === "string" ? work.workItemId : work.taskId;
+    tasks.push({ finished: FORECAST_FINISHED.has(String(work.status)), intentTokens: intentTokensOf(work), workUsed: usedOf(id), handoffTokens: handoff.get(work.taskId) ?? 0 });
+  }
+  return forecastNeed({ tasks, usedTokens: numberOr0(group.used?.tokens), reviewRemainingTokens: reviewRemaining, reference });
+}
+const numberOr0 = (value: unknown): number => typeof value === "number" && Number.isFinite(value) ? value : 0;
+
+/** Each work item's used work tokens from its stored runs, one query; null for an item with an unknown or approximate run. */
+function storedWorkUsed(store: ControlStore, groupId: string): (workItemId: string) => number | null {
+  const used = new Map<string, number | null>();
+  for (const row of store.db.prepare("SELECT work_item_id, body FROM runs WHERE group_id=?").all(groupId)) {
+    const id = String(row.work_item_id);
+    let run: { unknown?: { work?: boolean }; usageApproximate?: unknown; cumulative?: { work?: { tokens?: number } } } | null;
+    try { run = JSON.parse(String(row.body)); } catch { run = null; }
+    const prior = used.get(id);
+    if (prior === null) continue;
+    used.set(id, run === null || run.unknown?.work === true || run.usageApproximate !== undefined ? null : (prior ?? 0) + (run.cumulative?.work?.tokens ?? 0));
+  }
+  return (workItemId) => used.has(workItemId) ? used.get(workItemId)! : 0;
 }

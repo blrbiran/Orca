@@ -79,7 +79,9 @@ describe("a group limit below its authored allocations (#479)", () => {
       expect(rows[0]!.fundableTokens).toBeGreaterThan(1_000_000);
       const check = limitCheck(h.store, "g", rows)!;
       expect(check.largestExpected).toEqual({ taskId: "b", tokens: 100_000_000 });
-      expect(check.warnings).toEqual([]);
+      // Ruling: human approved rewriting necessary assertions (2026-12-21, #718 B2+): the dependent's 100M is not compared
+      // with the funded lane, but it is part of what the group is expected to need -- 101M and more above the 20M limit.
+      expect(check.warnings.map((w) => w.code)).toEqual(["limit-below-forecast"]);
     } finally { await h.dispose(); }
   });
 

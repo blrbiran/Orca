@@ -9,7 +9,7 @@ import { resolveGroupId, resolveTaskId } from "../narrowReads.js";
 import { resolveId } from "../resolve.js";
 import type { CommandDef, WriteContext } from "../types.js";
 import {
-  adoptFullSuiteLine, ceilingStopNext, checkpointOf, type ClarifyRoundView, config, contextHandoffLines, DELIVERY_FOR_LATER, DELIVERY_NOT_CHOSEN, type EstimateHistory, FULL_SUITE_NOT_SET, currentRun, file, fillRoundAnswer, fundingLines, historyLines, withFunding, group, GROUP, type GroupView, groupView, invalid, json, list, newGroupId, profileBinding, str, task, TASK, softCeilingLines, unestimatedLines, verb, workItem,
+  adoptFullSuiteLine, ceilingStopNext, checkpointOf, type ClarifyRoundView, config, contextHandoffLines, DELIVERY_FOR_LATER, DELIVERY_NOT_CHOSEN, type EstimateHistory, FULL_SUITE_NOT_SET, currentRun, file, fillRoundAnswer, forecastLines, type ForecastSource, fundingLines, historyLines, withFunding, group, GROUP, type GroupView, groupView, invalid, json, list, newGroupId, profileBinding, str, task, TASK, softCeilingLines, unestimatedLines, verb, workItem,
 } from "./verbs.js";
 import { schemeFromFlags } from "./settings.js";
 import { AGENT_QUOTA_REASON, REQUIREMENT_LIMIT_DEFAULT } from "../../control/requirementSchemas.js";
@@ -673,7 +673,11 @@ const estimateFormat = (row: CommandDef, reasonField: "estimateReasonCode" | "re
   const next = result.kind === "imported" && typeof result.groupId === "string"
     ? `\nnext: inspect the imported group's agent selections and budgets before confirmation (panel overrides are not copied): orca control get groups/${result.groupId}/agent-preview; orca proposal show ${result.groupId}`
     : "";
-  return `${row.format(body)}\nestimate: ${result.estimateState}\nreason: ${typeof reason === "string" ? reason : "none"}${next}`;
+  // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4 (review S8): the repository's reference and the plan's
+  // forecast, so the limit can be chosen against them before confirm.
+  const imported = result.forecast as { reference: ForecastSource["costReference"] | null; need: ForecastSource["forecast"] } | undefined;
+  const forecast = imported === undefined ? [] : forecastLines({ expectationModel: true, ...(imported.reference === null ? {} : { costReference: imported.reference }), forecast: imported.need });
+  return `${row.format(body)}\nestimate: ${result.estimateState}\nreason: ${typeof reason === "string" ? reason : "none"}${forecast.map((line) => `\n${line}`).join("")}${next}`;
 } });
 
 /**
@@ -1280,7 +1284,7 @@ async function confirmPayload(c: WriteContext): Promise<unknown> {
   const view = await groupView(c);
   const funding = await c.read(`groups/${group(c)}/funding-preview`);
   confirmHistory = (view as { estimateHistory?: EstimateHistory }).estimateHistory;
-  confirmNote = [...unestimatedLines(group(c), view, { afterConfirm: true }), ...softCeilingLines(view), ...fundingLines(funding), ...historyLines(confirmHistory)];
+  confirmNote = [...unestimatedLines(group(c), view, { afterConfirm: true }), ...softCeilingLines(view), ...fundingLines(funding), ...historyLines(confirmHistory), ...forecastLines(view as ForecastSource)];
   confirmFunding = funding;
   const defaults = (await config(c)).defaults;
   const preview = await c.read(`groups/${group(c)}/agent-preview`) as AgentPreview;

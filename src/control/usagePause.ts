@@ -14,11 +14,12 @@ import { PAUSE_LINE_MULTIPLE, pauseLineFor, taskExpectation } from "./expectatio
 import { refuseClarifying } from "./requirementRecords.js";
 import { commandSuccess, readStopIntent } from "./stopIntent.js";
 import { continueRestartsFresh, USAGE_PAUSE_FRESH_START } from "./driveRecord.js";
-import { CONTINUATION_MIN_TOKENS, continuesCeilingStop, hasOptionalTaskPolicy, hasTokenPolicy, inheritedWorkUsage, jointFunding } from "./fundedAllowance.js";
+import { CONTINUATION_MIN_TOKENS, continuesCeilingStop, groupForecast, hasOptionalTaskPolicy, hasTokenPolicy, inheritedWorkUsage, jointFunding } from "./fundedAllowance.js";
 import { expectationModelApplies } from "./expectationModel.js";
 import { allWork } from "./queries.js";
 import { reconcileWaitTokens } from "./liveCeiling.js";
 import { retryFundingOf } from "./retryFunding.js";
+import { costReferenceOf } from "./estimateHistory.js";
 import { topUpSum, withTopUp } from "./workTopUp.js";
 import type { CommandErrorBodyV1, CommandSuccessV1, RawAuthorityCommandV1 } from "./webProtocol.js";
 
@@ -138,7 +139,8 @@ export function ceilingStopWait(store: ControlStore, groupId: string, run: { run
     if (wait?.state === "releasable") return `live-ceiling-stop:group-cap-waiting:this run stopped at its share of the group's budget (${cap.observedTokens ?? 0} tokens) while other work still holds budget; it continues with its work when that budget returns -- nothing to do`;
     if (wait?.state === "continues") return `live-ceiling-stop:group-cap-waiting:the group's budget funds this task again; it continues with its work on the next driver pass -- nothing to do`;
     const parked = wait === null ? "" : ` (${wait.taskIds.length} parked: ${wait.taskIds.join(", ")})`;
-    return `live-ceiling-stop:group-cap:the group's token limit (${limit}) stopped this run at ${cap.observedTokens ?? 0} tokens; one raise continues every parked task${parked} with its work:${wait?.next ?? groupCapRaise(groupId, limit, cap.observedTokens)}`;
+    const scope = wait?.raiseScope === "group-forecast" ? " and is expected to finish the group" : "";
+    return `live-ceiling-stop:group-cap:the group's token limit (${limit}) stopped this run at ${cap.observedTokens ?? 0} tokens; one raise continues every parked task${parked} with its work${scope}:${wait?.next ?? groupCapRaise(groupId, limit, cap.observedTokens)}`;
   }
   const pause = work.usagePause as { runId?: string } | undefined;
   if (pause?.runId === run.runId) return `live-ceiling-stop:pause-line:the task's pause line stopped this run; decide:orca task decide-usage ${groupId} ${run.taskId ?? run.workItemId} --decision continue`;
@@ -316,6 +318,17 @@ export interface GroupCapWait {
   state: "releasable" | "limit" | "spend-cap" | "continues" | "unknown";
   /** The smallest group limit (per limited dimension) at which every parked task is funded; null when not computable. */
   requiredLimit: { tokens: number | null; activeMs: number | null; attempts: number | null; sessions: number | null } | null;
+  /**
+   * Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: the group's forecast need (costForecast.ts, from its
+   * frozen reference and persons' amounts), null when unknown or not computed (state `releasable` / `unknown`).
+   */
+  forecastLimit: number | null;
+  /**
+   * What `next`'s token value pays for: `group-forecast`, at least the forecast -- expected to finish the group, so the next
+   * tasks do not park again; `parked-tasks`, the smallest limit that continues the parked tasks (no forecast, or tokens are
+   * not limited). Null without `next`.
+   */
+  raiseScope: "parked-tasks" | "group-forecast" | null;
   /** The one command that continues all of them (state `limit`), else null. */
   next: string | null;
 }
@@ -331,15 +344,35 @@ export function groupCapWait(store: ControlStore, groupId: string, at: number = 
     const body = JSON.parse(String(row.body)) as { drive?: { blockedAt?: string | null }; abandon?: unknown };
     if ((body.drive?.blockedAt ?? null) === null && body.abandon === undefined) releasable = true;
   }
-  if (releasable) return { taskIds, state: "releasable", requiredLimit: null, next: null };
+  if (releasable) return { taskIds, state: "releasable", requiredLimit: null, forecastLimit: null, raiseScope: null, next: null };
   const funding = jointFunding(store, at, { includeParked: true });
-  if (!funding.evaluated.has(groupId)) return { taskIds, state: "unknown", requiredLimit: null, next: null };
+  if (!funding.evaluated.has(groupId)) return { taskIds, state: "unknown", requiredLimit: null, forecastLimit: null, raiseScope: null, next: null };
   const mine = funding.of(groupId), required = mine.requiredLimit;
-  if (mine.otherBinder) return { taskIds, state: "spend-cap", requiredLimit: required, next: null };
-  const limit = readGroup(store, groupId).limit as Record<"tokens" | "activeMs" | "attempts" | "sessions", number | null>;
+  const group = readGroup(store, groupId);
+  const forecastLimit = groupForecast(store, groupId, costReferenceOf(group), { group: group as never })?.tokens ?? null;
+  if (mine.otherBinder) return { taskIds, state: "spend-cap", requiredLimit: required, forecastLimit, raiseScope: null, next: null };
+  const limit = group.limit as LimitDims;
   const short = (["tokens", "activeMs", "attempts", "sessions"] as const).filter((k) => limit[k] !== null && required[k] !== null && required[k]! > limit[k]!);
-  if (short.length === 0) return { taskIds, state: "continues", requiredLimit: required, next: null };
-  const raised = short.length === 1 && short[0] === "tokens" ? String(required.tokens)
-    : `'${JSON.stringify(Object.fromEntries((["tokens", "activeMs", "attempts", "sessions"] as const).map((k) => [k, limit[k] === null ? null : Math.max(limit[k]!, required[k] ?? 0)])))}'`;
-  return { taskIds, state: "limit", requiredLimit: required, next: asPerson(`orca group set-limit ${groupId} --limit ${raised}`) };
+  if (short.length === 0) return { taskIds, state: "continues", requiredLimit: required, forecastLimit, raiseScope: null, next: null };
+  const { raised, raiseScope } = capRaise(limit, required, forecastLimit);
+  return { taskIds, state: "limit", requiredLimit: required, forecastLimit, raiseScope, next: asPerson(`orca group set-limit ${groupId} --limit ${raised}`) };
+}
+
+type LimitDims = Record<"tokens" | "activeMs" | "attempts" | "sessions", number | null>;
+/**
+ * Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: the `--limit` value of the one raise when the limit is
+ * short in some dimension. Its token value is the larger of what continues the parked tasks and what the group is expected
+ * to need (`forecastLimit`), so one raise is sized for the work still to run, not only for the tasks parked now (the
+ * tester's 4.5M -> 16M -> 26M -> 55M). Only tokens short: that number. Another dimension short: the JSON form as before,
+ * whose token value takes the same max when tokens are limited. Without a forecast, the parked tasks' figure as before.
+ */
+export function capRaise(limit: LimitDims, required: LimitDims, forecastLimit: number | null): { raised: string; raiseScope: "parked-tasks" | "group-forecast" } {
+  const dims = ["tokens", "activeMs", "attempts", "sessions"] as const;
+  const short = dims.filter((k) => limit[k] !== null && required[k] !== null && required[k]! > limit[k]!);
+  const parkedTokens = Math.max(limit.tokens ?? 0, required.tokens ?? 0);
+  const tokens = limit.tokens === null ? null : Math.max(parkedTokens, forecastLimit ?? 0);
+  const raiseScope = tokens !== null && forecastLimit !== null && tokens >= forecastLimit ? "group-forecast" as const : "parked-tasks" as const;
+  const raised = short.length === 1 && short[0] === "tokens" ? String(tokens)
+    : `'${JSON.stringify(Object.fromEntries(dims.map((k) => [k, k === "tokens" ? tokens : limit[k] === null ? null : Math.max(limit[k]!, required[k] ?? 0)])))}'`;
+  return { raised, raiseScope };
 }

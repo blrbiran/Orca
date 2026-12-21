@@ -4,7 +4,7 @@ import { acceptanceAnswers, acceptanceTestChangeAnswers, deliveredAcceptanceAnsw
 import {validSavedNoDispatch} from "../control/savedResultNoDispatch.js";
 import { flowGroupOf, flowRoleSql } from "../flow/groups.js";
 import {savedDispatchSchema,recoveryOfSchema,savedRecoverySchema,savedSourceSchema} from "../control/savedResultProtocol.js";
-import { hasOptionalTaskPolicy, readFundedAllowance } from "../control/fundedAllowance.js";
+import { groupForecast, hasOptionalTaskPolicy, readFundedAllowance } from "../control/fundedAllowance.js";
 import { groupTopUps, type TopUpRow } from "../control/workTopUp.js";
 import { tokenPolicySchema, tokenRemainingStatus } from "../control/tokenPolicy.js";
 import { budgetAmountSchema, operatorNoteSchema } from "../control/schema.js";
@@ -97,8 +97,9 @@ import { orchestrationSummary } from "../control/orchestration.js";
 import { liveNotesOf } from "../control/liveNotes.js";
 import { readHandoffRecords, readStoredHandoff, type TaskHandoffRecord } from "../control/taskHandoffs.js";
 import type { LiveNoteViewV1, TaskHandoffViewV1 } from "../control/webProtocol.js";
-import { expectationModelApplies, groupTaskExpectations, hardCapOf } from "../control/expectationModel.js";
-import { costReferenceOf, estimateHistoryView } from "../control/estimateHistory.js";
+import { expectationModelApplies, groupTaskExpectations, hardCapOf, previewCostReference } from "../control/expectationModel.js";
+import { costReferenceOf, estimateHistoryView, repoTaskHistory, type CostReference } from "../control/estimateHistory.js";
+import type { GroupForecast } from "../control/costForecast.js";
 import { boundingCeilingOf, groupHeadroom, liveCeilingRecordSchema } from "../control/liveCeiling.js";
 import { abandonRequestSchema, abandonSettlementSchema } from "../control/abandonRun.js";
 import { allTasksDone, prerequisiteDoneFrom, prerequisitesOf, waitingPrerequisites } from "../control/groupEdges.js";
@@ -1015,6 +1016,10 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
       ...(waitingForBudget === 0 ? {} : { waitingForBudget }) }, pendingDecisions: pending + flagged, firstFailure,
     ...(findings.length === 0 ? {} : { reviewFindings: { major, minor: findings.length - major } }),
     ...(expectation === null ? {} : { expectation }),
+    // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4 (review S7): the polled card reads the frozen reference
+    // only (no history walk), so a group not yet confirmed has none to price its tasks with unless persons set amounts.
+    // Absent when there is no forecast, so such a card keeps its bytes.
+    ...((forecast) => forecast === null ? {} : { forecast })(expectationModelApplies(body) ? snapshotForecast(store, groupId, body, costReferenceOf(body), taskIds, snapshot) : null),
     ...(alerts === null ? {} : { budgetAlerts: alerts }),
     ...(tier0.size === 0 ? {} : { tier0Pending: [...tier0].map(([taskId, count]) => ({ taskId, count })) }),
   };
@@ -1875,7 +1880,7 @@ function budgetStateView(store: ControlStore, groupId: string, body: Record<stri
     // #478 §5.4: beside a wait after a live-ceiling stop, the stopped run and every way on (usagePause.ts ceilingStopExits).
     ...(() => { const exits = ceilingStopExits(store, groupId, body); return exits === null ? {} : { ceilingStop: { runId: exits.runId, next: exits.next } }; })(),
     // #668: the commands that answer the task's budget wait, as the card's firstFailure names them; absent with no wait.
-    ...((wait) => wait === null || wait.next.length === 0 ? {} : { next: wait.next })(budgetWaitOf(store, groupId, String(body.taskId ?? ""), body,
+    ...((wait) => wait === null || wait.next.length === 0 ? {} : { next: wait.next, ...(wait.raiseScope === undefined ? {} : { raiseScope: wait.raiseScope }) })(budgetWaitOf(store, groupId, String(body.taskId ?? ""), body,
       () => ((groupBody(store, groupId).limit as { tokens?: unknown } | undefined)?.tokens ?? null) as number | null)),
   } };
 }
@@ -1887,9 +1892,9 @@ function budgetStateView(store: ControlStore, groupId: string, body: Record<stri
  * run's attempt (usagePause.ts ceilingStopExits). The group cap's raise is groupCapRaise's figure. Null with no wait.
  */
 function budgetWaitOf(store: ControlStore, groupId: string, taskId: string, work: Record<string, unknown> | undefined, limitTokens: () => number | null):
-  { cause: BudgetWaitCause; next: string[] } | null {
-  let wait: GroupCapWait | null | undefined;
-  const capWait = (): GroupCapWait | null => wait === undefined ? (wait = groupCapWait(store, groupId)) : wait;
+  { cause: BudgetWaitCause; next: string[]; raiseScope?: "parked-tasks" | "group-forecast" } | null {
+  let read: GroupCapWait | null | undefined;
+  const capWait = (): GroupCapWait | null => read === undefined ? (read = groupCapWait(store, groupId)) : read;
   const cause = budgetWaitCause(work, capWait);
   if (cause === null) return null;
   const accept = (): string[] => {
@@ -1900,7 +1905,10 @@ function budgetWaitOf(store: ControlStore, groupId: string, taskId: string, work
     `orca task decide-usage ${groupId} ${taskId} --decision stop`, ...accept()] };
   if (cause === "usage-stopped") return { cause, next: [`orca task retry ${groupId} ${taskId} --as-person`] };
   if (cause === "group-cap-waiting") return { cause, next: accept() };
-  return { cause, next: [capWait()?.next ?? groupCapRaise(groupId, limitTokens(), (work!.groupCapStop as { observedTokens?: number }).observedTokens), ...accept()] };
+  const wait = capWait();
+  // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: beside the group's own raise, what it pays for.
+  return { cause, next: [wait?.next ?? groupCapRaise(groupId, limitTokens(), (work!.groupCapStop as { observedTokens?: number }).observedTokens), ...accept()],
+    ...(wait?.next != null && wait.raiseScope !== null ? { raiseScope: wait.raiseScope } : {}) };
 }
 
 export type BudgetWaitCause = "usage-paused" | "usage-stopped" | "group-cap-reached" | "group-cap-waiting";
@@ -2389,6 +2397,9 @@ function readControlGroupScoped(store: ControlStore, epoch: string, groupId: str
   const runRead = runViews(store, groupId, archived.graphVersion, proposal, readSnapshot);
   const allocations = [...proposal.allocations, ...estimates.allocations]
     .sort((left, right) => compareText(`${left.ownerKind}\0${left.ownerId}\0${left.bucket}`, `${right.ownerKind}\0${right.ownerId}\0${right.bucket}`));
+  // Before confirm: this repository's history, walked once for both the preview reference and the estimateHistory lines.
+  const history = proposal.state === "editable" ? repoTaskHistory(store, groupId) : null;
+  const preview = previewCostReference(store, groupId, body, proposal.state, history ?? undefined);
   const view = {
     schema: "orca-control-group-v1" as const,
     epoch,
@@ -2433,10 +2444,12 @@ function readControlGroupScoped(store: ControlStore, epoch: string, groupId: str
     ...(expectationModelApplies(body) ? { expectationModel: true as const } : {}),
     // Spec 2026-12-21-task-cost-reference-design.md D4: the frozen history reference the cost rule compares a group's
     // first tasks with, so the panel's client-side taskCosts and `task show` apply the one rule; absent when none.
-    ...((reference) => reference === null ? {} : { costReference: reference })(costReferenceOf(body)),
+    // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4 (review S4): while the proposal is editable, the preview
+    // -- what confirm would freeze now, from the one bounded walk this read takes.
+    ...((reference) => reference === null ? {} : { costReference: reference })(preview === undefined ? costReferenceOf(body) : preview),
     // Tester #173/#224/#266 (follow-up L): read before confirm, so only while the proposal is editable.
-    ...(proposal.state === "editable" ? { estimateHistory: estimateHistoryView(store, groupId,
-      plan.tasks.map(task => task.taskId).sort(compareText), newestReadyEstimate(estimates.views, archived.planHash)) } : {}),
+    ...(history === null ? {} : { estimateHistory: estimateHistoryView(history,
+      plan.tasks.map(task => task.taskId).sort(compareText), newestReadyEstimate(estimates.views, archived.planHash)) }),
     // Tester #348: the group's runs that do not decode -- left out of `runs` and `checkpoints`, each named here with its
     // work item, its task (null when the item is not a task: a probe, an estimate, a requirement call) and why. Read-degrade
     // spec D2: a run that fails its own view checks is left out of `runs` and named here too. Absent when none.
@@ -2452,8 +2465,11 @@ function readControlGroupScoped(store: ControlStore, epoch: string, groupId: str
     const result = readSnapshot.decodeRun(String(row.id));
     return result?.ok === true && (result.value as { usageSettlement?: { method?: unknown } } | null)?.usageSettlement?.method === "owner-acknowledged-unmetered";
   }).length;
-  deriveExpectations(store, groupId, view, readSnapshot);
-  const parsed = groupViewSchema.safeParse(view);
+  deriveExpectations(store, groupId, view, readSnapshot, preview);
+  // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4 (review S7): what the group's work is expected to cost,
+  // from the reference above and the snapshot this read holds (no history scan after confirm, I3).
+  const forecast = expectationModelApplies(body) ? { forecast: snapshotForecast(store, groupId, body, view.costReference ?? null, plan.tasks.map((task) => task.taskId), readSnapshot) } : {};
+  const parsed = groupViewSchema.safeParse({ ...view, ...forecast });
   if (!parsed.success) return blocked(`group-view:${parsed.error.issues[0]?.path.join(".")}:${parsed.error.issues[0]?.message}`);
   return parsed.data;
 }
@@ -2530,15 +2546,13 @@ function preexistingFailuresView(store: ControlStore, groupId: string, body: unk
  * already read: estimates are immutable and none is created after confirm, so nothing is stored. A finite group, or one
  * with no such estimate, gets none (its applied estimate is the ceiling the budget editor shows).
  */
-function deriveExpectations(store: ControlStore, groupId: string, view: Pick<GroupViewV1, "ledger" | "plan" | "estimates" | "workItems" | "expectationModel" | "estimateHistory" | "costReference">, snapshot: GroupReadSnapshot): void {
+function deriveExpectations(store: ControlStore, groupId: string, view: Pick<GroupViewV1, "ledger" | "plan" | "estimates" | "workItems" | "expectationModel">, snapshot: GroupReadSnapshot, preview: CostReference | null | undefined): void {
   // Tester follow-up G spec §2.2 / tester #740: an expectation-model group has expectations whatever its limit, and they
   // are taskExpectation's -- the alerts' own -- not a second computation with a constant floor.
   if (view.expectationModel === true) {
     const works = view.workItems.map((item) => ({ item, work: { ...(decodedValue(snapshot.decodeWork(item.taskId)) as Record<string, unknown> | null ?? {}), taskId: item.taskId } }));
     // Review S1: before confirm nothing is frozen yet; an editable proposal's view previews the reference confirm would
-    // freeze from the history it already read (estimateHistory), so it does not say "no expectation" falsely.
-    const preview = view.costReference === undefined && view.estimateHistory?.medianTokens != null
-      ? { tokens: view.estimateHistory.medianTokens, activeMs: null, n: view.estimateHistory.sampleCount } : undefined;
+    // freeze (previewCostReference, the walk the view already took), so it does not say "no expectation" falsely.
     const expectations = groupTaskExpectations(store, groupId, works.map(({ work }) => work), preview);
     for (const { item, work } of works) {
       const expectation = expectations.get(work);
@@ -2600,6 +2614,17 @@ function cardExpectation(store: ControlStore, groupId: string, planHash: string,
     usedTokens = usedTokens === null || used === null ? null : usedTokens + used;
   }
   return any ? { expectedTokens, usedTokens } : null;
+}
+
+/**
+ * Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: the group's forecast (costForecast.ts) from the facts a read
+ * snapshot holds -- the work bodies and each task's used work tokens -- so the view and the card add only the proposal's
+ * allocations to what they read. A view stays lenient: an unreadable proposal gives no forecast rather than no view.
+ */
+function snapshotForecast(store: ControlStore, groupId: string, body: unknown, reference: CostReference | null, taskIds: readonly string[], snapshot: GroupReadSnapshot): GroupForecast | null {
+  // The plan's tasks only (the bodies the read already decodes); a body that does not decode is a task with no amount.
+  const works = taskIds.map((taskId) => { const decoded = snapshot.decodeWork(taskId); return { ...(decoded?.ok === true && decoded.value !== null && typeof decoded.value === "object" ? decoded.value as Record<string, unknown> : {}), kind: "task", taskId, workItemId: taskId }; });
+  try { return groupForecast(store, groupId, reference, { group: body as never, works, usedOf: (id) => taskWorkUsed(snapshot, id) }); } catch { return null; }
 }
 
 /** Tester #740: an expectation-model group's card sums the tasks' own expectations (taskExpectation's rule). */

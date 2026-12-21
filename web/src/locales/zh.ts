@@ -660,6 +660,8 @@ export const zh: Translation<typeof en> = {
       continue: "继续",
       stop: "停止任务",
       groupCap: "已到组上限（这次运行用了 {{used}}）。提高任务组的 token 上限后，它会带着已有的工作继续。",
+      groupCapForecast: "建议的上限覆盖这个任务组的预计需要量：预计能做完整个任务组。",
+      groupCapParked: "建议的上限只让停在上限处的任务继续；任务组其余部分没有预计值。",
       stopped: "已由 {{principal}} 在超出预期后停止",
     },
     evidence: {
@@ -1321,6 +1323,20 @@ export const zh: Translation<typeof en> = {
     hardCap: "硬上限（填写的数值成为这个任务的上限）",
     hardCapValue: "硬上限 {{value}}",
     staleEstimate: "这份估算早于一次做法修改；重新估算以更新建议",
+    forecast: {
+      reference: "这个仓库：一个任务通常用 {{median}} token（{{n}} 个已完成任务的中位数）。",
+      referenceMean: "这个仓库：一个任务通常用 {{median}} token（{{n}} 个已完成任务的中位数），平均 {{mean}}。",
+      referenceFrozen: "这个仓库：一个任务通常用 {{median}} token（中位数）。",
+      noHistory: "这个仓库还没有历史。",
+      need: "这个任务组预计需要约 {{tokens}} token（{{basis}}；含已用量、每个未完成任务的剩余部分、交接和目标复核）。",
+      needUnknown: "这个任务组的需要量暂时未知：等有人给某个任务设定数量，或它有三个任务完成后才能估计。",
+      limitBelow: "任务组的 token 上限 {{limit}} 低于预计需要的 {{tokens}}：工作做完之前任务就会停在上限处。",
+      basis: {
+        peers: "按本组已完成任务的平均值",
+        history: "按这个仓库的任务",
+        "intent-only": "按人设定的数量",
+      },
+    },
     history: {
       median: "这个仓库里其他任务组已完成的任务，每个用量的中位数是 {{median}} token（n={{n}}，含每个任务的所有运行）。",
       tooFew: "这个仓库里已完成的任务太少，无法和估算对比（{{n}} 个；至少要 {{minimum}} 个）。",

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { flowBlockOf } from "../flow/groups.js";
 import { ControlError } from "./errors.js";
 import { isFollowupG } from "./modelVersion.js";
-import { costReferenceOf, type CostReference } from "./estimateHistory.js";
+import { costReferenceFromHistory, costReferenceOf, repoTaskHistory, type CostReference, type RepoTaskHistory } from "./estimateHistory.js";
 import { idSchema, safeInteger } from "./schema.js";
 import type { ControlStore } from "./store.js";
 
@@ -22,6 +22,21 @@ export function expectationModelApplies(group: unknown): boolean {
 /** The group's frozen cost reference (estimateHistory.ts costReferenceOf), read from its stored body. */
 export function groupCostReference(store: ControlStore, groupId: string): CostReference | null {
   return expectationBaseOf(store, groupId).reference;
+}
+
+/**
+ * Spec 2026-12-21-retire-estimate-history-forecast-design.md D4 (review S4): the reference a group is priced with by its
+ * reads. While its proposal is editable nothing is frozen yet, so the reads preview what confirm would freeze now -- the
+ * same bounded walk (`history`, when the caller already walked it) -- for an expectation-model group only, as confirm
+ * freezes one only there. Otherwise `undefined`: the frozen reference, read with groupTaskExpectations' legacy rule -- also
+ * for an editable group that already holds one (a reopened proposal), so the view, the card and a task's own expectation
+ * (taskExpectation, which reads the body) give one figure (#740).
+ */
+export function previewCostReference(store: ControlStore, groupId: string, body: unknown, proposalState: unknown, history?: RepoTaskHistory): CostReference | null | undefined {
+  if (proposalState !== "editable") return undefined;
+  const stored = body as Record<string, unknown> | null;
+  if (stored !== null && typeof stored === "object" && (Object.hasOwn(stored, "costReference") || Object.hasOwn(stored, "expectationFloorTokens"))) return undefined;
+  return expectationModelApplies(body) ? costReferenceFromHistory(history ?? repoTaskHistory(store, groupId)) : null;
 }
 
 /**

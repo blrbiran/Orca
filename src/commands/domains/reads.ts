@@ -12,7 +12,7 @@ import { readFailureCode, resolveGroupId } from "../narrowReads.js";
 import { ProjectNotMounted } from "../resolve.js";
 import type { CommandDef, FlagDef, PositionalDef, ReadMapping, WriteContext } from "../types.js";
 import { compact, CUT_HINT, field, isoTime, scalarText, text } from "./format.js";
-import { acceptanceLines, groupProblemLines, contextHandoffLines, deliveryLines, deliveryQuestionLines, emptyResultLines, keptLines, type KeptSummary, workingTreeLines, type WorkingTreeView, sessionCleanupLines, workerLostLines, formatWithUnestimated, fundingLines, groupInstructionLines, historyLines, noChangeLines, proposalDocument, reviewLines, softCeilingLines, unestimatedLines, withFunding, criteriaReviewLines, type EmptyResultRun, type EstimateHistory, type NoChangeItem } from "./verbs.js";
+import { acceptanceLines, groupProblemLines, contextHandoffLines, deliveryLines, deliveryQuestionLines, emptyResultLines, keptLines, type KeptSummary, workingTreeLines, type WorkingTreeView, sessionCleanupLines, workerLostLines, formatWithUnestimated, forecastLines, type ForecastSource, fundingLines, groupInstructionLines, historyLines, noChangeLines, proposalDocument, reviewLines, softCeilingLines, unestimatedLines, withFunding, criteriaReviewLines, type EmptyResultRun, type EstimateHistory, type NoChangeItem } from "./verbs.js";
 import type { FormatFailureWork } from "../../panel/formatFailureWork.js";
 import { rejectsOutputSchema } from "../../shared/structuredOutputHint.js";
 import { MODEL_UNAVAILABLE_CAUSE, modelUnavailableCommand, NARRATION_ONLY_CAUSE, recoveryRetryCommand } from "../../control/driveRecord.js";
@@ -1029,7 +1029,7 @@ export const READ_ROWS: CommandDef[] = [
     // Tester #173/#224/#266 (follow-up L): the view's estimateHistory as lines and, only-add, as --json's `estimateHistory`.
     compose: ([view, funding]) => {
       const v = view as Parameters<typeof proposalDocument>[0], history = (view as { estimateHistory?: EstimateHistory }).estimateHistory;
-      proposalNote = [...unestimatedLines(v.summary.groupId, v), ...softCeilingLines(v), ...fundingLines(funding), ...historyLines(history), ...contextHandoffLines(v.proposal.contextPolicy.handoffAtContextTokens)];
+      proposalNote = [...unestimatedLines(v.summary.groupId, v), ...softCeilingLines(v), ...fundingLines(funding), ...historyLines(history), ...forecastLines(view as ForecastSource), ...contextHandoffLines(v.proposal.contextPolicy.handoffAtContextTokens)];
       const body = withFunding(proposalDocument(v), funding) as Record<string, unknown>;
       return history === undefined ? body : { ...body, estimateHistory: history };
     },

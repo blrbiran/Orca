@@ -25,7 +25,13 @@ export const HISTORY_MIN_SAMPLE = 3;
  * parse every run of every group of the repository (at confirm, and on every editable-proposal view read).
  */
 export const COST_HISTORY_MAX = 50;
-export interface RepoTaskHistory { medianTokens: number | null; medianMs: number | null; sampleCount: number }
+/**
+ * Spec 2026-12-21-retire-estimate-history-forecast-design.md D4 (#718): below this many tasks the history gives no mean.
+ * A forecast of a group's total asks for the mean (n x mean is the expected total of right-skewed costs); with three or four
+ * tasks one outlier is the mean, so a smaller sample forecasts with its median.
+ */
+export const HISTORY_MEAN_MIN_SAMPLE = 5;
+export interface RepoTaskHistory { medianTokens: number | null; medianMs: number | null; meanTokens: number | null; sampleCount: number }
 
 export function repoTaskHistory(store: ControlStore, groupId: string): RepoTaskHistory {
   const own = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
@@ -56,13 +62,20 @@ export function repoTaskHistory(store: ControlStore, groupId: string): RepoTaskH
     }
   }
   const enough = spent.length >= HISTORY_MIN_SAMPLE;
-  return { medianTokens: enough ? medianOf(spent.map((s) => s.tokens)) : null, medianMs: enough ? medianOf(spent.map((s) => s.ms)) : null, sampleCount: spent.length };
+  const meanTokens = spent.length >= HISTORY_MEAN_MIN_SAMPLE ? Math.round(spent.reduce((sum, s) => sum + s.tokens, 0) / spent.length) : null;
+  return { medianTokens: enough ? medianOf(spent.map((s) => s.tokens)) : null, medianMs: enough ? medianOf(spent.map((s) => s.ms)) : null, meanTokens, sampleCount: spent.length };
 }
 
-/** What a group freezes at confirm (D1): the history's medians, or null below HISTORY_MIN_SAMPLE tasks. */
-export interface CostReference { tokens: number; activeMs: number | null; n: number | null }
+/**
+ * What a group freezes at confirm (D1): the history's medians, or null below HISTORY_MIN_SAMPLE tasks; and (spec
+ * 2026-12-21-retire-estimate-history-forecast-design.md D4) the mean work tokens, present only from
+ * HISTORY_MEAN_MIN_SAMPLE tasks -- the forecast's per-task figure (costForecast.ts). A reference without it (frozen before,
+ * or a smaller sample) forecasts with its median.
+ */
+export interface CostReference { tokens: number; activeMs: number | null; n: number | null; meanTokens?: number }
 export function costReferenceFromHistory(history: RepoTaskHistory): CostReference | null {
-  return history.medianTokens === null ? null : { tokens: history.medianTokens, activeMs: history.medianMs, n: history.sampleCount };
+  if (history.medianTokens === null) return null;
+  return { tokens: history.medianTokens, activeMs: history.medianMs, n: history.sampleCount, ...(history.meanTokens === null || history.meanTokens <= 0 ? {} : { meanTokens: history.meanTokens }) };
 }
 
 /**
@@ -75,7 +88,8 @@ export function costReferenceOf(group: unknown): CostReference | null {
   if (stored !== undefined && stored !== null && typeof stored === "object" && typeof stored.tokens === "number" && Number.isSafeInteger(stored.tokens) && stored.tokens > 0) {
     // A malformed time or count reads as unknown rather than failing the view's schema (review M5).
     const whole = (value: unknown, min: number): number | null => typeof value === "number" && Number.isSafeInteger(value) && value >= min ? value : null;
-    return { tokens: stored.tokens, activeMs: whole(stored.activeMs, 0), n: whole(stored.n, 1) };
+    const mean = whole(stored.meanTokens, 1);
+    return { tokens: stored.tokens, activeMs: whole(stored.activeMs, 0), n: whole(stored.n, 1), ...(mean === null ? {} : { meanTokens: mean }) };
   }
   if (stored === null) return null;
   const floor = body?.expectationFloorTokens;
@@ -94,13 +108,12 @@ export function historyRatio(estimateTokens: number, medianTokens: number): numb
 }
 
 /** The group view's `estimateHistory`: the history, and each task's estimate (null when none is ready) as a multiple of it. */
-export interface EstimateHistoryView extends Omit<RepoTaskHistory, "medianMs"> {
+export interface EstimateHistoryView extends Omit<RepoTaskHistory, "medianMs" | "meanTokens"> {
   minimumSample: number;
   tasks: Array<{ taskId: string; estimateTokens: number | null; ratio: number | null }>;
 }
-export function estimateHistoryView(store: ControlStore, groupId: string, taskIds: readonly string[],
+export function estimateHistoryView(history: RepoTaskHistory, taskIds: readonly string[],
   estimate: { output: { tasks: ReadonlyArray<{ taskId: string; work: { tokens: number } }> } | null } | null): EstimateHistoryView {
-  const history = repoTaskHistory(store, groupId);
   return { medianTokens: history.medianTokens, sampleCount: history.sampleCount, minimumSample: HISTORY_MIN_SAMPLE, tasks: taskIds.map((taskId) => {
     const estimateTokens = estimate?.output?.tasks.find((task) => task.taskId === taskId)?.work.tokens ?? null;
     return { taskId, estimateTokens, ratio: estimateTokens === null || history.medianTokens === null ? null : historyRatio(estimateTokens, history.medianTokens) };

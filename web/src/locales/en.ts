@@ -812,6 +812,9 @@ export const en = {
       continue: "Continue",
       stop: "Stop task",
       groupCap: "Group cap reached (this run used {{used}}). Raise the group's token limit to continue it with its work.",
+      // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: what the suggested raise pays for (budgetState.raiseScope).
+      groupCapForecast: "The suggested raise covers the group's forecast: it is expected to finish the group.",
+      groupCapParked: "The suggested raise continues the parked tasks only; there is no forecast for the rest of the group.",
       stopped: "Stopped over its expectation by {{principal}}",
     },
     evidence: {
@@ -1504,6 +1507,21 @@ export const en = {
     hardCap: "Hard cap (the amount typed becomes this task's ceiling)",
     hardCapValue: "hard cap {{value}}",
     staleEstimate: "This estimate predates a plan change; estimate again to update the suggestions",
+    // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: the group view's costReference and forecast (GroupForecast.tsx).
+    forecast: {
+      reference: "This repository: a task usually costs {{median}} tokens (median of {{n}} finished tasks).",
+      referenceMean: "This repository: a task usually costs {{median}} tokens (median of {{n}} finished tasks), mean {{mean}}.",
+      referenceFrozen: "This repository: a task usually costs {{median}} tokens (median).",
+      noHistory: "No history in this repository yet.",
+      need: "This group needs about {{tokens}} tokens ({{basis}}; used so far, the rest of each unfinished task, handoffs and goal review).",
+      needUnknown: "This group's need is unknown until a task has an amount a person set or three of its tasks finish.",
+      limitBelow: "The group's token limit {{limit}} is below the {{tokens}} it is expected to need: tasks will park at the cap before the work is done.",
+      basis: {
+        peers: "from the mean of its finished tasks",
+        history: "from this repository's tasks",
+        "intent-only": "from the amounts persons set",
+      },
+    },
     // Tester #173/#224/#266 (follow-up L): the group view's estimateHistory.
     history: {
       median: "Finished tasks of other groups in this repository used a median of {{median}} tokens each (n={{n}}, every run of a task).",

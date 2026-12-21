@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { readStartEnvelope } from "../../src/control/executionDriver.js";
 import { readGroup, readWork, saveWork } from "../../src/control/queries.js";
-import { readGroupSummary } from "../../src/panel/controlViews.js";
+import { readControlGroup, readGroupSummary } from "../../src/panel/controlViews.js";
 import { readWebGroup } from "../../src/control/webService.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { groupCapWait, reconcileParkedWork } from "../../src/control/usagePause.js";
@@ -102,6 +102,41 @@ describe("group-cap waits re-decided by funding (#717 #718)", { timeout: 300_000
       expect(setLimit(t, needed)).toMatchObject({ result: { kind: "limit-set" } });
       expect([work(t, "a").status, work(t, "b").status]).toEqual(["ready", "ready"]);
       expect(groupCapWait(t.h.store, "g")).toBeNull();
+      await driver.stop();
+    } finally { await t.h.dispose(); }
+  });
+
+  // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: the raise is sized to the group's forecast when that is
+  // more than the parked tasks need, so the work still to run does not park again; the view says which it is.
+  it("D4: the one raise names max(requiredLimit, forecast) and says it is expected to finish the group", async () => {
+    const knobs: Knobs = { exhausted: new Set(["a", "b"]), workTokens: new Map() };
+    const t = await harness(["a", "b"], 4 * M, knobs);
+    try {
+      const driver = t.driver();
+      const runA = await t.claim();
+      const runB = await t.claim();
+      knobs.workTokens.set("a", t.body(runA).liveCeiling.tokens);
+      knobs.workTokens.set("b", t.body(runB).liveCeiling.tokens);
+      await settled(t, driver, runA, "settled-recoverable");
+      await settled(t, driver, runB, "settled-recoverable");
+      await driver.round();
+      const plain = groupCapWait(t.h.store, "g")!;
+      // No reference, no amounts: no forecast, the parked tasks' figure as before.
+      expect(plain).toMatchObject({ state: "limit", forecastLimit: null, raiseScope: "parked-tasks", next: `orca group set-limit g --limit ${plain.requiredLimit!.tokens} --as-person` });
+      // The group froze a 20M reference at confirm: each parked task is expected to cost 20M.
+      const group = JSON.parse(String(t.h.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body));
+      t.h.store.db.prepare("UPDATE groups SET body=? WHERE id='g'").run(JSON.stringify({ ...group, costReference: { tokens: 20 * M, activeMs: null, n: null } }));
+      const wait = groupCapWait(t.h.store, "g")!;
+      expect(wait.forecastLimit).toBeGreaterThanOrEqual(40 * M);
+      // mutation: next from requiredLimit alone -> the parked figure, red
+      expect(wait).toMatchObject({ state: "limit", raiseScope: "group-forecast", next: `orca group set-limit g --limit ${wait.forecastLimit} --as-person` });
+      expect(wait.forecastLimit!).toBeGreaterThan(wait.requiredLimit!.tokens!);
+      // The task view carries the scope beside the command (group show words it; the panel shows it).
+      // mutation: drop raiseScope from budgetState -> absent, red
+      const item = readControlGroup(t.h.store, "epoch", "g").workItems.find((w) => w.taskId === "a");
+      expect(item?.budgetState).toMatchObject({ raiseScope: "group-forecast", next: [wait.next, expect.any(String)] });
+      expect(setLimit(t, wait.forecastLimit!)).toMatchObject({ result: { kind: "limit-set" } });
+      expect([work(t, "a").status, work(t, "b").status]).toEqual(["ready", "ready"]);
       await driver.stop();
     } finally { await t.h.dispose(); }
   });

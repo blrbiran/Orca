@@ -265,7 +265,7 @@ export function expectationLines(source: { workItems?: Array<{ taskId: string; l
   });
 }
 
-type BudgetState = { hardCapTokens: number | null; usagePause: { usedTokens: number; expectationTokens: number | null; line: number; restartsFresh?: true } | null; usageStopped: { principal: string } | null; groupCapStop: { observedTokens: number } | null; groupHasClaimableTask?: boolean; next?: string[] };
+type BudgetState = { hardCapTokens: number | null; usagePause: { usedTokens: number; expectationTokens: number | null; line: number; restartsFresh?: true } | null; usageStopped: { principal: string } | null; groupCapStop: { observedTokens: number } | null; groupHasClaimableTask?: boolean; next?: string[]; raiseScope?: "parked-tasks" | "group-forecast" };
 /**
  * Tester follow-up G spec §2.3-§2.5 (plan O6): what waits on a person or an orchestrating agent in an expectation-model
  * group, with the command that answers it; a hard cap is named so the operator knows the task has no pause line.
@@ -283,8 +283,10 @@ export function budgetStateLines(source: { workItems?: Array<{ taskId: string; b
       if (s.usagePause.restartsFresh === true) lines.push(`  note: ${USAGE_PAUSE_FRESH_START}`);
     }
     // #717/#718: the server's next carries a set-limit only when a person is asked (one raise continues every parked task).
+    // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: and what that raise pays for (raiseScope).
     if (s.groupCapStop !== null) lines.push((s.next ?? []).some((command) => command.includes("orca group set-limit "))
-      ? `task ${item.taskId}: group cap reached (this run used ${s.groupCapStop.observedTokens}); one raise continues every parked task with its work`
+      ? `task ${item.taskId}: group cap reached (this run used ${s.groupCapStop.observedTokens}); one raise continues every parked task with its work${s.raiseScope === "group-forecast"
+        ? "; the raise covers the group's forecast: expected to finish the group" : s.raiseScope === "parked-tasks" ? "; the raise continues the parked tasks only (no forecast for the rest of the group)" : ""}`
       : `task ${item.taskId}: parked at the group cap (this run used ${s.groupCapStop.observedTokens}); it continues with its work when running work returns budget -- nothing to do`,
       "  note: a codex task's ceiling is checked only after a whole phase ends, so a single execute can go past the cap");
     // Tester #432: a stopped task said only why it stopped; its supported exits are a retry (a fresh claim) or -- only when
@@ -347,6 +349,24 @@ export function historyLines(history: EstimateHistory | undefined): string[] {
   return [`history: finished tasks of other groups in this repository used a median of ${history.medianTokens} tokens each (n=${history.sampleCount}; every run of a task, ledger units)`,
     ...history.tasks.map((task) => task.estimateTokens === null ? `  task ${task.taskId}: not estimated`
       : `  task ${task.taskId}: estimate ${task.estimateTokens} tokens, ${task.ratio === null ? "no multiple" : `${task.ratio}x`} that median`)];
+}
+/** A group view's reference and forecast (webProtocol.ts costReference, forecast); each absent on another group or an older panel. */
+export interface ForecastSource { expectationModel?: true; costReference?: { tokens: number; n: number | null; meanTokens?: number }; forecast?: { tokens: number; basis: "peers" | "history" | "intent-only" } | null }
+/**
+ * Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: one line under `proposal show`, `group confirm`, `group
+ * show` and `group import` -- what a task of this repository usually costs, and what this group is expected to need
+ * (control/costForecast.ts) -- so a limit is chosen against a realistic number. None for a group outside the expectation
+ * model or from an older panel.
+ */
+export function forecastLines(source: ForecastSource | undefined): string[] {
+  if (source === undefined || (source.expectationModel !== true && source.forecast === undefined)) return [];
+  const r = source.costReference;
+  const history = r === undefined ? "no history in this repository yet"
+    : `this repository: a task usually costs ${r.tokens} tokens (median${r.n === null ? "" : ` of ${r.n}`})${r.meanTokens === undefined ? "" : `, mean ${r.meanTokens}`}`;
+  const f = source.forecast;
+  const need = f === undefined ? "" : f === null ? "; this group's need is unknown until a task has an amount a person set or three of its tasks finish"
+    : `; this group needs about ${f.tokens} tokens (${f.basis === "peers" ? "from the mean of its finished tasks" : f.basis === "history" ? "from this repository's tasks" : "from the amounts persons set"}; used so far, the rest of each unfinished task, handoffs and goal review)`;
+  return [`forecast: ${history}${need}`];
 }
 /**
  * Issue #212: agents read --json, not the funding lines. A body gains `funding`, the funding preview's rows (each task's
@@ -847,6 +867,7 @@ export function formatWithUnestimated(body: unknown): string {
     ...(b === null ? [] : softCeilingLines(b)),
     ...groupInstructionLines((b as { estimatorInstruction?: unknown } | null)?.estimatorInstruction),
     ...(b === null ? [] : expectationLines(b as Parameters<typeof expectationLines>[0])),
+    ...forecastLines(b as ForecastSource | null ?? undefined),
     // Tester #285: the group's used figure lags while a run whose agent reports at phase end is under way.
     ...((note) => phaseEndBudgetLines(note.runIds, note.asOf))(phaseEndOfRuns(runs as UsageRun[])),
     ...groupUsageDetailLines(runs as Array<{ usageDetail?: UsageDetailLine[] }>),

@@ -1,4 +1,4 @@
-import { saveTokenPolicy, hasTokenPolicy } from "./fundedAllowance.js";
+import { groupForecast, saveTokenPolicy, hasTokenPolicy } from "./fundedAllowance.js";
 import type { BudgetAmount } from "./tokenPolicy.js";
 import { canonicalBytes, sha256Canonical } from "./canonicalJson.js";
 import { applyWebCommand, preflightWebCommand, type WebCommandContext } from "./commandLedger.js";
@@ -29,6 +29,10 @@ import { AgentCeilingRefusal, capStatuses, spendCapBlocking } from "./spendCaps.
 import { readSchedulerControlPlanSource, type SchedulerControlPlanSource } from "../scheduler/planFile.js";
 import type { TrustedControlConfig } from "../panel/controlConfig.js";
 import { MODEL_VERSION_G } from "./modelVersion.js";
+import { expectationModelApplies } from "./expectationModel.js";
+import { costReferenceFromHistory, repoTaskHistory, type CostReference } from "./estimateHistory.js";
+import type { GroupForecast } from "./costForecast.js";
+import { readGroup } from "./queries.js";
 import { buildBudgetEstimateRequest, estimateGrantFor, persistEstimateArtifacts, withEstimateGrant, TASK_WORK, TASK_HANDOFF, GOAL_REVIEW, ESTIMATE_GRANT, type FrozenEstimateRequest } from "./estimator.js";
 
 /** Tester round 2 spec §7.2 condition 11: the routed principal of the creating command is a person's. */
@@ -249,7 +253,19 @@ function preflightEstimate(
     observation: deps.estimatorObservation(profile), exactTokenCount: deps.exactTokenCount });
 }
 
-function success(context: WebCommandContext, groupId: string, estimateId: string | null, state: EstimateState | "none", reasonCode: string | null): { status: number; body: CommandSuccessV1 } {
+/**
+ * Spec 2026-12-21-retire-estimate-history-forecast-design.md D4 (review S8): what the import answers beside the group for
+ * an expectation-model group -- this repository's reference (the bounded walk confirm will take) and the plan's forecast at
+ * the imported allocations -- so a limit can be chosen against them before confirm. Undefined for other groups.
+ */
+function importForecast(store: ControlStore, groupId: string): ImportedForecast | undefined {
+  if (!expectationModelApplies(readGroup(store, groupId))) return undefined;
+  const reference = costReferenceFromHistory(repoTaskHistory(store, groupId));
+  return { reference, need: groupForecast(store, groupId, reference) };
+}
+type ImportedForecast = { reference: CostReference | null; need: GroupForecast | null };
+
+function success(context: WebCommandContext, groupId: string, estimateId: string | null, state: EstimateState | "none", reasonCode: string | null, forecast?: ImportedForecast): { status: number; body: CommandSuccessV1 } {
   return {
     status: 201,
     body: {
@@ -262,7 +278,7 @@ function success(context: WebCommandContext, groupId: string, estimateId: string
       projectionSeq: context.nextProjectionSeq,
       effectivePayloadHash: context.effectivePayloadHash,
       authorityCommandHash: context.authorityCommandHash,
-      result: { kind: "imported", groupId, estimateId, estimateState: state, estimateReasonCode: reasonCode },
+      result: { kind: "imported", groupId, estimateId, estimateState: state, estimateReasonCode: reasonCode, ...(forecast === undefined ? {} : { forecast }) },
     },
   };
 }
@@ -521,8 +537,9 @@ export function importControlPlan(deps: ImportDeps, command: ImportCommand, opts
         estimatorProfileId: payload.estimatorProfileId, estimatorProfileHash: payload.estimatorProfileHash, estimateMode: payload.estimateMode,
         ...(payload.tokenLimit === undefined ? {} : { tokenLimit: payload.tokenLimit }), ...(payload.integration === undefined ? {} : { integration: payload.integration }),
         ...(opts.origin === undefined ? {} : { origin: opts.origin }), ...(opts.modelVersion === undefined ? {} : { modelVersion: opts.modelVersion }) }, null, { estimate: unlimited ? "deferred" : "preflight" });
+      const forecast = importForecast(deps.store, payload.groupId);
       deps.beforeCommit?.();
-      return success(context, payload.groupId, estimateId, preflight?.state ?? "none", preflight?.reasonCode ?? null);
+      return success(context, payload.groupId, estimateId, preflight?.state ?? "none", preflight?.reasonCode ?? null, forecast);
     },
   });
   return outcome.body;

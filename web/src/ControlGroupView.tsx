@@ -17,6 +17,7 @@ import { scheduleIdFor, type ControlAction } from "./controlApi.js";
 import { AccountContext, mayHumanOnly } from "./AuthGate.js";
 import { AgentSelectionEditor, selectionsHashFor } from "./AgentSelectionEditor.js";
 import { BudgetEditor } from "./BudgetEditor.js";
+import { GroupForecast } from "./GroupForecast.js";
 import { goalSummary } from "./CardGoal.js";
 import { DependencyGraph } from "./DependencyGraph.js";
 import { EvidenceLink } from "./EvidenceLink.js";
@@ -830,6 +831,8 @@ export function ControlGroupView(props: ControlGroupViewProps): JSX.Element {
       {/* Spec 2026-10-08 §2.2(d), §6.5: the group's refusal is among the alerts at the top, above every action. */}
       {props.refusal ? <RefusalNotice refusal={props.refusal} testId="group-refusal" /> : null}
       <GrantBanners view={view} />
+      {/* Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: once confirmed, the forecast is the group page's (before, the budget editor's). */}
+      {view.proposal.state === "confirmed" && <GroupForecast view={view} testId="group-forecast" />}
       {/* Issue-fixes spec §3.2 (4): one banner for any stop intent -- how it stopped, its state, and the one way out. */}
       {view.stop !== null && (
         <div role="status" data-testid="stop-banner">

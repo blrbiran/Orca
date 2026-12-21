@@ -31,6 +31,10 @@ export const RECOVERY_WAITING_ON = ["answer", "consensus", "review", "call", "pe
 const nonemptyString = z.string().min(1);
 const hashSchema = z.string().regex(/^[a-f0-9]{64}$/);
 const positiveSafeInteger = safeInteger.positive();
+/** Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: a group's forecast (control/costForecast.ts GroupForecast). */
+export const groupForecastSchema = z.object({ tokens: safeInteger.nonnegative(), basis: z.enum(["peers", "history", "intent-only"]) }).strict();
+/** A group's cost reference (control/estimateHistory.ts CostReference): `meanTokens` only from five tasks (spec D4). */
+export const costReferenceSchema = z.object({ tokens: positiveSafeInteger, activeMs: safeInteger.nonnegative().nullable(), n: positiveSafeInteger.nullable(), meanTokens: positiveSafeInteger.optional() }).strict();
 const amountDimensionSchema = z.enum(["tokens", "activeMs", "attempts", "sessions"]);
 
 function issue(ctx: z.RefinementCtx, path: PropertyKey[], message: string): void {
@@ -1747,6 +1751,10 @@ export const groupSummarySchema = z
       // Budget defaults spec 2026-11-11 §7 item 4: in a group with no token limit and a ready estimate for its plan, the
       // tasks' summed expectation and summed use (null when any task's usage is unknown); absent otherwise.
       expectation: z.object({ expectedTokens: safeInteger.nonnegative(), usedTokens: safeInteger.nonnegative().nullable() }).strict().optional(),
+      // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4 (review S7): an expectation-model group's forecast --
+      // what its work is expected to cost in total (costForecast.ts, from the frozen reference); absent when a task is
+      // unpriced and for other groups.
+      forecast: groupForecastSchema.optional(),
       // Tester follow-up G spec §2.4/§2.5: absent unless a task is over its expectation or waits on a person.
       budgetAlerts: z.object({ overExpectation: safeInteger.nonnegative(), waitingDecision: safeInteger.nonnegative(), groupCapReached: safeInteger.nonnegative() }).strict().optional(),
       // Tester #328 residual: pending decisions refused to tier 0 (a person approves or rejects them), by the task whose run
@@ -2244,6 +2252,10 @@ export const workItemViewSchema = z
       // #668: the commands that answer a blocked task's budget wait, first one first -- the card's firstFailure next and
       // alternatives come from the same derivation (controlViews.ts budgetWaitOf). Absent with no wait.
       next: z.array(nonemptyString).min(1).optional(),
+      // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: beside a group-cap raise in `next`, what it pays for --
+      // `group-forecast` (at least the group's forecast: expected to finish the group) or `parked-tasks` (only the parked
+      // tasks continue). Absent otherwise.
+      raiseScope: z.enum(["parked-tasks", "group-forecast"]).optional(),
     }).strict().optional(),
     // Tester #348: this task's runs whose stored body the run read schema does not decode, and why (the group's other
     // tasks read and act as before). Absent when every run of the task reads.
@@ -2727,7 +2739,12 @@ export const groupViewSchema = z
     // Spec 2026-12-21-task-cost-reference-design.md D1/D4: the median work tokens (and active time, when known) of this
     // repository's finished tasks, frozen at confirm; the cost rule's comparison before three of the group's own tasks
     // have finished. Absent when the group has none.
-    costReference: z.object({ tokens: positiveSafeInteger, activeMs: safeInteger.nonnegative().nullable(), n: positiveSafeInteger.nullable() }).strict().optional(),
+    // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: `meanTokens` (from five tasks) prices the forecast; while
+    // the proposal is editable this is the preview -- what confirm would freeze now (review S4).
+    costReference: costReferenceSchema.optional(),
+    // Spec D4 (review S7): an expectation-model group's forecast (costForecast.ts), null when a task is unpriced; absent for
+    // other groups. `summary.card.expectation.expectedTokens` keeps its meaning (the sum of the tasks' expectations).
+    forecast: groupForecastSchema.nullable().optional(),
     // Tester #173/#224/#266 (follow-up L, estimateHistory.ts): while the proposal is editable, the median work tokens of
     // this repository's finished tasks (null below `minimumSample`) and each task's ready estimate as a multiple of it.
     // Absent on a confirmed proposal, so every other view is what it was.
@@ -2895,6 +2912,10 @@ const commandResultSchema = z.discriminatedUnion("kind", [
       estimateId: idSchema.nullable(),
       estimateState: z.enum(["queued", "blocked-capability", "input-too-large", "none"]),
       estimateReasonCode: nonemptyString.nullable(),
+      // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4 (review S8): for an expectation-model group, this
+      // repository's reference (null: too little history) and the plan's forecast at the imported allocations (null when a
+      // task is unpriced), so the limit can be chosen against them. Absent for other groups.
+      forecast: z.object({ reference: costReferenceSchema.nullable(), need: groupForecastSchema.nullable() }).strict().optional(),
     })
     .strict(),
   z.object({ kind: z.literal("proposal-edited"), proposalVersion: positiveSafeInteger }).strict(),

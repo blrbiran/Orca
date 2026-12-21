@@ -25,6 +25,7 @@ import {
   suggestedOperations as sharedSuggestedOperations, suggestionActions as sharedSuggestionActions, targetOf,
 } from "../../src/shared/budgetSuggestions.js";
 import { Select } from "./ui/Select.js";
+import { GroupForecast } from "./GroupForecast.js";
 import { localDateTime } from "./ui/localTime.js";
 import type {
   BudgetAmount,
@@ -471,6 +472,8 @@ export function BudgetEditor(props: BudgetEditorProps): JSX.Element {
       ))}
       {advice?.stale === true && <p role="note">{t("budget.staleEstimate")}</p>}
       {/* #381 (session 3ba26002, human ruling 2): no older-instruction note -- Orca always estimates with its newest instruction. */}
+      {/* Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: the repository's reference and the group's forecast. */}
+      <GroupForecast view={view} testId="budget-forecast" />
       {/* Tester #173/#224/#266 (follow-up L): this repository's median task spend and each estimate's multiple of it (the view's, before confirm). */}
       {view.estimateHistory !== undefined && (
         <div role="note" data-testid="budget-history">

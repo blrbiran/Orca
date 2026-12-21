@@ -154,7 +154,8 @@ describe("this repository's history beside the estimate, before confirm (#173/#2
       // 30 old tasks at 100 tokens, then 30 newer at 5M: the newest 50 are 30 x 5M and 20 x 100, median 5M.
       for (let i = 0; i < 60; i++) { seedGroup(h.store, `h${String(i).padStart(2, "0")}`, REPO); seedTask(h.store, `h${String(i).padStart(2, "0")}`, "a", "done", [run(i < 30 ? 100 : 5 * M)]); }
       // mutation: drop the stop at COST_HISTORY_MAX -> n 60, red; walk oldest first -> 30 x 100 + 20 x 5M, median 100, red
-      expect(repoTaskHistory(h.store, "g")).toEqual({ medianTokens: 5 * M, medianMs: 0, sampleCount: COST_HISTORY_MAX });
+      // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: and their mean (30 x 5M + 20 x 100) / 50.
+      expect(repoTaskHistory(h.store, "g")).toEqual({ medianTokens: 5 * M, medianMs: 0, meanTokens: 3_000_040, sampleCount: COST_HISTORY_MAX });
     } finally { await h.dispose(); }
   });
 
@@ -186,7 +187,7 @@ describe("this repository's history beside the estimate, before confirm (#173/#2
       seedHistory(h.store);
       // Read for o1: its own task (1M) is not history; o2 (2M) and o3 (4M) are -- too few.
       // mutation L-self: the group itself counted -> n 3, median 2M, red
-      expect(repoTaskHistory(h.store, "o1")).toEqual({ medianTokens: null, medianMs: null, sampleCount: 2 });
+      expect(repoTaskHistory(h.store, "o1")).toEqual({ medianTokens: null, medianMs: null, meanTokens: null, sampleCount: 2 });
     } finally { await h.dispose(); }
   });
 
@@ -199,7 +200,7 @@ describe("this repository's history beside the estimate, before confirm (#173/#2
       seedTask(h.store, "o3", "bad-run", "done", [run(100)]);
       h.store.db.prepare("UPDATE runs SET body='{not json' WHERE group_id='o3' AND work_item_id='bad-run'").run();
       h.store.db.prepare("INSERT INTO work_items(group_id,id,target_version,body) VALUES ('o3','bad-item',1,'{not json')").run();
-      expect(repoTaskHistory(h.store, "g")).toEqual({ medianTokens: 2 * M, medianMs: 0, sampleCount: 3 });
+      expect(repoTaskHistory(h.store, "g")).toEqual({ medianTokens: 2 * M, medianMs: 0, meanTokens: null, sampleCount: 3 });
     } finally { await h.dispose(); }
   });
 
