@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "../src/i18n.js";
 import { ControlGroupView } from "../src/ControlGroupView.js";
 import { progressText } from "../src/TaskDetail.js";
-import { costLineText, groupTaskCosts } from "../src/TaskCost.js";
+import { costLineText, flaggedText, groupTaskCosts } from "../src/TaskCost.js";
 import type { GroupViewV1, WorkItemProgressV1 } from "../src/controlTypes.js";
 import { config, run, view, workItem } from "./fixtures/board.js";
 
@@ -169,6 +169,13 @@ describe("the attempt position (#321 C)", () => {
 // Spec 2026-12-21-task-cost-reference-design.md D3/D4 (#718): the panel computes the cost rule with the group view's frozen
 // history reference, as the server does, so a group's first tasks are compared with something.
 describe("the history reference in the panel (spec 2026-12-21 D3)", () => {
+  it("shows both signals when a task exceeds the token median and the absolute time fallback (#757)", () => {
+    const first = view([workItem({ taskId: "x", status: "completed", category: "done" })], [landed("run-x", "x", 4_000_000, 31)]);
+    const cost = groupTaskCosts({ ...first, costReference: { tokens: 1_000_000, activeMs: null, n: 12 } }, NOW)[0]!;
+    expect(cost.reasons).toEqual(["tokens-multiple", "long-running"]);
+    expect(flaggedText(cost)).toContain("4.0× the median tokens");
+    expect(flaggedText(cost)).toContain("over 30 minutes");
+  });
   it("flags a group's first expensive task against the repository's median and says so", () => {
     const first = view([workItem({ taskId: "x", status: "active", category: "running", currentRunId: "run-x" })], [landed("run-x", "x", 7_000_000, 5)]);
     const withReference = { ...first, costReference: { tokens: 2_000_000, activeMs: null, n: 12 } } as GroupViewV1;

@@ -45,15 +45,19 @@ export function previewCostReference(store: ControlStore, groupId: string, body:
  * max(1M, estimate) as each task's expectation; it keeps the 1M default for it, so a running task does not lose its pause
  * line (review S2). A group not yet confirmed is not one: its reference is frozen at confirm.
  */
-function expectationBaseOf(store: ControlStore, groupId: string): { reference: CostReference | null; legacyDefault: boolean } {
-  const row = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
-  if (row === undefined) return { reference: null, legacyDefault: false };
-  let body: Record<string, unknown>;
-  try { body = JSON.parse(String(row.body)) as Record<string, unknown>; } catch { return { reference: null, legacyDefault: false }; }
+type ExpectationBase = { reference: CostReference | null; legacyDefault: boolean };
+
+export function storedExpectationBase(body: unknown, proposalState: () => unknown): ExpectationBase {
   const reference = costReferenceOf(body);
-  if (reference !== null || Object.hasOwn(body, "costReference") || Object.hasOwn(body, "expectationFloorTokens")) return { reference, legacyDefault: false };
-  const proposal = store.db.prepare("SELECT json_extract(body,'$.state') AS state FROM budget_proposals WHERE group_id=?").get(groupId);
-  return { reference: null, legacyDefault: proposal?.state === "confirmed" };
+  const missing = body !== null && typeof body === "object" && !Object.hasOwn(body, "costReference") && !Object.hasOwn(body, "expectationFloorTokens");
+  return { reference, legacyDefault: missing && proposalState() === "confirmed" };
+}
+
+function expectationBaseOf(store: ControlStore, groupId: string): ExpectationBase {
+  const row = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
+  let body: unknown;
+  try { body = row === undefined ? null : JSON.parse(String(row.body)); } catch { body = null; }
+  return storedExpectationBase(body, () => store.db.prepare("SELECT json_extract(body,'$.state') AS state FROM budget_proposals WHERE group_id=?").get(groupId)?.state);
 }
 
 export const tokenIntentSchema = z.object({
@@ -107,11 +111,11 @@ export function taskExpectation(store: ControlStore, groupId: string, work: { ta
 }
 
 /** Tester #740: every listed task's expectation under taskExpectation's one rule, reading the group's reference once. */
-export function groupTaskExpectations<W extends { taskId: string | null }>(store: ControlStore, groupId: string, works: readonly W[], known?: CostReference | null): Map<W, TaskExpectation | null> {
+export function groupTaskExpectations<W extends { taskId: string | null }>(store: ControlStore, groupId: string, works: readonly W[], known?: ExpectationBase): Map<W, TaskExpectation | null> {
   const out = new Map<W, TaskExpectation | null>();
-  // A caller holding the reference passes it (the polled card from the parsed body; the editable view its preview), so
-  // no row is read; otherwise it is read once, with the legacy rule.
-  let base: { reference: CostReference | null; legacyDefault: boolean } | undefined = known === undefined ? undefined : { reference: known, legacyDefault: false };
+  // A caller holding the proposal and group passes the full base, including the distinction between a legacy default
+  // and an explicit null. Otherwise the base is read once, and only on first use.
+  let base = known;
   for (const work of works) {
     const intent = tokenIntentOf(work);
     if (intent !== null && intent.hard) { out.set(work, null); continue; }

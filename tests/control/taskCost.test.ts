@@ -199,6 +199,12 @@ describe("the history reference before a group has its own median (spec 2026-12-
     expect(taskCosts(three, NOW, REF).find((cost) => cost.taskId === "C")).toMatchObject({ comparable: 3, basis: "peers", medianTokens: 2_000_000 });
   });
 
+  it.each([null, 0])("keeps the absolute long-running signal without usable history time (%s, #757)", (activeMs) => {
+    // Mutation: let a token-only baseline disable the time fallback, even though it cannot explain the time.
+    const value = taskCosts([ended("A", 1_850_000, 31)], NOW, { tokens: 1_850_000, activeMs })[0];
+    expect(value).toMatchObject({ basis: "history", tokensMultiple: 1, timeMultiple: null, reasons: ["long-running"] });
+  });
+
   it("replays the tester's group (views-dogfood-20261218-1) in booking order and flags only T3 (F2)", () => {
     // Actual work tokens per task; T3 is the one real outlier. Booking order T1, T2, T4, T3, T5, T6; each task is judged
     // when it ends, with the tasks before it finished.

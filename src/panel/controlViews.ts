@@ -95,7 +95,7 @@ import { orchestrationSummary } from "../control/orchestration.js";
 import { liveNotesOf } from "../control/liveNotes.js";
 import { readHandoffRecords, readStoredHandoff, type TaskHandoffRecord } from "../control/taskHandoffs.js";
 import type { LiveNoteViewV1, TaskHandoffViewV1 } from "../control/webProtocol.js";
-import { expectationModelApplies, groupTaskExpectations, hardCapOf, previewCostReference } from "../control/expectationModel.js";
+import { expectationModelApplies, groupTaskExpectations, hardCapOf, previewCostReference, storedExpectationBase } from "../control/expectationModel.js";
 import { costReferenceOf, repoTaskHistory, type CostReference } from "../control/estimateHistory.js";
 import { NO_USE, type GroupForecast, type TaskUse } from "../control/costForecast.js";
 import { boundingCeilingOf, groupHeadroom, liveCeilingRecordSchema } from "../control/liveCeiling.js";
@@ -997,7 +997,7 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
   const model = expectationModelApplies(body);
   // Review M3: each task's use, one pass over the snapshot's runs, shared by the expectation and the forecast.
   const uses = model ? taskUses(snapshot, taskIds) : null;
-  const expectation = uses !== null ? modelCardExpectation(store, groupId, body, taskIds, snapshot, uses) : null;
+  const expectation = uses !== null ? modelCardExpectation(store, groupId, taskIds, snapshot, uses, storedExpectationBase(body, () => proposal.state)) : null;
   // Tester follow-up G spec §2.4/§2.5: how many tasks are over their expectation, wait for a decision, or wait at the cap.
   const alerts = model ? budgetAlerts(snapshot, taskIds) : null;
   const headroomTokens = groupHeadroom(body as unknown as Parameters<typeof groupHeadroom>[0]);
@@ -2495,7 +2495,7 @@ function deriveExpectations(store: ControlStore, groupId: string, view: Pick<Gro
   const works = view.workItems.map((item) => ({ item, work: { ...(decodedValue(snapshot.decodeWork(item.taskId)) as Record<string, unknown> | null ?? {}), taskId: item.taskId } }));
   // Review S1: before confirm nothing is frozen yet; an editable proposal's view previews the reference confirm would
   // freeze (previewCostReference, the walk the view already took), so it does not say "no expectation" falsely.
-  const expectations = groupTaskExpectations(store, groupId, works.map(({ work }) => work), preview);
+  const expectations = groupTaskExpectations(store, groupId, works.map(({ work }) => work), preview === undefined ? undefined : { reference: preview, legacyDefault: false });
   for (const { item, work } of works) {
     const expectation = expectations.get(work);
     // Spec 2026-12-21-task-cost-reference-design.md D4: an expectation here is a person's amount or the group's frozen
@@ -2541,12 +2541,12 @@ function snapshotForecast(store: ControlStore, groupId: string, body: unknown, r
 }
 
 /** Tester #740: an expectation-model group's card sums the tasks' own expectations (taskExpectation's rule). */
-function modelCardExpectation(store: ControlStore, groupId: string, body: unknown, taskIds: readonly string[], snapshot: GroupReadSnapshot, uses: ReadonlyMap<string, TaskUse>): { expectedTokens: number; usedTokens: number | null } | null {
+function modelCardExpectation(store: ControlStore, groupId: string, taskIds: readonly string[], snapshot: GroupReadSnapshot, uses: ReadonlyMap<string, TaskUse>, base: ReturnType<typeof storedExpectationBase>): { expectedTokens: number; usedTokens: number | null } | null {
   // The snapshot already holds every work body (no read per task); a body that does not parse gives no intent.
   const works = taskIds.map((taskId) => { const decoded = snapshot.decodeWork(taskId); return { ...(decoded?.ok === true && decoded.value !== null && typeof decoded.value === "object" ? decoded.value as Record<string, unknown> : {}), taskId }; });
   // A view stays lenient: an intent that does not validate gives the card no expectation rather than refusing the summary.
   let expectations: ReturnType<typeof groupTaskExpectations<(typeof works)[number]>>;
-  try { expectations = groupTaskExpectations(store, groupId, works, costReferenceOf(body)); } catch { return null; }
+  try { expectations = groupTaskExpectations(store, groupId, works, base); } catch { return null; }
   let expectedTokens = 0, usedTokens: number | null = 0, any = false;
   for (const work of works) {
     const expectation = expectations.get(work);

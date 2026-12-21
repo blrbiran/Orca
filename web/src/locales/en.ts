@@ -750,6 +750,7 @@ export const en = {
       expected: "expected {{expected}} tokens",
       expectedHistory: " (this repository's typical task)",
       expectedIntent: " (set by a person)",
+      expectedDefault: " (legacy group default)",
       expectedUsed: "{{base}} · used {{used}} (×{{ratio}})",
       expectedUsedUnknown: "{{base}} · used unknown",
       tokensOfZero: "tokens {{used}} of 0",
@@ -772,6 +773,7 @@ export const en = {
       longRunning: "{{taskId}} has run over {{minutes}} minutes: {{own}}. A notice only: nothing was paused or stopped.",
       reasonTokens: "{{times}}× the median tokens",
       reasonTime: "{{times}}× the median time",
+      reasonLong: "over {{minutes}} minutes",
       reasonJoin: " and ",
       lastAttempt: " (the last: one more failure ends this run)",
       // Tester #539: the checks the task was retried after, summed over its runs (as task show says them).

@@ -23,7 +23,7 @@ export function noteOverExpectation(store: ControlStore, group: GroupRecord, cur
   const reference = groupCostReference(store, group.groupId);
   const cost = taskCosts(groupCostRuns(store, group.groupId), at, reference).find((entry) => entry.taskId === current.taskId);
   if (cost === undefined || cost.tokens === null) return false;
-  const expectation = groupTaskExpectations(store, group.groupId, [work], reference).get(work) ?? null;
+  const expectation = groupTaskExpectations(store, group.groupId, [work], { reference, legacyDefault: false }).get(work) ?? null;
   // Past the expectation the task's views show (review S3: never "over" while its expected line reads under), and, unless
   // a person set that amount, also a token outlier -- so an ordinary spread past a small median is not marked.
   if (expectation === null || cost.tokens <= expectation.tokens) return false;

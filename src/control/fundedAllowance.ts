@@ -318,7 +318,7 @@ export function limitCheck(store:ControlStore,groupId:string,rows:readonly Fundi
  let largestExpected:{taskId:string;tokens:number}|null=null;
  let underfunded:{taskId:string;tokens:number;offer:number}|null=null;
  const works=allWork(store,groupId);
- const expectations=groupTaskExpectations(store,groupId,works,preview);
+ const expectations=groupTaskExpectations(store,groupId,works,preview===undefined?undefined:{reference:preview,legacyDefault:false});
  for(const work of works){
   if(work.kind!=="task"||work.taskId===null||["done","completed"].includes(work.status))continue;
   const expected=expectations.get(work)?.tokens;

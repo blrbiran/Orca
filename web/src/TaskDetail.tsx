@@ -82,7 +82,9 @@ export function progressText(progress: WorkItemProgressV1 | null | undefined): s
  */
 export function expectedText(expected: { tokens: number; usedTokens: number | null; source?: "intent" | "history" | "default" }): string {
   // Spec 2026-12-21-task-cost-reference-design.md D4: an expectation-model group's expectation says where it came from.
-  const from = expected.source === "history" ? i18n.t("control.progress.expectedHistory") : expected.source === "intent" ? i18n.t("control.progress.expectedIntent") : "";
+  const from = expected.source === "history" ? i18n.t("control.progress.expectedHistory")
+    : expected.source === "intent" ? i18n.t("control.progress.expectedIntent")
+      : expected.source === "default" ? i18n.t("control.progress.expectedDefault") : "";
   const base = i18n.t("control.progress.expected", { expected: shortTokens(expected.tokens) }) + from;
   if (expected.usedTokens === 0) return base;
   const ratio = usedRatio({ tokens: expected.tokens, usedTokens: expected.usedTokens });

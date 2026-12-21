@@ -135,6 +135,23 @@ describe("read budgets: what the panel and the CLI poll never grows with archive
 });
 
 describe("read budgets: an expectation-model card's forecast adds no query (review M3)", () => {
+  it("uses the 1M default only for groups confirmed before references were stored, with no extra query (#756)", async () => {
+    const fixture = await fixtureOf({ liveGroups: 2, archivedGroups: 0, tasksPerGroup: 1, now: 1791518400000 });
+    const [legacy, noHistory] = fixture.liveGroupIds;
+    fixture.store.db.prepare("UPDATE groups SET body=json_remove(json_set(body,'$.modelVersion','followup-g'),'$.costReference','$.expectationFloorTokens') WHERE id=?").run(legacy!);
+    fixture.store.db.prepare("UPDATE groups SET body=json_set(body,'$.modelVersion','followup-g','$.costReference',NULL) WHERE id=?").run(noHistory!);
+    const served = await serve(fixture);
+    try {
+      const read = await served.read("/api/control/open-groups");
+      expect(read.status).toBe(200);
+      const cards = new Map((read.body as { groups: Array<{ groupId: string; card: { expectation?: { expectedTokens: number } } }> }).groups.map(({ groupId, card }) => [groupId, card]));
+      expect([...cards.keys()].sort()).toEqual([legacy, noHistory].sort());
+      // Mutations: discard the missing-field fallback, or treat explicit null as also absent.
+      expect(cards.get(legacy!)?.expectation).toMatchObject({ expectedTokens: 1_000_000 });
+      expect(cards.get(noHistory!)?.expectation).toBeUndefined();
+      expect(read.executions.filter((e) => /\bFROM budget_proposals\b/i.test(e.sql))).toHaveLength(2);
+    } finally { await served.close(); }
+  });
   // Spec 2026-12-21 D4: the card prices its forecast from the proposal the summary already read and the snapshot it holds,
   // so each open group's proposal is read once. The fixture's groups are made expectation-model groups with a frozen
   // reference (what confirm writes for one), so their cards carry a forecast.

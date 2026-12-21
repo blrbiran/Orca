@@ -134,7 +134,6 @@ export function taskCosts(runs: readonly CostRun[], now: number, reference: Cost
       .map(([, entry]) => ({ tokens: entry.tokens!, ms: entry.ms }));
     const peers = others.length >= COST_MIN_COMPARABLE_TASKS;
     const basis = peers ? "peers" as const : reference !== null ? "history" as const : null;
-    const enough = basis !== null;
     const medianTokens = peers ? median(others.map((entry) => entry.tokens)) : reference?.tokens ?? null;
     const medianMs = peers ? median(others.map((entry) => entry.ms)) : reference?.activeMs ?? null;
     // A peer's tokens are > 0, so a token median is never 0; a time median can be (peers with no time booked or known).
@@ -143,7 +142,7 @@ export function taskCosts(runs: readonly CostRun[], now: number, reference: Cost
     const reasons: CostReason[] = [
       ...(tokensMultiple !== null && tokensMultiple >= COST_OUTLIER_MULTIPLE ? ["tokens-multiple" as const] : []),
       ...(timeMultiple !== null && timeMultiple >= COST_OUTLIER_MULTIPLE ? ["time-multiple" as const] : []),
-      ...(!enough && total.ms >= COST_LONG_RUNNING_MS ? ["long-running" as const] : []),
+      ...(timeMultiple === null && total.ms >= COST_LONG_RUNNING_MS ? ["long-running" as const] : []),
     ];
     return { taskId, ...total, comparable: others.length, basis, medianTokens, medianMs, tokensMultiple, timeMultiple, reasons };
   });

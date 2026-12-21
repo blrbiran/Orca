@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { BoardView } from "../src/BoardView.js";
 import { BudgetEditor } from "../src/BudgetEditor.js";
 import { expectedText } from "../src/TaskDetail.js";
+import i18n from "../src/i18n.js";
 import type { Amount, BudgetAmount, CapabilityViewV1, ControlConfigV1, GroupSummaryV1, GroupViewV1 } from "../src/controlTypes.js";
 import { WORK_ITEM_DEFAULTS, CARD_BUDGET_DEFAULTS, GROUP_VIEW_DEFAULTS } from "./fixtures/board.js";
 
@@ -76,5 +77,13 @@ describe("the board card shows expected against used (§7 item 4)", () => {
 
   it("the task row's text: just the expectation before any use", () => {
     expect(expectedText({ tokens: 1_500_000, usedTokens: 0 })).toBe("expected 1.5M tokens");
+  });
+
+  it.each([["en", "legacy group default"], ["zh", "旧组默认值"]])("names the legacy default in %s (#759)", async (lang, label) => {
+    await i18n.changeLanguage(lang);
+    try {
+      // Mutation: drop the default source option from the formatter and the label is missing.
+      expect(expectedText({ tokens: 1_000_000, usedTokens: 0, source: "default" })).toContain(label);
+    } finally { await i18n.changeLanguage("en"); }
   });
 });
