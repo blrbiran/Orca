@@ -432,8 +432,9 @@ export function createStartingRun(
   const accounting = recovery === undefined ? allowance?.runAccounting : undefined;
   const predecessor = accounting?.resumesAttemptOf;
   if (predecessor !== undefined) {
-    const expected = continuation?.predecessorRunId ?? (work as { allowancePredecessorRunId?: string }).allowancePredecessorRunId;
-    if (predecessor !== expected || (work.status === "continuing" && continuation === undefined))
+    const source = work as { status: string; allowancePredecessorRunId?: string };
+    const expected = continuation?.predecessorRunId ?? source.allowancePredecessorRunId;
+    if (predecessor !== expected || (source.status === "continuing" && continuation === undefined))
       throw new ControlError("recovery-blocked", "resume-attempt-registration");
     verifyAttemptPredecessor(store, groupId, work.workItemId, predecessor);
   }
