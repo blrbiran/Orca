@@ -22,7 +22,9 @@ import { readGroupIntegration } from "./integrationScheme.js";
 import { appendConfirmedTaskInTransaction } from "./groupTaskAppend.js";
 import { readArchivedContract, readArchivedPlan, readBudgetProposal } from "./queries.js";
 import { boundedGroupGrant, claimGroupSingleCallInTransaction, completeGroupSingleCallInTransaction, interruptGroupSingleCall, readGroupCallContract } from "./groupSingleCall.js";
-import { saveRun } from "./budget.js";
+import { readRun, saveRun } from "./budget.js";
+import { boundedFailureCauseOf, isMaxOutputTokensReviewFailure, keptFailureCause } from "./singleCallFailure.js";
+import { MAX_OUTPUT_TOKENS_SUMMARY_MARKER } from "../shared/reviewFailureEvidence.js";
 import { closeSingleCall } from "./singleCallLedger.js";
 import { dirTargetRepoId, isMultiGroup, multiDirOf, type FrozenMultiDir } from "./multiGroup.js";
 import { targetShapeOk } from "./requirementOverview.js";
@@ -1370,9 +1372,15 @@ export const REQUIREMENT_REVIEW_HANDLER: SingleCallHandler = {
     const contract = readGroupCallContract(store, runRow.groupId, runRow.workItemId);
     const grant = (contract?.grant as { work?: Amount } | undefined)?.work;
     if (grant === undefined) throw new ControlError("recovery-blocked", "requirement-review-contract");
-    if (completeGroupSingleCallInTransaction(store, runRow, grant, commitTerminal, REQUIREMENT_REVIEW_USAGE_UNKNOWN) === null) return;
-    const answer = (settled as ReviewSettled | null)?.classified ?? null;
     const failed = failure ?? (settled as ReviewSettled | null)?.failure ?? null;
+    const failureCause = failed === null ? null : boundedFailureCauseOf(facts);
+    const commit = failureCause === null ? commitTerminal : () => {
+      const current = readRun(store, runRow.runId) as unknown as Record<string, unknown> & { drive?: Record<string, unknown> };
+      saveRun(store, { ...current, drive: { ...(current.drive ?? {}), failureCause } } as never);
+      commitTerminal();
+    };
+    if (completeGroupSingleCallInTransaction(store, runRow, grant, commit, REQUIREMENT_REVIEW_USAGE_UNKNOWN) === null) return;
+    const answer = (settled as ReviewSettled | null)?.classified ?? null;
     const body = JSON.parse(String(store.db.prepare("SELECT body FROM groups WHERE id=?").get(runRow.groupId)!.body));
     const current = reviewOf(body) ?? { state: "reviewing" as const, rounds: [], autoFixRounds: 0 };
     // Tester #358: an answer in a broken shape says nothing about the work; the round's call is asked once more, and the
@@ -1405,7 +1413,7 @@ export const REQUIREMENT_REVIEW_HANDLER: SingleCallHandler = {
     const conflict = answer !== null && answer.result !== "invalid" && result === "not-met" ? answer.checkConflict : undefined;
     const round: ReviewRound = { roundNo, tip, runId: runRow.runId, at: store.now(), result,
       criteria: answer === null || answer.result === "invalid" ? [] : lint === undefined ? answer.criteria : answer.answers.map((a) => storedCriterion(a, lint[a.id])),
-      summary: failed !== null ? `review call failed: ${failed}` : answer === null ? "no answer" : answer.result === "invalid" ? `answer invalid: ${answer.reason}`
+      summary: failed !== null ? `review call failed: ${failed}${isMaxOutputTokensReviewFailure(failed, facts) ? ` — ${MAX_OUTPUT_TOKENS_SUMMARY_MARKER}` : ""}` : answer === null ? "no answer" : answer.result === "invalid" ? `answer invalid: ${answer.reason}`
         : conflict === undefined ? answer.summary : `check conflict reported for ${conflict.criterionId}: ${cutUtf8(conflict.requiredCheck, 200)}; ${cutUtf8(conflict.because, 500)}. No automatic fix; review the person's restriction and the check.`,
       ...(current.rerun === undefined ? {} : { note: current.rerun.note }),
       // Tester #340: kept as data, not only in the summary sentence.
@@ -1440,6 +1448,7 @@ export const REQUIREMENT_REVIEW_HANDLER: SingleCallHandler = {
     recordActivity(store, { groupId: runRow.groupId, kind: "requirement-review", body: { roundNo, result, tip, state: next.state, ...(round.fixTaskId === undefined ? {} : { action: "fix-opened", taskId: round.fixTaskId }),
       ...(relative.length === 0 ? {} : { relativePass: relative.map((r) => r.criterionId) }), ...(testChanges === null ? {} : { testChanges }) } });
   },
+  blockedRunFields: keptFailureCause,
   usageUnknownReason: REQUIREMENT_REVIEW_USAGE_UNKNOWN,
 };
 

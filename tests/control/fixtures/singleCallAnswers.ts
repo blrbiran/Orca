@@ -8,7 +8,10 @@ import { profileSnapshot } from "./web.js";
 
 type DriverHarness = Awaited<ReturnType<typeof driverHarness>>;
 export interface SingleCallSeen { runId: string; purpose: string; prompt: string; responseSchema: Record<string, unknown> }
-export interface SingleCallAnswer { outcome: "complete" | "failed"; output?: unknown; tokens?: number; errorCode?: string }
+export interface SingleCallAnswer {
+  outcome: "complete" | "aborted" | "failed"; output?: unknown; tokens?: number | null; errorCode?: string;
+  failureCause?: { cause: string; detail: string | null };
+}
 
 const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 
@@ -50,16 +53,17 @@ export function answerSingleCalls(t: DriverHarness, answer: (call: SingleCallSee
       if (seen.purpose === "requirement-review") given = { ...given, output: withReviewEvidenceFields(given.output) };
       byRun.set(claim.runId, given);
     }
-    const tokens = given.tokens ?? 11_000;
+    const tokens = given.tokens === undefined ? 11_000 : given.tokens;
     const events = [{ runId: claim.runId, generation: claim.generation, eventSeq: 1, bucket: "work" as const,
-      cumulative: { tokens, activeMs: 5, attempts: 1, sessions: 1 }, source: put(`usage-${claim.runId}`, Buffer.from(`usage ${claim.runId}`)) }];
+      cumulative: tokens === null ? null : { tokens, activeMs: 5, attempts: 1, sessions: 1 }, source: put(`usage-${claim.runId}`, Buffer.from(`usage ${claim.runId}`)) }];
     const outputRef = given.outcome === "complete" ? put(`output-${claim.runId}`, canonicalBytes(given.output ?? {})) : null;
     const record = { schema: "ccloop-single-call-record-v1", promptSha256: sha(Buffer.from(work.prompt, "utf8")), responseSchemaSha256: sha256Canonical(work.responseSchema),
-      outcome: given.outcome, outputRef, errorCode: given.outcome === "failed" ? given.errorCode ?? "codex-exit-error" : null };
+      outcome: given.outcome, outputRef, errorCode: given.errorCode ?? (given.outcome === "failed" ? "codex-exit-error" : null),
+      ...(given.failureCause === undefined ? {} : { failureCause: given.failureCause }) };
     const executionId = `execution-${claim.runId}`;
     const candidate: Candidate = { groupId: claim.groupId, workItemId: claim.workItemId, taskId: claim.taskId, runId: claim.runId, generation: claim.generation,
       graphVersion: claim.graphVersion, targetVersion: claim.targetVersion, checkpointId: `candidate-${claim.runId}`, usageHighWater: 1,
-      result: given.outcome === "complete" ? "complete" : "failed", artifacts: outputRef === null ? [] : [outputRef], snapshot: null,
+      result: given.outcome === "aborted" ? "partial" : given.outcome, artifacts: outputRef === null ? [] : [outputRef], snapshot: null,
       missing: [], unresolvedRequestIds: [], stopProof: { executionId, generation: claim.generation, isolated: true, source: put(`stop-${claim.runId}`, Buffer.from(`stop ${executionId}`)) },
       terminalOutcome: `single-call-${given.outcome}`, handoff: put(`call-${claim.runId}`, canonicalBytes(record)) };
     return { events: events.filter((event) => event.eventSeq > afterSeq), candidate, terminal: null };

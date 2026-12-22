@@ -28,6 +28,7 @@ import {
 import { assertCallUsageBooked, closeSingleCall, insertSingleCallRun, verifyStoppedSingleCall, type StoppedSingleCallRun } from "./singleCallLedger.js";
 import { singleCallClaimRowOf } from "./singleCall.js";
 import type { SingleCallHandler, SingleCallPrepareDeps, SingleCallRecordFacts, SingleCallRequest, SingleCallRunRow } from "./singleCallPurposes.js";
+import { keptFailureCause } from "./singleCallFailure.js";
 import { writeCanonicalRecord } from "./snapshot.js";
 import { applyGoalPaths, goalPathsOutsideTargets, goalPathsToProbe } from "./splitImpliedPaths.js";
 import { clearSpendCapBlock, gateClaim } from "./spendCaps.js";
@@ -297,16 +298,6 @@ export const callOf = (run: SettledRun, outcome: CallRecord["outcome"], reason: 
   // Dogfood finding (1): only on a call that ended on an exhausted quota; the reset only when the CLI's text names one.
   ...(quota === null ? {} : { cause: QUOTA_CAUSE, ...(quota.resetAt === null ? {} : { resetAt: quota.resetAt }) }),
 });
-
-/**
- * Review I1 (session 3ba26002): a requirement call blocked at C on unknown usage keeps ccloop's typed failure cause (with
- * its #125 detail) on the blocked run, as runFailureCauseSchema holds it; the person's usage settlement rebuilds the
- * record facts from it (singleCallSettlement.ts), so a quota failure is still not retried once its usage is charged.
- */
-function keptFailureCause(_settled: unknown, _at: number, facts?: SingleCallRecordFacts): { run: Record<string, unknown>; drive: { failureCause?: { cause: string; phase: null; retries: number; detail: string | null } } } {
-  const cause = facts?.failureCause ?? null;
-  return { run: {}, drive: cause === null ? {} : { failureCause: { cause: cause.cause, phase: null, retries: 0, detail: cause.detail } } };
-}
 
 /** Dogfood finding (1): what a call that ended on ccloop's typed `quota` cause keeps -- the reset its CLI text names, if any. */
 export interface CallQuota { resetAt: number | null }
