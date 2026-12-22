@@ -693,7 +693,9 @@ describe("canonical control read API", () => {
       .run("blocker-a", "group-a", null, "global", "start-proof-outcome-unknown", canonicalBytes({ evidenceIds: [] }).toString("utf8"));
     const recoveryResponse = await request(h, "/api/control/recovery");
     const recovery = await recoveryResponse.json() as RecoveryViewV1;
-    expect(recovery).toEqual({ schema: "orca-control-recovery-v1", epoch: "epoch-test", dispatchBlocked: true, blockers: [
+    // #765: closing the bare recovery latch names the check, independently of persisted blocker rows.
+    expect(recovery).toEqual({ schema: "orca-control-recovery-v1", epoch: "epoch-test", dispatchBlocked: true,
+      dispatchObligations: [{ groupId: null, runId: null, reason: "recovery-checking" }], blockers: [
       { scope: "global", groupId: "group-a", runId: null, code: "start-proof-outcome-unknown", evidenceIds: [] },
       { scope: "group", groupId: "group-b", runId: null, code: "claim-capability-unavailable", evidenceIds: ["evidence-z"] },
     ] });
