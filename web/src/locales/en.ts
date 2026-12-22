@@ -663,8 +663,12 @@ export const en = {
       attempt: " · attempt {{attempt}} in this run (claim {{claim}})",
       taskRun: " · run {{n}} of this task",
       retryRun: "Retry run {{id}}",
-      usageApproximate: "at least (usage not reported)",
-      usageApproximateNone: "unknown, at least 0 (usage not reported)",
+      usageBooked: "booked",
+      usageBookedHint: "Booked to the ledger; not provider-attested spend.",
+      usageUnknownValue: "usage unknown (not zero)",
+      usageApproximate: "observed floor at least {{tokens}} tokens (usage not reported; not an exact total)",
+      usageApproximateNone: "observed floor unknown (usage not reported; booked zero is not proof of zero)",
+      usageLowerBound: "observed lower bound: at least {{tokens}} tokens",
       retryTask: "Retry task {{taskId}}",
       retryObservedPaths: "Allow reported paths and retry",
       retryAfter: "Retry after {{task}}",
@@ -1173,6 +1177,7 @@ export const en = {
     // Tester #263 (follow-up I): an exhausted run whose execute had completed.
     executionComplete: "Execute completed (attempt {{attempt}}); verification did not run — the run stopped on its budget after execute (saved source: {{kind}}). Its saved result can be verified instead of re-running the task: Verify saved results on the task, or orca run eligibility {{runId}}.",
     repeatedFailureStop: "The same failure repeated, so it stopped.",
+    maxOutputTokens: "The provider reported that the response stopped at its max_output_tokens limit; the review call produced no verdict.",
     catalogMiss: "This run used no tokens and its model is not in the agent's catalog ({{warning}}); the provider may have refused the model rather than limited the rate. Choose a listed model in Settings → Agent and retry the task.",
     // Session 3cfc2e73 D7 (#158): an omp execute format failure's attempt refs (the same facts orca run show prints).
     formatFailureWork: {

@@ -1069,8 +1069,11 @@ export function ControlGroupView(props: ControlGroupViewProps): JSX.Element {
                 <AbandonRun run={run} roles={props.roles} archived={archived} groupId={groupId} revision={revision} onCommand={onCommand} />
               </td>
               <td><details><summary>{run.profile.profileId}</summary><code>{run.profile.profileHash}</code></details></td>
-              {/* Spec 2026-11-03 soft-mode approximate usage: a booked floor is said to be one, never shown as a reported figure. */}
-              <td><Tokens n={run.used.tokens} />{run.usageApproximate !== undefined && <span className="badge" data-tone="warn" data-testid="usage-approximate">{run.usageApproximate.floorTokens === null ? t("control.group.usageApproximateNone") : t("control.group.usageApproximate")}</span>}
+              {/* #777: used is ledger booking, not provider-attested spend; unknown, approximate floor and lower bound stay distinct. */}
+              <td>{run.usageUnknown ? <span className="badge" data-tone="warn" data-testid="usage-unknown">{t("control.group.usageUnknownValue")}</span>
+                : <><Tokens n={run.used.tokens} /><span className="badge" data-testid="usage-booked" title={t("control.group.usageBookedHint")}>{t("control.group.usageBooked")}</span></>}
+                {run.usageApproximate !== undefined && <span className="badge" data-tone="warn" data-testid="usage-approximate">{run.usageApproximate.floorTokens === null ? t("control.group.usageApproximateNone") : t("control.group.usageApproximate", { tokens: formatTokens(run.usageApproximate.floorTokens, currentLanguage()) })}</span>}
+                {run.usageLowerBound !== undefined && <div className="detail-note" data-testid="usage-lower-bound">{t("control.group.usageLowerBound", { tokens: formatTokens(run.usageLowerBound, currentLanguage()) })}</div>}
                 {phaseEndNote(run) !== null && <div className="detail-note" data-testid="usage-phase-end">{phaseEndNote(run)}</div>}
                 {liveUsageNote(run) !== null && <div className="detail-note" data-testid="usage-live">{liveUsageNote(run)}</div>}</td>
               <td>{run.remaining.tokens===null ? t(run.tokenRemainingStatus==="unknown"?"control.progress.tokensUnknown":"budget.unlimited") : <Tokens n={run.remaining.tokens} />}</td>

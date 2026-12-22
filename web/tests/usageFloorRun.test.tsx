@@ -44,6 +44,9 @@ describe("a run whose usage is a booked floor", () => {
     const noFloor = run({ runId: "run-n", state: "settled-restartable", used: amount(0), usageApproximate: { floorTokens: null } });
     const plain = run({ runId: "run-p", state: "settled-restartable" });
     render(<ControlGroupView focus={{ kind: "group", groupId: "g", region: "runs", taskId: null, runId: null }} view={view([withFloor, noFloor, plain])} config={config} uncertain={[]} drafts={{}} onDraft={vi.fn()} onCommand={vi.fn()} />);
-    expect(screen.getAllByTestId("usage-approximate").map((badge) => badge.textContent)).toEqual(["at least (usage not reported)", "unknown, at least 0 (usage not reported)"]);
+    expect(screen.getAllByTestId("usage-approximate").map((badge) => badge.textContent)).toEqual([
+      "observed floor at least 1,234 tokens (usage not reported; not an exact total)",
+      "observed floor unknown (usage not reported; booked zero is not proof of zero)",
+    ]);
   });
 });

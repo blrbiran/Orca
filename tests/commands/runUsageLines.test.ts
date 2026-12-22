@@ -28,6 +28,40 @@ async function show(run: Record<string, unknown>, transcripts: Record<string, un
   return { lines: out.stdout.split("\n"), json: json.json().body };
 }
 
+describe("run show labels usage by what the ledger and observations know (#777)", () => {
+  it("labels an ordinary used figure as booked, without claiming provider attestation", async () => {
+    const { lines } = await show(ENDED, null);
+    // Mutation: drop the ended-run booked line or call it provider-reported -> red.
+    expect(lines).toContain("used: 9,544 tokens (booked to the ledger; not provider-attested spend)");
+    expect(lines.join("\n")).not.toContain("provider-reported");
+  });
+
+  it("says unknown rather than zero for unknown work", async () => {
+    const { lines } = await show({ ...ENDED, state: "blocked", outcome: null, usageUnknown: true, used: { tokens: 0 } }, null);
+    expect(lines).toContain("used: unknown (usage is unknown, not zero; the booked figure is not a provider total)");
+    expect(lines).not.toContain("used: 0 tokens (booked to the ledger; not provider-attested spend)");
+  });
+
+  it("shows a numeric approximate floor separately even when used differs from the floor", async () => {
+    const { lines } = await show({ ...ENDED, state: "settled-restartable", used: { tokens: 1_500 }, usageApproximate: { floorTokens: 1_234 } }, null);
+    expect(lines).toContain("used: 1,500 tokens (booked to the ledger; not provider-attested spend)");
+    // used.tokens != floorTokens: the floor is its own observed lower-bound booking, never the displayed total.
+    expect(lines).toContain("approximate floor: at least 1,234 tokens (usage not reported; observed lower-bound booking, not an exact total)");
+  });
+
+  it("shows a null approximate floor as unknown and never at least zero", async () => {
+    const { lines } = await show({ ...ENDED, state: "settled-restartable", used: { tokens: 0 }, usageApproximate: { floorTokens: null } }, null);
+    expect(lines).toContain("approximate floor: unknown (usage not reported; booked zero is not proof of zero provider spend)");
+    expect(lines.join("\n")).not.toContain("at least 0");
+  });
+
+  it("shows a lower bound separately from booked used tokens", async () => {
+    const { lines } = await show({ ...ENDED, state: "settled-restartable", used: { tokens: 1_500 }, usageLowerBound: 1_234 }, null);
+    expect(lines).toContain("used: 1,500 tokens (booked to the ledger; not provider-attested spend)");
+    expect(lines).toContain("observed: at least 1,234 tokens across calls with incomplete usage reports (lower bound)");
+  });
+});
+
 describe("run show of a run whose agent reports usage at phase end (#285)", () => {
   // Ruling: 「这次批准改写所有必要的判据」 (human, tester follow-up J, 2026-11-13): tests/commands/runUsageLines.test.ts:32-38
   // read "producing output" at the real clock, a day after WRITTEN; #285's second half bounds that claim by
