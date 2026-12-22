@@ -71,7 +71,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 - **SyncSkill #771 已快进本地 main**（主题行 `fix(sync): validate refresh targets before writes (#771)`、`fix(sync): distinguish historical status from configured remotes (#771)`，spec/plan `2026-12-22-refresh-target-intent-design.md`／`2026-12-23-refresh-target-intent.md`）：refresh 三模式先解析并预校验 configured non-archive 目标，再扫描或写存储；legacy 归档按数字标签识别（`prod.legacy-vault` 等名称不再误判）；status/diff 对历史 unconfigured manifest 明确标 historical/cached，不再提示无效 refresh。提交树与合后同命令全量：104 文件／1,373 过／1 跳、exit 0；独立复审无 Important。
 - **Orca #777 已快进本地 main**（主题行 `feat(control): persist requirement review failure evidence`、`fix(control): restore raw clarify failure cause detail`、`feat(control): render review failure evidence and truthful usage`、`fix(control): show generic failure cause on settled review runs`，spec/plan `2026-12-22-review-failure-evidence-design.md`／`2026-12-23-review-failure-evidence.md`）：精确匹配已保存的 `max_output_tokens` 失败（unknown cause + 固定 detail）才显示固定说明并追加 summary marker；在现有 transaction 写有界脱敏的 `run.drive.failureCause`，C-blocked 未知用量审查保持 `reviewing`；不扩大审查结算、不抬 32k、不改 schema／wire。CLI/Web 用量显示区分 booked 与 provider-attested、unknown、numeric/null approximate floor 与 lower bound；旧记录及 clarify/split 原样行为保持（复审发现并修复越界脱敏）。合后独立 clone 构建 exit 0、受影响门 root 45 文件／426 测、Web 114 文件／1,075 测、0 失败、0 延后。
 - **ccmem 已快进本地 main**：CLI 意图边界（#774/#776/#778/#779/#780/#770/#775；主题行 `fix(cli): validate affected command intent before side effects`、`fix(list): share visibility and pagination across text and JSON`、`fix(import): validate documents and replacements before writes`、`fix(mode,audit): reject invalid inputs before store access`、`fix(diagnose,release): render structured diagnostics and release failures` 等，spec/plan `2026-12-22-cli-intent-boundary-design.md`／`2026-12-23-cli-intent-boundary.md`）在开库/写盘前校验参数，list scope/分页和 JSON/text 一致，import 文档校验与行级错误，save --replaces 只读预检，diagnose/release JSON 失败文案，wrapper 改 `ccmem <verb> $ARGUMENTS` 保留显式 `--`；#701（主题行 `fix(hooks): keep the file cue beside inline retrieved rows (#701)`，spec `2026-12-22-stable-only-context-cue-design.md`）stable-only SessionStart 保留一次动态文件 cue；#767（主题行 `fix(tasks): classify reclaimed and chunk outcomes across failure readers`、`fix(cron): align lease-backed and latest task outcomes`、`fix(tasks): read pre-021 schemas without reclaimed_ms`，spec `2026-12-22-task-failure-classification-design.md`）统一纯分类/SQL 谓词、回收不冒充失败、native/legacy chunk 一致、pre-021 只读兼容。合后最终 `npm test` 2,125 测／2,123 过／2 跳（既有）／0 失败、exit 0；未改真实 hook/daemon/真库。
-- **未实施／观察**：Board 窄候选的两个回退缺口仍只有设计草稿 `2026-12-22-board-budget-evidence-fallback-design.md`（successor proof-of-no-start、unavailable owner/clear scope、Web 写权/取消/陈旧响应仍有未决；候选未启用），#764 普通 required check 取消与可信启动未实施，ccloop pin 未动。未部署真面板、未改测试者台账；真 #717/#762/#718 仍需人登录、匹配制品和兼容快照。四仓本地 main 已前进，最终推送按本 session 的 `allow-push` 在收尾执行，是否到达以各仓 `ls-remote` 为准。
+- **未实施／观察**：Board 窄候选的两个回退缺口仍只有设计草稿 `2026-12-22-board-budget-evidence-fallback-design.md`（successor proof-of-no-start、unavailable owner/clear scope、Web 写权/取消/陈旧响应仍有未决；候选未启用），#764 普通 required check 取消与可信启动未实施，ccloop pin 未动。未部署真面板、未改测试者台账；真 #717/#762/#718 仍需人登录、匹配制品和兼容快照。四仓本地 main 已前进，收尾推送中 SyncSkill／ccmem／ccloop 成功，Orca 被自动模式公开仓库保护拦截，未推送、未重试，需人许可后重推。
 
 ### 3.前一轮（2026-12-22，会话 `49039e43`）—— 退役估算恢复与判据审查收尾候选
 
@@ -544,7 +544,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 ### 4.0 接手顺序（2026-12-10 会话 `c6ce913e` 的最新状态以 §3.最新为准）
 
-**当前入口（2026-12-23，会话 `36606d77`）**：先读 §3.最新与 §八首条。Orca #768/#777、SyncSkill #771、ccmem CLI 边界/#701/#767 已本地合入并按上面证据验证；仍未部署真面板或 repin ccloop。下一步：人等 #717/#762/#718 登录/预算/兼容快照；Board 窄回退先解决设计草稿的三处未决再接真 Web；#764 先证 pinned 普通 check 取消与可信启动。四仓收尾推送按本轮授权，以 `ls-remote` 为准。
+**当前入口（2026-12-23，会话 `36606d77`）**：先读 §3.最新与 §八首条。Orca #768/#777、SyncSkill #771、ccmem CLI 边界/#701/#767 已本地合入并按上面证据验证；仍未部署真面板或 repin ccloop。下一步：人等 #717/#762/#718 登录/预算/兼容快照；Board 窄回退先解决设计草稿的三处未决再接真 Web；#764 先证 pinned 普通 check 取消与可信启动。三仓（SyncSkill／ccmem／ccloop）已推送；Orca 推送被自动模式公开仓库保护拦截，待人工许可后重推。
 
 **上一入口（2026-12-22，会话 `49039e43`）**：#765/#763 已快进本地 `main`（见 §3.最新），未推送和部署。#765 仍可跟进 Web 全局 epoch、driver 运行时证据入口；#763 的真实 1M 仍耗尽、未能产出 verdict 保持观察，不抬预算。先做可独立验证的 ccmem 输入边界与 SyncSkill #771，在各自获准工作树处理。预算窄 Board 先补两条回退缺口，再接真 Web；#764 未 repin；#777 从已存失败诊断起步。
 
@@ -796,7 +796,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 ## 八、什么在等人（awaitingHuman）
 
-**2026-12-23（会话 `36606d77`）**：#768/#777、SyncSkill #771、ccmem CLI 边界/#701/#767 已本地 main 并验证（见 §3.最新）。仍未部署真面板、未 repin ccloop、未改测试者台账；四仓本轮收尾按授权推送，以 `ls-remote` 为准。待人：真 #717/#762/#718 的登录、预算与兼容快照；Board 两处回退设计未决；#764 取消/可信启动待继续；测试者要等匹配制品后复测新语义。
+**2026-12-23（会话 `36606d77`）**：#768/#777、SyncSkill #771、ccmem CLI 边界/#701/#767 已本地 main 并验证（见 §3.最新）。仍未部署真面板、未 repin ccloop、未改测试者台账；SyncSkill／ccmem／ccloop 已推送到远端（`ls-remote` 现核）；Orca 推送被自动模式以 `[Out-of-Place Publication]` 拦截（目标为公开仓库 `blrbiran/Orca` 的 `main`，会发布私有工作与 handoff），未重试，需人许可后推送。待人：真 #717/#762/#718 的登录、预算与兼容快照；Board 两处回退设计未决；#764 取消/可信启动待继续；测试者要等匹配制品后复测新语义。
 
 **2026-12-22（会话 `49039e43`）**：#765/#763 已快进本地 `main`，在合入版本独立副本重跑受影响门 exit 0、45 个延后文件直接补 704 过／5 跳（非付费），见 §3.最新。未推送四仓、未部署真面板，未改测试者台账。四仓最终推送和实机验收（#717/#762/#718 需登录和兼容快照）待后续记录。
 
