@@ -68,7 +68,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 ### 3.最新（2026-12-22，会话 `49039e43`）—— 退役估算恢复与判据审查收尾候选
 
 - 预算核心和真实离线 Orca 记忆消费者已经在本地及远端 `main`；下方旧轮「未快进」是历史。`worktree-1222-budget-live-contract` 窄 Board 候选仍不合：坏前驱会让显式 HTTP 读失败，共享额度不可证时会丢已证的历史原因与接受尝试入口。旧宽 Web 也不合。水位批读可以另摘另验，不为此启用默认 Web。
-- **#765/#763 候选** `worktree-1222-recovery-review-tranche`，设计 `2026-12-22-recovery-obligations-and-judge-outcomes-design.md`，两个同日计划以 `retired-estimate-recovery`／`finished-criteria-judge` 命名。#765 保留历史行与用量，只有身份、结算与用量水位对齐的退役记录不挡派发，真实闭锁有结构化原因；不要把诊断当重试授权。#763 审查结束但未出 verdict 不再给 judge 伪待办，保留真实 checkpoint 恢复提示和父任务 flag，不变更额度。复审找到了四个回归，先在初版打红再修：发布重试不解闸、悬空发布归属阻断开机、坏 run 吞诊断、已结束 judge 隐藏真正可恢复 checkpoint 冲突。修后定向 7 文件 78 过，类型与导入门通过；此前版本另有核心 117 与 Web 30（不是最后整门）。日志 `/tmp/orca-tranche-review-{red.PFnKZS,green.6vfxnH}`。固定产品主题 `fix(control): distinguish recovery obligations and unfinished judges (#765 #763)`。最终 `git clone --local` 副本 11 条指定变异皆见红，恢复后两份 diff 均为 0 B；证据在 `.superpowers/sdd/2026-12-22-retired-estimate-recovery/mutation-evidence/`。工作树隔离明确拒绝对主检出运行 Git；未绕行合入。最终固定产品在 `.superpowers/sdd/2026-12-22-retired-estimate-recovery/final.bzJ7ro/`：构建、typecheck、分层过；受影响门 exit 1，root 396 文件过、1 红（4,168 过，`ccloopProtocol.integration` 3 跳：主协议、after-archive、before-projection），Web 40 文件／453 过；18 文件延期。唯一红 `controlReadApi` 的严格 recovery 正例还要求旧形状，缺新增 `dispatchObligations: [{groupId:null,runId:null,reason:"recovery-checking"}]`。保持严格全对象断言，补新字段；更正后定点 `-t 'sorted recovery'` 1 过／20 因筛选未跑（`/tmp/orca-http-criterion-check.thifN1`）。`npm test -- --rerun-failed` 只跑 `controlReadApi`，21/21、退出 0（`/tmp/orca-tranche-failed-rerun.4ZFZTX`），不是整门。另在同固定产品树补 18 个 ccloop 配对文件，92 过／5 跳（`agentSelectionE2E` C3/D1 与 `executionDriverE2E` R1 三个 release-only 中断点）、退出 0，不是付费真跑。原整门汇总另存 `affected-result.json`；更正判据后的整门尚未重启，仍未合入。
+- **#765/#763 已快进本地 main**（主题行 `fix(control): distinguish recovery obligations and unfinished judges (#765 #763)`），设计 `2026-12-22-recovery-obligations-and-judge-outcomes-design.md`，两个同日计划以 `retired-estimate-recovery`／`finished-criteria-judge` 命名。#765 保留历史行与用量，只有身份、结算与用量水位对齐的退役记录不挡派发，真实闭锁有结构化诊断；诊断不是重试授权。修复发布重试后不解闸、悬空发布归属阻断开机、坏 run 吞诊断三条复审缺口。#763 审查结束但未出 verdict 不再给 judge 伪待办，保留真正可恢复的 checkpoint 冲突和父任务 flag，不变更额度。11 条指定变异在隔离副本见红，恢复后两份 diff 0 B；复审缺口先打红再修，修后定向 7 文件 78 过，类型与导入门通过。判据 `controlReadApi` 的严格 recovery 正例改为包含新增 `dispatchObligations`，保留完整对象和 blocker 顺序；只重跑该文件 21/21、退出 0，是重跑不是门。合入后在独立 `git clone --local` 的 `main` 上重新构建并跑受影响门：构建退出 0、root 397 文件／4,169 过／3 跳（`ccloopProtocol.integration` 主协议、after-archive、before-projection）、Web 40 文件／453 过、0 失败，退出 0。合前同固定产品树曾直接补 18 个延后的 ccloop 配对文件，92 过／5 跳；合后又在实际合入 `main` 的副本直接补 45 个延后文件，704 过／5 跳（`agentSelectionE2E` C3/D1 与 `executionDriverE2E` R1 等 release-only 中断点），不计为付费真跑。日志 `/tmp/orca-merged-main-1222.GAQmoA/`。未推送、未部署真面板。#765 的 Web 全局 epoch 提示和 driver 运行时全局闭锁不在本刀；#763 未让耗尽审查产出 verdict。
 - **尚未实施**：ccmem #776/#774/#779/#780 和独立 #701；SyncSkill #771/#758。旁仓产品子会话无法访问各自工作区，不更换入口绕行。ccmem 优先明确范围及输入再开库，保留裸导出兼容。SyncSkill 先拒未知目标再写 manifest；污染副本不应拖住无关服务器，但旧 receiver 会扫链接，不能只看本地 include。#777 不盲抬 32k，先透传截断与未知用量。ccloop #764 普通 required check 取消和可信启动均未实施，pin 未动。
 - 本轮未推送、部署、付费、迁移或修改测试者台账。真 #717/#762/#718 仍缺人登录、匹配制品和兼容快照；本机只读当时可见 schema 29。台账 43 条开放可读，归档附件缺失，全校验不通过。
 
@@ -536,7 +536,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 ### 4.0 接手顺序（2026-12-10 会话 `c6ce913e` 的最新状态以 §3.最新为准）
 
-**当前入口（2026-12-22，会话 `49039e43`）**：按 Git 与日志核 `worktree-1222-recovery-review-tranche` 的 #765/#763 资格与主线。先做可独立验证的 ccmem 输入边界与 SyncSkill #771，在各自获准工作树处理。预算窄 Board 先补两条回退缺口，再接真 Web；#764 未 repin；#777 从已存失败诊断起步。
+**当前入口（2026-12-22，会话 `49039e43`）**：#765/#763 已快进本地 `main`（见 §3.最新），未推送和部署。#765 仍可跟进 Web 全局 epoch、driver 运行时证据入口；#763 的真实 1M 仍耗尽、未能产出 verdict 保持观察，不抬预算。先做可独立验证的 ccmem 输入边界与 SyncSkill #771，在各自获准工作树处理。预算窄 Board 先补两条回退缺口，再接真 Web；#764 未 repin；#777 从已存失败诊断起步。
 
 **当前入口（2026-12-22 反馈续轮）**：先读 §3.最新和 §八首条，按提交主题核对 Orca 核心与两个候选的归属。预算 UI 下一刀是浏览器可运行的窄严格协议、同任务普通问题回退和真实详情/回退测试；不要拿完整 `webProtocol.ts` 做前端运行依赖。#764 先证 pinned 普通控制器取消的后代清理及可信启动，再接确认、验收和旧制品。SyncSkill 诊断与 ccmem 合成回放已经本地交付，从各自设计所标余项接。真 #717/#762/#718 等人登录、匹配制品、预算与兼容快照。ccloop pin 保持原值。
 
@@ -786,7 +786,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 ## 八、什么在等人（awaitingHuman）
 
-**2026-12-22（会话 `49039e43`）**：主检出 Git 被 worktree 隔离拒绝，尚无本地快进。四仓结束推送授权的「全部任务完成」未满足；不另找入口。#717/#762/#718 的实机验收等人登录并选兼容快照。旁仓交接滚动已在原有文档改写，保留既有未提交内容；未提交或向外发布。
+**2026-12-22（会话 `49039e43`）**：#765/#763 已快进本地 `main`，在合入版本独立副本重跑受影响门 exit 0、45 个延后文件直接补 704 过／5 跳（非付费），见 §3.最新。未推送四仓、未部署真面板，未改测试者台账。四仓最终推送和实机验收（#717/#762/#718 需登录和兼容快照）待后续记录。
 
 > 2026-12-18 压缩（会话 `c371d66d`）：000 条原样；更早各条（00、00a、0、0a、1 …）只留仍未了结的，合并成下面的 00 条与编号 2–14（编号沿用旧文，删掉的号不补）。各轮 push 请求均已了结（2026-12-18 四仓本地 main＝`origin/main`），三个泄露密钥已轮换。更早两次压缩（2026-11-11、10-18）删过的见 git 历史。
 
