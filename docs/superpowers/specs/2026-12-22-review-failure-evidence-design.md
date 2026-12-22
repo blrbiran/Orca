@@ -1,0 +1,49 @@
+# Requirement review failure evidence
+
+2026-12-22 · feedback tranche · base `e0da91e6c` · #777.
+
+## Intent
+
+When an automated requirement review fails before producing a verdict, the person should see the provider's bounded failure detail and honest usage state at the same places as the review outcome. A failed review is not a verdict, and a ledger value of zero is not proof that the provider consumed zero tokens.
+
+## Approaches
+
+1. Raise the fixed review output limit. This does not address the current evidence path: the limit is contract metadata and is not the Codex CLI's effective provider max-output flag.
+2. Trigger another review automatically whenever `codex-exit-error` appears. It may repeat non-size errors, spend more, and can hide an accounting/transport problem without evidence.
+3. **Recommended:** carry already captured, bounded `failureCause.detail` and usage state into the failed review round and expose them through existing read/CLI views. Keep `failed`/`unfinished` semantics and parent authority. Only consider batching in a separate design if saved failures establish a repeated size-limited pattern.
+
+## Behavior and ownership
+
+Settlement records the bounded diagnostic in the review round when a failed call is settled, with result, reason, usage basis and terminal state visible on the same result. A limited-budget unknown-usage block persists the bounded failure cause before leaving the call unresolved, so later manual settlement does not lose the reason. Reuse the existing run/settlement records when they already own the fact rather than adding a copied ledger; if a round copy is needed for old runs, define a single authoritative reader and keep consumers consistent.
+
+One shared output sanitizer removes control-line ambiguity and credential-like fragments before persistence/output, and bounds UTF-8 bytes without wrapping/removing the diagnostic to a false meaning. The acceptance boundary is clear about the diagnostic and private path classes; do not embed prompts, raw stderr, arbitrary paths or secrets.
+
+Keep `usageApproximate.floorTokens`, observed token counts and booked usage distinct. A null approximate floor and cumulative 0 are not proven provider zero. Do not imply an approximation is settled usage. Review, run and CLI text/structured output either share one reader for evidence or explicitly map where a field is not displayed; preserve old records and old error codes. A provider-specific output truncation message is provider evidence, not proof that the Orca cap was forwarded or causal.
+
+## Boundaries
+
+No model/provider calls, output-budget change, ccloop pin change, automatic retry, batching, prompt change or automatic settlement. Tests use local saved-output/error fixtures and failure injection. An optional new record field requires schemas, strict Web/CLI parsers and compatibility tests to agree; verify both an older record read by current code and the deployment/rollback behavior for a newer record.
+
+## Acceptance evidence
+
+Show a failed review detail and usage state in the owning text and structured views without creating a verdict or confirming the parent. Cover empty/null detail, full/oversized UTF-8, control characters/credential-like fragments, unknown approximate floor, known lower bound and settled known usage. Cover saved recovery after a limited group's unknown-usage block, not only immediate failure. Reject unknown field changes and verify the old reader/strict schema boundary. Removing persistence or replacing unknown with zero causes a specific failure.
+
+## Independent review disposition (2026-12-23)
+
+The design must cover the finite-group unknown-usage path: details currently exist transiently before block and cannot be reconstructed by later manual settlement. Review/CLI readers currently do not all expose the same storage location, and no existing path-only sanitizer may be assumed.
+
+### Implementation scope after review
+
+Use the existing `run.drive.failureCause` for the machine-readable evidence. The saved real `ccloop-single-call-record-v1` shape for this failure is `outcome: "failed"`, `errorCode: "codex-exit-error"`, `failureCause: { cause: "unknown", detail: "Incomplete response returned, reason: max_output_tokens" }` (the detail is the exact capped final Codex error message from `CodexCallFold`; ccloop's `classifyCodexCall` has no cause row for max_output_tokens, so the cause stays `unknown`). The fixed runtime predicate requires the failed outcome, normalized `codex-exit-error`, and an exact full-message match on `facts.failureCause.detail` after no more than surrounding whitespace trimming. It must not match the phrase inside an answer, partial criteria JSON, a different message, a successful complete call, or arbitrary stdout. Do not invent a new provider cause string or a new field. Other failures retain the existing generic summary and existing error code.
+
+On ordinary failed review completion, write the existing bounded `run.drive.failureCause` (same shape as other single-call failures, capped through the shared bound) in the same transaction as the single-call receipt, and put the fixed human-readable `max_output_tokens` marker after the normalized error code in the existing review-round `summary` (for example, `review call failed: codex-exit-error — provider reported max_output_tokens`). Keep `failed`/`not-passed`, the parent flag, and no verdict unchanged. A changed summary is user-facing frozen rendering; it is not a second runtime evidence authority. A blocked-at-C finite-budget review uses the existing `blockedRunFields` hook to preserve the same bounded `failureCause` on the blocked run so the failure is visible in `run show` while accounting stays unresolved. This change explicitly **does not make requirement-review usage settleable**, does not add a purpose to `singleCallSettlement`, and does not promise `recovery-retry`/manual settlement for a blocked review. The group stays in its current state and `reviewing`; existing `review-rerun`/`review-accept` behavior is unchanged. This is a recorded unresolved limitation, not a new settlement implementation.
+
+`run show --json` carries existing top-level `failureCause` (with `detail`) for both settled and blocked calls; text `run show` already prints the existing `failureCause:`/`detail:` lines and must expose the exact message without truncating or hiding it in the new assertion. Web `RunReason` reads the existing `run.failureCause` property (no protocol or schema addition) and shows a localized concise `max_output_tokens` explanation when the complete fixed marker is present; otherwise it keeps its existing unknown-cause presentation. Do not expose arbitrary detail in the new Web copy; any generic detail display remains governed by existing causes. The strict Web/CLI schemas are unchanged because `failureCause.detail` is already optional on the run view and `summary` is already a string. Verify the real-shape fixture reaches both text/JSON CLI and Web-derived renderer.
+
+Usage display must be honest about what the system knows. Treat `used` as the amount booked to the ledger, not proof of provider-reported spend; label it as booked in the CLI/Web display. A finite blocked review with `unknown.work` true says usage is unknown rather than zero. When `usageApproximate` exists, a numeric `floorTokens` is only an observed lower-bound booking, never an exact total; a null floor is unknown even if booked tokens are zero. Existing `usageLowerBound`/`singleCallUsageLowerBound` are displayed as observed lower bounds when present. Settlement provenance is read from existing `singleCallSettlement`/`usage-settled` activity records where the run view already exposes them; do not invent a new persisted field or infer manual versus reported usage from `used` alone. If a numeric value cannot be attributed from current fields, label the field booked, not provider-attested. CLI text `run show` and Web run usage display must both distinguish unknown, approximate floor (numeric/null), lower-bound, and ordinary booked values.
+
+### Compatibility and acceptance for this narrowed tranche
+
+No new persistent key, schema version, strict Web/CLI shape change, or write to old records. Existing `summary` is already a free-string field; `run.drive.failureCause` is already an optional existing field. Old stored records with no fixed marker keep their previous diagnostic disposition and falling back to the existing unknown-cause rendering; apply the corrected booked/unknown/approximate labels to usage on old records too. Positive provider marker tests shape: exact saved real record shape above; wrong error code, wrong cause/detail, partial phrase, successful complete answer, and unrelated output must not produce the marker. Test non-marker `codex-exit-error` keeps generic wording and no auto-retry. Test bounded detail and control characters; never include prompts or arbitrary paths in the added round summary. Test blocked review preserves the existing failure cause on the run without exposing a new settle action, and round remains `reviewing`. Test CLI/Web usage displays for `unknown.work`, approximate null, approximate numeric floor with `used.tokens` intentionally different from `floorTokens`, lower bound, booked-only number, and ordinary settled reported usage; removal of each new visibility rule must fail its own assertion. Ordinary settled reported usage is a fixture for the shared booked label, not an assertion that `used` carries provider provenance.
+
+The unresolved limit is recorded rather than hidden: blocked unknown-usage requirement-review runs still follow existing recovery behavior and may need separate purpose-specific settlement/stop design. Raising `REVIEW_MAX_OUTPUT_TOKENS`, automatic reruns, batching, provider calls, output-budget changes and ccloop changes remain out of scope.
