@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { buildControlPollFixture } from "../control/fixtures/controlPollPerformance.js";
 import { installControlReadCounters } from "../control/fixtures/controlReadCounters.js";
+import { openTestStore } from "../control/fixtures/store.js";
+import { OUTBOX_PENDING_QUEUE_PREDICATE, OUTBOX_QUEUE_KINDS, OUTBOX_RECORD_KINDS } from "../../src/control/outboxKinds.js";
 import { panelHealthSchema, readMembershipHealth, readQueueHealth, readStoreHealth } from "../../src/panel/panelHealth.js";
 import * as stamp from "../../src/service/distStamp.js";
 import { boot, overSocket, useSocketPanels, workspace } from "./fixtures/socketPanel.js";
@@ -101,11 +103,26 @@ describe("panel health is bounded and history-independent", () => {
     // 1,467 µs at 20,000 delivered rows and 13,243 µs at 200,000 before the partial indexes (schema 27 → 28), against
     // 31 µs and 95 µs after. The plan is the deterministic shape of that cost; wall-clock stays out of the routine gate.
     await withFixture(1, 1, async (fixture) => {
-      const plan = (sql: string): string =>
-        (fixture.store.db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as Array<{ detail?: unknown }>).map((row) => String(row.detail)).join(" | ");
-      expect(plan("SELECT count(*) AS n FROM outbox WHERE delivered=0")).toMatch(/USING (COVERING )?INDEX/);
-      expect(plan("SELECT count(*) AS n FROM scheduler_wakes WHERE delivered=0")).toMatch(/USING (COVERING )?INDEX/);
+      const plan = (sql: string, params: readonly string[]): string =>
+        (fixture.store.db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...params) as Array<{ detail?: unknown }>).map((row) => String(row.detail)).join(" | ");
+      const outboxSql = `SELECT count(*) AS n FROM outbox WHERE ${OUTBOX_PENDING_QUEUE_PREDICATE}`;
+      expect(plan(outboxSql, OUTBOX_QUEUE_KINDS)).toMatch(/USING (COVERING )?INDEX/);
+      expect(plan("SELECT count(*) AS n FROM scheduler_wakes WHERE delivered=0", [])).toMatch(/USING (COVERING )?INDEX/);
     });
+  });
+
+  it("counts pending QUEUE rows only, excluding delivered queues, legacy records and unknown kinds", async () => {
+    const { store, dispose } = await openTestStore();
+    try {
+      const insert = store.db.prepare("INSERT INTO outbox(id,kind,body,delivered) VALUES (?,?,?,?)");
+      for (const kind of [...OUTBOX_QUEUE_KINDS, ...OUTBOX_RECORD_KINDS, "future-kind"]) {
+        insert.run(`${kind}:pending-1`, kind, "{}", 0);
+        insert.run(`${kind}:pending-2`, kind, "{}", 0);
+        insert.run(`${kind}:delivered`, kind, "{}", 1);
+      }
+      store.db.prepare("INSERT INTO scheduler_wakes(id,kind,body,delivered) VALUES ('wake','start','{}',0)").run();
+      expect(readQueueHealth(store)).toEqual({ outbox: OUTBOX_QUEUE_KINDS.length * 2, schedulerWakes: 1, recoveryBlockers: 0 });
+    } finally { await dispose(); }
   });
 
   it("parses into the declared shape, with real store facts", async () => {

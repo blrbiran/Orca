@@ -4,6 +4,7 @@ import { z } from "zod";
 import { GroupMembershipExitRefusal, inspectGroupMembership } from "../control/groupMembershipSchema.js";
 import { membershipIndexReadable, type MembershipRead } from "../control/groupMembershipProjection.js";
 import { readOrchestrationSettings } from "../control/orchestration.js";
+import { OUTBOX_PENDING_QUEUE_PREDICATE, OUTBOX_QUEUE_KINDS } from "../control/outboxKinds.js";
 import type { ControlStore } from "../control/store.js";
 
 const readModeSchema = z.enum(["legacy", "indexed"]);
@@ -87,10 +88,10 @@ export interface QueueHealthFacts { schedulerWakes: number; outbox: number; reco
 
 /** Fixed-size counters only: each is a `count(*)` or a single row; none reads a body or scans by anything unindexed. */
 export function readQueueHealth(store: ControlStore): QueueHealthFacts {
-  const count = (sql: string): number => Number((store.db.prepare(sql).get() as { n?: unknown } | undefined)?.n ?? 0);
+  const count = (sql: string, ...params: string[]): number => Number((store.db.prepare(sql).get(...params) as { n?: unknown } | undefined)?.n ?? 0);
   return {
     schedulerWakes: count("SELECT count(*) AS n FROM scheduler_wakes WHERE delivered=0"),
-    outbox: count("SELECT count(*) AS n FROM outbox WHERE delivered=0"),
+    outbox: count(`SELECT count(*) AS n FROM outbox WHERE ${OUTBOX_PENDING_QUEUE_PREDICATE}`, ...OUTBOX_QUEUE_KINDS),
     recoveryBlockers: count("SELECT count(*) AS n FROM recovery_blockers"),
   };
 }
