@@ -87,6 +87,7 @@ describe("the runs table names what usage is and is not known (#777)", () => {
     mount([numeric, unknown, lower]);
     expect(within(row("run-unknown")).getByTestId("usage-unknown").textContent).toBe("用量未知（不为零）");
     expect(within(row("run-numeric")).getByTestId("usage-booked").textContent).toBe("入账");
+    expect(within(row("run-numeric")).getByTestId("usage-booked").getAttribute("title")).toBe("记入台账；不能证明服务商上报的实际消耗。");
     expect(within(row("run-numeric")).getByTestId("usage-approximate").textContent).toBe("观测下限至少 1,234 个 token（用量未上报；不是精确总数）");
     expect(within(row("run-lower")).getByTestId("usage-lower-bound").textContent).toBe("观测下限：至少 1,234 个 token");
   });

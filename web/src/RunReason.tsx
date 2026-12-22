@@ -39,7 +39,7 @@ const ESCALATING_CAUSES: ReadonlySet<KnownFailureCause> = new Set(["required-che
 export function RunReason(props: { run: RunViewV1; ladderSkipped?: LadderSkipReason }): JSX.Element | null {
   const {t}=useTranslation();const lineage=props.run.recoveryOf?<> · {t("control.savedResult.lineage",{runId:props.run.recoveryOf.sourceRunId,attempt:props.run.recoveryOf.sourceAttempt})}</>:null;
   const failure = props.run.failureCause ?? null;
-  // #777: the complete fixed marker explains this failed review call even when its run is settled-restartable.
+  // #777: any saved failureCause shows on a settled-restartable review run; the exact marker gets its fixed explanation.
   const maxOutputTokens = isMaxOutputTokensFailureCause(failure);
   if(props.run.savedResultOrdinaryRetry||props.run.outcome==="not-started")return <>{lineage} — {t("control.savedResult.notDispatched")}</>;
   // Tester follow-up F §4: a settled run whose attempt changed nothing carries the driver's empty-result on a run that is
@@ -49,7 +49,7 @@ export function RunReason(props: { run: RunViewV1; ladderSkipped?: LadderSkipRea
   }
   const raw = runReasonText(props.run);
   if (raw === null && props.run.failureCode === null && !hasFailureOutcome(props.run)
-    && !["blocked", "settled-failed", "failed-before-provider"].includes(props.run.state) && !maxOutputTokens) return lineage;
+    && !["blocked", "settled-failed", "failed-before-provider"].includes(props.run.state) && failure === null) return lineage;
   const diagnosis = props.run.diagnosis ?? { phase: props.run.phase, step: null, cause: "unknown" as const, attempt: props.run.providerAttemptOrdinal };
   const phase = t(`control.diagnosis.phase.${diagnosis.phase}`);
   const cause = t(`control.diagnosis.cause.${diagnosis.cause}`);

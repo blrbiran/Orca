@@ -34,6 +34,24 @@ describe("RunReason explains the exact max_output_tokens marker (#777)", () => {
     const html = renderToStaticMarkup(<RunReason run={old} />);
     expect(html).not.toContain('data-testid="run-max-output-tokens"');
     expect(html).not.toContain(EXPLANATION);
+    expect(html).not.toContain("Why it stopped");
+  });
+
+  it.each([
+    ["partial detail", cause({ detail: "max_output_tokens" })],
+    ["different message", cause({ detail: `${DETAIL} in answer` })],
+    ["wrong cause", cause({ cause: "quota" })],
+    ["null detail", cause({ detail: null })],
+  ])("keeps a settled-restartable review's %s in the existing generic presentation", (_label, failureCause) => {
+    const review = run({ runId: "run-review-nonmarker", taskId: null, state: "settled-restartable", phase: "single-call",
+      outcome: null, failureCode: null, stopReason: null, blockedReason: null, failureCause });
+    const html = renderToStaticMarkup(<RunReason run={review} />);
+    // Mutation: bypass the early return only for the exact marker -> empty lineage for Task 1's negative review shape.
+    expect(html).not.toBe("");
+    expect(html).not.toContain('data-testid="run-max-output-tokens"');
+    expect(html).not.toContain(EXPLANATION);
+    expect(html).not.toContain(DETAIL);
+    expect(html).toContain(failureCause.cause === "quota" ? "the agent&#x27;s quota or credits are used up" : "the cause is unknown");
   });
 
   it.each([
