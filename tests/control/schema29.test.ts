@@ -7,6 +7,7 @@ import { budgetBalance } from "../../src/control/budgetBalance.js";
 import { ControlError } from "../../src/control/errors.js";
 import { schemaVersion } from "../../src/control/migrations.js";
 import { readBudgetProposal } from "../../src/control/queries.js";
+import { recoverControl } from "../../src/control/recovery.js";
 import { openControlStore, type ControlStore } from "../../src/control/store.js";
 import { assertKnownConservation, WebControlService } from "../../src/control/webService.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
@@ -162,6 +163,24 @@ describe("schema 29 (spec 2026-12-21 D3)", () => {
       const view = readControlGroup(store, "epoch", "g");
       expect(view.unreadableRuns ?? []).toEqual([]);
       expect(view.runs.find((run) => run.runId === "run-estimate-old")).toMatchObject({ phase: "estimate", estimateId: "estimate-1" });
+      // Removing the historical exclusion mistakes the retired run's absent start intent for a global dispatch block.
+      expect((await recoverControl(store, {} as never, undefined, { driverOwnsWebRuns: true })).blockedRunIds).toEqual([]);
+      expect(store.dispatchBlocked).toBe(false);
+      expect(ledgerOf(store, "g")).toEqual(before);
+      expect(store.db.prepare("SELECT body FROM runs WHERE id=?").get(estimateRun.runId)?.body).toBe(JSON.stringify(estimateRun));
+      const update = store.db.prepare("UPDATE runs SET generation=?, active=?, body=? WHERE id=?");
+      store.db.prepare("INSERT INTO outbox(id,kind,body,delivered) VALUES (?,'work-claim','{}',1)").run(`work:g:${estimateRun.runId}`);
+      const unsafe = [
+        { label: "active estimate", generation: 1, active: 1, body: estimateRun },
+        { label: "generation mismatch", generation: 2, active: 0, body: estimateRun },
+        { label: "not a self-identifying estimate", generation: 1, active: 0, body: { ...estimateRun, estimateId: "other" } },
+        { label: "unresolved usage", generation: 1, active: 0, body: { ...estimateRun, unknown: { work: true, handoff: false } } },
+      ];
+      for (const row of unsafe) {
+        update.run(row.generation, row.active, JSON.stringify(row.body), estimateRun.runId);
+        expect((await recoverControl(store, {} as never, undefined, { driverOwnsWebRuns: true })).blockedRunIds, row.label).toEqual([estimateRun.runId]);
+        expect(store.dispatchBlocked, row.label).toBe(true);
+      }
     } finally { store.close(); await rm(h.root, { recursive: true, force: true }); }
   });
 

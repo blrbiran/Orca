@@ -24,6 +24,19 @@ export function isSingleCallPurpose(value: unknown): value is SingleCallPurpose 
   return typeof value === "string" && (SINGLE_CALL_PURPOSES as readonly string[]).includes(value);
 }
 
+/** The retired estimate has no authoritative estimate table; its retained run must identify itself. */
+export function retiredEstimateIdentity(run: {
+  phase?: unknown; taskId?: unknown; estimateId?: unknown; workItemId?: unknown; claimOrdinal?: unknown;
+  handoffProfile?: unknown; executionProfile?: { workKind?: unknown } | null; grant?: { handoff?: unknown } | null;
+}): boolean {
+  if (run.phase !== "estimate" || run.taskId !== null || typeof run.estimateId !== "string" || run.estimateId.length === 0
+    || run.estimateId !== run.workItemId || run.claimOrdinal !== null || run.handoffProfile !== null
+    || run.executionProfile?.workKind !== "budget-estimate") return false;
+  const handoff = run.grant?.handoff;
+  return typeof handoff === "object" && handoff !== null && Object.keys(handoff).length === 4
+    && ["tokens", "activeMs", "attempts", "sessions"].every(key => (handoff as Record<string, unknown>)[key] === 0);
+}
+
 /**
  * The purpose a run's single call serves; null for a run that is not a single call (work, handoff). A retired estimate's
  * run (phase `estimate`) has no purpose any more and is refused by name rather than read as a work run.

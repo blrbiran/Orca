@@ -11,6 +11,7 @@ import { beginProjectionTransaction, finishProjectionTransaction } from "./proje
 import { invalidateReadScope, withReadSnapshot } from "./readScope.js";
 import { sweepStaging, type StagingSweep } from "./stagingSweep.js";
 import { acquireServiceLock, machineIdentity } from "../service/serviceLock.js";
+import type { DispatchObligation } from "./schema.js";
 
 function privateIO<T>(fn:()=>T):T {
   const old = process.umask(0o077);
@@ -20,6 +21,7 @@ export interface ControlStore {
   readonly stateDir:string;
   readonly db:DatabaseSync;
   dispatchBlocked:boolean;
+  dispatchObligations: readonly DispatchObligation[];
   /** Issue-fixes spec §5.2: the store's clock, ms since the epoch; injected at open (tests), Date.now otherwise. */
   now():number;
   transaction<T>(fn:()=>T):T;
@@ -160,8 +162,13 @@ export async function openControlStore(options:{stateDir:string;recovery?:boolea
     let inTransaction = false;
     let operationActive = false;
     const assertOwner=()=>{if(closed) throw new ControlError("control-owner-changed");held.assert();};
+    const pendingRecovery = (): readonly DispatchObligation[] => [{groupId:null,runId:null,reason:"recovery-checking"}];
     const store:ControlStore = {
-      stateDir, db:connection, ...(stagingSweep === undefined ? {} : { stagingSweep }), dispatchBlocked:recovered || !!connection.prepare("SELECT id FROM runs WHERE active=1 LIMIT 1").get(),
+      stateDir, db:connection, ...(stagingSweep === undefined ? {} : { stagingSweep }),
+      dispatchObligations: recovered || connection.prepare("SELECT id FROM runs WHERE active=1 LIMIT 1").get() !== undefined ? pendingRecovery() : [],
+      get dispatchBlocked() { return this.dispatchObligations.length > 0; },
+      // Older callers use a bare latch; it never replaces the reason of an already closed gate.
+      set dispatchBlocked(blocked) { if (!blocked) this.dispatchObligations=[]; else if (!this.dispatchBlocked) this.dispatchObligations=pendingRecovery(); },
       now:options.now ?? Date.now,
       assertOwner,
       beginOperation() {

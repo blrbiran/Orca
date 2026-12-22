@@ -95,6 +95,22 @@ export function readSystemDebugMark(group: unknown): SystemDebugMark | null {
 
 export const CRITERIA_REVIEW_BUDGET_EXHAUSTED = "budget-exhausted";
 
+type CriteriaJudgeMark = Pick<SystemDebugMark, "source" | "settled">;
+
+/** A completed execution may leave the parent flag without a verdict. */
+export function criteriaJudgeSettlement(mark: CriteriaJudgeMark | null | undefined): "verdict" | "no-verdict" | null {
+  if (mark?.source.kind !== "criteria-review") return null;
+  switch (mark.settled?.state) {
+    case "justified": case "restored": return "verdict";
+    case "unfinished": case "debug-failed": case "confirm-refused": case "superseded": case "fold-refused": case "verdict-unknown": return "no-verdict";
+    default: return null;
+  }
+}
+
+export function closedJudgeWithoutVerdict(status: unknown, mark: CriteriaJudgeMark | null | undefined, hasActiveRun: () => boolean): boolean {
+  return status === "done" && criteriaJudgeSettlement(mark) === "no-verdict" && !hasActiveRun();
+}
+
 export function isCriteriaReviewGroup(group: unknown): boolean {
   return (group as { systemDebug?: { source?: { kind?: unknown } } } | null)?.systemDebug?.source?.kind === "criteria-review";
 }

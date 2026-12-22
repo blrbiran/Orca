@@ -1,7 +1,7 @@
 import { acceptedIdeaShapesSchema, ideaShapeFindingSchema } from "./ideaCodeShapes.js";
 import { MEMORY_NONE_REASONS } from "../memory/memoryState.js";
 import { recoveryOfSchema, savedResultSourceEligibilitySchema } from "./savedResultProtocol.js";
-import { budgetAmountSchema, operatorNoteSchema } from "./schema.js";
+import { budgetAmountSchema, dispatchObligationSchema, operatorNoteSchema } from "./schema.js";
 import { z } from "zod";
 import { OPERATIONS, type OperationVerbName } from "../panel/operations.js";
 import { usageSettlementSchema } from "./usageSettlementSchema.js";
@@ -2715,6 +2715,7 @@ export const recoveryViewSchema = z
     epoch: nonemptyString,
     dispatchBlocked: z.boolean(),
     blockers: z.array(recoveryViewBlockerSchema),
+    dispatchObligations: z.array(dispatchObligationSchema).min(1).optional(),
     // Terminal run closure #169: current terminal failures and the one step that ends their accounting.
     // D5 (salvage narrow fix): a run Orca's own bound stopped carries its out-of-bounds paths and, for a parallel sibling's
     // claim, the sibling to retry after (orca task retry --after).

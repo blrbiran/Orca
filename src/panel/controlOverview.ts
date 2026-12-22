@@ -13,6 +13,9 @@ import { compareText, overviewSchema, type OverviewV1, type OverviewStepV1, type
 import { BUSY_WORK, budgetWaitOf, decodeRecoveryBlockerRow, readOverviewGroupSource, withoutFlowGroups, type GroupSourceCache } from "./controlViews.js";
 import { withReadScope } from "../control/readScope.js";
 import { membershipIds, type MembershipRead } from "../control/groupMembershipProjection.js";
+import { closedJudgeWithoutVerdict } from "../control/systemDebugMark.js";
+import { DEBUG_TASK_ID } from "../control/debugPlan.js";
+import { repairableCeilingBlock } from "../control/driveRecord.js";
 
 type Source = NonNullable<ReturnType<typeof readOverviewGroupSource>>;
 const UNKNOWN_RUN = new Set(["unknown", "attempt-unknown", "attempt-proof-invalid"]);
@@ -187,8 +190,15 @@ function groupSteps(store: ControlStore, source: Source, add: Add, confirmDefaul
     // Tester #328 residual: a decision a task's agent recorded that the landing refused to tier 0 waits for a person to
     // approve or reject it (the task's decisions, or `orca decision approve|reject`); the row names how many, per task.
     for (const { taskId, count } of summary.card?.tier0Pending ?? []) add("task-attention", groupId, repoId, `decision-tier0-pending:${count}`, groupDestination("problem", taskId), `tier0-decisions:${taskId ?? ""}`, taskId);
+    const closedJudge = closedJudgeWithoutVerdict(body.status, summary.systemDebug, () => runs.some(run => run.active));
     for (const work of workItems) {
       const run = work.currentRunId == null ? undefined : runById.get(work.currentRunId);
+      if (closedJudge && work.taskId === DEBUG_TASK_ID) {
+        if (run !== undefined && repairableCeilingBlock(run, Number(run.active))) {
+          add("recovery-review", groupId, repoId, "checkpoint-id-conflict", groupDestination("problem", work.taskId, run.runId), `run:${run.runId}`, work.taskId, run.runId);
+        }
+        continue;
+      }
       const budgetWait = budgetWaitOf(store, groupId, work.taskId ?? work.workItemId, work);
       if (budgetWait?.cause === "group-cap-waiting") continue;
       if (budgetWait !== null || work.status === "blocked" || work.status === "held" || run?.state === "blocked") {

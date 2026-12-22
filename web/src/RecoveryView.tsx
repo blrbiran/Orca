@@ -82,6 +82,12 @@ export function RecoveryView(props: RecoveryViewProps): JSX.Element {
       <h3>{t("recovery.title")}</h3>
       {recovery.dispatchBlocked && <p role="alert">{t("recovery.dispatchBlocked")}</p>}
       <ul>
+        {(recovery.dispatchObligations ?? []).map(({ reason, groupId, runId }) => (
+          <li key={JSON.stringify([reason, groupId, runId])}>
+            {groupId !== null ? `${groupId}${repo(groupId)} · ` : ""}{reason}
+            {runId !== null && <> · <EvidenceLink runId={runId} label={t("recovery.run", { runId })} /></>}
+          </li>
+        ))}
         {recovery.blockers.map((blocker, index) => (
           <li key={`${blocker.scope}:${blocker.groupId}:${blocker.runId ?? "-"}:${blocker.code}:${index}`}>
             {enumText("blockerScope", blocker.scope)} · {blocker.groupId === "" ? t("recovery.allGroups") : `${blocker.groupId}${repo(blocker.groupId)}`}

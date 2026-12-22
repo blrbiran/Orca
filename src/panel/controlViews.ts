@@ -36,13 +36,14 @@ import { dirWorkspaceOf, groupRepoId, readPlacement } from "../control/dirGroup.
 import { multiDirOf } from "../control/multiGroup.js";
 import { readMultiLanding } from "../control/multiLandingRecord.js";
 import { criteriaReviewsOf, escalationsOf } from "../control/systemDebug.js";
-import { readSystemDebugMark } from "../control/systemDebugMark.js";
+import { closedJudgeWithoutVerdict, criteriaJudgeSettlement, readSystemDebugMark } from "../control/systemDebugMark.js";
+import { DEBUG_TASK_ID } from "../control/debugPlan.js";
 import { acceptanceOf, acceptanceProblem, countLandedTasks, deliveredAcceptanceOf, deliveredAcceptanceProblem, fullSuiteWarning } from "../control/groupAcceptanceRecord.js";
 import { landingWatchOf, watchHasNothingLeft } from "../control/landingWatchRecord.js";
 import { allowancesOf } from "../control/groupAllowances.js";
 import type { ExecutionPort } from "../control/executionPort.js";
 import { z } from "zod";
-import { SINGLE_CALL_SETTLE_ACKNOWLEDGE, settleableSingleCallBlock, singleCallPurposeOf } from "../control/singleCall.js";
+import { retiredEstimateIdentity, SINGLE_CALL_SETTLE_ACKNOWLEDGE, settleableSingleCallBlock, singleCallPurposeOf } from "../control/singleCall.js";
 import { approximateCommandId } from "../control/softLoopSince.js";
 import { hasValidUsageSettlement, runEvidenceMissing, settlementProof, releasedSettlementCheckpoint } from "../control/usageSettlement.js";
 import { usageSettlementSchema, singleCallSettlementSchema, singleCallUsageLowerBoundSchema } from "../control/usageSettlementSchema.js";
@@ -580,10 +581,6 @@ function completedTask(work: { status?: unknown } | null | undefined): boolean {
 
 const completionOf = (done: number, total: number, verdictGroup: boolean) => ({ done: verdictGroup ? total : done, total });
 
-function settledCriteriaReview(mark: ReturnType<typeof readSystemDebugMark>): boolean {
-  return mark?.source.kind === "criteria-review" && (mark.settled?.state === "justified" || mark.settled?.state === "restored");
-}
-
 /**
  * Labels and progress spec §4.1 (§8 R14): `done` is the plan tasks whose work item the view shows as `completed` (stored
  * `done`, or already `completed`); `total` is the archived plan's task count, never the work_items rows (a handoff has
@@ -720,7 +717,7 @@ export function readTaskHistoryCard(store: ControlStore, groupId: string, kind: 
     let completion: TaskHistoryCard["completion"];
     let recoveryBlockerCount = blockers.length;
     if (archived !== null) {
-      const verdict = settledCriteriaReview(readSystemDebugMark(body));
+      const verdict = criteriaJudgeSettlement(readSystemDebugMark(body)) === "verdict";
       const tasks = archived.plan.tasks;
       let done = 0;
       if (!verdict) {
@@ -913,7 +910,7 @@ function finalCheckForCard(store: ControlStore, groupId: string, taskId: string,
   return identity.success ? readFinalRequiredCheck(store, identity.data, attempt!) : undefined;
 }
 
-function cardFacts(store: ControlStore, groupId: string, body: Record<string, unknown>, taskIds: readonly string[], snapshot: GroupReadSnapshot, proposal: BudgetProposalRecord) {
+function cardFacts(store: ControlStore, groupId: string, body: Record<string, unknown>, taskIds: readonly string[], snapshot: GroupReadSnapshot, proposal: BudgetProposalRecord, closedJudge: boolean) {
   const tokens = (value: unknown): number | null => {
     const n = (value as { tokens?: unknown } | undefined)?.tokens;
     return typeof n === "number" ? n : null;
@@ -945,6 +942,13 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
       runId = work?.currentRunId;
       run = typeof runId === "string" ? decodedValue(snapshot.decodeRun(runId)) as typeof run : undefined;
     } catch { continue; }
+    if (closedJudge && taskId === DEBUG_TASK_ID) {
+      if (typeof runId === "string" && run != null && repairableCeilingBlock(run, Number(snapshot.runById.get(runId)?.active))) {
+        firstFailure = { taskId, cause: "checkpoint-id-conflict", next: recoveryRetryCommand(runId) };
+        break;
+      }
+      continue;
+    }
     // Failure-cause spec 2026-10-21 §5: ccloop's typed cause first, when it stated one.
     const runCause = run === undefined || run === null ? null : typeof run.drive?.failureCause?.cause === "string" ? run.drive.failureCause.cause : typeof run.failureCode === "string" ? run.failureCode : typeof run.drive?.blockedReason === "string" ? run.drive.blockedReason : null;
     // Issue #153: a blocked task whose run names no cause still shows (the overview's own `task-blocked`), not nothing.
@@ -1195,7 +1199,8 @@ function readGroupSummaryScoped(store: ControlStore, groupId: string, snapshot?:
   const systemDebugMark = readSystemDebugMark(body);
   // Tester #179: a judge that reached its verdict is a success, not a blocked task. The review group is done by its
   // verdict (groupDone.ts), so its completion must say so too instead of the D14-blocked judge task's `done 0/1`.
-  const verdictGroup = settledCriteriaReview(systemDebugMark);
+  const verdictGroup = criteriaJudgeSettlement(systemDebugMark) === "verdict";
+  const closedJudge = closedJudgeWithoutVerdict(body.status, systemDebugMark, () => readSnapshot?.runsByRowid.some(row => row.active === 1) === true);
   const completion = tally === null ? undefined : completionOf(tally.completion.done, tally.completion.total, verdictGroup);
   const counts: (Record<WorkItemCategory, number> & { settling?: number }) | undefined = verdictGroup && archived !== null
     ? { idle: 0, running: 0, waiting: 0, blocked: 0, done: archived.plan.tasks.length }
@@ -1254,7 +1259,7 @@ function readGroupSummaryScoped(store: ControlStore, groupId: string, snapshot?:
     && tally?.allPendingBehindBlocked === true;
   const terminal = terminalKindOf(body as Record<string, unknown>);
   const settledDraft = body.status === "draft" && systemDebugMark?.settled != null;
-  const shownState = terminal ?? (settledDraft ? "done" : blockedOnly ? "blocked" : (body.status === "ready" || body.status === "review") && ((counts?.running ?? 0) > 0 || (counts?.settling ?? 0) > 0)
+  const shownState = terminal ?? (settledDraft || closedJudge ? "done" : blockedOnly ? "blocked" : (body.status === "ready" || body.status === "review") && ((counts?.running ?? 0) > 0 || (counts?.settling ?? 0) > 0)
     ? "running" : body.status);
   const summary = {
     groupId,
@@ -1283,7 +1288,7 @@ function readGroupSummaryScoped(store: ControlStore, groupId: string, snapshot?:
     ...(requirementBlock ? { requirement: requirementSummaryFromSnapshot(store, groupId, readSnapshot) } : {}),
     ...(dependsOn.length === 0 ? {} : { dependsOn }),
     ...(landed ? { landed: true as const } : {}),
-    ...(archived === null ? {} : { card: cardFacts(store, groupId, body as Record<string, unknown>, planOrderTasks(archived.plan.tasks).map((task) => task.taskId), readSnapshot!, proposal!) }),
+    ...(archived === null ? {} : { card: cardFacts(store, groupId, body as Record<string, unknown>, planOrderTasks(archived.plan.tasks).map((task) => task.taskId), readSnapshot!, proposal!, closedJudge) }),
     ...(orchestration === null ? {} : { orchestration }),
     ...(systemDebugMark === null ? {} : { systemDebug: { source: systemDebugMark.source, stackOn: systemDebugMark.stackOn, settled: systemDebugMark.settled,
       // Tester #419/#485: the judge's code-defined work cap, when its source task had no token ceiling; absent otherwise.
@@ -2105,10 +2110,7 @@ function runViewBuilder(store: ControlStore, groupId: string, graphVersion: numb
       // Spec 2026-12-21-retire-estimate-history-forecast-design.md D2 (review B3): a retired estimate's run is checked by
       // what it carries -- its work item is its estimate, it runs as a single call (budget-estimate, no task, no claim
       // ordinal, no handoff profile) with a zero handoff grant -- never by the estimate's row, which migration 29 drops.
-      const zero = { tokens: 0, activeMs: 0, attempts: 0, sessions: 0 };
-      if (run.taskId !== null || run.estimateId === null || run.claimOrdinal !== null || run.handoffProfile !== null
-        || run.workItemId !== run.estimateId || run.executionProfile.workKind !== "budget-estimate"
-        || canonicalBytes(run.grant.handoff).compare(canonicalBytes(zero)) !== 0) return blocked(`run-estimate-identity:${runId}`);
+      if (!retiredEstimateIdentity(run)) return blocked(`run-estimate-identity:${runId}`);
       profile = profileView(run.executionProfile);
     } else {
       // Tester #374 (c): a clarifying group's entry read (readRunEntry) has no proposal; a task run there is not its own.
@@ -2696,21 +2698,23 @@ export function readControlRecovery(store: ControlStore, epoch: string, options:
 
 function readControlRecoveryScoped(store: ControlStore, epoch: string, options: { all?: boolean; membership?: MembershipRead }): RecoveryViewV1 {
   const unmarked = unmarkedGroups(store, options.membership);
-  const terminalRuns = terminalRunRows(store);
+  const unreadable = new Set(store.dispatchObligations.flatMap(row => row.reason === "run-unreadable" && row.runId !== null ? [row.runId] : []));
+  const terminalRuns = terminalRunRows(store, unreadable);
   const reviewFixStops = reviewFixStopRows(store, unmarked);
   const deferredWakes = deferredWakeRows(store);
-  const blockedRuns = blockedRunRows(store);
-  const blockedCalls = blockedCallRows(store);
+  const blockedRuns = blockedRunRows(store, unreadable);
+  const blockedCalls = blockedCallRows(store, unreadable);
   const capBlocked = capBlockedRows(store);
   const outboxRows = undeliveredHandoffRows(store);
   const handoffOutbox = options.all === true ? outboxRows : outboxRows.filter((row) => row.delivery !== "finished");
   const finishedHidden = outboxRows.length - handoffOutbox.length;
   const heldTasks = heldTaskRows(store, unmarked);
   const ceilingStops = ceilingStopRows(store, unmarked);
-  const unresolvedRuns = unresolvedRunRows(store);
+  const unresolvedRuns = unresolvedRunRows(store, unreadable);
   const integrationBlocked = integrationBlockedRows(store, unmarked);
   const failedRounds = failedRoundRows(store, unmarked);
-  const view = { schema: "orca-control-recovery-v1" as const, epoch, dispatchBlocked: store.dispatchBlocked, blockers: blockerRows(store), ...(terminalRuns.length === 0 ? {} : { terminalRuns }), ...(reviewFixStops.length === 0 ? {} : { reviewFixStops }), ...(deferredWakes.length === 0 ? {} : { deferredWakes }), ...(blockedRuns.length === 0 ? {} : { blockedRuns }), ...(blockedCalls.length === 0 ? {} : { blockedCalls }), ...(capBlocked.length === 0 ? {} : { capBlocked }), ...(handoffOutbox.length === 0 ? {} : { handoffOutbox }), ...(finishedHidden === 0 ? {} : { finishedHidden }), ...(heldTasks.length === 0 ? {} : { heldTasks }), ...(ceilingStops.length === 0 ? {} : { ceilingStops }), ...(unresolvedRuns.length === 0 ? {} : { unresolvedRuns }), ...(integrationBlocked.length === 0 ? {} : { integrationBlocked }), ...(failedRounds.length === 0 ? {} : { failedRounds }) };
+  const dispatchObligations = store.dispatchObligations.length === 0 ? {} : { dispatchObligations: store.dispatchObligations };
+  const view = { schema: "orca-control-recovery-v1" as const, epoch, dispatchBlocked: store.dispatchBlocked, ...dispatchObligations, blockers: blockerRows(store), ...(terminalRuns.length === 0 ? {} : { terminalRuns }), ...(reviewFixStops.length === 0 ? {} : { reviewFixStops }), ...(deferredWakes.length === 0 ? {} : { deferredWakes }), ...(blockedRuns.length === 0 ? {} : { blockedRuns }), ...(blockedCalls.length === 0 ? {} : { blockedCalls }), ...(capBlocked.length === 0 ? {} : { capBlocked }), ...(handoffOutbox.length === 0 ? {} : { handoffOutbox }), ...(finishedHidden === 0 ? {} : { finishedHidden }), ...(heldTasks.length === 0 ? {} : { heldTasks }), ...(ceilingStops.length === 0 ? {} : { ceilingStops }), ...(unresolvedRuns.length === 0 ? {} : { unresolvedRuns }), ...(integrationBlocked.length === 0 ? {} : { integrationBlocked }), ...(failedRounds.length === 0 ? {} : { failedRounds }) };
   const parsed = recoveryViewSchema.safeParse(view);
   if (!parsed.success) return blocked(`recovery-view:${parsed.error.issues[0]?.message ?? "invalid"}`);
   return parsed.data;
@@ -2751,7 +2755,7 @@ function deferredWakeRows(store: ControlStore): Array<{ groupId: string; kind: s
  * command that resumes it. Such a run has no recovery blocker row, so `recovery list` said nothing while its task sat
  * blocked (half an hour in the dogfood run); the group summary counts the same runs in recoveryBlockerCount.
  */
-function blockedRunRows(store: ControlStore): Array<{ groupId: string; taskId: string; runId: string; blockedAt: string; reason: string | null; next: string }> {
+function blockedRunRows(store: ControlStore, unreadable: ReadonlySet<string>): Array<{ groupId: string; taskId: string; runId: string; blockedAt: string; reason: string | null; next: string }> {
   const out: Array<{ groupId: string; taskId: string; runId: string; blockedAt: string; reason: string | null; next: string }> = [];
   // Two indexed arms merged in rowid order (#644 §9.5): one OR across both made SQLite scan every run ever written.
   const rows = [
@@ -2759,6 +2763,7 @@ function blockedRunRows(store: ControlStore): Array<{ groupId: string; taskId: s
     ...store.db.prepare("SELECT rowid AS seq,id,body,active FROM runs WHERE active=0 AND json_valid(body) AND json_extract(body,'$.drive.blockedReason')='checkpoint-id-conflict'").all(),
   ].sort((a, b) => Number(a.seq) - Number(b.seq));
   for (const row of rows) {
+    if (unreadable.has(String(row.id))) continue;
     const run = parseJson(row.body, `run-invalid:${String(row.id)}`) as { runId?: unknown; groupId?: unknown; taskId?: unknown; phase?: unknown; state?: unknown; checkpointId?: unknown; liveCeilingStop?: unknown; drive?: { blockedAt?: unknown; blockedReason?: unknown; outcome?: unknown } };
     if (run.phase !== "work" || typeof run.runId !== "string" || run.runId !== String(row.id) || typeof run.groupId !== "string" || typeof run.taskId !== "string") continue;
     if (!(Number(row.active) === 1 && resumableBlockedRun(run)) && !repairableCeilingBlock(run, Number(row.active))) continue;
@@ -2774,9 +2779,10 @@ function blockedRunRows(store: ControlStore): Array<{ groupId: string; taskId: s
  * while `recovery list` was empty. A call blocked on unknown usage is settled, not resumed, so its command names the
  * acknowledgement; its charge is shown where the requirement is (requirement show).
  */
-function blockedCallRows(store: ControlStore): Array<{ groupId: string; runId: string; purpose: string; blockedAt: string; reason: string | null; next: string }> {
+function blockedCallRows(store: ControlStore, unreadable: ReadonlySet<string>): Array<{ groupId: string; runId: string; purpose: string; blockedAt: string; reason: string | null; next: string }> {
   const out: Array<{ groupId: string; runId: string; purpose: string; blockedAt: string; reason: string | null; next: string }> = [];
   for (const row of store.db.prepare("SELECT id,body FROM runs WHERE active=1 ORDER BY rowid").all()) {
+    if (unreadable.has(String(row.id))) continue;
     const run = parseJson(row.body, `run-invalid:${String(row.id)}`) as { runId?: unknown; groupId?: unknown; phase?: unknown; purpose?: unknown; state?: unknown; drive?: { blockedAt?: unknown; blockedReason?: unknown; outcome?: unknown } };
     if (run.phase !== "single-call" || typeof run.runId !== "string" || run.runId !== String(row.id) || typeof run.groupId !== "string") continue;
     if (!resumableBlockedRun(run)) continue;
@@ -2920,9 +2926,10 @@ function heldTaskRows(store: ControlStore, unmarked: UnmarkedGroups): Array<{ gr
  * first. A group that already has a handoff or shutdown stop is not offered `stop-handoff` (stop-already-active /
  * stop-mode-conflict); an outcome-unknown request is asked for again by `recovery retry` instead.
  */
-function unresolvedRunRows(store: ControlStore): Array<{ groupId: string; taskId: string; runId: string; code: "handoff-unresolved" | "abandon-unresolved"; next: string[] }> {
+function unresolvedRunRows(store: ControlStore, unreadable: ReadonlySet<string>): Array<{ groupId: string; taskId: string; runId: string; code: "handoff-unresolved" | "abandon-unresolved"; next: string[] }> {
   const out: Array<{ groupId: string; taskId: string; runId: string; code: "handoff-unresolved" | "abandon-unresolved"; next: string[] }> = [];
   for (const row of store.db.prepare("SELECT id,body FROM runs WHERE active=1 ORDER BY rowid").all()) {
+    if (unreadable.has(String(row.id))) continue;
     const run = parseJson(row.body, `run-invalid:${String(row.id)}`) as { runId?: unknown; groupId?: unknown; taskId?: unknown; phase?: unknown; state?: unknown; abandon?: { unresolvedAt?: unknown } };
     if (run.phase !== "work" || typeof run.runId !== "string" || run.runId !== String(row.id) || typeof run.groupId !== "string" || typeof run.taskId !== "string") continue;
     const { groupId, taskId, runId } = { groupId: run.groupId, taskId: run.taskId, runId: run.runId };
@@ -2981,9 +2988,10 @@ function outOfBoundsPaths(listed: string, multi: boolean): string[] {
   });
 }
 
-function terminalRunRows(store: ControlStore): TerminalRunRow[] {
+function terminalRunRows(store: ControlStore, unreadable: ReadonlySet<string>): TerminalRunRow[] {
   const out: TerminalRunRow[] = [];
   for (const row of store.db.prepare("SELECT id,body FROM runs WHERE active=1 ORDER BY rowid").all()) {
+    if (unreadable.has(String(row.id))) continue;
     const run = parseJson(row.body, `run-invalid:${String(row.id)}`) as { runId?: unknown; groupId?: unknown; taskId?: unknown; phase?: unknown; state?: unknown; unknown?: { work?: unknown; handoff?: unknown };
       drive?: { blockedAt?: unknown; outcome?: unknown; blockedReason?: unknown; dirs?: unknown; parallelClaim?: { siblingIds?: unknown } } };
     if (run.phase !== "work" || typeof run.runId !== "string" || run.runId !== String(row.id) || typeof run.groupId !== "string" || typeof run.taskId !== "string") continue;

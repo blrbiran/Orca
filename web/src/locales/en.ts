@@ -293,6 +293,7 @@ export const en = {
       criteriaReviewDebugging: "{{taskId}}: criteria review running",
       criteriaReviewFailed: "{{taskId}}: criteria review failed ({{reason}})",
       criteriaReviewUnfinished: "{{taskId}}: criteria review unfinished ({{reason}})",
+      judgeUnfinished: "Criteria review unfinished",
       budget: "{{used}} of {{limit}} tokens",
       // Tester #438: used/limit alone read as free budget while the headroom a claim sees was 0.
       budgetReserved: "{{used}} of {{limit}} tokens · {{reserved}} reserved · {{headroom}} left",

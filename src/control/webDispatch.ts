@@ -693,7 +693,11 @@ export function recoverAttempt(deps: { store: ControlStore }, tuple: AttemptTupl
   const startMarker = kinds.has("provider-start");
   const noStart = kinds.has("no-start");
   if ((startMarker && noStart) || (!startMarker && !noStart && !kinds.has("proof-accepted"))) {
-    store.dispatchBlocked = true;
+    if (!store.dispatchObligations.some(reason => reason.runId === tuple.runId && reason.reason === "attempt-evidence-unresolved")) {
+      const groupId = store.db.prepare("SELECT group_id FROM runs WHERE id=?").get(tuple.runId)?.group_id;
+      store.dispatchObligations = [...store.dispatchObligations, { groupId: typeof groupId === "string" ? groupId : null,
+        runId: tuple.runId, reason: "attempt-evidence-unresolved" }];
+    }
     return { result: "unknown" };
   }
   if (startMarker) return { result: "started" };

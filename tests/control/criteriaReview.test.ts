@@ -2,6 +2,8 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { criteriaReviewEnabled } from "../../src/control/criteriaReview.js";
+import { markGroupsDone } from "../../src/control/groupDone.js";
+import { groupNeedsYou } from "../../src/panel/controlOverview.js";
 import { readControlGroup, readGroupSummary } from "../../src/panel/controlViews.js";
 import type { StartEnvelope } from "../../src/control/executionPort.js";
 import { readCommittedCheckpoint } from "../../src/control/checkpoints.js";
@@ -271,6 +273,23 @@ describe("the automatic reviewer of a flagged test change (spec §5)", { timeout
       expect(lines).toContain("unfinished (budget-exhausted)");
       expect(lines).not.toMatch(/set-limit|decide-usage/);
       expect(readControlGroup(t.h.store, "epoch", w.judgeId).workItems[0]?.budgetState?.next).toBeUndefined();
+      t.h.store.transaction(() => markGroupsDone(t.h.store));
+      const summary = readGroupSummary(t.h.store, w.judgeId);
+      // Re-deriving "blocked" from the stopped judge's own task would turn this into an impossible action.
+      expect.soft(summary.state).toBe("done");
+      expect.soft(summary.completion).toEqual({ done: 0, total: 1 });
+      expect.soft(summary.card?.firstFailure).toBeNull();
+      expect.soft(groupNeedsYou(t.h.store, w.judgeId)).toBe(false);
+      const activities = t.h.store.db.prepare("SELECT body FROM activity WHERE group_id=? AND kind='group-done'").all(w.judgeId);
+      expect.soft(activities.map(row => JSON.parse(String(row.body)))).toEqual([{ from: "running", cause: "system-settled" }]);
+      if (!archiveFirst) {
+        const stored = t.h.store.db.prepare("SELECT body FROM runs WHERE id=?").get(runId)!;
+        const run = JSON.parse(String(stored.body));
+        t.h.store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify({ ...run, state: "blocked", drive: { ...run.drive, blockedAt: "C", blockedReason: "checkpoint-id-conflict", outcome: "exhausted" } }), runId);
+        expect.soft(readGroupSummary(t.h.store, w.judgeId).card?.firstFailure).toMatchObject({ cause: "checkpoint-id-conflict", next: `orca recovery retry --run ${runId}` });
+        expect.soft(groupNeedsYou(t.h.store, w.judgeId)).toBe(true);
+        t.h.store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(String(stored.body), runId);
+      }
       expect(await w.service.systemDebugPass()).toMatchObject({ opened: [], settled: [] });
       archive();
       expect(readFlaggedDecision(t.h.store, w.decisionId)?.state).toBe("flagged");
