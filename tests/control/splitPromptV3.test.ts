@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildSplitPrompt, explainSplitReason } from "../../src/control/requirementSplit.js";
+import { LOOP_PLAN_IDS, type LoopRefusal } from "../../src/control/loopPlans.js";
+import { SPLIT_REASON_MEANINGS } from "../../src/shared/splitReasonMeaning.js";
 import { choosePlanByLabels, expandLoopTask } from "../../src/control/loopPlans.js";
 import type { DraftBody } from "../../src/control/requirementSchemas.js";
 
@@ -173,4 +175,13 @@ describe("split retry in revision mode (version 3)", () => {
       expect(third.startsWith(`${prefix}\n\n<<<ORCA-DATA earlier-draft bbbbbbbbbbbbbbbb\n`)).toBe(true);
     });
   }
+});
+
+describe("the split-reason table (#784)", () => {
+  it("names every loop plan and every loop refusal the expansion can answer", () => {
+    // mutation: add a loop plan or a refusal without its words -> red
+    expect(SPLIT_REASON_MEANINGS["expand:unknown-plan"]).toBe(`the loopPlan is not one of ${LOOP_PLAN_IDS.join(", ")}`);
+    const refusals: Record<LoopRefusal, true> = { "unknown-plan": true, "path-shape": true, "investigate-target": true, "investigate-max-files": true, "design-target": true, "skills-shape": true };
+    expect(Object.keys(refusals).filter((refusal) => explainSplitReason(`expand:T1:${refusal}`) === null)).toEqual([]);
+  });
 });

@@ -7,7 +7,8 @@ import { createInstance } from "i18next";
 import LanguageDetector from "i18next-browser-languagedetector";
 import { initReactI18next } from "react-i18next";
 import { en, enErrors } from "./locales/en.js";
-import { zh, zhErrors } from "./locales/zh.js";
+import { zh, zhErrors, zhSplitReasons } from "./locales/zh.js";
+import { explainSplitReason } from "../../src/shared/splitReasonMeaning.js";
 
 declare module "i18next" {
   interface CustomTypeOptions {
@@ -99,6 +100,11 @@ export function groupStateText(group: { state: string; storedState?: string; arc
   // Tester #355: a closed group is done by definition; its word is `closed`.
   if (group.archived === true && group.archiveKind === "closed") return i18n.t("control.groupCard.closed");
   return group.archived === true ? i18n.t("control.groupCard.archivedWas", { state: enumText("groupState", group.storedState ?? group.state) }) : enumText("groupState", group.state);
+}
+
+/** A split hand-back reason's meaning in the reader's language, shown beside the code (#107, #784); null when it has none. */
+export function splitReasonText(reason: string): string | null {
+  return currentLanguage() === "zh" ? explainSplitReason(reason, zhSplitReasons) : explainSplitReason(reason);
 }
 
 /** The current language's refusal table (spec 2026-10-08 §2.2(a)). */

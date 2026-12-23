@@ -15,7 +15,7 @@ import { contains } from "../scheduler/pathTrie.js";
 import { normalizeClaim, qualifiedWriteSetOf } from "../scheduler/writeSet.js";
 import { recognizeFullSuiteCommand } from "./fullSuiteRecognition.js";
 import { chainRounds } from "./clarifyChain.js";
-import { explainSplitReason } from "./splitReasonMeaning.js";
+import { explainSplitReason } from "../shared/splitReasonMeaning.js";
 
 export { explainSplitReason };
 

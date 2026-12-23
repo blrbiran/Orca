@@ -108,6 +108,7 @@ import { overlapSerialized, parallelCandidates } from "../control/splitParallel.
 import { goalPathsOutsideTargets, impliedPathsOutsideTargets, requirementUnitProblems, runtimeDataPaths } from "../control/splitImpliedPaths.js";
 import { deliveryProblems } from "../control/requirementDelivery.js";
 import { deliveryOrderInForce, feedbackAfterRedraft } from "../control/requirementSplit.js";
+import { explainSplitReason } from "../shared/splitReasonMeaning.js";
 import { requirementDraftHash } from "../control/requirementDraftHash.js";
 import { runUsageDetail } from "../control/usageQuery.js";
 import { usageBookedAt, usageBreakdownOf } from "../control/runUsageView.js";
@@ -2624,6 +2625,9 @@ export function readRequirementView(store: ControlStore, epoch: string, groupId:
       // leave the record untouched: a command still carrying the old hash is rejected and the person reviews this view.
       const shown = plan !== null && rest.output !== null && multiDirOf(group) !== null && rest.draftHash === sha256Canonical(plan)
         ? { ...rest, draftHash: requirementDraftHash(plan, rest.output) } : rest;
+      // #784: what each hand-back code means, for a reader of the JSON; a code that carries its own message has no entry.
+      const meanings = Object.fromEntries(shown.reasons.flatMap((reason) => { const words = explainSplitReason(reason); return words === null ? [] : [[reason, words]]; }));
+      const explained = Object.keys(meanings).length === 0 ? shown : { ...shown, reasonMeanings: meanings };
       // Tester #362: and each data file under a dot-directory the requirement names -- a hint only.
       // Dogfood finding (3): and, when Orca re-drafted after the person's feedback, that nothing reports on it.
       // Review M3: both only on the draft awaiting review (the one the person decides on); review M1: not across a revision.
@@ -2633,14 +2637,14 @@ export function readRequirementView(store: ControlStore, epoch: string, groupId:
       const fullSuiteUnset = namedSuite !== undefined && fullSuiteCommand(store, requirement.repoId) === null ? namedSuite : undefined;
       const carry = reviewing ? feedbackAfterRedraft(drafts, shown.draftNo, requirement.consensusWithdrawn?.lastDraftNo ?? null) : null;
       // Handoff open item (session f2558b8e): an edge the stated Delivery order or the draft's unit graph needs is no candidate.
-      return shown.output !== null && shown.layers !== null ? { ...shown, parallelCandidates: parallelCandidates(shown.output, order), impliedPathsOutsideTargets: impliedPathsOutsideTargets(shown.output),
+      return shown.output !== null && shown.layers !== null ? { ...explained, parallelCandidates: parallelCandidates(shown.output, order), impliedPathsOutsideTargets: impliedPathsOutsideTargets(shown.output),
         goalPathsOutsideTargets: goalPathsOutsideTargets(shown.output), overlapSerialized: overlapSerialized(shown.output),
         requirementUnits: requirementUnitProblems(document, shown.output),
         // Tester #385 (second shape): the requirement asked for a full suite no task runs -- a hint only.
         requirementDelivery: delivery,
         ...(fullSuiteUnset === undefined ? {} : { fullSuiteUnset }),
         ...(reviewing ? { runtimeDataPaths: runtimeDataPaths(shown.output!, document) } : {}),
-        ...(carry === null ? {} : { feedbackAfterRedraft: carry }) } : shown;
+        ...(carry === null ? {} : { feedbackAfterRedraft: carry }) } : explained;
     }), spendCapBlock: readSpendCapBlock(store, groupId),
     clarify: { classification: limits.classification, override: limits.override, tier: limits.tier, roundCap: limits.roundCap,
       ...(({ rounds: _rounds, ...perRound }) => perRound)(CLARIFY_CAPS[limits.tier]),

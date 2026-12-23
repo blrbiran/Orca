@@ -6,8 +6,10 @@
  */
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { explainSplitReason, SPLIT_REASON_MEANINGS } from "../../src/shared/splitReasonMeaning.js";
 import i18n from "../src/i18n.js";
-import { RequirementsPanel, explainSplitReason, flowSteps } from "../src/RequirementsPanel.js";
+import { zhSplitReasons } from "../src/locales/zh.js";
+import { RequirementsPanel, flowSteps } from "../src/RequirementsPanel.js";
 import type { ControlSummaryV1, RequirementViewV1 } from "../src/controlTypes.js";
 import { config, requirementView, summaryWith } from "./fixtures/requirement.js";
 
@@ -34,17 +36,27 @@ describe("hand-back reasons on a split draft (#107)", () => {
   it("shows an expand: reason with the meaning of the refusal it names", () => {
     show(withReasons(["expand:T2:investigate-target"]));
     // mutation: key the expand meaning by the task id instead of the last part (the refusal) -> red
-    expect(screen.getByText(/^expand:T2:investigate-target · an investigate task must name exactly one target path/)).toBeTruthy();
+    expect(screen.getByText(/^expand:T2:investigate-target · an investigate task .*must name exactly one target path/)).toBeTruthy();
   });
 
   it("shows a check-write-scope: reason (#239) with its meaning in English and in Chinese", async () => {
     show(withReasons(["check-write-scope:T2:test/cli-workflow.test.js"]));
     // mutation: drop check-write-scope from the panel's explainSplitReason -> the code alone -> red
-    expect(screen.getByText(/^check-write-scope:T2:test\/cli-workflow\.test\.js · the task's check names a committed test file outside its targetPaths/)).toBeTruthy();
+    expect(screen.getByText(/^check-write-scope:T2:test\/cli-workflow\.test\.js · the task's check names a committed test file outside the task's targetPaths/)).toBeTruthy();
     cleanup();
     await i18n.changeLanguage("zh");
     show(withReasons(["check-write-scope:T2:test/cli-workflow.test.js"]), "zh");
     expect(screen.getByText(/^check-write-scope:T2:test\/cli-workflow\.test\.js · 任务的检查引用了一个已提交的测试文件/)).toBeTruthy();
+  });
+
+  it("has the meaning of every code in both languages, with the same placeholders (#784)", async () => {
+    const holes = (text: string): string[] => [...new Set(text.match(/\{\{\d\+?\}\}/g) ?? [])].sort();
+    // mutation: drop any one code from either table, or a placeholder from its text -> red
+    expect(Object.keys(zhSplitReasons).sort()).toEqual(Object.keys(SPLIT_REASON_MEANINGS).sort());
+    for (const [key, text] of Object.entries(SPLIT_REASON_MEANINGS)) expect([key, holes(zhSplitReasons[key]!)]).toEqual([key, holes(text)]);
+    await i18n.changeLanguage("zh");
+    show(withReasons(["delivery-graph-edge:second:first"]), "zh");
+    expect(screen.getByText(/^delivery-graph-edge:second:first · 任务 `second` 依赖另一个单元里的 `first`/)).toBeTruthy();
   });
 
   it("leaves a reason that carries its checker's own message, or an unknown one, as the code alone", () => {

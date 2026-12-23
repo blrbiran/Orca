@@ -1940,7 +1940,10 @@ export const requirementViewSchema = z.object({
   rounds: z.array(roundBodySchema),
   // Tester #284: optional -- only a draft with layers has it, and older fixtures carry none.
   // Tester #265: optional on the same terms.
-  drafts: z.array(draftBodySchema.omit({ plan: true }).extend({ parallelCandidates: z.array(z.object({ before: nonemptyString, after: nonemptyString }).strict()).optional(),
+  drafts: z.array(draftBodySchema.omit({ plan: true }).extend({
+    // #784: the meaning of each entry of `reasons` that has one, in English, keyed by the reason as stored.
+    reasonMeanings: z.record(nonemptyString).optional(),
+    parallelCandidates: z.array(z.object({ before: nonemptyString, after: nonemptyString }).strict()).optional(),
     impliedPathsOutsideTargets: z.array(z.object({ taskId: nonemptyString, path: nonemptyString, writers: z.array(nonemptyString).min(1) }).strict()).optional(),
     // Tester #345: optional on the same terms.
     goalPathsOutsideTargets: z.array(z.object({ taskId: nonemptyString, path: nonemptyString }).strict()).optional(),

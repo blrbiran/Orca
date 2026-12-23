@@ -16,7 +16,7 @@ import { formatRoute } from "./sections.js";
 import { useTranslation } from "react-i18next";
 import { GroupActionsMenu } from "./GroupActionsMenu.js";
 import { ChargeRetry } from "./ChargeRetry.js";
-import i18n, { LANGUAGE_NAMES, PANEL_LANGUAGES, enumText } from "./i18n.js";
+import i18n, { LANGUAGE_NAMES, PANEL_LANGUAGES, enumText, splitReasonText } from "./i18n.js";
 import { explainBesideCode, explainEstimatorCheck, explainEstimatorRejection } from "./ccloopCodes.js";
 import { explainRefusal, explainRunReason } from "./refusalExplain.js";
 import type { PanelLanguage } from "./i18n.js";
@@ -477,7 +477,7 @@ function DraftReview(props: { view: View; draft: Draft; current: boolean; onComm
       {conflicts.length > 0 && <RequirementConflicts conflicts={conflicts} current={props.current} />}
       {ideaShapes.length > 0 && <IdeaShapeFindings entries={ideaShapes} blocking={blockingShapes.length > 0} />}
       {accepted?.draftNo === draft.draftNo && <><p>{t("requirements.ideaShapesAccepted", { by: accepted.acceptedBy })}</p><IdeaShapeFindings entries={accepted.entries} /></>}
-      {draft.reasons.length > 0 && <><p>{t("requirements.handedBack")}</p><ul>{draft.reasons.map((reason) => { const words = explainSplitReason(reason); return <li key={reason}>{reason}{words !== null ? ` · ${words}` : ""}</li>; })}</ul></>}
+      {draft.reasons.length > 0 && <><p>{t("requirements.handedBack")}</p><ul>{draft.reasons.map((reason) => { const words = splitReasonText(reason); return <li key={reason}>{reason}{words !== null ? ` · ${words}` : ""}</li>; })}</ul></>}
       {!props.archived && draft.state === "awaiting-review" && (
         <>
           <label>{t("requirements.feedback")}<textarea value={feedback} onChange={(e) => props.onDraft("feedback", key, e.currentTarget.value)} /></label>
@@ -801,22 +801,6 @@ function NextStepLine(props: { groupId: string; step: NextStep }): JSX.Element {
       {step.region !== null && <button type="button" onClick={go}>{t("requirements.next.go")}</button>}
     </p>
   );
-}
-
-/**
- * Tester #107: a hand-back reason's meaning in the reader's words, beside the code (which stays). One entry per code family
- * the server's explainSplitReason (src/control/requirementSplit.ts) covers; null for a reason that carries its checker's own
- * message (`plan:`, other `import:` items, `graph:`, `schema:`) or a code this panel does not know.
- */
-const EXPAND_REFUSALS: readonly string[] = ["investigate-target", "design-target", "path-shape", "unknown-plan", "investigate-max-files", "skills-shape"];
-const IMPORT_ITEMS: readonly string[] = ["duplicate-dependency", "dangling-dependency", "duplicate-success-condition"];
-export function explainSplitReason(reason: string): string | null {
-  const parts = reason.split(":");
-  const key = parts[0] === "expand" ? (EXPAND_REFUSALS.includes(parts.at(-1)!) ? `expand.${parts.at(-1)}` : null)
-    : parts[0] === "import" ? (IMPORT_ITEMS.includes(parts[1] ?? "") ? `import.${parts[1]}` : null)
-    : parts[0] === "checks-primary" ? "checksPrimary" : parts[0] === "ledger-path" ? "ledgerPath" : parts[0] === "check-write-scope" ? "checkWriteScope"
-    : ["path", "trace", "untraced", "dir"].includes(parts[0]!) ? parts[0]! : null;
-  return key === null ? null : (i18n.t as (key: string) => string)(`requirements.splitReason.${key}`);
 }
 
 /** Tester #76: the stages of a requirement's flow, each done, current or ahead -- derived from what the view already holds. */
