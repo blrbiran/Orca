@@ -123,7 +123,7 @@ export function debugGoalText(input: DebugInputV1): string {
       `- chose: ${decision.chose}`,
       ...decision.alternatives.map((alternative) => `- alternative: ${alternative.option} (not chosen: ${alternative.why_not})`),
       `- because: ${decision.because}`,
-      `- undo: ${decision.undo.how}`,
+      `- undo (of the whole task's landing, not of this choice alone): ${decision.undo.how}`,
       `- scope: ${decision.scope}`,
     );
   }

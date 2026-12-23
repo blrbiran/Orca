@@ -203,6 +203,7 @@ describe("human output (#140)", () => {
       pending: [
         { pendingId: "p-1", reason: "undo-missing", question: "Drop the cache?", chose: "yes", undoHow: null, state: "pending", importance: "major" },
         { pendingId: "p-2", reason: "undo-missing", question: "Rename the flag?", chose: "no", undoHow: null, state: "approved", importance: "minor" },
+        { pendingId: "p-3", reason: "kind-unknown:\"x\"", question: "Why?", chose: "so", undoHow: null, state: "allowed", allowed: { by: "orca", via: "landing", at: 1, allowanceId: null }, importance: "major" },
       ],
       unlanded: [] }, { runId: "run-2", settled: true, reported: "array", decisions: [], pending: [],
       unlanded: [{ entryIndex: 0, question: "Keep the old route?", chose: "yes", importance: "major" }] }] }],
@@ -219,6 +220,7 @@ describe("human output (#140)", () => {
     // An entry a person already answered names its state and offers no command.
     expect(lines).toContain("pending p-2 (run-1, minor, undo-missing): Rename the flag? -> no [approved]");
     expect(out.stdout).not.toContain("approve g-alpha p-2");
+    expect(lines).toContain("kept p-3 (run-1, major, kind-unknown:\"x\"): Why? -> so");
     expect(lines).toContain("unlanded run-2 #0 (major): Keep the old route? -> yes (never landed; no pending id to approve)");
     expect(lines).toContain("landed run-1/agent-0 (major): Which parser? -> the strict one");
   });

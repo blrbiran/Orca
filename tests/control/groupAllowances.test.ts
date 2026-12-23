@@ -1,3 +1,4 @@
+import { leaveForPerson } from "./fixtures/waitingDecisions.js";
 import { describe, expect, it } from "vitest";
 import { applyApprovePendingDecision, applyRejectPendingDecision } from "../../src/control/decisionCommands.js";
 import { deliverSchedulerWakes } from "../../src/control/dispatch.js";
@@ -18,14 +19,13 @@ const entry = (n: number, kind: string, scope: string) => ({
 });
 type Harness = Awaited<ReturnType<typeof driverHarness>>;
 
-/** a reports three refused decisions (two interface/task, one interface/repo); b, after a, reports one interface/task. */
+/** a left three decisions for a person (two interface/task, one interface/repo); b follows a. No landing leaves one now. */
 async function world() {
-  const t = await driverHarness([{ taskId: "a" }, { taskId: "b", dependsOn: ["a"] }], {
-    decisions: (id) => id === "a" ? [entry(0, "interface", "task"), entry(1, "interface", "task"), entry(2, "interface", "repo")] : [entry(3, "interface", "task")],
-  });
+  const t = await driverHarness([{ taskId: "a" }, { taskId: "b", dependsOn: ["a"] }]);
   const aRun = await t.claim();
   const driver = t.driver();
   await t.until(driver, () => ["landed", "settled"].includes(t.body(aRun).state));
+  leaveForPerson(t.h.store, aRun, [entry(0, "interface", "task"), entry(1, "interface", "task"), entry(2, "interface", "repo")]);
   const p = (n: number) => `pending-${aRun}-${n}`;
   return { t, driver, aRun, p };
 }
@@ -48,16 +48,12 @@ async function landB(t: Harness, driver: ReturnType<Harness["driver"]>): Promise
 }
 
 describe("#189: allowances for decision requests", { timeout: 120_000 }, () => {
-  it("allow this kind settles the request, the open same-kind ones, and later ones", async () => {
-    const { t, driver, p } = await world(); try {
+  it("allow this kind settles the request and the open same-kind ones", async () => {
+    const { t, p } = await world(); try {
       const answer = await allow(t, { kind: "pending-decision", pendingId: p(0) }, "group");
       expect("error" in answer ? answer.error : answer.result).toMatchObject({ kind: "request-allowed", allowanceId: "allow-1" });
       expect([state(t, p(0)), state(t, p(1)), state(t, p(2))]).toEqual(["allowed", "allowed", "pending"]);
       expect(readPendingDecision(t.h.store, p(1))!.allowed).toMatchObject({ allowanceId: "allow-1", by: "allowance:allow-1" });
-      const bRun = await landB(t, driver);
-      const later = readPendingDecision(t.h.store, `pending-${bRun}-0`)!;
-      expect(later.state).toBe("allowed");
-      expect(later.allowed?.allowanceId).toBe("allow-1");
       // The group view lists the allowance with who, how, when and from which request.
       const listed = readControlGroup(t.h.store, "epoch", "g").summary.allowances!;
       expect(listed).toHaveLength(1);
@@ -76,13 +72,11 @@ describe("#189: allowances for decision requests", { timeout: 120_000 }, () => {
     } finally { await t.h.dispose(); }
   });
 
-  it("a revoked allowance settles no later request, and what it let through stays", async () => {
-    const { t, driver, p } = await world(); try {
+  it("what a revoked allowance let through stays", async () => {
+    const { t, p } = await world(); try {
       await allow(t, { kind: "pending-decision", pendingId: p(0) }, "group");
       const revoked = await t.service.revokeAllowance(t.h.command("revoke-allowance", { allowanceId: "allow-1" }));
       expect("error" in revoked ? revoked.error : revoked.result).toEqual({ kind: "allowance-revoked", allowanceId: "allow-1" });
-      const bRun = await landB(t, driver);
-      expect(state(t, `pending-${bRun}-0`)).toBe("pending");
       expect([state(t, p(0)), state(t, p(1))]).toEqual(["allowed", "allowed"]);
       expect(readControlGroup(t.h.store, "epoch", "g").summary.allowances![0]!.revoked).toBeDefined();
       const again = await t.service.revokeAllowance(t.h.command("revoke-allowance", { allowanceId: "allow-1" }));

@@ -826,6 +826,7 @@ export const en = {
       approved: "Approved",
       rejected: "Rejected",
       allowed: "Allowed",
+      kept: "Kept here only (malformed, not in the ledger)",
       correct: "Correct",
       correctUnavailable: "Correcting needs the decision in the checked-out working tree of a known project.",
       notIntegrated: "Not yet integrated",

@@ -8,12 +8,15 @@ import type { MultiSplitOutput, SplitOutput } from "./requirementSchemas.js";
 export interface ImpliedPathOutsideTargets { taskId: string; path: string; writers: string[] }
 
 type Task = SplitOutput["tasks"][number] | MultiSplitOutput["tasks"][number];
+/** A draft task's target paths, normalised; a multi task's as `dir/path`. */
+export const draftTargetsOf = (task: Task): string[] => "writes" in task
+  ? task.writes.flatMap((write) => write.targetPaths.map((path) => posix.join(write.dir, normal(path)))) : task.targetPaths.map(normal);
 const targetsOf = (task: Task): readonly string[] =>
   "writes" in task ? task.writes.flatMap((write) => write.targetPaths) : task.targetPaths;
 const normal = (path: string): string => posix.normalize(path).replace(/\/+$/, "");
 /** A target that is a path, not a bare word: it has a directory part or an extension (`README.md`, `src/cli.js`). */
 const pathLike = (path: string): boolean => path !== "." && (path.includes("/") || /\.[A-Za-z0-9]+$/.test(path));
-const covers = (target: string, path: string): boolean => target === path || target === "." || path.startsWith(`${target}/`);
+export const covers = (target: string, path: string): boolean => target === path || target === "." || path.startsWith(`${target}/`);
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** The text names the path as a whole token: not inside a longer path or word (`README.md.bak`, `docs/README.md`). */
 const mentions = (text: string, path: string): boolean => new RegExp(`(?<![\\w./-])${escaped(path)}(?!\\.?[\\w/-])`).test(text);

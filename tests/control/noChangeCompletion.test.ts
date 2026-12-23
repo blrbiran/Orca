@@ -58,7 +58,7 @@ describe("a checked no-change task completes only by its authored declaration", 
     } finally { await t.h.dispose(); }
   }, 30000);
 
-  it("lands a no-change decision with the run's own proof, and refuses it to a person on any other run", async () => {
+  it("lands a no-change decision with the run's own proof, and any other run's with the undo of its landing", async () => {
     const entry = {
       question: "should the attempt extend the suite?", chose: "No change was needed.",
       alternatives: [{ option: "extend it", why_not: "the checks already cover the goal" }], because: "the declared checks pass unchanged",
@@ -68,22 +68,24 @@ describe("a checked no-change task completes only by its authored declaration", 
     const landed = await driverHarness([{ taskId: "a", commandChecksDecideGoal: true }], { files: () => ({}), decisions: () => [entry] }); try {
       const runId = await landed.claim();
       await landed.until(landed.driver(), () => landed.body(runId).drive?.cleanedUp === true);
-      // mutation: write the entry without the run's proof -> the kind is refused and this goes pending, red
+      // mutation: write the entry without the run's proof -> no kind, red
       const rows = ledgerLines(landed, runId);
       expect(rows).toHaveLength(1);
       expect(rows[0]!.undo).toMatchObject({ kind: "no-change", proof: landed.body(runId).drive.noChange });
-      expect(rows[0]!.undo.how).toBe("No change made; nothing to revert");
+      expect(rows[0]!.undo.how).toBe("nothing to undo: the task changed no file");
       expect(listPendingDecisions(landed.h.store, "g")).toEqual([]);
     } finally { await landed.h.dispose(); }
     // The same entry on a run whose tree changed: the agent's claim is not the controller's proof.
     // Ruling (2026-11-12, tester follow-up G): 「这次批准改写所有必要的判据」 — spec §1.1/§10.1 measure the proof for every
     // succeeded empty run, declared or not, so "no declaration" no longer means "no proof"; a run that changed a file
-    // still has none, and its no-change claim is still refused.
+    // still has none. Landed-undo spec 2026-12-23 (#785): the claim is ignored; Orca writes how that landing is undone.
     const blocked = await driverHarness([{ taskId: "a" }], { files: () => ({ a: "a\n" }), decisions: () => [entry] }); try {
       const runId = await blocked.claim();
       await blocked.until(blocked.driver(), () => blocked.body(runId).drive?.cleanedUp === true);
-      expect(ledgerLines(blocked, runId)).toEqual([]);
-      expect(listPendingDecisions(blocked.h.store, "g").map((p) => p.entry.reason)).toEqual(["tier-0: undo.kind no-change needs the run's own measured Git proof"]);
+      const undo = ledgerLines(blocked, runId)[0]!.undo;
+      expect([undo.kind, undo.proof]).toEqual([undefined, undefined]);
+      expect(undo.how).toContain(`Orca-Run: ${runId}`);
+      expect(listPendingDecisions(blocked.h.store, "g")).toEqual([]);
     } finally { await blocked.h.dispose(); }
   }, 30000);
 });

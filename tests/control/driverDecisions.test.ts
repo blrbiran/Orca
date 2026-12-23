@@ -45,29 +45,29 @@ describe("D: a landing merge carries the run's decisions (control run decisions 
     } finally { await t.h.dispose(); }
   });
 
-  it("lands the task and records a bad-kind entry as pending, not in the ledger", async () => {
+  it("lands the task and lists a bad-kind entry with its reason, outside the ledger and waiting for nobody (#785)", async () => {
     const t = await driverHarness([{ taskId: "a" }], { decisions: () => [good({ kind: "opinion" }), good()] }); try {
       const runId = await t.claim();
       await t.until(t.driver(), () => LANDED.includes(t.body(runId).state));
       const landed = t.body(runId).drive.landedCommit;
       expect(ledgerLines(t.repo, landed, runId).map((l) => l.id)).toEqual([`${runId}/agent-1`]);
       const pending = listPendingDecisions(t.h.store, "g"); // mutation D2: skip insertPendingDecisions in markLanded -> red
-      expect(pending.map((p) => [p.pendingId, p.runId, p.state, p.entry.reason])).toEqual([[`pending-${runId}-0`, runId, "pending", 'kind-unknown:"opinion"']]);
+      expect(pending.map((p) => [p.pendingId, p.runId, p.state, p.entry.reason])).toEqual([[`pending-${runId}-0`, runId, "allowed", 'kind-unknown:"opinion"']]);
       expect(pending[0]!.entry.entry).toMatchObject({ kind: "opinion" });
       expect(t.body(runId).drive.stagedPending).toEqual([]);
     } finally { await t.h.dispose(); }
   });
 
-  it("lands a non-executable undo.how as pending (tier 0) and the task as landed", async () => {
+  it("lands a decision whose undo note is not a command with the undo Orca writes (#785)", async () => {
     const t = await driverHarness([{ taskId: "a" }], { decisions: () => [good({ undo: { how: "revert it", cost: "c", blast_radius: "r" } })] }); try {
       const runId = await t.claim();
       await t.until(t.driver(), () => LANDED.includes(t.body(runId).state));
       const landed = t.body(runId).drive.landedCommit;
       expect(git(t.repo, "show", `${landed}:a`)).toBe("a");
-      expect(inTree(t.repo, landed, `.decisions/${runId}.jsonl`)).toBe(false);
-      const pending = listPendingDecisions(t.h.store, "g");
-      expect(pending.map((p) => p.pendingId)).toEqual([`pending-${runId}-0`]);
-      expect(pending[0]!.entry.reason).toMatch(/^tier-0:/);
+      const [line] = ledgerLines(t.repo, landed, runId);
+      expect((line!.undo as { how: string }).how).toContain(`--grep='^Orca-Run: ${runId}$' orca/g`);
+      expect((line!.evidence as string[]).at(-1)).toBe("agent's undo note: revert it");
+      expect(listPendingDecisions(t.h.store, "g")).toEqual([]);
     } finally { await t.h.dispose(); }
   });
 

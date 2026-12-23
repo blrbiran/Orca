@@ -1,6 +1,7 @@
 // CLI v2 spec §16 (replaces §15.2), plan Task 9: every writer an opened verb reaches records `by`, the accountable person
 // (the panel owner for a socket call, the logged-in account on the Web), and `via`, the channel (web, cli:<c>, mcp:<c>).
 // Where a store holds one line of text it reads `by <person> via <channel>`. Every assertion reads the store or git.
+import { leaveForPerson } from "./fixtures/waitingDecisions.js";
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -47,18 +48,20 @@ describe("attributionOf (spec §16)", () => {
 
 describe("the writers an opened verb reaches (spec §16 criterion)", { timeout: 60_000 }, () => {
   it("an approve sent by cli:claude writes `undo.how by <owner> via cli:claude` on the ledger line", async () => {
-    const t = await driverHarness([{ taskId: "a" }], { decisions: () => [{
+    const t = await driverHarness([{ taskId: "a" }]);
+    const entry = {
       question: "q0", chose: "c", alternatives: [{ option: "o", why_not: "w" }], because: "b", undo: { how: "revert it", cost: "c", blast_radius: "r" }, scope: "task", kind: "interface",
-    }] });
+    };
     try {
       const runId = await t.claim();
       await t.until(t.driver(), () => ["landed", "settled"].includes(t.body(runId).state));
+      leaveForPerson(t.h.store, runId, [entry]);
       const service = new WebControlService({ ...t.h.deps, knownRepository: (repoId: string) => repoId === "repo", resolveRepository: () => t.repo });
       const command = t.h.command("approve-pending-decision", { pendingId: `pending-${runId}-0`, undoHow: `git revert --no-edit ${"e".repeat(40)}` });
       const answer = await as({ kind: "agent", client: "cli:claude" }, command.commandId, () => service.approvePendingDecision(command));
       expect(answer).toMatchObject({ result: { kind: "pending-decision-approved" } });
       const line = JSON.parse(git(t.repo, "show", `refs/heads/orca/g:.decisions/${runId}.jsonl`).trim().split("\n").at(-1)!) as { evidence: string[] };
-      expect(line.evidence.at(-1)).toBe(`undo.how by ${OWNER} via cli:claude approve-pending-decision ${command.commandId}`);
+      expect(line.evidence).toContain(`undo.how by ${OWNER} via cli:claude approve-pending-decision ${command.commandId}`);
     } finally { await t.h.dispose(); }
   });
 

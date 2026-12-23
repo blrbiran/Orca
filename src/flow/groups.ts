@@ -44,13 +44,13 @@ function groupBodyOf(store: ControlStore, groupId: string): unknown {
 }
 
 /** The flow block of a group and its run's workspace; null for a group that is not a flow group. A caller that already read the body passes it. */
-export function flowGroupOf(store: ControlStore, groupId: string, body?: unknown): (FlowGroupBlock & { workspaceKind: string; vaultId: string | null }) | null {
+export function flowGroupOf(store: ControlStore, groupId: string, body?: unknown): (FlowGroupBlock & { workspaceKind: string; projectId: string; vaultId: string | null }) | null {
   const block = flowBlockOf(body ?? groupBodyOf(store, groupId));
   if (block === null) return null;
   const run = store.db.prepare("SELECT workspace, vault_id FROM flow_runs WHERE id=?").get(block.flowRunId);
   if (run === undefined) return null;
-  const workspace = JSON.parse(String(run.workspace)) as { kind?: unknown };
-  return { ...block, workspaceKind: String(workspace.kind), vaultId: run.vault_id === null ? null : String(run.vault_id) };
+  const workspace = JSON.parse(String(run.workspace)) as { kind?: unknown; projectId?: unknown };
+  return { ...block, workspaceKind: String(workspace.kind), projectId: String(workspace.projectId), vaultId: run.vault_id === null ? null : String(run.vault_id) };
 }
 
 /**

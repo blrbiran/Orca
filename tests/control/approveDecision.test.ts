@@ -1,3 +1,4 @@
+import { leaveForPerson } from "./fixtures/waitingDecisions.js";
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { integratePendingGroups } from "../../src/control/integrationPass.js";
@@ -19,9 +20,10 @@ const tier0 = (n: number) => ({
 });
 
 async function landedWithPending(count = 1) {
-  const t = await driverHarness([{ taskId: "a" }], { decisions: () => Array.from({ length: count }, (_, i) => tier0(i)) });
+  const t = await driverHarness([{ taskId: "a" }]);
   const runId = await t.claim();
   await t.until(t.driver(), () => LANDED.includes(t.body(runId).state));
+  leaveForPerson(t.h.store, runId, Array.from({ length: count }, (_, i) => tier0(i)));
   // The harness's service resolves no repository; approve needs the group's repository path.
   const service = new WebControlService({ ...t.h.deps, knownRepository: (repoId: string) => repoId === "repo", resolveRepository: () => t.repo });
   const approve = (payload: { pendingId: string; undoHow: string }, commandId?: string) =>
@@ -53,7 +55,7 @@ describe("approve-pending-decision (control run decisions Task 9)", { timeout: 6
       expect(line).toMatchObject({ id: `${t.runId}/agent-0`, run: t.runId, question: "q0", undo: { how: `git revert --no-edit ${SHA_E}` } });
       // goal.md §1.1: who wrote the undo.how is visible on the line itself. CLI v2 spec §16: `by <person> via <channel>`;
       // a call that skips the routes is via panel (Ruling: 这次批准改写所有必要的判据 (b37f7ce9); 允许改必要的test (8b1469ea)).
-      expect(line.evidence).toEqual([...readPendingDecision(t.h.store, pendingId)!.entry.evidence, `undo.how by human via panel approve-pending-decision ${command.commandId}`]);
+      expect(line.evidence).toEqual([...readPendingDecision(t.h.store, pendingId)!.entry.evidence, `undo.how by human via panel approve-pending-decision ${command.commandId}`, "agent's undo note: revert it"]);
       expect(git(t.repo, "rev-parse", "refs/heads/orca/g^")).toBe(before);
       expect(git(t.repo, "log", "-1", "--format=%s", "refs/heads/orca/g")).toBe(`orca: approve ${pendingId}`);
       expect(readPendingDecision(t.h.store, pendingId)).toMatchObject({ state: "approved", approvedId: `${t.runId}/agent-0` });

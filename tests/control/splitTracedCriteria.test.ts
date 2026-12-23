@@ -34,13 +34,15 @@ const MULTI = { notes: "", tasks: [
     writes: [{ dir: "posts", targetPaths: ["notes/p1.md"], checks: ["true"] }, { dir: "alpha", targetPaths: ["src/a.ts"], checks: ["true"] }], dependsOn: ["notes"], traces: ["AC2"] },
 ] };
 
+const SHARED_NOTE = `A criterion marked "shared with" is met by those tasks together, once all of them have landed. This task's own part is judged in full: whatever its goal, the success condition above or its target paths call for is this task's, and its absence is a failure. The rest is theirs, and a part missing there is not this task's failure:`;
+
 describe("a traced acceptance criterion reaches the task's contract (#204)", () => {
   it("appends each traced criterion's full text, in the requirement's order, after the split's own words", () => {
     const plan = expandSplitDraft(output, ctx);
     const loop = (taskId: string) => plan.tasks.find((task) => task.taskId === taskId)!.loop;
     // mutation: drop the traced-criteria suffix in expansion -> "The model has enum constants." alone -> red
-    expect(loop("T2").successCondition).toBe(`The model has enum constants.\n\nAcceptance criteria this task traces:\n- AC1: Tasks persist across restarts.\n- AC2: ${ENUM_AC}`);
-    expect(loop("T1").successCondition).toBe("Tasks are stored.\n\nAcceptance criteria this task traces:\n- AC1: Tasks persist across restarts.");
+    expect(loop("T2").successCondition).toBe(`The model has enum constants.\n\nAcceptance criteria this task traces:\n- AC1 (shared with T1): Tasks persist across restarts.\n- AC2: ${ENUM_AC}\n\n${SHARED_NOTE}\n- T1 writes src/store.js`);
+    expect(loop("T1").successCondition).toBe("Tasks are stored.\n\nAcceptance criteria this task traces:\n- AC1 (shared with T2): Tasks persist across restarts.\n\n" + SHARED_NOTE + "\n- T2 writes src/model.js");
     // A task tracing only a decision keeps its words unchanged.
     expect(loop("T3").successCondition).toBe("README names it.");
     // The contract the import derives from the plan's loop carries the exact values.
@@ -48,6 +50,20 @@ describe("a traced acceptance criterion reaches the task's contract (#204)", () 
     if (!expanded.ok) throw new Error(expanded.reason);
     expect(successOf(expanded.contract)).toContain("todo/doing/done");
     expect(successOf(expanded.contract)).toContain(ENUM_AC);
+  });
+
+  // Shared-criteria spec 2026-12-23 §6 (#785).
+  it("names the paths of a partner except those this task may write, bounds the lists, and leaves unshared text alone", () => {
+    const task = (taskId: string, targetPaths: string[], traces: string[]): SplitOutput["tasks"][number] =>
+      ({ taskId, title: taskId, labels: [], goal: "G", successCondition: "S", targetPaths, checks: ["true"], dependsOn: [], traces });
+    const many = Array.from({ length: 12 }, (_, index) => `docs/${index}.md`);
+    const plan = expandSplitDraft({ notes: "", tasks: [
+      task("cli", ["src"], ["AC1"]), task("docs", ["src/help.ts", ...many], ["AC1"]), task("same", ["src/a.ts"], ["AC1"]), task("alone", ["x.ts"], ["AC2"]),
+    ] }, ctx);
+    const text = (index: number) => plan.tasks[index]!.loop.successCondition;
+    expect(text(0).split("\n").slice(-2)).toEqual([`- docs writes ${many.slice(0, 10).join(", ")} and 2 more`, "- same"]);
+    expect(text(2)).toContain("- cli writes src\n"); // wider than this task's own file: it stays
+    expect(text(3)).toBe(`S\n\nAcceptance criteria this task traces:\n- AC2: ${ENUM_AC}`);
   });
 
   it("does the same for a multi split's plan and contracts", () => {
@@ -83,19 +99,20 @@ describe("a traced acceptance criterion reaches the task's contract (#204)", () 
       const done = await x.service.acceptRequirementDraft(x.command("requirement-draft-accept", { draftNo: 1, draftHash: readDraft(x.store, "r", 1).draftHash! }));
       if ("error" in done) throw new Error(JSON.stringify(done));
       const archived = readArchivedPlan(x.store, "r").plan.tasks.find((task) => task.taskId === "both")!;
-      // mutation: leave acceptanceCriteria out of the accept re-expansion -> the frozen contract lacks it -> red
+      // mutation: leave successConditionOf out of the accept re-expansion -> the frozen contract lacks it -> red
       expect(successOf(JSON.parse(archived.originalContractCanonicalJson))).toBe(expected);
     } finally { await x.dispose(); }
   });
 
-  it("keeps a multi draft expanded before #204 as reviewed: accepted after it, its contracts get no criteria text", async () => {
+  it("accepts a stored multi draft with the success conditions its reviewer read, whatever build expanded it", async () => {
     const x = await multiHarness({ answers: [{ purpose: "split", output: MULTI }], startAt: "split" });
     try {
       await x.until(() => readDraft(x.store, "r", 1).state === "awaiting-review");
       // The draft a pre-#204 expansion stored: each loop's successCondition is the split's own words, hashed as reviewed.
       const draft = readDraft(x.store, "r", 1);
       const old = draft.plan as { tasks: Array<{ taskId: string; loop: { successCondition: string } }> };
-      const words = new Map(MULTI.tasks.map((task) => [task.taskId, task.successCondition]));
+      // One in the split's own words (before #204), one in the pre-2026-12-23 form of a shared criterion.
+      const words = new Map([["notes", "README mentions notes."], ["both", "Both files are written.\n\nAcceptance criteria this task traces:\n- AC2: as written then"]]);
       const plan = { ...old, tasks: old.tasks.map((task) => ({ ...task, loop: { ...task.loop, successCondition: words.get(task.taskId)! } })) };
       writeDraft(x.store, "r", { ...draft, plan, draftHash: sha256Canonical(plan) });
       // Ruling (2026-11-14, multi draft hash): the stored plan-only hash is no longer accepted; the person reviews the
@@ -104,7 +121,7 @@ describe("a traced acceptance criterion reaches the task's contract (#204)", () 
       const done = await x.service.acceptRequirementDraft(x.command("requirement-draft-accept", { draftNo: 1, draftHash: reviewed }));
       if ("error" in done) throw new Error(JSON.stringify(done));
       const archived = readArchivedPlan(x.store, "r").plan.tasks;
-      // mutation: pass the criteria to the accept re-expansion unconditionally -> the contract gains a suffix its plan lacks -> red
+      // mutation: expand the text again at accept -> a contract differs from its plan -> red
       for (const task of archived) {
         expect(successOf(JSON.parse(task.originalContractCanonicalJson)), task.taskId).toBe(words.get(task.taskId));
       }

@@ -71,7 +71,7 @@ export async function prepareApproval(
   const { ledgerRun, entryIndex, entry, at, evidence } = row!.entry;
   // goal.md §1.1: who wrote the undo.how is visible on the line.
   const normalized = normalizeAgentEntry(entry, {
-    ledgerRun, entryIndex, at, undoHow,
+    ledgerRun, entryIndex, at, undo: { how: undoHow },
     // CLI v2 spec §16: `by <person> via <channel>`, then the verb and command that wrote it.
     evidence: [...evidence, `undo.how ${attributionText(commandAttributionFor(command.commandId, command.actorId))} approve-pending-decision ${command.commandId}`],
   });

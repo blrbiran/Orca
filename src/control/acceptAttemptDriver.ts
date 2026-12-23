@@ -17,6 +17,7 @@ import {
   type DriverContext, type DriverRun, type ExecutionDriverDeps,
 } from "./driverCore.js";
 import { insertPendingDecisions } from "./pendingDecisions.js";
+import { landedUndoOf } from "./landedUndo.js";
 import { groupHasReconcilingRun, readWork, saveWork } from "./queries.js";
 import { reportedDecisionsOf } from "./reportedDecisions.js";
 import { ccloopEvidenceString, runEvidence, writeRunLedger, type PendingEntry } from "./runLedger.js";
@@ -233,7 +234,7 @@ async function mergeOnTip(
     // The agent's reported decisions ride along as D writes them (refused ones become pending at the landing); none invented.
     const reported = reportedDecisionsOf(await savedReport(deps.store, runId));
     const evidence = runEvidence(runId, attemptSha, await ccloopEvidenceString(deps.ccloopBin));
-    const ledger = await writeRunLedger(join(landing, ".decisions"), { ledgerRun: runId, reported, codeAuthored: [acceptanceDecision(runId, run.groupId, intent, attemptSha, at)], at, evidence });
+    const ledger = await writeRunLedger(join(landing, ".decisions"), { ledgerRun: runId, reported, codeAuthored: [acceptanceDecision(runId, run.groupId, intent, attemptSha, at)], at, evidence, undo: landedUndoOf(deps.store, run) });
     await git(landing, [...QUIET_GIT, "add", "-f", join(".decisions", `${runId}.jsonl`)]);
     const tree = (await git(landing, [...QUIET_GIT, "write-tree"])).trim();
     return { next: await landingCommit(landing, tree, tip, landingMessageOf(deps.store, run, "accept", attemptSha)), pending: ledger.pending };
@@ -335,7 +336,7 @@ function finish(deps: ExecutionDriverDeps, runId: string, offPlan: OffPlanWriteB
     if (live?.state !== "pending" || live.staged === null) return null;
     const staged = live.staged;
     store.db.prepare("INSERT INTO outbox VALUES (?, 'acceptance', ?, 1) ON CONFLICT(id) DO NOTHING").run(`acceptance:${runId}`, JSON.stringify({ runId, accepted: true, source: staged.proof }));
-    insertPendingDecisions(store, current.groupId, runId, staged.pending);
+    insertPendingDecisions(store, current.groupId, runId, staged.pending, store.now());
     current.operatorAcceptance = { ...live, state: "landed", staged: null, attemptSha: staged.attemptSha, landedCommit: staged.next, proof: staged.proof };
     // E-block: D already bound the original landed commit. A later sibling may have moved the group tip.
     recordHistoryBinding(store, current.groupId, current.taskId, runId,

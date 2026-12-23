@@ -275,3 +275,7 @@ predicate is out of scope.
   depend on handoff §4.2 item 16.
 - §3.1 is **not done** until a contract test reads ccloop's real output; until then the fake-result criteria pin only
   Orca's side.
+
+**Correction (2026-12-23, session df795fb6, approved by the human that day):** §2 ruling (3) and §5 no longer apply to landings made
+after `2026-12-23-landed-undo-and-shared-criteria-design.md`. Orca writes the undo of landed work itself, so no reported decision
+waits for a person; an entry too malformed for the ledger is kept with its reason and settled as it is inserted.

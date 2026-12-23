@@ -1,3 +1,4 @@
+import { leaveForPerson, makeWaiting } from "../control/fixtures/waitingDecisions.js";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { correctionRowFrom, recordNewCorrection } from "../../src/corrections/record.js";
@@ -134,16 +135,16 @@ describe("the group decisions view (control run decisions Task 8)", { timeout: 6
     } finally { await w.dispose(); }
   });
 
-  it("lists pending items with their reason and counts them", async () => {
+  it("lists an entry the ledger refused with its reason, waiting for nobody (#785)", async () => {
     const w = await world({ decisions: () => [good({ kind: "opinion", question: "which" }), good()] }); try {
       const runId = await w.claim();
       await w.until(w.driver(), () => SETTLED.includes(w.body(runId).state));
       const view = await w.view();
-      expect(view.pendingCount).toBe(1);
-      expect(runOf(view, runId)).toEqual({
+      expect(view.pendingCount).toBe(0);
+      expect(runOf(view, runId)).toMatchObject({
         runId, settled: true, reported: "array",
         decisions: [{ id: `${runId}/agent-1`, where: "group-branch", question: "q", chose: "c", kind: "interface", scope: "task", importance: "major", flag: null }],
-        pending: [{ pendingId: `pending-${runId}-0`, reason: 'kind-unknown:"opinion"', question: "which", chose: "c", undoHow: UNDO, state: "pending", importance: "major" }],
+        pending: [{ pendingId: `pending-${runId}-0`, reason: 'kind-unknown:"opinion"', question: "which", chose: "c", undoHow: UNDO, state: "allowed", allowed: { by: "orca", via: "landing", allowanceId: null }, importance: "major" }],
         unlanded: [],
       });
     } finally { await w.dispose(); }
@@ -152,11 +153,15 @@ describe("the group decisions view (control run decisions Task 8)", { timeout: 6
   it("lists an empty result's all-refused entry once, as pending, and shows its decision once approved", async () => {
     // Final review I2: such a run makes no ledger commit, so neither landedCommit nor ledgerCommit is set; its pending
     // rows say it landed (spec §10.4) -- the entry is pending, not also unlanded.
-    const w = await world({ files: () => ({}), decisions: () => [good({ question: "which", undo: { how: "revert it", cost: "c", blast_radius: "r" } })] }); try {
+    const refused = good({ question: "which", undo: { how: "revert it", cost: "c", blast_radius: "r" } });
+    const w = await world({ files: () => ({}), decisions: () => [{ ...refused, kind: "opinion" }] }); try {
       const runId = await w.claim();
       await w.until(w.driver(), () => w.body(runId).drive?.cleanedUp === true);
       expect([w.body(runId).state, w.body(runId).drive.landedCommit, w.body(runId).drive.ledgerCommit]).toEqual(["settled", null, null]);
       const pendingId = `pending-${runId}-0`;
+      // Such a row as a landing before 2026-12-23 left it.
+      w.h.store.db.prepare("DELETE FROM pending_decisions").run();
+      leaveForPerson(w.h.store, runId, [refused]);
       // mutation I2: drop the pending-rows clause -> the entry is listed as unlanded too, red
       expect(runOf(await w.view(), runId)).toEqual({
         runId, settled: true, reported: "array", decisions: [],
@@ -285,6 +290,7 @@ describe("the group decisions view (control run decisions Task 8)", { timeout: 6
     ] }); try {
       const runId = await w.claim();
       await w.until(w.driver(), () => SETTLED.includes(w.body(runId).state));
+      makeWaiting(w.h.store);
       const view = await w.view();
       const run = runOf(view, runId);
       expect(run.decisions.map((d) => [d.id, d.importance])).toEqual([[`${runId}/agent-0`, "minor"], [`${runId}/agent-1`, "major"]]);

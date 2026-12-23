@@ -1,3 +1,4 @@
+import { insertWaitingDecisions } from "./fixtures/waitingDecisions.js";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -6,7 +7,7 @@ import { integratePendingGroups, type IntegrationDeps } from "../../src/control/
 import { prerequisiteDone } from "../../src/control/groupEdges.js";
 import { markGroupsDone } from "../../src/control/groupDone.js";
 import { historySatisfied } from "../../src/control/historyAcceptance.js";
-import { insertPendingDecisions, settlePendingDecision } from "../../src/control/pendingDecisions.js";
+import { settlePendingDecision } from "../../src/control/pendingDecisions.js";
 import { pendingIdOf } from "../../src/control/runLedger.js";
 import { applyRetryIntegration } from "../../src/control/integrationCommands.js";
 import { newGroupIntegration, readGroupIntegration, schemeHash, type IntegrationScheme } from "../../src/control/integrationScheme.js";
@@ -125,7 +126,7 @@ describe("literal source-branch history delivery (#328)", { timeout: 60_000 }, (
       w.h.store.transaction(() => {
         w.h.store.db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES ('run-a','g','a',1,0,?)")
           .run(JSON.stringify({ runId: "run-a", groupId: "g", taskId: "a", state: "settled", drive: { landedCommit: w.groupTip } }));
-        insertPendingDecisions(w.h.store, "g", "run-a", [{ pendingId, ledgerRun: "run-a", entryIndex: 0,
+        insertWaitingDecisions(w.h.store, "g", "run-a", [{ pendingId, ledgerRun: "run-a", entryIndex: 0,
           entry: { kind: "review", question: "merge these?" }, reason: "human-review", at: "2026-11-17T00:00:00.000Z", evidence: ["group g"] }]);
       });
       const { refreshHistoryAcceptance } = await import("../../src/control/historyAcceptance.js");

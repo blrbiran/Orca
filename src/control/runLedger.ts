@@ -7,7 +7,7 @@ import type { DecisionEvent } from "../ledger/schema.js";
 import { appendEvents } from "../ledger/writer.js";
 import { ccloopEvidence } from "../scheduler/ledgerWiring.js";
 import type { ReportedDecisions } from "./reportedDecisions.js";
-import type { NoChangeProof } from "../ledger/schema.js";
+import type { LandedUndo } from "./landedUndo.js";
 
 export const agentDecisionId = (ledgerRun: string, entryIndex: number): string => `${ledgerRun}/agent-${entryIndex}`;
 export const pendingIdOf = (ledgerRun: string, entryIndex: number): string => `pending-${ledgerRun}-${entryIndex}`;
@@ -38,15 +38,25 @@ export interface NormalizeCtx {
   entryIndex: number;
   at: string;
   evidence: string[];
-  undoHow?: string;
-  /** #138 (2026-11-08): the run's own Git proof that its attempt tree equals its base tree, when the controller measured one. */
-  noChange?: NoChangeProof;
+  /** Landed-undo spec 2026-12-23: Orca's, from how the run landed (or the person's, on approve); never the agent's. */
+  undo: LandedUndo;
 }
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** Orca owns ev/id/at/run/evidence; the agent's values for them are dropped silently, never refused. */
+const textOr = (value: unknown, fallback: string): string => typeof value === "string" && value.trim() !== "" ? value : fallback;
+
+/** The agent's own undo text, kept as evidence: a revert is not the whole story of a migration already run or a mail sent. */
+function undoNoteOf(undo: unknown): string[] {
+  const note = isPlainObject(undo) ? undo.how : undo;
+  return typeof note === "string" && note.trim() !== "" ? [`agent's undo note: ${note}`] : [];
+}
+
+/**
+ * Orca owns ev/id/at/run/evidence and the undo; the agent's values for the first five are dropped silently, never refused.
+ * Of its undo, the cost and blast radius are kept and `how` becomes evidence.
+ */
 export function normalizeAgentEntry(
   entry: unknown,
   ctx: NormalizeCtx,
@@ -58,16 +68,15 @@ export function normalizeAgentEntry(
   draft.id = agentDecisionId(ctx.ledgerRun, ctx.entryIndex);
   draft.at = ctx.at;
   draft.run = ctx.ledgerRun;
-  draft.evidence = ctx.evidence;
-  if (ctx.undoHow !== undefined && isPlainObject(draft.undo)) draft.undo = { ...draft.undo, how: ctx.undoHow };
-  // #138 (2026-11-08): a decision that changed nothing declares itself structurally; the proof is the controller's own
-  // measurement, never the agent's claim. Without a measured proof the entry is the agent's to hand to a person, so it
-  // is refused to tier 0 rather than written with an invented no-change undo.
-  if (isPlainObject(draft.undo) && draft.undo.kind === "no-change") {
-    if (ctx.noChange === undefined) return { ok: false, reason: "tier-0: undo.kind no-change needs the run's own measured Git proof" };
-    const { how, cost, blast_radius } = draft.undo as { how?: unknown; cost?: unknown; blast_radius?: unknown };
-    draft.undo = { how, cost, blast_radius, kind: "no-change", proof: ctx.noChange };
-  }
+  draft.evidence = [...ctx.evidence, ...undoNoteOf(draft.undo)];
+  const told: Record<string, unknown> = isPlainObject(draft.undo) ? draft.undo : {};
+  draft.undo = {
+    how: ctx.undo.how,
+    cost: textOr(told.cost, "one revert of this task's landing"),
+    blast_radius: textOr(told.blast_radius, "this task's landed changes"),
+    // #138: a no-change undo is the controller's own measurement, never the agent's claim.
+    ...(ctx.undo.noChange === undefined ? {} : { kind: "no-change", proof: ctx.undo.noChange }),
+  };
 
   const kind = draft.kind;
   if (!(DECISION_KINDS as readonly unknown[]).includes(kind)) {
@@ -92,10 +101,10 @@ export async function writeRunLedger(
     codeAuthored: DecisionEvent[];
     at: string;
     evidence: string[];
-    noChange?: NoChangeProof;
+    undo: LandedUndo;
   },
 ): Promise<{ writtenIds: string[]; pending: PendingEntry[] }> {
-  const { ledgerRun, reported, codeAuthored, at, evidence, noChange } = input;
+  const { ledgerRun, reported, codeAuthored, at, evidence, undo } = input;
   const writtenIds: string[] = [];
   const pending: PendingEntry[] = [];
   const refuse = (entryIndex: number, entry: unknown, reason: string): void => {
@@ -116,7 +125,7 @@ export async function writeRunLedger(
 
   const passed: { index: number; entry: unknown; event: DecisionEvent }[] = [];
   reported.entries.forEach((entry, index) => {
-    const r = normalizeAgentEntry(entry, { ledgerRun, entryIndex: index, at, evidence, ...(noChange === undefined ? {} : { noChange }) });
+    const r = normalizeAgentEntry(entry, { ledgerRun, entryIndex: index, at, evidence, undo });
     if (r.ok) passed.push({ index, entry, event: r.event });
     else refuse(index, entry, r.reason);
   });
@@ -137,8 +146,8 @@ export async function writeRunLedger(
  * Flow engine spec §6.2: the same entries writeRunLedger would write, normalised the same way, without a file -- a `dir`
  * flow group's landing writes them to `flow_decisions` instead of `.decisions/`. Refused entries are pending as there.
  */
-export function runLedgerEvents(input: { ledgerRun: string; reported: ReportedDecisions; codeAuthored: DecisionEvent[]; at: string; evidence: string[]; noChange?: NoChangeProof }): { events: DecisionEvent[]; pending: PendingEntry[] } {
-  const { ledgerRun, reported, codeAuthored, at, evidence, noChange } = input;
+export function runLedgerEvents(input: { ledgerRun: string; reported: ReportedDecisions; codeAuthored: DecisionEvent[]; at: string; evidence: string[]; undo: LandedUndo }): { events: DecisionEvent[]; pending: PendingEntry[] } {
+  const { ledgerRun, reported, codeAuthored, at, evidence, undo } = input;
   const events: DecisionEvent[] = [...codeAuthored];
   const pending: PendingEntry[] = [];
   const refuse = (entryIndex: number, entry: unknown, reason: string): void => {
@@ -147,7 +156,7 @@ export function runLedgerEvents(input: { ledgerRun: string; reported: ReportedDe
   if (reported.kind === "malformed") refuse(0, reported.value, "decisions-not-array");
   else if (reported.kind === "array") {
     reported.entries.forEach((entry, index) => {
-      const r = normalizeAgentEntry(entry, { ledgerRun, entryIndex: index, at, evidence, ...(noChange === undefined ? {} : { noChange }) });
+      const r = normalizeAgentEntry(entry, { ledgerRun, entryIndex: index, at, evidence, undo });
       if (r.ok) events.push(r.event); else refuse(index, entry, r.reason);
     });
   }

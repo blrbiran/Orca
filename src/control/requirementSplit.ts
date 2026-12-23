@@ -15,6 +15,7 @@ import { contains } from "../scheduler/pathTrie.js";
 import { normalizeClaim, qualifiedWriteSetOf } from "../scheduler/writeSet.js";
 import { recognizeFullSuiteCommand } from "./fullSuiteRecognition.js";
 import { chainRounds } from "./clarifyChain.js";
+import { covers as targetCovers, draftTargetsOf } from "./splitImpliedPaths.js";
 import { explainSplitReason } from "../shared/splitReasonMeaning.js";
 
 export { explainSplitReason };
@@ -611,14 +612,42 @@ type Criterion = { readonly id: string; readonly text: string };
  * agent built something else. Code, not the instruction, appends the full text of every acceptance criterion the task
  * traces, in the requirement's order, so the contract carries them verbatim. A task tracing none keeps its words.
  */
-function withTracedCriteria(successCondition: string, traces: readonly string[], criteria: readonly Criterion[]): string {
-  const traced = criteria.filter((criterion) => traces.includes(criterion.id));
-  return traced.length === 0 ? successCondition
-    : `${successCondition}\n\nAcceptance criteria this task traces:\n${traced.map((criterion) => `- ${criterion.id}: ${criterion.text}`).join("\n")}`;
+function withTracedCriteria(task: DraftTask, tasks: readonly DraftTask[], criteria: readonly Criterion[]): string {
+  const traced = criteria.filter((criterion) => task.traces.includes(criterion.id));
+  if (traced.length === 0) return task.successCondition;
+  const partners = new Set<DraftTask>();
+  const lines = traced.map((criterion) => {
+    const others = tasks.filter((other) => other !== task && other.traces.includes(criterion.id));
+    for (const other of others) partners.add(other);
+    return `- ${criterion.id}${others.length === 0 ? "" : ` (shared with ${others.map((other) => other.taskId).join(", ")})`}: ${criterion.text}`;
+  });
+  const text = `${task.successCondition}\n\nAcceptance criteria this task traces:\n${lines.join("\n")}`;
+  return partners.size === 0 ? text : `${text}\n\n${sharedCriteriaNote(task, tasks.filter((other) => partners.has(other)))}`;
 }
 
-const loopOf = (task: SplitOutput["tasks"][number], criteria: readonly Criterion[]): LoopPlanFileInput => ({
-  goal: task.goal, successCondition: withTracedCriteria(task.successCondition, task.traces, criteria), targetPaths: [...task.targetPaths], checks: [...task.checks], ...(task.loopPlan === undefined ? {} : { plan: task.loopPlan }),
+type DraftTask = SplitOutput["tasks"][number] | MultiSplitOutput["tasks"][number];
+const SHARED_LISTED = 10;
+const listed = (items: readonly string[]): string =>
+  items.length <= SHARED_LISTED ? items.join(", ") : `${items.slice(0, SHARED_LISTED).join(", ")} and ${items.length - SHARED_LISTED} more`;
+
+/**
+ * Shared-criteria spec 2026-12-23 §6 (#785): a criterion several tasks trace is copied whole into each, so each must be told
+ * which part is not its own -- without giving a verifier a way to excuse a gap in what is.
+ */
+function sharedCriteriaNote(task: DraftTask, partners: readonly DraftTask[]): string {
+  const own = draftTargetsOf(task);
+  const lines = partners.slice(0, SHARED_LISTED).map((other) => {
+    const paths = draftTargetsOf(other).filter((path) => !own.some((target) => targetCovers(target, path)));
+    return `- ${other.taskId}${paths.length === 0 ? "" : ` writes ${listed(paths)}`}`;
+  });
+  if (partners.length > SHARED_LISTED) lines.push(`- and ${partners.length - SHARED_LISTED} more tasks`);
+  return `A criterion marked "shared with" is met by those tasks together, once all of them have landed. This task's own part is judged in full: `
+    + `whatever its goal, the success condition above or its target paths call for is this task's, and its absence is a failure. `
+    + `The rest is theirs, and a part missing there is not this task's failure:\n${lines.join("\n")}`;
+}
+
+const loopOf = (task: SplitOutput["tasks"][number], tasks: SplitOutput["tasks"], criteria: readonly Criterion[]): LoopPlanFileInput => ({
+  goal: task.goal, successCondition: withTracedCriteria(task, tasks, criteria), targetPaths: [...task.targetPaths], checks: [...task.checks], ...(task.loopPlan === undefined ? {} : { plan: task.loopPlan }),
   ...(task.setup === undefined ? {} : { setup: [...task.setup] }),
 });
 
@@ -627,7 +656,7 @@ export function expandSplitDraft(output: SplitOutput, context: { targetRepo: str
   return {
     targetRepo: context.targetRepo, ccloopBin: context.ccloopBin, runsDir: context.runsDir, workBranch: `orca/${context.groupId}`, policy: "local-merge", ledgerMode: "out-of-repo",
     goal: context.statement, successConditions: context.acceptanceCriteria.map((criterion) => criterion.text),
-    tasks: output.tasks.map((task) => ({ taskId: task.taskId, loop: loopOf(task, context.acceptanceCriteria), dependsOn: [...task.dependsOn], targetVersion: 1 as const, ...(task.labels.length === 0 ? {} : { labels: [...task.labels] }) })),
+    tasks: output.tasks.map((task) => ({ taskId: task.taskId, loop: loopOf(task, output.tasks, context.acceptanceCriteria), dependsOn: [...task.dependsOn], targetVersion: 1 as const, ...(task.labels.length === 0 ? {} : { labels: [...task.labels] }) })),
   };
 }
 
@@ -647,12 +676,14 @@ export interface MultiSplitContext {
   successConditions: readonly string[];
   /** #204: the requirement's acceptance criteria; each task's success condition gets the text of those it traces. Absent: none. */
   acceptanceCriteria?: readonly Criterion[];
+  /** Accept: each task's success condition as the stored plan has it, so a contract says what its reviewer read (R8). */
+  successConditionOf?: ReadonlyMap<string, string>;
   dirs: readonly { key: string; path: string }[];
 }
 
-const loopOfMulti = (task: MultiSplitOutput["tasks"][number], keys: readonly string[], criteria: readonly Criterion[]): LoopPlanFileInput => {
+const loopOfMulti = (task: MultiSplitOutput["tasks"][number], keys: readonly string[], successCondition: string): LoopPlanFileInput => {
   const primary = orderWrites(task.writes, keys)[0]!;
-  return { goal: task.goal, successCondition: withTracedCriteria(task.successCondition, task.traces, criteria), targetPaths: [...primary.targetPaths], checks: [...primary.checks],
+  return { goal: task.goal, successCondition, targetPaths: [...primary.targetPaths], checks: [...primary.checks],
     ...(task.loopPlan === undefined ? {} : { plan: task.loopPlan }) };
 };
 
@@ -666,17 +697,19 @@ const loopOfMulti = (task: MultiSplitOutput["tasks"][number], keys: readonly str
 export function expandMultiSplitDraft(output: MultiSplitOutput, context: MultiSplitContext): { plan: SplitPlanFile; contracts: Map<string, Record<string, unknown>>; reasons: string[] } {
   const keys = context.dirs.map((dir) => dir.key);
   const pathOf = new Map(context.dirs.map((dir) => [dir.key, dir.path]));
+  const loops = new Map(output.tasks.map((task) => [task, loopOfMulti(task, keys,
+    context.successConditionOf?.get(task.taskId) ?? withTracedCriteria(task, output.tasks, context.acceptanceCriteria ?? []))]));
   const plan: SplitPlanFile = {
     targetRepo: context.targetRepo, ccloopBin: context.ccloopBin, runsDir: context.runsDir, workBranch: `orca/${context.groupId}`, policy: "local-merge", ledgerMode: "out-of-repo",
     goal: context.statement, successConditions: [...context.successConditions],
-    tasks: output.tasks.map((task) => ({ taskId: task.taskId, loop: loopOfMulti(task, keys, context.acceptanceCriteria ?? []), dependsOn: [...task.dependsOn], targetVersion: 1 as const,
+    tasks: output.tasks.map((task) => ({ taskId: task.taskId, loop: loops.get(task)!, dependsOn: [...task.dependsOn], targetVersion: 1 as const,
       ...(task.labels.length === 0 ? {} : { labels: [...task.labels] }) })),
   };
   const contracts = new Map<string, Record<string, unknown>>(), reasons: string[] = [];
   for (const task of output.tasks) {
     const writes = orderWrites(task.writes, keys), primaryPath = pathOf.get(writes[0]!.dir);
     if (primaryPath === undefined || writes.some((write) => !pathOf.has(write.dir))) continue;
-    const expanded = expandLoopTask(task.taskId, primaryPath, loopOfMulti(task, keys, context.acceptanceCriteria ?? []), task.labels);
+    const expanded = expandLoopTask(task.taskId, primaryPath, loops.get(task)!, task.labels);
     if (!expanded.ok) { reasons.push(`expand:${task.taskId}:${expanded.reason}`); continue; }
     if (writes.length === 1) { contracts.set(task.taskId, expanded.contract); continue; }
     const definition = loopPlanDefinition(expanded.recipe.planId, expanded.recipe.planVersion);
@@ -1037,7 +1070,7 @@ export async function validateSplitDraft(input: { output: SplitOutput; plan: Spl
   const contracts = new Map<string, unknown>();
   for (const task of output.tasks) {
     // These contracts judge expansion and write sets only; the traced criteria's text (#204) bears on neither.
-    const expanded = expandLoopTask(task.taskId, plan.targetRepo, loopOf(task, []), task.labels);
+    const expanded = expandLoopTask(task.taskId, plan.targetRepo, loopOf(task, output.tasks, []), task.labels);
     if (expanded.ok) contracts.set(task.taskId, expanded.contract); else reasons.push(`expand:${task.taskId}:${expanded.reason}`);
   }
   for (const task of output.tasks) for (const path of task.targetPaths) {

@@ -5,10 +5,11 @@
 // and Overview shows a problem row naming how many and where they are answered (the task's decisions; `orca decision
 // approve|reject`). Only pending tier-0 decisions count: answered ones, and pending entries refused for another reason, do not.
 // Holding done or dependents is a later ruling, not tested here.
+import { insertWaitingDecisions } from "../control/fixtures/waitingDecisions.js";
 import { afterAll, describe, expect, it } from "vitest";
 import { createOverviewFixtures } from "./controlOverviewFixtures.js";
 import { command, createHarness, get, json, revision, GROUP } from "./fixtures/controlPanel.js";
-import { insertPendingDecisions, settlePendingDecision } from "../../src/control/pendingDecisions.js";
+import { settlePendingDecision } from "../../src/control/pendingDecisions.js";
 import type { PendingEntry } from "../../src/control/runLedger.js";
 import type { GroupSummaryV1 } from "../../web/src/controlTypes.js";
 
@@ -38,12 +39,12 @@ describe("a pending tier-0 decision needs the person (#328 residual)", () => {
 
     // A pending entry refused for another reason (not tier 0) is not this row.
     // mutation (count every pending decision, not only tier-0 ones) -> red here.
-    panel.store.transaction(() => insertPendingDecisions(panel.store, GROUP, runId, [pending(runId, 0, "kind-unknown:\"x\"")]));
+    panel.store.transaction(() => insertWaitingDecisions(panel.store, GROUP, runId, [pending(runId, 0, "kind-unknown:\"x\"")]));
     expect(await tier0Rows()).toEqual([]);
     expect(await needsYou()).toEqual({ overview: false, summary: false });
 
     // mutation (no row for a pending tier-0 decision) -> red here.
-    panel.store.transaction(() => insertPendingDecisions(panel.store, GROUP, runId, [
+    panel.store.transaction(() => insertWaitingDecisions(panel.store, GROUP, runId, [
       pending(runId, 1, "tier-0: undo.how not executable"), pending(runId, 2, "tier-0: undo.kind no-change needs the run's own measured Git proof"),
     ]));
     expect(await tier0Rows()).toEqual([expect.objectContaining({

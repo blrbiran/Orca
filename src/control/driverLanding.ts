@@ -13,6 +13,7 @@ import { privateDirectory } from "./paths.js";
 import { groupHasReconcilingRun, readGroup, saveGroup } from "./queries.js";
 import { bookReconcileUsage } from "./usageLedger.js";
 import { insertPendingDecisions } from "./pendingDecisions.js";
+import { landedUndoOf, unchangedUndoOf } from "./landedUndo.js";
 import { flagDecision } from "./flaggedDecisions.js";
 import { ORCHESTRATION_ACTOR } from "./orchestration.js";
 import { reportedDecisionsOf, type ReportedDecisions } from "./reportedDecisions.js";
@@ -26,7 +27,7 @@ import { commitLedgerOnGroupBranch, exportLedgerDir, treeWithLedgerFiles } from 
 import { readDebugMark, type ClosingRecord } from "./debugChecks.js";
 import { writeDebugClosing } from "./debugClosing.js";
 import { reconcileDecision } from "../scheduler/ledgerWiring.js";
-import type { DecisionEvent, NoChangeProof } from "../ledger/schema.js";
+import type { DecisionEvent } from "../ledger/schema.js";
 import { classifyCriteriaChange, criteriaDecision, flagged, type CriteriaChange, type CriteriaChangeKind } from "./criteriaProtection.js";
 import { ORCA_IDENTITY, git } from "../scheduler/gitExec.js";
 import { AgentsRunRefused, TERMINAL_OUTCOMES, cloneDirOf, latestAttemptSha, loopDirOf, runTask } from "../scheduler/ccloopRunner.js";
@@ -128,7 +129,7 @@ export function markLanded(deps: ExecutionDriverDeps, runId: string, landedCommi
  * `debug.closing` in the same write, so a moved-tip retry or a findLanding recovery neither repeats nor loses it.
  */
 function landedWithPending(store: ControlStore, run: DriverRun): void {
-  insertPendingDecisions(store, run.groupId, run.runId, (run.drive!.stagedPending ?? []) as PendingEntry[]);
+  insertPendingDecisions(store, run.groupId, run.runId, (run.drive!.stagedPending ?? []) as PendingEntry[], store.now());
   // Protect-acceptance-criteria spec §4.3: the flag lands with the decision it is on, in the same write.
   const criteria = run.drive!.stagedCriteriaFlag ?? null;
   if (criteria !== null) flagDecision(store, { ...criteria, groupId: run.groupId, runId: run.runId, source: "test-change", by: ORCHESTRATION_ACTOR, at: new Date(store.now()).toISOString(), kind: "criteria", scope: "task" });
@@ -182,8 +183,9 @@ export async function recordEmptyResultDecisions(deps: ExecutionDriverDeps, runI
   // Flow engine spec §6.2: a `dir` flow group makes no ledger-only commit; its decisions are written to `flow_decisions` in
   // the write that records the result, and a replay that finds them there writes none again.
   if (isDirFlowGroup(store, run.groupId)) {
-    const { reported, evidence, at, noChange } = await runLedgerInputs(deps, runId);
-    const { events, pending } = runLedgerEvents({ ledgerRun: runId, reported, codeAuthored: [], at, evidence, ...(noChange === undefined ? {} : { noChange }) });
+    const { reported, evidence, at } = await runLedgerInputs(deps, runId);
+    const undo = unchangedUndoOf(run);
+    const { events, pending } = runLedgerEvents({ ledgerRun: runId, reported, codeAuthored: [], at, evidence, undo });
     write(deps, () => {
       const current = readDriverRun(store, runId);
       if (current.state !== "landed") return;
@@ -206,8 +208,9 @@ export async function recordEmptyResultDecisions(deps: ExecutionDriverDeps, runI
     const result = await commitLedgerOnGroupBranch({
       repo: targetRepo, roots: deps.roots, groupId: run.groupId, worktreeName: `ledger-${runId}`, message: subject, beforeCas: deps.beforeCas,
       write: async (decisionsDir) => {
-        const { reported, evidence, at, noChange } = await runLedgerInputs(deps, runId);
-        const { writtenIds, pending } = await writeRunLedger(decisionsDir, { ledgerRun: runId, reported, codeAuthored: [], at, evidence, ...(noChange === undefined ? {} : { noChange }) });
+        const { reported, evidence, at } = await runLedgerInputs(deps, runId);
+        const undo = unchangedUndoOf(run);
+        const { writtenIds, pending } = await writeRunLedger(decisionsDir, { ledgerRun: runId, reported, codeAuthored: [], at, evidence, undo });
         // Before the swap: a death after it adopts the commit and still has these to insert.
         stagePending(deps, runId, pending);
         return writtenIds.length > 0 ? [name] : [];
@@ -243,14 +246,12 @@ async function findLedgerCommit(repo: string, tip: string, subject: string): Pro
 }
 
 /** Control run decisions: what a run's ledger is written from -- the decisions it reported, its evidence and the time. */
-export async function runLedgerInputs(deps: ExecutionDriverDeps, runId: string): Promise<{ reported: ReportedDecisions; evidence: string[]; at: string; noChange?: NoChangeProof }> {
+export async function runLedgerInputs(deps: ExecutionDriverDeps, runId: string): Promise<{ reported: ReportedDecisions; evidence: string[]; at: string }> {
   const run = readDriverRun(deps.store, runId);
   const reported = reportedDecisionsOf(await savedReport(deps.store, runId));
   // Ledger spec ERRATUM 8 (human ruling 2026-10-18): the attempt sha, never the landing commit.
   const evidence = runEvidence(runId, run.drive!.attemptSha!, await ccloopEvidenceString(deps.ccloopBin));
-  // #138 (2026-11-08): the Git proof C measured for this run, so a no-change decision can carry a verifiable undo.
-  const noChange = run.drive?.noChange ?? undefined;
-  return { reported, evidence, at: (deps.now?.() ?? new Date()).toISOString(), ...(noChange === null || noChange === undefined ? {} : { noChange }) };
+  return { reported, evidence, at: (deps.now?.() ?? new Date()).toISOString() };
 }
 
 /**
@@ -475,9 +476,9 @@ export async function stepD(deps: ExecutionDriverDeps, runId: string, context?: 
     const codeAuthored = criteria === null ? [] : [criteria.decision];
     // Flow engine spec §6.2: a `dir` flow group's decisions are staged for `flow_decisions`; its landing commits no ledger file.
     let flowDecisions: DecisionEvent[] | undefined, pending: PendingEntry[];
-    if (isDirFlowGroup(store, run.groupId)) ({ events: flowDecisions, pending } = runLedgerEvents({ ledgerRun: runId, reported, codeAuthored, at, evidence }));
+    if (isDirFlowGroup(store, run.groupId)) ({ events: flowDecisions, pending } = runLedgerEvents({ ledgerRun: runId, reported, codeAuthored, at, evidence, undo: landedUndoOf(store, run) }));
     else {
-      const ledger = await writeRunLedger(join(landing, ".decisions"), { ledgerRun: runId, reported, codeAuthored, at, evidence });
+      const ledger = await writeRunLedger(join(landing, ".decisions"), { ledgerRun: runId, reported, codeAuthored, at, evidence, undo: landedUndoOf(store, run) });
       pending = ledger.pending;
       if (ledger.writtenIds.length > 0) await git(landing, [...QUIET_GIT, "add", "-f", join(".decisions", `${runId}.jsonl`)]);
     }
@@ -693,7 +694,7 @@ async function produceMultiLedger(
     const { reported, evidence, at } = await runLedgerInputs(deps, run.runId);
     const criteria = await criteriaFlagOf(deps, run, repo, at);
     const { writtenIds, pending } = await writeRunLedger(join(landing, ".decisions"), {
-      ledgerRun: run.runId, reported, codeAuthored: criteria === null ? [] : [criteria.decision], at, evidence,
+      ledgerRun: run.runId, reported, codeAuthored: criteria === null ? [] : [criteria.decision], at, evidence, undo: landedUndoOf(deps.store, run),
     });
     // Before the swap: a death after it still has these for the landing's write (markLanded).
     stagePending(deps, run.runId, pending, null, criteria?.flag ?? null);
@@ -741,7 +742,7 @@ async function produceMultiMerge(
       const { reported, evidence, at } = await runLedgerInputs(deps, runId);
       criteria = await criteriaFlagOf(deps, run, landing, at);
       const ledger = await writeRunLedger(join(landing, ".decisions"), {
-        ledgerRun: runId, reported, codeAuthored: criteria === null ? [] : [criteria.decision], at, evidence,
+        ledgerRun: runId, reported, codeAuthored: criteria === null ? [] : [criteria.decision], at, evidence, undo: landedUndoOf(deps.store, run),
       });
       pending = ledger.pending;
       if (ledger.writtenIds.length > 0) await git(landing, [...QUIET_GIT, "add", "-f", join(".decisions", `${runId}.jsonl`)]);
@@ -1096,14 +1097,16 @@ async function finishReconcile(
       };
     }
     const reconcilerReported = reportedDecisionsOf(readLoopStateRaw(loopDirOf(workdir, record.reconcileRunId)));
+    // The reconciliation lands inside this run's commit, so its decisions are undone with it.
+    const undo = landedUndoOf(store, run);
     let pending: PendingEntry[];
     let flowDecisions: DecisionEvent[] | undefined;
     let closing: Awaited<ReturnType<typeof debugClosingOf>> = null;
     if (isDirFlowGroup(store, run.groupId)) {
       // Dir-requirements spec §10.1: a dir flow group commits no `.decisions/` -- the reconciled tree is what copy-back
       // puts into the folder. Its rows go to `flow_decisions` in the landing's write, like D and E.
-      const own = runLedgerEvents({ ledgerRun: runId, reported, codeAuthored: criteria === null ? [] : [criteria.decision], at, evidence });
-      const reconciler = runLedgerEvents({ ledgerRun: record.reconcileRunId, reported: reconcilerReported, codeAuthored, at, evidence: reconcileEvidence });
+      const own = runLedgerEvents({ ledgerRun: runId, reported, codeAuthored: criteria === null ? [] : [criteria.decision], at, evidence, undo });
+      const reconciler = runLedgerEvents({ ledgerRun: record.reconcileRunId, reported: reconcilerReported, codeAuthored, at, evidence: reconcileEvidence, undo });
       pending = [...own.pending, ...reconciler.pending];
       flowDecisions = flowDecisionsWritten(store, run.groupId, runId) ? [] : [...own.events, ...reconciler.events];
     } else {
@@ -1111,8 +1114,8 @@ async function finishReconcile(
       // the reconciled tree's `.decisions/` through a temporary index (ledgerTree.ts); the refused entries of both are staged.
       ledgerDir = await mkdtemp(join(record.runsDir, "ledger-"));
       await exportLedgerDir(record.copyPath, tree, ledgerDir);
-      const own = await writeRunLedger(ledgerDir, { ledgerRun: runId, reported, codeAuthored: criteria === null ? [] : [criteria.decision], at, evidence });
-      const reconciler = await writeRunLedger(ledgerDir, { ledgerRun: record.reconcileRunId, reported: reconcilerReported, codeAuthored, at, evidence: reconcileEvidence });
+      const own = await writeRunLedger(ledgerDir, { ledgerRun: runId, reported, codeAuthored: criteria === null ? [] : [criteria.decision], at, evidence, undo });
+      const reconciler = await writeRunLedger(ledgerDir, { ledgerRun: record.reconcileRunId, reported: reconcilerReported, codeAuthored, at, evidence: reconcileEvidence, undo });
       // Debug task plan Task 9: a debug run's closing rows join the same tree (its integration target is read in targetRepo).
       closing = await debugClosingOf(deps, run, targetRepo, ledgerDir, record.old);
       const names = [

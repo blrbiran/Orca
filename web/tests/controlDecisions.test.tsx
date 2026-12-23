@@ -59,6 +59,11 @@ describe("pending decisions (control run decisions Task 11)", () => {
     // An item a person already settled no longer asks for one.
     showGroup(groupDecisions([decisionRun({ pending: [pendingItem({ state: "approved" })] })]));
     expect(screen.queryByText("需要人确认")).toBeNull();
+    cleanup();
+    // #785: an entry Orca kept because its form was wrong was never a person's to settle.
+    showRun(decisionRun({ pending: [pendingItem({ state: "allowed", allowed: { by: "orca", via: "landing", at: 1, allowanceId: null } })] }));
+    expect(screen.getByText("只保留在这里（格式有误，未写入台账）")).toBeTruthy();
+    expect(screen.queryByText("需要人确认")).toBeNull();
   });
 
   it("Approve sends the prefilled undo.how, edited", () => {

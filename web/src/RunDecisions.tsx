@@ -55,7 +55,7 @@ function PendingRow(props: { item: PendingItem; groupId: string; revision: numbe
   return (
     <li aria-label={item.pendingId}>
       <MinorTag entry={item} copy="control.decisions" />
-      {open ? <NeedsHumanBadge /> : <span>{t(item.state === "approved" ? "control.decisions.approved" : item.state === "allowed" ? "control.decisions.allowed" : "control.decisions.rejected")}</span>}{" "}
+      {open ? <NeedsHumanBadge /> : <span>{t(item.state === "approved" ? "control.decisions.approved" : item.state === "allowed" ? (item.allowed?.by === "orca" ? "control.decisions.kept" : "control.decisions.allowed") : "control.decisions.rejected")}</span>}{" "}
       {pair(item.question, item.chose)}
       <p className="detail-note">{t("control.decisions.reason", { reason: item.reason })}</p>
       {open && (

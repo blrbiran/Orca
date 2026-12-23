@@ -22,23 +22,23 @@ describe("pending decisions store", () => {
   });
   afterEach(async () => { store.close(); await rm(root, { recursive: true, force: true }); });
 
-  it("keeps the first body when the same ids are inserted again", () => {
-    store.transaction(() => insertPendingDecisions(store, "g", "r1", [entry("r1", 0), entry("r1", 1)]));
-    store.transaction(() => insertPendingDecisions(store, "g", "r1", [entry("r1", 0, "second"), entry("r1", 1, "second")]));
+  it("settles each row as it is inserted (#785), and keeps the first body when the same ids are inserted again", () => {
+    store.transaction(() => insertPendingDecisions(store, "g", "r1", [entry("r1", 0), entry("r1", 1)], 5));
+    store.transaction(() => insertPendingDecisions(store, "g", "r1", [entry("r1", 0, "second"), entry("r1", 1, "second")], 5));
     const rows = listPendingDecisions(store, "g");
     expect(rows).toHaveLength(2);
     expect(rows.map((r) => r.entry.reason)).toEqual(["first", "first"]);
-    expect(rows[0]).toMatchObject({ pendingId: "pending-r1-0", groupId: "g", runId: "r1", state: "pending", approvedId: null, correctionId: null });
+    expect(rows[0]).toMatchObject({ pendingId: "pending-r1-0", groupId: "g", runId: "r1", state: "allowed", approvedId: null, correctionId: null, allowed: { by: "orca", via: "landing", at: 5, commandId: null, allowanceId: null } });
   });
 
   it("orders by run, ledger run, then entry index", () => {
-    store.transaction(() => insertPendingDecisions(store, "g", "r2", [entry("r2", 0)]));
-    store.transaction(() => insertPendingDecisions(store, "g", "r1", [entry("reconcile-r1", 0), entry("r1", 10), entry("r1", 2)]));
+    store.transaction(() => insertPendingDecisions(store, "g", "r2", [entry("r2", 0)], 5));
+    store.transaction(() => insertPendingDecisions(store, "g", "r1", [entry("reconcile-r1", 0), entry("r1", 10), entry("r1", 2)], 5));
     expect(listPendingDecisions(store, "g").map((r) => r.pendingId)).toEqual(["pending-r1-2", "pending-r1-10", "pending-reconcile-r1-0", "pending-r2-0"]);
   });
 
   it("settles to approved or rejected and reads the outcome back", () => {
-    store.transaction(() => insertPendingDecisions(store, "g", "r1", [entry("r1", 0), entry("r1", 1)]));
+    store.transaction(() => insertPendingDecisions(store, "g", "r1", [entry("r1", 0), entry("r1", 1)], 5));
     settlePendingDecision(store, "pending-r1-0", { state: "approved", approvedId: "r1/agent-0" });
     settlePendingDecision(store, "pending-r1-1", { state: "rejected", correctionId: "c-1" });
     expect(readPendingDecision(store, "pending-r1-0")).toMatchObject({ state: "approved", approvedId: "r1/agent-0", correctionId: null });
@@ -52,7 +52,7 @@ describe("pending decisions store", () => {
   });
 
   it("refuses a duplicate (ledger_run, entry_index) under a different id", () => {
-    store.transaction(() => insertPendingDecisions(store, "g", "r1", [entry("r1", 0)]));
+    store.transaction(() => insertPendingDecisions(store, "g", "r1", [entry("r1", 0)], 5));
     expect(() => store.db.prepare("INSERT INTO pending_decisions(id,group_id,run_id,ledger_run,entry_index,state,body) VALUES ('other','g','r1','r1',0,'pending','{}')").run()).toThrow();
   });
 });

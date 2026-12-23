@@ -1,10 +1,11 @@
+import { insertWaitingDecisions } from "./fixtures/waitingDecisions.js";
 import { execFileSync } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { collectDebugInput, debugDiffArgs, debugDiffCommand, debugRunIdOf, DEBUG_INPUT_SCHEMA } from "../../src/control/debugInput.js";
 import { newGroupIntegration } from "../../src/control/integrationScheme.js";
-import { insertPendingDecisions, readPendingDecision } from "../../src/control/pendingDecisions.js";
+import { readPendingDecision } from "../../src/control/pendingDecisions.js";
 import { pendingIdOf, type PendingEntry } from "../../src/control/runLedger.js";
 import { DECISION_NOT_FOUND } from "../../src/corrections/originalDecision.js";
 import type { Correction } from "../../src/corrections/schema.js";
@@ -237,7 +238,7 @@ describe("collectDebugInput (debug task Task 3)", () => {
   it("a pending target carries the pending entry", async () => {
     const w = await world(); try {
       const entry = pendingEntry(RUN, 0);
-      w.store.transaction(() => insertPendingDecisions(w.store, "g", RUN, [entry]));
+      w.store.transaction(() => insertWaitingDecisions(w.store, "g", RUN, [entry]));
       const input = await collectDebugInput(w.deps, correctionOf({ runId: RUN, pendingId: `pending-${RUN}-0` }));
       expect(input.pending).toEqual(entry);
       expect(input.pending).toEqual(readPendingDecision(w.store, `pending-${RUN}-0`)!.entry);

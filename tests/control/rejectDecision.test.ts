@@ -1,3 +1,4 @@
+import { leaveForPerson } from "./fixtures/waitingDecisions.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -34,9 +35,10 @@ const tier0 = (n: number) => ({
 });
 
 async function landedWithPending(options: { remote?: boolean } = {}) {
-  const t = await driverHarness([{ taskId: "a" }], { decisions: () => [tier0(0)] });
+  const t = await driverHarness([{ taskId: "a" }]);
   const runId = await t.claim();
   await t.until(t.driver(), () => LANDED.includes(t.body(runId).state));
+  leaveForPerson(t.h.store, runId, [tier0(0)]);
   if (options.remote !== false) git(t.repo, "remote", "add", "origin", "https://example.invalid/o/r.git");
   const dir = await mkdtemp(join(tmpdir(), "orca-corrections-"));
   /** null leaves the field out, as a panel built without it would. */

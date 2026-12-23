@@ -885,7 +885,7 @@ interface DecisionsBody {
   tasks?: Array<{ taskId: string; runs: Array<{
     runId: string;
     decisions?: Array<{ id: string; question: string; chose: string; importance: string; flag: { state: string } | null }>;
-    pending?: Array<{ pendingId: string; reason: string; question: string | null; chose: string | null; state: string; importance: string }>;
+    pending?: Array<{ pendingId: string; reason: string; question: string | null; chose: string | null; state: string; importance: string; allowed?: { by: string } }>;
     unlanded?: Array<{ entryIndex: number; question: string | null; chose: string | null; importance: string }>;
   }> }>;
 }
@@ -902,7 +902,9 @@ function decisionList(body: unknown): string {
   for (const task of b.tasks ?? []) for (const run of task.runs) {
     for (const d of run.decisions ?? []) lines.push(`landed ${d.id} (${d.importance}): ${said(d.question, d.chose)}${d.flag === null ? "" : ` [${d.flag.state}]`}`);
     for (const p of run.pending ?? []) {
-      lines.push(`pending ${p.pendingId} (${run.runId}, ${p.importance}, ${p.reason}): ${said(p.question, p.chose)}${p.state === "pending" ? "" : ` [${p.state}]`}`);
+      // Landed-undo spec 2026-12-23 R5: an entry a landing could not write to the ledger is kept and waits for nobody.
+      const kept = p.allowed?.by === "orca";
+      lines.push(`${kept ? "kept" : "pending"} ${p.pendingId} (${run.runId}, ${p.importance}, ${p.reason}): ${said(p.question, p.chose)}${p.state === "pending" || kept ? "" : ` [${p.state}]`}`);
       if (p.state === "pending") {
         lines.push(`  approve: orca decision approve ${group} ${p.pendingId} --undo-how '<an executable undo>'`);
         lines.push(`  reject:  orca decision reject ${group} ${p.pendingId} [--because '<why>']`);

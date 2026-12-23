@@ -682,6 +682,7 @@ export const zh: Translation<typeof en> = {
       reason: "被拒原因：{{reason}}",
       approved: "已批准",
       allowed: "已放行",
+      kept: "只保留在这里（格式有误，未写入台账）",
       rejected: "已驳回",
       correct: "纠正",
       correctUnavailable: "只有已登记项目当前检出的工作树里的决定才能纠正。",

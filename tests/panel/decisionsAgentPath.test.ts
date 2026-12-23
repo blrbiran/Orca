@@ -1,3 +1,4 @@
+import { leaveForPerson } from "../control/fixtures/waitingDecisions.js";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -26,7 +27,7 @@ type View = { pendingCount: number; tasks: Array<{ runs: Array<{ runId: string; 
 
 describe("the agent path to pending decisions (control run decisions Task 11, §10.7)", { timeout: 60_000 }, () => {
   it("an agent reads the pending items but is refused approve and reject; an owner's Web posts succeed", async () => {
-    const t = await driverHarness([{ taskId: "a" }], { decisions: () => [tier0(0), tier0(1)] });
+    const t = await driverHarness([{ taskId: "a" }]);
     const correctionsDir = await mkdtemp(join(tmpdir(), "orca-corrections-"));
     const socketDir = await realpath(await mkdtemp(join(tmpdir(), "dap-")));
     let closeWeb = async (): Promise<void> => {};
@@ -34,6 +35,7 @@ describe("the agent path to pending decisions (control run decisions Task 11, §
     try {
       const runId = await t.claim();
       await t.until(t.driver(), () => LANDED.includes(t.body(runId).state));
+      leaveForPerson(t.h.store, runId, [tier0(0), tier0(1)]);
       git(t.repo, "remote", "add", "origin", "https://example.invalid/o/r.git");
       const service = new WebControlService({
         ...t.h.deps, knownRepository: (repoId: string) => repoId === "repo", resolveRepository: () => t.repo,

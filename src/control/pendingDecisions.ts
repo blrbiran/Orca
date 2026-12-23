@@ -14,7 +14,7 @@ export interface PendingDecisionRow {
   allowed: PendingAllowed | null;
 }
 
-export interface PendingAllowed { by: string; via: string; at: number; commandId: string; allowanceId: string | null }
+export interface PendingAllowed { by: string; via: string; at: number; commandId: string | null; allowanceId: string | null }
 
 type Outcome = { state: "approved"; approvedId: string } | { state: "rejected"; correctionId: string };
 type Stored = { id: string; group_id: string; run_id: string; state: "pending" | "approved" | "rejected"; body: string };
@@ -33,11 +33,17 @@ function toRow(row: Stored): PendingDecisionRow {
   };
 }
 
-/** Called inside the caller's transaction. A re-run of the same landing keeps the first body per id. */
-export function insertPendingDecisions(store: ControlStore, groupId: string, runId: string, pending: readonly PendingEntry[]): void {
+/**
+ * The decisions a landing could not write to the ledger. Landed-undo spec 2026-12-23 R5: the work has landed and only the form
+ * of the note about it is wrong, so no person is asked: each row is settled as it is inserted, with its text and reason
+ * kept. Rows still `pending` were inserted before that. Called inside the caller's transaction; a re-run of the same
+ * landing keeps the first body per id.
+ */
+export function insertPendingDecisions(store: ControlStore, groupId: string, runId: string, pending: readonly PendingEntry[], at: number): void {
+  const allowed: PendingAllowed = { by: "orca", via: "landing", at, commandId: null, allowanceId: null };
   const insert = store.db.prepare(
-    "INSERT INTO pending_decisions(id,group_id,run_id,ledger_run,entry_index,state,body) VALUES (?,?,?,?,?,'pending',?) ON CONFLICT(id) DO NOTHING");
-  for (const p of pending) insert.run(p.pendingId, groupId, runId, p.ledgerRun, p.entryIndex, JSON.stringify(pendingEntrySchema.parse(p)));
+    "INSERT INTO pending_decisions(id,group_id,run_id,ledger_run,entry_index,state,body) VALUES (?,?,?,?,?,'approved',?) ON CONFLICT(id) DO NOTHING");
+  for (const p of pending) insert.run(p.pendingId, groupId, runId, p.ledgerRun, p.entryIndex, JSON.stringify({ ...pendingEntrySchema.parse(p), allowed }));
 }
 
 export function listPendingDecisions(store: ControlStore, groupId: string): PendingDecisionRow[] {
