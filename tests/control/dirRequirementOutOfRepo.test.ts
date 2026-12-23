@@ -22,7 +22,7 @@ import { recordLandedTip } from "../../src/control/dirGroup.js";
 import { placeDirGroups } from "../../src/control/dirPlacement.js";
 import { sha256Canonical } from "../../src/control/canonicalJson.js";
 import { normalizeControlPlan } from "../../src/control/planImport.js";
-import { readArchivedPlan, readBudgetProposal, readEstimateRecord } from "../../src/control/queries.js";
+import { readArchivedPlan, readBudgetProposal } from "../../src/control/queries.js";
 // human 2026-12-01 session eea3b4cf: 这次批准改写所有必要的判据 -- tester #548: a single-directory round is sent clarify v5
 // and a new split call instruction v10, so the fake claude queue matches those heads (still: it answers the calls Orca sends).
 // Ruling: human approved rewriting necessary criteria (Orca session 74135111, 2026-12-03)
@@ -50,10 +50,6 @@ const ownRoots: string[] = [];
 
 const README = "# Notes\nOrca D12 folder marker: a note-taking tool.\n";
 const SOURCE = "export const a = 1; // D12 marker\n";
-const estimateFor = (planHash: string) => ({ schema: "budget-estimate-v1", planHash, groupRationale: "one small task",
-  goalReviewReserve: { tokens: 50_000, activeMs: 60_000, attempts: 1, sessions: 1 },
-  tasks: ["exporter", "images"].map((taskId) => ({ taskId, complexity: "S", confidence: "high", work: { tokens: 180_000, activeMs: 200_000, attempts: 1, sessions: 1 },
-    handoff: { tokens: 10_000, activeMs: 30_000, attempts: 0, sessions: 0 }, rationale: "one new file", assumptions: ["the file does not exist yet"] })) });
 const answerAll = (runtime: ControlRuntime, roundNo: number, commandId: string) => {
   const result = readRound(runtime.store, "g", roundNo).result!;
   return runtime.service.answerRequirement(raw(runtime, commandId, "requirement-answer", { roundNo,
@@ -124,17 +120,13 @@ describe.skipIf(!realBinary)("a dir requirement writes only to its redirected ro
         expect(runtime.service.requirementConsensus(raw(runtime, "consensus", "requirement-consensus", { roundNo: 2 }))).toMatchObject({ result: { draftNo: 1 } });
         await until(() => { try { return readDraft(runtime.store, "g", 1).state === "awaiting-review"; } catch { return false; } }, 90_000, "draft 1", 50);
         const planHash = planHashOfDraft(runtime, 1);
-        writeFileSync(w.claudeScriptPath, JSON.stringify({ "single-call-queue": [...queue, { match: "budget-estimate-request-v1", output: estimateFor(planHash) }] }));
+        writeFileSync(w.claudeScriptPath, JSON.stringify({ "single-call-queue": [...queue] }));
         const accepted = await runtime.service.acceptRequirementDraft(raw(runtime, "accept", "requirement-draft-accept", { draftNo: 1, draftHash: readDraft(runtime.store, "g", 1).draftHash! }));
-        // Ruling (session 3cfc2e73 R3): 「这次批准改写所有必要的判据。」 The requirement has no token limit, so its accept queues no
-        // estimate (spec 2026-11-05 §3.3); the estimate this flow runs is the one the person asks for with `orca group estimate`.
-        expect(accepted).toMatchObject({ result: { kind: "requirement-draft-accepted", estimateId: null, estimateState: "none" } });
-        const created = await runtime.service.createEstimate(raw(runtime, "estimate", "estimate", { proposalVersion: readBudgetProposal(runtime.store, "g").proposalVersion,
-          estimatorProfileId: "all", estimatorProfileHash: runtime.router.list()[0]!.profileHash, estimateMode: "soft" }));
-        expect(created).toMatchObject({ result: { kind: "estimate-created", estimateState: "queued" } });
+        // Spec 2026-12-21-retire-estimate-history-forecast-design.md D1 (「这一轮批准改写所有必要的判据」): an accept queues no
+        // estimate, and there is no estimate step to ask for; the flow goes on to the export.
+        expect(accepted).toMatchObject({ result: { kind: "requirement-draft-accepted" } });
         expect(readArchivedPlan(runtime.store, "g").planHash).toBe(planHash);
-        const estimateId = (created as { result: { estimateId: string } }).result.estimateId;
-        await until(() => readEstimateRecord(runtime.store, "g", estimateId).state === "ready" && readRequirementGroup(runtime.store, "g").requirement.export.state === "done", 120_000, "the estimate and the export", 50);
+        await until(() => readRequirementGroup(runtime.store, "g").requirement.export.state === "done", 120_000, "the export", 50);
         expect(readRequirementGroup(runtime.store, "g").requirement.export.state).toBe("done");
         // The pump also runs the placement pass every round; stop it so the two landings below are placed once, by
         // this test (the store stays open).

@@ -18,7 +18,8 @@ export const META_ROWS: CommandDef[] = [
     domain: "gc", action: null,
     summary: "reclaim disk from settled runs in archived groups: <stateDir>.runs/<runId> and <stateDir>.workspaces/<runId>, and with --include-artifacts the stored artifacts only they name; dry run by default",
     positionals: [], flags: [
-      { name: "apply", type: "boolean", summary: "actually delete (default: print what would be removed and how much it would free)" },
+      { name: "apply", type: "boolean", summary: "actually delete (default: print what would be removed and how much it would free). With --orphans, reuse the dry run's --if-plan token" },
+      { name: "if-plan", type: "string", summary: "with --orphans --apply only: require the exact plan shown by a previous preview with the same options and control store" },
       { name: "older-than", type: "integer", summary: "keep runs, and groups whose last run ended, within this many days (default 30; 0 = no age floor)" },
       { name: "keep-last", type: "integer", summary: "keep the newest N runs regardless of age" },
       { name: "include-uncleaned", type: "boolean", summary: "also reclaim runs whose driver never finished its cleanup (marked in the plan; every other guard still holds). Run trees only: it does not touch artifacts" },
@@ -32,7 +33,7 @@ export const META_ROWS: CommandDef[] = [
     ], access: "panel-local",
     mapsTo: { kind: "local", load: async () => (await import("../local/gc.js")).runGc },
     exitCodes: { 0: "the plan ran (dry run, or applied)", 1: "refused here: no control store, or it cannot be read; with --include-artifacts --apply, no panel running (nothing removed)", 2: "--include-artifacts --apply or --orphans --apply: the panel refused (nothing removed)" },
-    examples: ["orca gc", "orca gc --older-than 7 --keep-last 3", "orca gc --apply --group my-group", "orca gc --apply --include-uncleaned --older-than 30", "orca gc --include-artifacts", "orca gc --include-records", "orca gc --include-artifacts --apply", "orca gc --orphans", "orca gc --orphans --apply", "orca gc --json"], format: () => "",
+    examples: ["orca gc", "orca gc --older-than 7 --keep-last 3", "orca gc --apply --group my-group", "orca gc --apply --include-uncleaned --older-than 30", "orca gc --include-artifacts", "orca gc --include-records", "orca gc --include-artifacts --apply", "orca gc --orphans", "orca gc --orphans --apply --if-plan <preview-token>", "orca gc --json"], format: () => "",
   },
   {
     domain: "doctor", action: null, summary: "status's checks plus slower ones (agent CLIs on the service PATH, ~/.orca modes, stale sockets), with one fix line per failure (read-only)",
@@ -88,10 +89,10 @@ export const META_ROWS: CommandDef[] = [
   // P0.4 of the 2026-12-06 refactor plan: a consistent, verified snapshot of the control store, and a restore that
   // refuses to lose newer accepted work. Both read --control-state-dir/ORCA_CONTROL_DIR (Rule 17).
   {
-    domain: "store", action: "backup", summary: "write a consistent, integrity-checked snapshot of the control store (VACUUM INTO; works with the panel running); unnamed, it is an automatic copy under the one retention rule (the newest 3 and the last 2 release switches); --name keeps it until you remove it",
+    domain: "store", action: "backup", summary: "write a consistent, integrity-checked snapshot of the control store (works with the panel running). Orca rotates unnamed snapshots in the state directory, keeping the newest 3 and the last 2 release switches",
     positionals: [], flags: [
-      { name: "output", type: "string", summary: "directory for the snapshot and its manifest (default: the control state dir)" },
-      { name: "name", type: "string", summary: "base name for the files; Orca never removes a named snapshot (default: control-<timestamp>, an automatic copy)" },
+      { name: "output", type: "string", summary: "directory for the snapshot and its manifest (default: the control state dir). Copies in a different directory are kept until you remove them" },
+      { name: "name", type: "string", summary: "keep this snapshot until you remove it. Choose a base name such as before-upgrade. Orca reserves the generated control-<timestamp> names" },
     ], access: "panel-local",
     mapsTo: { kind: "local", load: async () => (await import("../local/store.js")).runStoreBackup },
     exitCodes: { 0: "the snapshot was written and passed an integrity check", 1: "refused (no store, an existing name, a failed integrity check)" },
@@ -159,12 +160,12 @@ export const META_ROWS: CommandDef[] = [
     positionals: [], flags: [{ name: "artifact", type: "string", summary: "a release directory (default: the current one)" }], access: "panel-local",
     mapsTo: { kind: "local", load: async () => (await import("../local/release.js")).runReleaseVerify },
     exitCodes: { 0: "every file matches", 1: "a file is missing or changed, or no artifact was named" },
-    examples: ["orca release verify", "orca release verify --artifact ~/.orca/panel/releases/<name>"], format: () => "",
+    examples: ["orca release verify", "orca release verify --artifact <name>"], format: () => "",
   },
   {
     domain: "release", action: "use", summary: "snapshot the control store, point the deploy slot at a verified artifact (keeps the displaced one as previous), and restart a running panel on it with that release's own panel restart",
     positionals: [], flags: [
-      { name: "artifact", type: "string", required: true, summary: "a release directory, or newest|current|previous (newest: the one packaged last)" },
+      { name: "artifact", type: "string", required: true, summary: "a release name as release list prints it, a directory path, or newest|current|previous (newest: the one packaged last)" },
       { name: "skip-store-snapshot", type: "boolean", summary: "switch without the store snapshot the switch otherwise takes first (a full disk, a store too damaged to copy)" },
       { name: "no-restart", type: "boolean", summary: "switch only; the running panel keeps its release until orca panel restart" },
     ], access: "panel-local",

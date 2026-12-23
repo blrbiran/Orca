@@ -6,12 +6,12 @@ Every `orca store` command. Ids: a full id, a unique prefix, or (projects) a nam
 
 ## `orca store backup [--output <output>] [--name <name>]`
 
-write a consistent, integrity-checked snapshot of the control store (VACUUM INTO; works with the panel running); unnamed, it is an automatic copy under the one retention rule (the newest 3 and the last 2 release switches); --name keeps it until you remove it
+write a consistent, integrity-checked snapshot of the control store (works with the panel running). Orca rotates unnamed snapshots in the state directory, keeping the newest 3 and the last 2 release switches
 
 - What it does: runs locally.
 - Who may: anyone; runs here, needs no panel.
-- `--output <output>`: directory for the snapshot and its manifest (default: the control state dir)
-- `--name <name>`: base name for the files; Orca never removes a named snapshot (default: control-<timestamp>, an automatic copy)
+- `--output <output>`: directory for the snapshot and its manifest (default: the control state dir). Copies in a different directory are kept until you remove them
+- `--name <name>`: keep this snapshot until you remove it. Choose a base name such as before-upgrade. Orca reserves the generated control-<timestamp> names
 - Exit codes: 0 the snapshot was written and passed an integrity check; 1 refused (no store, an existing name, a failed integrity check).
 
 ```

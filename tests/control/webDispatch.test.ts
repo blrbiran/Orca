@@ -138,18 +138,6 @@ describe("durable start and proof recovery", () => {
     } finally { await h.dispose(); }
   });
 
-  it("keeps a start-unknown estimator in a draft group without a coarse blocked transition", async () => {
-    // Spec correction 2026-10-20: claimed before the confirm (a queued estimate is withdrawn once the proposal is confirmed).
-    const h = await webFixture(profileSnapshot()); try {
-      const service = new WebControlService(h.deps);
-      const run = await service.claimEstimate("g", h.estimateId);
-      expect(run).not.toBeNull();
-      expect(await service.confirm(h.command("confirm", await h.confirmPayload()))).toMatchObject({ result: { kind: "confirmed" } });
-      const before = JSON.parse(String(h.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body)).status;
-      expect(before).toBe("ready");
-    } finally { await h.dispose(); }
-  });
-
   it("never allocates a second run for a replayed identical claim identity", async () => {
     const { h } = await startedFixture(); try {
       await scheduleStart({ store: h.store, profileRouter: h.deps.profileRouter }, h.command("start", {}));
@@ -182,7 +170,7 @@ describe("scheduler wake delivery", () => {
       const engine = await deliverSchedulerWakes(h.store, { start: async (wake) => { seen.push(wake); return true; } });
       expect(seen.map((wake) => [wake.kind, wake.groupId, wake.id])).toEqual([["start", "g", scheduled.result.wakeId]]);
       expect(engine.delivered).toEqual([scheduled.result.wakeId]);
-      expect(engine.deferred).toEqual([wakeRow(h.store, "budget-estimate").id]);
+      expect(engine.deferred).toEqual([]);
       expect(wakeRow(h.store, "start").delivered).toBe(1);
     } finally { await h.dispose(); }
   });
@@ -205,7 +193,7 @@ describe("scheduler wake delivery", () => {
     const { h, service } = await startedFixture(); try {
       const scheduled = await service.start(h.command("start", {}));
       if ("error" in scheduled || scheduled.result.kind !== "scheduled") throw new Error("start rejected");
-      const unhandled = await deliverSchedulerWakes(h.store, { "budget-estimate": async () => true });
+      const unhandled = await deliverSchedulerWakes(h.store, { "requirement-call": async () => true });
       expect(unhandled.deferred).toContain(scheduled.result.wakeId);
       h.store.db.prepare("INSERT INTO recovery_blockers(id,group_id,run_id,scope,code,body) VALUES (?,?,NULL,'group','claim-capability-unavailable',?)")
         .run("claim-blocked:g", "g", canonicalBytes({ evidenceIds: [] }).toString("utf8"));
@@ -221,21 +209,11 @@ describe("scheduler wake delivery", () => {
     const { h, service } = await startedFixture(); try {
       const scheduled = await service.start(h.command("start", {}));
       if ("error" in scheduled || scheduled.result.kind !== "scheduled") throw new Error("start rejected");
-      const refused = await deliverSchedulerWakes(h.store, { start: async () => false, "budget-estimate": async () => { throw new Error("adapter unavailable"); } });
+      const refused = await deliverSchedulerWakes(h.store, { start: async () => false, "requirement-call": async () => { throw new Error("adapter unavailable"); } });
       expect(refused.delivered).toEqual([]);
       expect(wakeRow(h.store, "start").delivered).toBe(0);
       const ok = await deliverSchedulerWakes(h.store, { start: async () => true });
       expect(ok.delivered).toEqual([scheduled.result.wakeId]);
-    } finally { await h.dispose(); }
-  });
-
-  it("drains orphan budget-estimate wakes into an estimate run", async () => {
-    const h = await webFixture(); try {
-      const service = new WebControlService(h.deps);
-      const engine = await deliverSchedulerWakes(h.store, createWebWakeHandlers({ ...h.deps, service }));
-      expect(engine.delivered).toContain(wakeRow(h.store, "budget-estimate").id);
-      expect(wakeRow(h.store, "budget-estimate").delivered).toBe(1);
-      expect(h.store.db.prepare("SELECT id FROM runs WHERE group_id='g' AND work_item_id=?").get(h.estimateId)).toBeDefined();
     } finally { await h.dispose(); }
   });
 
@@ -304,8 +282,7 @@ describe("scheduler wake delivery", () => {
   });
 
   // Each executionPending disjunct alone: a claimed run is both an active run and a busy work status, so the
-  // criterion above cannot tell which one guards it. These two hold exactly one fact each. (The fixture's
-  // budget-estimate wake is not a dispatch wake and is not counted.)
+  // criterion above cannot tell which one guards it. These two hold exactly one fact each.
   it("says execution is pending on a busy work status alone, with no active run and no undelivered wake", async () => {
     const { h } = await startedFixture(); try {
       const work = JSON.parse(String(h.store.db.prepare("SELECT body FROM work_items WHERE group_id='g' AND id='a'").get()!.body));

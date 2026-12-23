@@ -7,7 +7,6 @@
  * rather than being painted green, because the ledger has not decided whether an
  * execution is still alive.
  */
-import { ChargeRetry } from "./ChargeRetry.js";
 import type { JSX } from "react";
 import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { actionRow, chipRow, taskGoal } from "./ui/classes.js";
@@ -17,6 +16,7 @@ import { scheduleIdFor, type ControlAction } from "./controlApi.js";
 import { AccountContext, mayHumanOnly } from "./AuthGate.js";
 import { AgentSelectionEditor, selectionsHashFor } from "./AgentSelectionEditor.js";
 import { BudgetEditor } from "./BudgetEditor.js";
+import { GroupForecast } from "./GroupForecast.js";
 import { goalSummary } from "./CardGoal.js";
 import { DependencyGraph } from "./DependencyGraph.js";
 import { EvidenceLink } from "./EvidenceLink.js";
@@ -42,8 +42,8 @@ import { UsagePause } from "./UsagePause.js";
 
 /** Tester follow-up G spec §2.1/§2.5: the tasks that wait on a person -- at their pause line or at the group cap. */
 export const budgetWaiting = (view: { workItems: readonly WorkItemViewV1[] }): WorkItemViewV1[] =>
-  view.workItems.filter(item => item.budgetState !== undefined && (item.budgetState.usagePause !== null || item.budgetState.groupCapStop !== null));
-import { explainEstimateReason } from "./ccloopCodes.js";
+  view.workItems.filter(item => item.budgetState !== undefined && (item.budgetState.usagePause !== null
+    || item.budgetState.groupCapStop !== null || item.budgetState.budgetWaitDetail !== undefined));
 import { archiveOpen, hasFailureOutcome, retryRunOpen, runNumberOf, shownWorkStatus } from "./runFacts.js";
 import { UsageSettlement } from "./UsageSettlement.js";
 import { SkillsGiven } from "./SkillsGiven.js";
@@ -71,8 +71,6 @@ import { NOTE_MAX_BYTES, utf8Bytes, type NoteScope } from "./operatorNote.js";
 import { Select } from "./ui/Select.js";
 
 const short = (hash: string): string => hash.slice(0, 12);
-/** Estimate usable-answer spec, correction of 2026-10-20: a withdrawn estimate's reasonCode prefix (the reason follows). */
-const WITHDRAWN = "estimate-withdrawn:";
 
 /**
  * Debug task plan Task 13: a group a correction opened says so, with its frozen input's missing pieces, why the original
@@ -241,14 +239,6 @@ function retryTaskAction(view: GroupViewV1, run: RunViewV1): ControlAction {
   return { verb: "retry-task", groupId: view.summary.groupId, expectedRevision: view.summary.commandRevision, payload: { taskId: String(run.taskId), runId: run.runId } };
 }
 
-/**
- * Spec 2026-10-27 single-call unknown usage §9 R1: an estimate run whose usage is unknown and whose block reason says so --
- * still blocked, or (code review S1) closed by a stop with its usage still unknown (the server's settlement preview is
- * then present and unsettled). Either is settled by charging its grant.
- */
-const estimateUsageUnknown = (run: RunViewV1): boolean => run.estimateId !== null && /^estimate-usage-unknown(:|$)/.test(run.blockedReason ?? "")
-  && (run.state === "blocked" || (run.state.startsWith("settled-") && run.unknownUsageSettlement !== undefined && run.unknownUsageSettlement.settlement === undefined));
-
 /** A run's retry, as the Runs table offers it; the Problems row and the work item row offer this same one (feedback #56/#57). */
 function RunRetry({ view, run, archived, onCommand, active = true }: { view: GroupViewV1; run: RunViewV1; archived: boolean; onCommand: (action: ControlAction) => void; active?: boolean }): JSX.Element | null {
   const { t } = useTranslation();
@@ -268,12 +258,7 @@ function RunRetry({ view, run, archived, onCommand, active = true }: { view: Gro
     >
       {t("control.group.retryTask", { taskId: String(run.taskId) })}
     </button>
-  ) : null) : estimateUsageUnknown(run) ? (
-    // Spec 2026-10-27 single-call unknown usage §9 R1: an estimate blocked on unknown usage is retried by charging its grant.
-    <ChargeRetry charge={{ tokens: run.remaining.tokens ?? 0, usageLowerBound: run.usageLowerBound ?? null }}
-      onCharge={() => onCommand({ verb: "recovery-retry", groupId, expectedRevision: revision, payload: { scope: "run", runId: run.runId, acknowledge: "charge-remaining-grant" } })}
-      onChargeFloor={() => onCommand({ verb: "recovery-retry", groupId, expectedRevision: revision, payload: { scope: "run", runId: run.runId, acknowledge: "charge-observed-floor" } })} />
-  ) : run.state === "blocked" && run.blockedReason ? (
+  ) : null) : run.state === "blocked" && run.blockedReason ? (
     <button
       type="button"
       onClick={() => onCommand({ verb: "recovery-retry", groupId, expectedRevision: revision, payload: { scope: "run", runId: run.runId } })}
@@ -317,7 +302,7 @@ export interface ControlGroupViewProps {
   onSelectGroup?: (groupId: string) => void;
   /** Issue-fixes spec §6.5: the clock the graph's elapsed and no-progress text is read against; the graph reads it itself when absent. */
   now?: number;
-  /** W5: commands one control sends in order (BudgetEditor's onCommands). */
+  /** Commands one control sends in order (UsageSettlement's settle-and-close). */
   onCommands?: (actions: ControlAction[]) => void;
   /** Agent selection spec §6.8: absent on a page that never reads the installation table (and in older criteria). */
   agents?: AgentsViewV1 | null;
@@ -392,12 +377,6 @@ function FindingFlag(props: {
   );
 }
 
-/** The version of the estimate with this id in the same group; the id itself when the list does not carry it. */
-function estimateVersionOf(view: GroupViewV1, estimateId: string): string {
-  const found = view.estimates.find((candidate) => candidate.estimateId === estimateId);
-  return found === undefined ? estimateId : String(found.estimateVersion);
-}
-
 /**
  * Kanban spec 2026-10-20 §3.1-§3.4: where a confirmed group is on its way to starting on its own. Nothing for a group
  * already started or stopped (the stop banner says that); a start refused again and again is an alert (needs you).
@@ -419,26 +398,18 @@ function OrchestrationLine(props: { orchestration: GroupOrchestrationV1 | undefi
 const figure = (dimension: AmountDimensionV1, n: number | null | undefined): string => n == null ? "—" : dimension === "tokens" ? shortTokens(n) : String(n);
 
 /**
- * Tester round 2 §4.2.3 (H1) and §4.2.5: an estimate over its grant is a warning, one line per over dimension; a blocked
- * group names the first non-estimate run that went over; a token deficit an estimate left names the limit raise.
+ * Tester round 2 §4.2.3 (H1) and §4.2.5: a blocked group names the first run that went over its grant. A retired estimate
+ * run (spec 2026-12-21 D1; an older group's history) was advice only and never blocked a group, so it is not named.
  */
 function GrantBanners({ view }: { view: GroupViewV1 }): JSX.Element {
   const { t } = useTranslation();
   const over = (run: RunViewV1): AmountDimensionV1[] => run.overGrant ?? [];
-  const estimates = view.runs.filter((run) => run.phase === "estimate" && over(run).length > 0);
   const blocker = view.summary.state === "blocked" ? view.runs.find((run) => run.phase !== "estimate" && over(run).length > 0) : undefined;
   // Session 3cfc2e73 D2 (spec 2026-11-05 §3.2): in a group that is not blocked (no token limit), each non-estimate run
   // over its grant is a status line, one per over dimension.
   const overRuns = view.summary.state === "blocked" ? [] : view.runs.filter((run) => run.phase !== "estimate" && over(run).length > 0);
   const line = (run: RunViewV1, dimension: AmountDimensionV1) => ({ runId: run.runId, dimension: enumText("dimension", dimension), used: figure(dimension, run.used[dimension]), grant: figure(dimension, run.grant?.[dimension]) });
-  const deficit = view.ledger.budgetDeficit.tokens;
   return <>
-    {estimates.flatMap((run) => over(run).map((dimension) => (
-      <p key={`${run.runId}:${dimension}`} role="status" data-testid="estimate-over-grant">{t("control.group.estimateOverGrant", line(run, dimension))}</p>
-    )))}
-    {estimates.length > 0 && deficit > 0 && view.ledger.groupLimit.tokens !== null && (
-      <p role="alert" data-testid="estimate-deficit">{t("control.group.estimateDeficit", { deficit: shortTokens(deficit) })}</p>
-    )}
     {overRuns.flatMap((run) => over(run).map((dimension) => (
       <p key={`${run.runId}:${dimension}`} role="status" data-testid="run-over-grant">{t("control.group.runOverGrant", line(run, dimension))}</p>
     )))}
@@ -550,7 +521,9 @@ export function ControlGroupView(props: ControlGroupViewProps): JSX.Element {
   // Issue-fixes spec §6.3: the server refuses every command of an archived group but the unarchive (group-archived).
   const archived = view.summary.archived === true;
   // Tester round 2 §4.2.3: the server refuses every prestart command of a blocked group, so its editors are read-only.
-  const preparationReadOnly = archived || view.summary.state === "blocked";
+  const systemDraft = view.summary.systemDebug !== undefined && view.proposal.state === "editable";
+  const preparationReadOnly = archived || systemDraft || view.summary.state === "blocked";
+  const modelReview = view.summary.systemDebug?.source.kind === "model-review" ? view.summary.systemDebug : null;
   const continuable = continuableRuns(view);
   const retryableCount = view.runs.filter((run) => retryRunOpen(view, run)).length;
   const unresolvedWork = new Set(view.workItems.filter((item) => item.status === "start-unknown").map((item) => `task:${item.taskId}`));
@@ -652,8 +625,7 @@ export function ControlGroupView(props: ControlGroupViewProps): JSX.Element {
       <RunRetry view={view} run={run} archived={archived} onCommand={onCommand} active={active} />
       {/* Stuck-runs spec 2026-11-17 S2: a running attempt may be abandoned by an owner; a request is said where it was made. */}
       <AbandonRun run={run} roles={props.roles} archived={archived} groupId={groupId} revision={revision} onCommand={onCommand} />
-      {/* Re-review m-c: an estimate settled by its charge (RunRetry) does not also show the task settlement's refusal. */}
-      {!estimateUsageUnknown(run) && <UsageSettlement compact active={active} key={JSON.stringify([revision, run.unknownUsageSettlement, props.roles])} run={run} roles={props.roles} archived={archived} groupId={groupId} revision={revision} onCommand={onCommand} onCommands={props.onCommands} />}
+      <UsageSettlement compact active={active} key={JSON.stringify([revision, run.unknownUsageSettlement, props.roles])} run={run} roles={props.roles} archived={archived} groupId={groupId} revision={revision} onCommand={onCommand} onCommands={props.onCommands} />
       {item !== undefined && <SavedResultEntry view={view} item={item} onCommand={onCommand} archived={archived} active={active} />}
     </div>;
   };
@@ -756,7 +728,7 @@ export function ControlGroupView(props: ControlGroupViewProps): JSX.Element {
             </button>
           )}
           {/* Tester #355: a done group closes (the server refuses any other); the archive guards hold for it too. */}
-          {archiveOpen(view) && view.summary.state === "done" && (
+          {archiveOpen(view) && (view.summary.storedState ?? view.summary.state) === "done" && (
             <button type="button" onClick={() => onCommand({ verb: "close-group", groupId, expectedRevision: revision, payload: {} })}>
               {t("control.group.close")}
             </button>
@@ -822,7 +794,8 @@ export function ControlGroupView(props: ControlGroupViewProps): JSX.Element {
         </p>
       ))}
       {/* Checks spec 2026-10-22 §7: a review group's own view shows its review's detail (the card opens this view). */}
-      {view.summary.systemDebug?.source.kind === "model-review" && <ReviewDetail reviewGroupId={groupId} />}
+      {modelReview?.settled?.state === "completed" && <ReviewDetail reviewGroupId={groupId} />}
+      {modelReview?.settled?.detail != null && <p role="status" data-tone="warn">{modelReview.settled.detail}</p>}
       {/* Final review T11 (Rule 12): a failed decisions read is said for the group too, not only inside an open task. */}
       {decisionsFailed !== null && <p data-testid="group-decisions-read-failed">{t("control.decisions.readFailed", { code: decisionsFailed })}</p>}
       {view.summary.claimBlocked && <p role="alert">{t("control.group.claimBlocked")}</p>}
@@ -830,6 +803,8 @@ export function ControlGroupView(props: ControlGroupViewProps): JSX.Element {
       {/* Spec 2026-10-08 §2.2(d), §6.5: the group's refusal is among the alerts at the top, above every action. */}
       {props.refusal ? <RefusalNotice refusal={props.refusal} testId="group-refusal" /> : null}
       <GrantBanners view={view} />
+      {/* Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: once confirmed, the forecast is the group page's (before, the budget editor's). */}
+      {view.proposal.state === "confirmed" && <GroupForecast view={view} testId="group-forecast" />}
       {/* Issue-fixes spec §3.2 (4): one banner for any stop intent -- how it stopped, its state, and the one way out. */}
       {view.stop !== null && (
         <div role="status" data-testid="stop-banner">
@@ -981,11 +956,11 @@ export function ControlGroupView(props: ControlGroupViewProps): JSX.Element {
           agentsFailure={props.agentsFailure}
           retryNotice={props.retryNotice}
           models={props.models} onRefreshModels={props.onRefreshModels}
-          archived={archived} blocked={view.summary.state === "blocked"}
+          archived={archived || systemDraft} blocked={view.summary.state === "blocked"}
           drafts={drafts} onDraft={onDraft} onCommand={onCommand}
         />
       )}
-      <BudgetEditor view={view} config={config} drafts={drafts} onDraft={onDraft} onCommand={onCommand} onCommands={props.onCommands} archived={preparationReadOnly} selectionsHash={selectionsHashFor(view, props.preview)}
+      <BudgetEditor view={view} config={config} drafts={drafts} onDraft={onDraft} onCommand={onCommand} archived={preparationReadOnly} selectionsHash={selectionsHashFor(view, props.preview)}
         suggestedTarget={props.integrationFor?.(view.plan.repoId)?.suggestedTarget ?? null}
         ownAgent={ownAgentOnly(props.preview)} />
 </>,
@@ -1087,15 +1062,18 @@ export function ControlGroupView(props: ControlGroupViewProps): JSX.Element {
                 <SessionCleanupNotice run={run} />
                 <DebugRepro run={run} />
                 <RunOutputBound run={run} />
-                {!estimateUsageUnknown(run) && <UsageSettlement key={JSON.stringify([revision, run.unknownUsageSettlement, props.roles])} run={run} roles={props.roles} archived={archived} groupId={groupId} revision={revision} onCommand={onCommand} onCommands={props.onCommands} />}
+                <UsageSettlement key={JSON.stringify([revision, run.unknownUsageSettlement, props.roles])} run={run} roles={props.roles} archived={archived} groupId={groupId} revision={revision} onCommand={onCommand} onCommands={props.onCommands} />
                 {run.failureCode !== null && <div><code>{run.failureCode}</code></div>}
                 <div>{t("control.group.attempt", { attempt: run.providerAttemptOrdinal, claim: run.claimOrdinal ?? t("common.na") })}{runNumberOf(view, run, orderedRuns.slice(0, index + 1)) > 0 ? t("control.group.taskRun", { n: runNumberOf(view, run, orderedRuns.slice(0, index + 1)) }) : ""}</div>
                 <RunRetry view={view} run={run} archived={archived} onCommand={onCommand} />
                 <AbandonRun run={run} roles={props.roles} archived={archived} groupId={groupId} revision={revision} onCommand={onCommand} />
               </td>
               <td><details><summary>{run.profile.profileId}</summary><code>{run.profile.profileHash}</code></details></td>
-              {/* Spec 2026-11-03 soft-mode approximate usage: a booked floor is said to be one, never shown as a reported figure. */}
-              <td><Tokens n={run.used.tokens} />{run.usageApproximate !== undefined && <span className="badge" data-tone="warn" data-testid="usage-approximate">{run.usageApproximate.floorTokens === null ? t("control.group.usageApproximateNone") : t("control.group.usageApproximate")}</span>}
+              {/* #777: used is ledger booking, not provider-attested spend; unknown, approximate floor and lower bound stay distinct. */}
+              <td>{run.usageUnknown ? <span className="badge" data-tone="warn" data-testid="usage-unknown">{t("control.group.usageUnknownValue")}</span>
+                : <><Tokens n={run.used.tokens} /><span className="badge" data-testid="usage-booked" title={t("control.group.usageBookedHint")}>{t("control.group.usageBooked")}</span></>}
+                {run.usageApproximate !== undefined && <span className="badge" data-tone="warn" data-testid="usage-approximate">{run.usageApproximate.floorTokens === null ? t("control.group.usageApproximateNone") : t("control.group.usageApproximate", { tokens: formatTokens(run.usageApproximate.floorTokens, currentLanguage()) })}</span>}
+                {run.usageLowerBound !== undefined && <div className="detail-note" data-testid="usage-lower-bound">{t("control.group.usageLowerBound", { tokens: formatTokens(run.usageLowerBound, currentLanguage()) })}</div>}
                 {phaseEndNote(run) !== null && <div className="detail-note" data-testid="usage-phase-end">{phaseEndNote(run)}</div>}
                 {liveUsageNote(run) !== null && <div className="detail-note" data-testid="usage-live">{liveUsageNote(run)}</div>}</td>
               <td>{run.remaining.tokens===null ? t(run.tokenRemainingStatus==="unknown"?"control.progress.tokensUnknown":"budget.unlimited") : <Tokens n={run.remaining.tokens} />}</td>
@@ -1135,34 +1113,6 @@ export function ControlGroupView(props: ControlGroupViewProps): JSX.Element {
                 {t("control.group.handoffLine", { requestId: request.requestId, runId: request.runId, state: enumText("requestState", request.state), deadline: request.deadlineAt })}
                 {request.failureCode !== null ? ` · ${request.failureCode}` : ""}
                 {t("control.group.handoffEvidence", { ids: request.evidenceIds.join(", ") || t("common.none") })}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-
-      {view.estimates.length > 0 && (
-        <>
-          <h3>{t("control.group.estimates")}</h3>
-          <ul>
-            {view.estimates.map((estimate) => (
-              <li key={estimate.estimateId}>
-                {t("control.group.estimateLine", {
-                  estimateId: estimate.estimateId,
-                  version: estimate.estimateVersion,
-                  state: enumText("estimateState", estimate.state),
-                  mode: enumText("budgetMode", estimate.mode),
-                  profileId: estimate.profile?.profileId ?? t("budget.noEstimator"),
-                  hash: estimate.profile === null ? "" : short(estimate.profile.profileHash),
-                })}
-                {estimate.reasonCode !== null ? ` · ${estimate.reasonCode}` : ""}
-                {estimate.reasonCode !== null && explainEstimateReason(estimate.reasonCode) !== null ? ` · ${explainEstimateReason(estimate.reasonCode)}` : ""}
-                {estimate.compatibilityReasonCodes?.length ? ` · ${estimate.compatibilityReasonCodes.join(", ")}` : ""}
-                {(estimate.repairs ?? []).length > 0 ? ` · ${t("control.group.estimateRepaired", { codes: (estimate.repairs ?? []).join(", ") })}` : ""}
-                {estimate.origin !== undefined ? ` · ${t("control.group.estimateRetryOf", { version: estimateVersionOf(view, estimate.origin.of) })}` : ""}
-                {estimate.retriedAs !== undefined ? ` · ${t("control.group.estimateRetriedAs", { version: estimateVersionOf(view, estimate.retriedAs) })}` : ""}
-                {estimate.retrySkipped !== undefined ? ` · ${t("control.group.estimateRetrySkipped", { code: estimate.retrySkipped })}` : ""}
-                {estimate.state === "withdrawn" && estimate.reasonCode?.startsWith(WITHDRAWN) ? ` · ${t("control.group.estimateWithdrawn", { reason: enumText("estimateWithdrawnReason", estimate.reasonCode.slice(WITHDRAWN.length)) })}` : ""}
               </li>
             ))}
           </ul>

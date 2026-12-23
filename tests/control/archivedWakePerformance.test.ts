@@ -22,7 +22,6 @@ async function started() {
   const service = new WebControlService(h.deps);
   await service.confirm(h.command("confirm", await h.confirmPayload()));
   await service.start(h.command("start", {}));
-  h.store.db.prepare("DELETE FROM scheduler_wakes WHERE kind='budget-estimate'").run();
   return { h, service };
 }
 function countedHandlers(h: H, service: WebControlService, duringProbe?: () => void) {
@@ -117,7 +116,7 @@ describe("archived wake performance at actual entry points", () => {
       h.store.db.prepare("DELETE FROM scheduler_wakes").run();
       service.archiveGroup(h.command("archive-group", {}));
       wake(h, "archived-first", "start");
-      wake(h, "malformed", "budget-estimate");
+      wake(h, "malformed", "requirement-call");
       h.store.db.prepare("UPDATE scheduler_wakes SET body='{' WHERE id='malformed'").run();
       wake(h, "archived-next", "no-start"); wake(h, "archived-last", "resume");
       const ids = pending(h), target = countedHandlers(h, service), counter = installControlReadCounters(h.store);
@@ -129,23 +128,25 @@ describe("archived wake performance at actual entry points", () => {
     } finally { await h.dispose(); }
   });
 
-  // One actual (non-start) handler await splits this archived group into two segments.
-  it("counts two archive reads across one actual estimate handler await in a mixed pump", async () => {
+  // One actual (non-start) handler await splits this archived group into two segments. Spec 2026-12-21 D1
+  // (「这一轮批准改写所有必要的判据」): the awaited handler was the retired estimate's, which read its group twice itself;
+  // a handler that only awaits leaves the pump's own reads, one per segment.
+  it("counts two archive reads across one actual non-start handler await in a mixed pump", async () => {
     const { h, service } = await started();
     try {
       h.store.db.prepare("DELETE FROM scheduler_wakes").run();
       service.archiveGroup(h.command("archive-group", {}));
       wake(h, "archived-first", "start");
-      wake(h, "estimate", "budget-estimate", "g", { estimateId: h.estimateId });
+      wake(h, "call", "requirement-call");
       wake(h, "archived-next", "no-start"); wake(h, "archived-last", "resume");
       const ids = pending(h), target = countedHandlers(h, service), counter = installControlReadCounters(h.store);
+      let awaited = 0;
+      target.handlers["requirement-call"] = async () => { awaited++; await Promise.resolve(); return false; };
       try {
         expect(await deliverSchedulerWakes(h.store, target.handlers)).toEqual({ delivered: [], deferred: ids });
         const counts = counter.snapshot();
-        expect(target.calls()).toBe(1); expect(target.probes()).toBe(0);
-        // The estimate authority independently reads its group and archive mark (two additional reads).
-        expect(groupGets(counts)).toBe(4); expect(counts.groupParses.get("groups:g")).toBe(4);
-        expect(counts.prepares.filter(p => p.sql === "SELECT body FROM groups WHERE id=?")).toHaveLength(3);
+        expect(awaited).toBe(1); expect(target.probes()).toBe(0);
+        expect(groupGets(counts)).toBe(2); expect(counts.groupParses.get("groups:g")).toBe(2);
       } finally { counter.restore(); }
     } finally { await h.dispose(); }
   });
@@ -185,9 +186,9 @@ describe("archived wake performance at actual entry points", () => {
       // Ruling (2026-11-20, #370, read-side plus clear-wakes): the archive clears queued start-family wakes, so the batch
       // is written after the command to keep the pump's cross-await cache the subject (an older database's rows look so).
       service.archiveGroup(h.command("archive-group", {}));
-      wake(h, "first-archived", "no-start"); wake(h, "update", "budget-estimate"); wake(h, "last-start", "start");
+      wake(h, "first-archived", "no-start"); wake(h, "update", "requirement-call"); wake(h, "last-start", "start");
       const target = countedHandlers(h, service);
-      target.handlers["budget-estimate"] = async () => {
+      target.handlers["requirement-call"] = async () => {
         await Promise.resolve();
         // Ruling (2026-11-18 tester batch D review): #370 -- the unarchive pauses the group; the person's resume in the same
         // pump is what lets its start through, so the pump must see both.
@@ -289,17 +290,15 @@ describe("archived wake performance at actual entry points", () => {
     } finally { await h.dispose(); }
   });
 
-  it("keeps estimate and requirement handlers on their original paths for archived groups", async () => {
+  it("keeps requirement handlers on their original paths for archived groups", async () => {
     const { h, service } = await started();
     try {
       h.store.db.prepare("DELETE FROM scheduler_wakes").run();
-      wake(h, "estimate", "budget-estimate", "g", { estimateId: h.estimateId });
       wake(h, "requirement", "requirement-call"); wake(h, "export", "requirement-export");
       service.archiveGroup(h.command("archive-group", {}));
       const target = countedHandlers(h, service);
-      expect(await deliverSchedulerWakes(h.store, target.handlers)).toEqual({ delivered: [], deferred: ["estimate", "requirement", "export"] });
-      expect(target.calls()).toBe(2); expect(target.probes()).toBe(0);
-      expect(h.store.db.prepare("SELECT state FROM estimates WHERE id=?").get(h.estimateId)!.state).toBe("queued");
+      expect(await deliverSchedulerWakes(h.store, target.handlers)).toEqual({ delivered: [], deferred: ["requirement", "export"] });
+      expect(target.calls()).toBe(1); expect(target.probes()).toBe(0);
     } finally { await h.dispose(); }
   });
 });

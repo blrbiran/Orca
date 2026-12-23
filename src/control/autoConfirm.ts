@@ -18,10 +18,12 @@ import { AWAITING_CONFIRM_CODES } from "./webProtocol.js";
  */
 export type AutoConfirmBlockerCode =
   | "not-draft" | "limited" | "archived" | "stopped" | "stop-intent" | "flow-child" | "system-debug" | "correction-debug"
-  | "proposal-not-editable" | "delivery-scheme" | "estimate-running" | "defaults-missing" | "already-attempted"
+  | "proposal-not-editable" | "delivery-scheme" | "defaults-missing" | "already-attempted"
   | "not-person-created" | "full-suite-unset";
 export type AutoConfirmBlocker = {
-  condition: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 11 | 12;
+  // Condition 7 (`estimate-running`) left with the estimate (spec 2026-12-21-retire-estimate-history-forecast-design.md D1);
+  // the others keep their numbers.
+  condition: 1 | 2 | 3 | 4 | 5 | 6 | 8 | 9 | 11 | 12;
   code: AutoConfirmBlockerCode;
   /** Condition 9 only: the error code of the booked row (e.g. "auto-confirm-selections-unresolved"); absent if it succeeded. */
   booked?: string;
@@ -89,17 +91,16 @@ export function selectionOperatorOf(store: ControlStore, group: Body): string | 
 
 const CHECKS: ReadonlyArray<readonly [AutoConfirmBlocker["condition"], Check]> = [
   [1, (_store, group) => group.status === "draft" && Object.hasOwn(group, "planHash") ? null : { condition: 1, code: "not-draft" }],
-  [2, (_store, group) => (group.limit as { tokens?: unknown } | undefined)?.tokens === null ? null : { condition: 2, code: "limited" }],
   [3, (store, group) => archivedMarkOf(group) !== null ? { condition: 3, code: "archived" }
     : group.stopped === true ? { condition: 3, code: "stopped" }
       : readStopIntent(store, groupIdOf(group)) !== null ? { condition: 3, code: "stop-intent" } : null],
+  // Ownership comes before the allowance: a system draft never enters the person's confirmation queue.
   [4, (_store, group) => Object.hasOwn(group, "flow") ? { condition: 4, code: "flow-child" }
     : readSystemDebugMark(group) !== null ? { condition: 4, code: "system-debug" }
       : typeof group.debug === "object" && group.debug !== null ? { condition: 4, code: "correction-debug" } : null],
+  [2, (_store, group) => (group.limit as { tokens?: unknown } | undefined)?.tokens === null ? null : { condition: 2, code: "limited" }],
   [5, (store, group) => readBudgetProposal(store, groupIdOf(group)).state === "editable" ? null : { condition: 5, code: "proposal-not-editable" }],
   [6, (store, group) => workingTreeDefaultCopy(store, group) !== null || readGroupIntegration(group) === null ? null : { condition: 6, code: "delivery-scheme" }],
-  [7, (store, group) => store.db.prepare("SELECT 1 FROM estimates WHERE group_id=? AND state IN ('running','start-unknown') LIMIT 1").get(groupIdOf(group)) === undefined
-    ? null : { condition: 7, code: "estimate-running" }],
   [8, (_store, _group, defaults) => defaults !== null && defaults.estimatorProfileId !== null && defaults.estimatorProfileHash !== null
     ? null : { condition: 8, code: "defaults-missing" }],
   [9, (store, group) => {
@@ -140,14 +141,13 @@ export function autoConfirmView(store: ControlStore, group: Body, proposalVersio
  * `orca group confirm` needs a person only when the automatic confirm is blocked for a reason a person must act on.
  * Each blocker code, decided by what moves the group next:
  *  - counted -- only a person moves it: `limited` (auto-confirm is for unlimited groups), `delivery-scheme` (an owner
- *    approves a publishing delivery per group), `defaults-missing` (no estimator defaults until a person sets them),
+ *    approves a publishing delivery per group), `defaults-missing` (no default agent profile until a person sets one),
  *    `proposal-not-editable` (the pass never confirms such a proposal), `already-attempted` (Orca's one attempt for this
  *    proposal version was booked, refused; it does not try again), `correction-debug` (a person checks the debug plan's
  *    write set before confirming it, debugPlan.ts), `full-suite-unset` (#551: the requirement names a full suite no
  *    task runs and the project sets none; a person sets it or confirms withoutFullSuite);
- *  - not counted -- something else moves it, or another line already says so: `estimate-running` (resolves itself),
- *    `not-draft` (not waiting for a confirm), `archived` (not live work), `stopped` / `stop-intent` (the status line counts
- *    stopped groups already; a resume, not a confirm, is their next step), `flow-child` (its flow confirms it),
+ *  - not counted -- something else moves it, or another line already says so: `not-draft` (not waiting for a confirm),
+ *    `archived` (not live work), `stopped` / `stop-intent` (the status line counts stopped groups already; a resume, not a confirm, is their next step), `flow-child` (its flow confirms it),
  *    `system-debug` (Orca's own system-debug pass confirms it), `not-person-created` (the agent that created it holds the
  *    confirm; counting it would flash every agent's import-then-confirm).
  */

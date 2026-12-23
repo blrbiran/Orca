@@ -15,7 +15,8 @@ import type {
 import { enumText } from "./i18n.js";
 import { explainBesideCode } from "./ccloopCodes.js";
 
-type Scope = { kind: "group"; slot: AgentSlotV1 } | { kind: "task"; taskId: string };
+// Spec 2026-12-21-retire-estimate-history-forecast-design.md D2: the group page edits the worker and reconcile slots only.
+type Scope = { kind: "group"; slot: Exclude<AgentSlotV1, "estimator"> } | { kind: "task"; taskId: string };
 
 export const agentDraftPrefix = (groupId: string, scope: Scope): string =>
   scope.kind === "group" ? `${groupId}:agent:group:${scope.slot}` : `${groupId}:agent:task:${scope.taskId}`;
@@ -30,9 +31,7 @@ export function selectionsHashFor(view: GroupViewV1, preview: AgentSelectionPrev
 /**
  * The agent a layer inherits when it names none: the effective agent of the layers below it (spec §6.3,
  * `slotLayers`). The worker's group layer and a task's layer sit on the operator default (a task also on the
- * group worker layer); the estimator's group layer on operator → operator-estimator when the operator's estimator
- * role names any field (never then the group worker layer), and otherwise on the group worker layer -- the effective
- * group primary, as `slotLayers` builds it; the reconcile group layer on operator → operator-reconcile → group worker.
+ * group worker layer); the reconcile group layer on operator → operator-reconcile → group worker.
  */
 export function inheritedAgentFor(
   scope: Scope, preferences: OperatorPreferencesV1 | null | undefined, overrides: GroupAgentOverridesV1,
@@ -43,8 +42,6 @@ export function inheritedAgentFor(
   const groupWorker = (below: string | undefined): string | undefined => levelAgent(overrides.worker, planLayers?.group.worker, below);
   if (scope.kind === "task") return groupWorker(operator);
   if (scope.slot === "worker") return operator;
-  if (scope.slot === "estimator") return preferences?.estimator && Object.values(preferences.estimator).some((value) => value !== undefined)
-    ? preferences.estimator.agent ?? operator : groupWorker(operator);
   return groupWorker(preferences?.reconcile?.agent ?? operator);
 }
 
@@ -167,10 +164,9 @@ export function AgentSelectionEditor(props: AgentSelectionEditorProps): JSX.Elem
     });
   };
   const inherited = (scope: Scope): string | undefined => inheritedAgentFor(scope, props.preferences, preview.groupOverrides, preview.planLayers);
-  // Ruling review R7: the plan's values at each level (the estimator has no plan layer, ruling R8).
+  // Ruling review R7: the plan's values at each level.
   const plannedFor = (scope: Scope): PartialSelectionV1 | undefined =>
-    scope.kind === "task" ? preview.planLayers.tasks[scope.taskId] ?? undefined
-      : scope.slot === "estimator" ? undefined : preview.planLayers.group[scope.slot];
+    scope.kind === "task" ? preview.planLayers.tasks[scope.taskId] ?? undefined : preview.planLayers.group[scope.slot];
 
   // Tester round 2 §6.2.4: the task slots that resolved through a layer other than their own (task or task-plan).
   const workerRole = preview.rolePreviews?.worker;
@@ -188,10 +184,11 @@ export function AgentSelectionEditor(props: AgentSelectionEditorProps): JSX.Elem
         <p role="status" key={`catalog-warning-${entry.key}`} data-testid="agent-catalog-warning">{t("agents.catalogWarning", { slot: entry.taskId ?? entry.slot, warning: entry.warning ?? "" })}</p>
       ))}
       {reread}
-      {!archived && (["worker", "estimator", "reconcile"] as const).map((slot) => {
+      {/* Spec 2026-12-21-retire-estimate-history-forecast-design.md D2: no group estimator slot -- it served only the retired estimate. */}
+      {!archived && (["worker", "reconcile"] as const).map((slot) => {
         const scope: Scope = { kind: "group", slot };
         const prefix = agentDraftPrefix(groupId, scope);
-        const roleOutcome = slot === "worker" ? preview.rolePreviews?.worker : slot === "estimator" ? preview.rolePreviews?.estimator : preview.slots.find((entry) => entry.key === "reconcile")?.outcome;
+        const roleOutcome = slot === "worker" ? preview.rolePreviews?.worker : preview.slots.find((entry) => entry.key === "reconcile")?.outcome;
         const inheritance = roleOutcome?.kind === "resolved" ? roleOutcome.frozen : undefined;
         const inheritedAgent = inherited(scope) ?? inheritance?.selection.agent;
         const partial = panelPartialFromFields(agents, prefix, preview.groupOverrides[slot], plannedFor(scope), drafts, inheritedAgent);
@@ -204,10 +201,6 @@ export function AgentSelectionEditor(props: AgentSelectionEditorProps): JSX.Elem
             {/* Tester round 2 §6.2.5: no layer names an agent for the group worker. */}
             {slot === "worker" && workerRole?.kind === "rejected" && workerRole.code === "agent-unselected" && (
               <p role="note" data-testid="agents-no-worker">{t("agents.noWorker")} <a href="#settings/agents">{t("nav.settings")} › {t("settings.category.agents")}</a></p>
-            )}
-            {slot === "estimator" && (
-              // Wave 3 review M-7 / ruling R7: the estimator is not part of the confirm; it is used at the next re-estimate.
-              <small>{t("agents.estimatorNote")}</small>
             )}
           </div>
         );

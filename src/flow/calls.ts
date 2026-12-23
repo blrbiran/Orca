@@ -164,7 +164,7 @@ function insertCallRun(store: ControlStore, request: FlowCallRequest, parentCall
     graphVersion: 1, targetVersion: attempt, commandId: workItemId, slot: parent.call.agentSlot, agentCapabilities: parent.call.agentSlot.capabilities,
     workGrant: grant, profile: parent.call.profile, claimIdentity: `single-call:${request.groupId}:${workItemId}:${attempt}`, derivedContractHash: contractHash,
   });
-  const claimRow = singleCallClaimRowOf("single-call", request.groupId, workItemId, runId);
+  const claimRow = singleCallClaimRowOf(request.groupId, workItemId, runId);
   store.db.prepare("INSERT INTO outbox(id,kind,body,delivered) VALUES (?,?,?,1)").run(claimRow.id, claimRow.kind, canonicalBytes({ groupId: request.groupId, workItemId, runId, envelopeHash }).toString("utf8"));
   // The parent's ledger holds the grant while the call runs, as a clarifying group's does (requirementCalls.ts).
   const group = readGroup(store, request.groupId);

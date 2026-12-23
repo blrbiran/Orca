@@ -304,7 +304,8 @@ describe("agent selection over a real panel (agent selection spec §6.8)", () =>
   });
 
   // Wave 3 M-1: a damaged stored overrides document is the store's fault, and is named as it is on the preview.
-  it("refuses a proposal-set-agent and a re-estimate over a damaged group overrides document as recovery-blocked, not as a malformed request", async () => {
+  // (The re-estimate half left with the estimate step, spec 2026-12-21 D1.)
+  it("refuses a proposal-set-agent over a damaged group overrides document as recovery-blocked, not as a malformed request", async () => {
     const panel = await boot("epoch-agents-damaged");
     expect((await setPreferences(panel, "prefs-d", { defaultAgent: "claude", perAgent: {} })).status).toBe(200);
     await importPlan(panel);
@@ -316,12 +317,6 @@ describe("agent selection over a real panel (agent selection spec §6.8)", () =>
       payload: { baseProposalVersion: current.proposal.proposalVersion, scope: { kind: "group", slot: "worker" }, partial: { agent: "codex" } },
     });
     expect((set.body as { error: { code: string } }).error.code).toBe("recovery-blocked");
-    const config = controlConfigSchema.parse(await json(await get(panel, "/api/control/config")));
-    const estimate = await command(panel, `/api/control/groups/${GROUP}/estimates`, {
-      commandId: "estimate-damaged", expectedRevision: current.summary.commandRevision,
-      payload: { proposalVersion: current.proposal.proposalVersion, estimatorProfileId: "all", estimatorProfileHash: config.profiles[0]!.profileHash, estimateMode: "soft" },
-    });
-    expect((estimate.body as { error: { code: string } }).error.code).toBe("recovery-blocked");
     await panel.close();
   });
 

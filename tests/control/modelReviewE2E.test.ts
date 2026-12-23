@@ -5,9 +5,15 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readCheckState } from "../../src/control/checks/state.js";
 import { criteriaReviewCandidates } from "../../src/control/criteriaReview.js";
+import { awaitingPersonConfirm } from "../../src/control/autoConfirm.js";
+import type { OperatorPreferences, PartialSelection } from "../../src/control/agentSelection.js";
+import { ControlError } from "../../src/control/errors.js";
+import { readGroupSummary } from "../../src/panel/controlViews.js";
+import { readControlOverview } from "../../src/panel/controlOverview.js";
+import { seedPreferences } from "./fixtures/agents.js";
 import { flagDecision, listFlagsInvolving, listFlaggedDecisions, readFlaggedDecision } from "../../src/control/flaggedDecisions.js";
 import { newGroupIntegration } from "../../src/control/integrationScheme.js";
-import { MODEL_REVIEW_ADMIT_MS } from "../../src/control/modelReview/run.js";
+import { MODEL_REVIEW_ADMIT_MS } from "../../src/control/systemDebugMark.js";
 import { autoStartPass, ORCHESTRATION_ACTOR, recordConfirmed } from "../../src/control/orchestration.js";
 import { readArchivedPlan, readBudgetProposal } from "../../src/control/queries.js";
 import { readCanonicalRecord } from "../../src/control/snapshot.js";
@@ -28,17 +34,22 @@ import { driverHarness, git } from "./fixtures/driverHarness.js";
 const DAY = 86_400_000;
 type Snapshot = { attemptsRemaining: number; timeRemainingMs: number; tokenBudgetRemaining: number | null };
 
-async function world(options: { behaviour?: FakeBehaviour; budgetSnapshot?: Snapshot; reviewerExtra?: Record<string, string>; setup?: string[] } = {}) {
+async function world(options: { behaviour?: FakeBehaviour; budgetSnapshot?: Snapshot; reviewerExtra?: Record<string, string>; setup?: string[]; useDistinctAgents?: boolean; reviewProbe?: (selection: PartialSelection) => void } = {}) {
   let now = Date.parse("2026-10-22T00:00:00.000Z");
   let findings: unknown = null;
   const t = await driverHarness([options.setup === undefined ? { taskId: "a" } : { taskId: "a", contextExtra: { setupCommands: options.setup } }], {
     storeNow: () => now,
+    ...(options.useDistinctAgents ? { planAgents: { agent: { agent: "codex", model: "confirmed-worker" }, reconcileAgent: { agent: "claude", model: "confirmed-reconcile" } } } : {}),
     files: (id) => id === "debug" ? { ".orca-review/findings.json": JSON.stringify(findings), ...(options.reviewerExtra ?? {}) } : { [id]: `${id}\n` },
     behaviour: (id) => id === "debug" ? options.behaviour ?? "succeed" : "succeed",
     ...(options.budgetSnapshot ? { budgetSnapshot: (id: string) => id === "debug" ? options.budgetSnapshot : undefined } : {}),
   });
   const { h, repo } = t;
-  const service = new WebControlService({ ...h.deps, now: () => new Date(now), knownRepository: (repoId: string) => repoId === "repo", resolveRepository: () => repo });
+  const newService = () => new WebControlService({ ...h.deps, port: { ...h.deps.port, resolveAgent: async (partial) => {
+    options.reviewProbe?.(partial);
+    return h.deps.port.resolveAgent(partial);
+  } }, now: () => new Date(now), knownRepository: (repoId: string) => repoId === "repo", resolveRepository: () => repo });
+  const service = newService();
   const body = (groupId: string) => JSON.parse(String(h.store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId)!.body)) as Record<string, unknown>;
   /** A group merged into main with `files` changed (what the integration pass records). */
   const land = async (groupId: string, files: Record<string, string>): Promise<string> => {
@@ -75,7 +86,8 @@ async function world(options: { behaviour?: FakeBehaviour; budgetSnapshot?: Snap
     return delivered.runId;
   };
   return {
-    t, h, repo, service, body, land, state, reviews, findingGroups, mark, landThree, driveReview,
+    t, h, repo, service, newService, body, land, state, reviews, findingGroups, mark, landThree, driveReview,
+    reviewAgent: (id: string) => JSON.parse(String(h.store.db.prepare("SELECT body FROM work_items WHERE group_id=? AND id='debug'").get(id)!.body)).agent,
     setFindings: (doc: unknown) => { findings = doc; }, advance: (ms: number) => { now += ms; }, now: () => now,
   };
 }
@@ -186,6 +198,140 @@ describe("the model review run (checks spec §6, criterion 8)", { timeout: 240_0
       // The review itself is never folded or landed: its branch is its own, and nothing is settled again.
       expect(git(w.repo, "rev-parse", "main")).toBe(late);
       expect((await w.service.systemDebugPass()).settled).toEqual([]);
+    } finally { await w.h.dispose(); }
+  });
+
+  it.each<{ preferences: OperatorPreferences; agent: string; model: string; label?: string }>([
+    { preferences: { perAgent: {} }, agent: "claude", model: "confirmed-reconcile" },
+    { preferences: { review: {}, perAgent: {} }, agent: "claude", model: "confirmed-reconcile", label: "empty review" },
+    { preferences: { defaultAgent: "codex", review: { model: "owner-review-with-default" }, perAgent: {} }, agent: "codex", model: "owner-review-with-default" },
+    { preferences: { defaultAgent: "codex", perAgent: { codex: { model: "owner-default" } } }, agent: "codex", model: "owner-default" },
+    { preferences: { defaultAgent: "codex", review: { agent: "claude", model: "owner-review" }, perAgent: {} }, agent: "claude", model: "owner-review" },
+  ])("binds the real confirmer's choice or the confirmed reconcile selection ($model)", async ({ preferences, agent, model }) => {
+    const w = await world({ useDistinctAgents: true }); try {
+      seedPreferences(w.h.store, "human", preferences, 1);
+      const reviewId = await openOne(w);
+      const planHash = readArchivedPlan(w.h.store, reviewId).planHash;
+      // A newer confirmed source has different context policy, and the original operator edits preferences.
+      w.h.importDeferred("new-source");
+      w.advance(1);
+      const payload = { ...(await w.h.confirmPayload()), planHash: readArchivedPlan(w.h.store, "new-source").planHash,
+        contextPolicy: { handoffAtContextTokens: null } };
+      const newer = w.h.rawCommand("confirm-new-source", 1, "confirm", { kind: "group", groupId: "new-source" }, payload);
+      expect(await w.service.confirm({ ...newer, actorId: "new-confirming-person" } as never)).toMatchObject({ result: { kind: "confirmed" } });
+      seedPreferences(w.h.store, "human", { defaultAgent: "claude", review: { model: "later-preference" }, perAgent: {} }, 2);
+      expect((await w.newService().systemDebugPass()).confirmed).toContain(reviewId);
+      expect(w.reviewAgent(reviewId)).toMatchObject({ agent, model });
+      expect(readBudgetProposal(w.h.store, reviewId).contextPolicy).toEqual({ handoffAtContextTokens: 800_000 });
+      expect(readArchivedPlan(w.h.store, reviewId).planHash).toBe(planHash);
+    } finally { await w.h.dispose(); }
+  });
+
+  it("uses a confirmed worker when the inherited reconcile installation is no longer eligible", async () => {
+    const w = await world({ useDistinctAgents: true, reviewProbe: (selection) => {
+      if (selection.model === "confirmed-reconcile") throw new ControlError("agent-installation-missing", "claude");
+    } }); try {
+      seedPreferences(w.h.store, "human", { perAgent: {} }, 1);
+      const reviewId = await openOne(w);
+      await w.service.systemDebugPass();
+      await w.service.systemDebugPass();
+      expect(w.reviewAgent(reviewId)).toMatchObject({ agent: "codex", model: "confirmed-worker" });
+    } finally { await w.h.dispose(); }
+  });
+
+  it("keeps the slot's named refusal for an explicit review model without a fallback or a new trigger", async () => {
+    const w = await world({ useDistinctAgents: true, reviewProbe: (selection) => {
+      if (selection.model === "rejected-review-model") throw new ControlError("agent-selection-invalid", "unsupported-model");
+    } }); try {
+      seedPreferences(w.h.store, "human", { defaultAgent: "codex", review: { agent: "claude", model: "rejected-review-model" }, perAgent: {} }, 1);
+      writeRepositorySettingsBody(w.h.store, "repo", { workspaceMode: "worktree", revision: 1,
+        checks: { modelReview: { trigger: { all: [{ any: [{ kind: "overlapping-files", minGroups: 2 }, { kind: "since-last", ms: 600_000 }] }] } } } });
+      const reviewId = await openOne(w);
+      const watermark = w.state()!.watermark;
+      expect((await w.service.systemDebugPass()).settled).toContain(reviewId);
+      const detail = "confirm-refused:task:debug:agent-selection-invalid:unsupported-model";
+      expect(w.state()).toMatchObject({ watermark, failureStreak: 1, last: { state: "errored", detail } });
+      expect(settledOf(w, reviewId)).toMatchObject({ detail });
+      expect((await w.service.checksPass()).opened).toEqual([]);
+      expect(w.h.store.db.prepare("SELECT id FROM runs WHERE group_id=?").all(reviewId)).toEqual([]);
+      w.advance(600_000);
+      const retried = await w.service.checksPass();
+      expect(retried.opened).toHaveLength(1);
+      expect(retried.opened[0]).not.toBe(reviewId);
+    } finally { await w.h.dispose(); }
+  });
+
+  it("a review cannot acquire a publishing scheme even if one is already stored on its draft", async () => {
+    const w = await world(); try {
+      const reviewId = await openOne(w);
+      const scheme = { delivery: "local" as const, trigger: "task" as const, method: "merge" as const, target: "main" };
+      const revision = Number(w.h.store.db.prepare("SELECT revision FROM groups WHERE id=?").get(reviewId)!.revision);
+      const command = w.h.rawCommand("review-delivery", revision, "set-group-integration", { kind: "group", groupId: reviewId }, { integration: scheme });
+      expect(await w.service.setGroupIntegration(command as never)).toMatchObject({ error: { code: "integration-invalid", message: "integration-invalid:model-review-read-only" } });
+      w.h.store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify({ ...w.body(reviewId), integration: newGroupIntegration(scheme) }), reviewId);
+      expect((await w.service.systemDebugPass()).settled).toContain(reviewId);
+      expect(settledOf(w, reviewId)).toMatchObject({ detail: "confirm-refused:integration-invalid:model-review-read-only" });
+      expect(readBudgetProposal(w.h.store, reviewId).state).toBe("editable");
+    } finally { await w.h.dispose(); }
+  });
+
+  it("refuses a start whose capability probe completes at the admission deadline", async () => {
+    const w = await world(); try {
+      const reviewId = await openOne(w);
+      expect((await w.service.systemDebugPass()).confirmed).toContain(reviewId);
+      w.advance(MODEL_REVIEW_ADMIT_MS - 1);
+      const { profileRouter, ...deps } = w.service.deps;
+      let crossed = false;
+      const starting = new WebControlService({ ...deps, profileRouter: { ...profileRouter, probe: async (...args) => {
+        if (!crossed) { crossed = true; w.advance(1); }
+        return profileRouter.probe(...args);
+      } } });
+      const revision = Number(w.h.store.db.prepare("SELECT revision FROM groups WHERE id=?").get(reviewId)!.revision);
+      const command = w.h.rawCommand("late-review-start", revision, "start", { kind: "group", groupId: reviewId }, {});
+      expect(await starting.start(command as never)).toMatchObject({ error: { code: "group-state-invalid", message: "group-state-invalid:review-admission-expired" } });
+      expect(w.h.store.db.prepare("SELECT id FROM scheduler_wakes WHERE group_id=? AND kind='start'").all(reviewId)).toEqual([]);
+      expect((await w.service.systemDebugPass()).settled).toContain(reviewId);
+      expect(settledOf(w, reviewId)).toMatchObject({ detail: "not-admitted" });
+    } finally { await w.h.dispose(); }
+  });
+
+  it("keeps a transient peer failure pending and confirms the same review after recovery", async () => {
+    let unavailable = true;
+    const w = await world({ useDistinctAgents: true, reviewProbe: () => {
+      if (unavailable) throw new ControlError("control-peer-timeout");
+    } }); try {
+      seedPreferences(w.h.store, "human", { perAgent: {} }, 1);
+      const reviewId = await openOne(w);
+      expect((await w.service.systemDebugPass()).settled).toEqual([]);
+      expect(w.state()).toMatchObject({ failureStreak: 0, last: { state: "running", reviewGroupId: reviewId, detail: "confirm-unavailable:task:debug:control-peer-timeout" } });
+      expect(settledOf(w, reviewId)).toBeNull();
+      unavailable = false;
+      expect((await w.newService().systemDebugPass()).confirmed).toContain(reviewId);
+      expect(w.reviewAgent(reviewId)).toMatchObject({ agent: "claude", model: "confirmed-reconcile" });
+      expect(w.state()?.last?.detail).toBeNull();
+      expect(w.reviews()).toEqual([reviewId]);
+    } finally { await w.h.dispose(); }
+  });
+
+  it("makes a previously settled draft terminal and refuses confirmation through the command authority", async () => {
+    const w = await world(); try {
+      const reviewId = await openOne(w);
+      const payload = { ...(await w.h.confirmPayload()), planHash: readArchivedPlan(w.h.store, reviewId).planHash };
+      const command = (id: string) => w.h.rawCommand(id, Number(w.h.store.db.prepare("SELECT revision FROM groups WHERE id=?").get(reviewId)!.revision), "confirm", { kind: "group", groupId: reviewId }, payload);
+      expect(awaitingPersonConfirm(w.h.store, w.body(reviewId), w.h.deps.defaults())).toBeNull();
+      expect(await w.service.confirm(command("human-confirm-review") as never)).toMatchObject({ error: { code: "group-state-invalid", message: "group-state-invalid:system-debug-owned" } });
+      const { admission: _admission, ...legacyReview } = w.mark(reviewId).review!;
+      const legacy = { ...w.body(reviewId), systemDebug: { ...w.mark(reviewId), review: legacyReview, settled: { state: "errored", at: w.now(), detail: "previous refusal" } } };
+      w.h.store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(JSON.stringify(legacy), reviewId);
+      expect(readGroupSummary(w.h.store, reviewId)).toMatchObject({ state: "done", storedState: "draft", systemDebug: { settled: { detail: "previous refusal" } } });
+      w.h.importDeferred("correction-debug");
+      const debug = { correctionId: "c1", ordinal: 1, inputHash: "1".repeat(64), missing: [], agentFallback: null, undoHow: null, closing: null };
+      w.h.store.db.prepare("UPDATE groups SET body=json_set(body,'$.debug',json(?)) WHERE id='correction-debug'").run(JSON.stringify(debug));
+      const overview = readControlOverview(w.h.store, "epoch", null, undefined, w.h.deps.defaults());
+      expect(overview.steps.filter(({ groupId }) => groupId === reviewId)).toEqual([]);
+      expect(overview.steps).toContainEqual(expect.objectContaining({ groupId: "correction-debug", kind: "confirm-review" }));
+      expect(await w.service.confirm({ ...command("confirm-settled-review"), actorId: ORCHESTRATION_ACTOR } as never)).toMatchObject({ error: { code: "group-closed", message: "group-closed:system-debug-settled" } });
+      expect(readBudgetProposal(w.h.store, reviewId).state).toBe("editable");
     } finally { await w.h.dispose(); }
   });
 

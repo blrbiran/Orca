@@ -52,7 +52,8 @@ export interface ReviewRound {
   testChanges?: ReviewRoundTestChanges;
 }
 export interface ReviewTestChangeAnswer { path: string; verdict: "follows-requirement" | "unexplained"; criteria: string[]; because: string }
-export interface ReviewRoundTestChanges { tip: string; digest: string; answers: ReviewTestChangeAnswer[]; blockers: string[] }
+/** `runId`: the call that classified them, when it is not the round's (a round asked in halves, spec 2026-12-23). */
+export interface ReviewRoundTestChanges { runId?: string; tip: string; digest: string; answers: ReviewTestChangeAnswer[]; blockers: string[] }
 /** Tester #377: a criterion about the full suite, red on the reviewed tip with an exit the group's base gave too. */
 export interface RelativePass { criterionId: string; command: string; tipExits: string[]; baseExits: string[] }
 /**

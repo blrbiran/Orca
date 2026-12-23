@@ -70,7 +70,7 @@ export function claimGroupSingleCallInTransaction(store: ControlStore, input: {
     graphVersion: group.graphVersion, targetVersion: attempt, commandId: workItemId, slot: input.slot, agentCapabilities: input.slot.capabilities,
     workGrant: { ...input.grant }, profile: input.profile, claimIdentity: `single-call:${groupId}:${workItemId}:${attempt}`, derivedContractHash: contractHash,
   });
-  const claimRow = singleCallClaimRowOf("single-call", groupId, workItemId, runId);
+  const claimRow = singleCallClaimRowOf(groupId, workItemId, runId);
   store.db.prepare("INSERT INTO outbox(id,kind,body,delivered) VALUES (?,?,?,1)").run(claimRow.id, claimRow.kind, canonicalBytes({ groupId, workItemId, runId, envelopeHash }).toString("utf8"));
   group.reserved = add(group.reserved, input.grant);
   syncWebBudget(store, group, null);

@@ -755,10 +755,8 @@ export function App(): JSX.Element {
     // Review-exit spec 2026-11-05 §3.4 (D4): a start at the cap is queued; the group view says how many go first.
     const queued = startQueuedEvent(action.groupId, answer.status, answer.body);
     if (queued !== null) dispatchControl(queued);
-    // Loop plans spec §4.2: a loop draft is the person's own data, cleared only once set-task-loop succeeded. W7 ruling: an
-    // estimate's suggestion (the only set-task-loop that carries workProvenance, BudgetEditor.tsx suggestedLoopActions)
-    // leaves an open draft alone; the card then says the plan changed after the draft began.
-    if (answer.status < 400 && action.verb === "set-task-loop" && action.payload.workProvenance === undefined) dispatchControl({ type: "draft", key: loopDraftKey(action.groupId, action.taskId), text: "" });
+    // Loop plans spec §4.2: a loop draft is the person's own data, cleared only once set-task-loop succeeded.
+    if (answer.status < 400 && action.verb === "set-task-loop") dispatchControl({ type: "draft", key: loopDraftKey(action.groupId, action.taskId), text: "" });
     if (answer.status >= 400) {
       const refusal = refusalFromAnswer(answer);
       dispatchControl({ type: "refusal", place, groupId: action.groupId, value: refusal });

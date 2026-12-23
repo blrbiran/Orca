@@ -293,8 +293,8 @@ describe("C7a: a fired group meets R2's pass in the real pump order", () => {
     w.schedule({ entryId, sha256, tokenLimit: null, integration: null });
     const first = await w.pump(at(1, 9));
     expect(first.crashes).toEqual([]);
-    // mutation: planImport treats every import as limited (estimate "preflight") -> one estimate row, red
-    expect(w.h.store.db.prepare("SELECT state FROM estimates WHERE group_id=?").all(fired())).toEqual([]);
+    // Migration 29 (spec 2026-12-21 D3): no estimates table, so no estimate row; no budget-estimate wake either.
+    expect(w.h.store.db.prepare("SELECT id FROM scheduler_wakes WHERE group_id=? AND kind='budget-estimate'").all(fired())).toEqual([]);
     expect(fireAt(w.h, at(1, 9))).toMatchObject({ outcome: "started", reason: null });
   });
 });

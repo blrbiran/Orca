@@ -245,6 +245,33 @@ describe("selection rows (dry run against the real module graph)", () => {
     expect(r.out).toContain("  web web/tests/other.test.tsx <- web/src/look.css (named by web/tests/other.test.tsx)\n");
   });
 
+  it("selects the read-budget test for only gate:perf and retains the whole suite for dependency or unclassified edits", () => {
+    const repo = graphRepo();
+    const manifest = JSON.parse(readFileSync(join(repo, "package.json"), "utf8")) as { scripts: Record<string, string> };
+    const guard = "tests/panel/readBudgets.test.ts";
+    write(repo, guard, T(""));
+    manifest.scripts["gate:perf"] = `vitest run ${guard}`;
+    write(repo, "package.json", JSON.stringify(manifest));
+    commit(repo);
+    // The guard itself is already in the base, so the change to package.json must select it.
+    const base = git(repo, "rev-parse", "HEAD").trim();
+    const row = (path: string) => `root ${path}`;
+    const all = [...ALL_ROOT, row(guard)].sort();
+    write(repo, "package.json", JSON.stringify({ ...manifest, scripts: { ...manifest.scripts, "gate:perf": `vitest run ${guard} --reporter=dot` } }));
+    // Mutation: treat every manifest change as global -> an unrelated root test is selected.
+    expect(dry(repo, ["--base", base]).files).toEqual([row(guard)]);
+    write(repo, "package.json", JSON.stringify({ ...manifest, dependencies: { zod: "4.0.0" } }));
+    // Mutation: treat every manifest change as narrow -> dependencies no longer cover the whole suite.
+    expect(dry(repo, ["--base", base]).files).toEqual(all);
+    write(repo, "package.json", JSON.stringify({ ...manifest, scripts: { ...manifest.scripts, "gate:perf": `vitest run ${guard} --reporter=dot`, pretest: "node hook.js" } }));
+    expect(dry(repo, ["--base", base]).files).toEqual(all);
+    // The index is also a candidate input: a staged dependency edit cannot hide behind a narrow worktree edit.
+    write(repo, "package.json", JSON.stringify({ ...manifest, dependencies: { zod: "4.0.0" } }));
+    git(repo, "add", "package.json");
+    write(repo, "package.json", JSON.stringify({ ...manifest, scripts: { ...manifest.scripts, "gate:perf": `vitest run ${guard} --reporter=dot` } }));
+    expect(dry(repo, ["--base", base]).files).toEqual(all);
+  });
+
   it("a config file selects the whole suite explicitly: root config the root suite, web config the web suite", () => {
     const root = graphRepo();
     write(root, "package.json", JSON.stringify({ name: "orca-like", type: "module", version: "2.0.0", scripts: { typecheck: "node -e 0" } }) + "\n");

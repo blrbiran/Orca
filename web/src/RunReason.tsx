@@ -8,7 +8,7 @@ import type { RunViewV1 } from "./controlTypes.js";
 import { codedNextStep } from "./ccloopCodes.js";
 import { explainRunReason } from "./refusalExplain.js";
 import { hasFailureOutcome, reasonCode, runReasonText } from "./runFacts.js";
-import { rejectsOutputSchema } from "../../src/shared/structuredOutputHint.js";
+import { isMaxOutputTokensFailureCause, rejectsOutputSchema } from "../../src/shared/structuredOutputHint.js";
 import { REPEATED_FAILURE_STOP } from "../../src/shared/repeatedFailureStop.js";
 
 /** Failure-cause spec 2026-10-21 §5: the causes this panel words; any other (a newer ccloop's) reads as `unknown`. */
@@ -38,6 +38,9 @@ const ESCALATING_CAUSES: ReadonlySet<KnownFailureCause> = new Set(["required-che
  */
 export function RunReason(props: { run: RunViewV1; ladderSkipped?: LadderSkipReason }): JSX.Element | null {
   const {t}=useTranslation();const lineage=props.run.recoveryOf?<> · {t("control.savedResult.lineage",{runId:props.run.recoveryOf.sourceRunId,attempt:props.run.recoveryOf.sourceAttempt})}</>:null;
+  const failure = props.run.failureCause ?? null;
+  // #777: any saved failureCause shows on a settled-restartable review run; the exact marker gets its fixed explanation.
+  const maxOutputTokens = isMaxOutputTokensFailureCause(failure);
   if(props.run.savedResultOrdinaryRetry||props.run.outcome==="not-started")return <>{lineage} — {t("control.savedResult.notDispatched")}</>;
   // Tester follow-up F §4: a settled run whose attempt changed nothing carries the driver's empty-result on a run that is
   // neither blocked nor failed, so runReasonText gives nothing; its words (what happened, what can be done) are shown here.
@@ -46,7 +49,7 @@ export function RunReason(props: { run: RunViewV1; ladderSkipped?: LadderSkipRea
   }
   const raw = runReasonText(props.run);
   if (raw === null && props.run.failureCode === null && !hasFailureOutcome(props.run)
-    && !["blocked", "settled-failed", "failed-before-provider"].includes(props.run.state)) return lineage;
+    && !["blocked", "settled-failed", "failed-before-provider"].includes(props.run.state) && failure === null) return lineage;
   const diagnosis = props.run.diagnosis ?? { phase: props.run.phase, step: null, cause: "unknown" as const, attempt: props.run.providerAttemptOrdinal };
   const phase = t(`control.diagnosis.phase.${diagnosis.phase}`);
   const cause = t(`control.diagnosis.cause.${diagnosis.cause}`);
@@ -58,13 +61,15 @@ export function RunReason(props: { run: RunViewV1; ladderSkipped?: LadderSkipRea
   // Tester #235 (follow-up K): ccloop's repeated-failure stop ends `exhausted` while attempts remain; it is not a budget running out.
   const text = raw === null ? null : raw === REPEATED_FAILURE_STOP ? t("control.repeatedFailureStop") : explainRunReason(reasonCode(raw));
   // ccloop's typed cause, when it stated one, with what to do next (en/zh); the raw reason stays beside it.
-  const failure = props.run.failureCause ?? null, causeKey = knownCause(failure?.cause ?? "unknown");
+  const causeKey = knownCause(failure?.cause ?? "unknown");
   // Issue #60: under an unknown (or unstated) cause, a ccloop code the panel has words for names the next step itself.
   const coded = causeKey === "unknown" ? codedNextStep(raw, props.run.failureCode) : null;
   const skipped = props.ladderSkipped !== undefined && ESCALATING_CAUSES.has(causeKey) ? t(`control.ladder.skipped.${props.ladderSkipped}`) : null;
   // Final-review fix wave (I4): a setup failure's detail (ccloop's words for which command failed and how) follows its line.
   const setupDetail = causeKey === "setup-failed" && failure?.detail ? <>{" "}<code>{failure.detail}</code></> : null;
-  const causeLine = failure === null && coded === null ? null : <span>{t("control.failureCause.line", { cause: t(`control.failureCause.label.${causeKey}`), next: coded ?? skipped ?? t(`control.failureCause.next.${causeKey}`) })}{failure !== null && failure.retries > 0 && t("control.failureCause.retries", { retries: failure.retries })}{setupDetail} </span>;
+  const causeLine = maxOutputTokens && failure !== null
+    ? <span data-testid="run-max-output-tokens">{t("control.maxOutputTokens")}{failure.retries > 0 && t("control.failureCause.retries", { retries: failure.retries })} </span>
+    : failure === null && coded === null ? null : <span>{t("control.failureCause.line", { cause: t(`control.failureCause.label.${causeKey}`), next: coded ?? skipped ?? t(`control.failureCause.next.${causeKey}`) })}{failure !== null && failure.retries > 0 && t("control.failureCause.retries", { retries: failure.retries })}{setupDetail} </span>;
   // Quota failover spec 2026-11-03 §3 (session 3cfc2e73, batch FB): the run was not switched and its installation rests --
   // until the vendor's named reset, or the default rest's end.
   const rest = props.run.quotaRest;

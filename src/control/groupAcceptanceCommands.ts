@@ -6,7 +6,7 @@ import { ControlError } from "./errors.js";
 import { acceptanceOf, deliveredAcceptanceOf, deliveredAcceptanceProblem, type DeliveredAcceptance, type GroupAcceptance } from "./groupAcceptanceRecord.js";
 import { commandSuccess } from "./stopIntent.js";
 import type { ControlStore } from "./store.js";
-import { keepTestChangeDisposition, writeTestChangeDisposition } from "./testChangeApproval.js";
+import { closeTestChangeFlags, keepTestChangeDisposition, writeTestChangeDisposition } from "./testChangeApproval.js";
 import type { CommandErrorBodyV1, CommandSuccessV1, RawAuthorityCommandV1 } from "./webProtocol.js";
 
 /**
@@ -69,6 +69,7 @@ export function applyWaiveAcceptance(deps: { store: ControlStore }, command: Wai
       const waived = { ...record, result: "waived" as const, waived: { by, note: command.payload.note, at } };
       saveBody(deps.store, groupId, { ...body, [field]: waived });
       recordActivity(deps.store, { groupId, kind: field === "acceptance" ? "group-acceptance" : "delivered-acceptance", body: { ...waived } });
+      closeTestChangeFlags(deps.store, groupId);
       return commandSuccess(context, { kind: "acceptance-waived", groupId, tip: record.tip });
     },
   }).body;

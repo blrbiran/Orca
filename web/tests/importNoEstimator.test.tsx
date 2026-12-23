@@ -43,7 +43,7 @@ describe("plan import with no estimator configured", () => {
     const onCommand = vi.fn();
     mount(onCommand);
     const form = openImport();
-    expect(within(form).getByText(/without an estimate/i)).toBeTruthy();
+    expect(within(form).getByText(/You can still import a plan/)).toBeTruthy();
     fireEvent.click(within(form).getByRole("button", { name: "Import plan" }));
     expect(onCommand).toHaveBeenCalledTimes(1);
     const action = onCommand.mock.calls[0]![0];
@@ -52,7 +52,7 @@ describe("plan import with no estimator configured", () => {
     expect(Object.keys(action.payload).sort()).toEqual(["groupId", "planId", "repoId"]);
   });
 
-  it("explains in Chinese that import can proceed and estimation stays unavailable", async () => {
+  it("explains in Chinese that import can proceed", async () => {
     await i18n.changeLanguage("zh");
     mount();
     const form = openImport();

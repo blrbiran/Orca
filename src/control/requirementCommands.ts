@@ -1,6 +1,5 @@
 import type { BudgetAmount } from "./tokenPolicy.js";
 import { writeGroupBodyInTransaction } from "./groupWrites.js";
-import { hasTokenPolicy } from "./fundedAllowance.js";
 import { requirementHost } from "./clarifyHost.js";
 import { createHash } from "node:crypto";
 import { readGroupAgentOverrides } from "./agentFreeze.js";
@@ -18,7 +17,7 @@ import { initialLanding, type LandingScheme } from "./multiLandingRecord.js";
 import { blockedOnRequirementAgent, catalogMissText, estimatorCompatibility, estimatorSettings, selectorMissOf } from "./estimatorCompatibility.js";
 import { singleCallOutputBound } from "./estimator.js";
 import {
-  estimatorSlotFor, normalizeControlPlan, writeImportedPlan, type AsyncImportDeps, type ImportDefaults, type ImportDeps, type PreparedEstimatorSlot,
+  estimatorSlotFor, normalizeControlPlan, writeImportedPlan, type ImportDefaults, type ImportDeps, type PreparedEstimatorSlot,
 } from "./planImport.js";
 import type { ExecutionProfileRouter, FrozenProfile } from "./profiles.js";
 import { activeChain, chainRounds, reviseRound } from "./clarifyChain.js";
@@ -95,7 +94,7 @@ function notStopped(store: ControlStore, group: { groupId: string; stopped: bool
 
 /** Spec §11.1 item 1 (DR7, DR13, DR24): the agent is resolved outside the transaction and frozen inside it. */
 export async function applyRequirementOpen(deps: RequirementCommandDeps, command: RequirementOpenCommand): Promise<Result> {
-  // The admission gate is held across the probe's await, as createEstimate holds it (webService.ts).
+  // The admission gate is held across the probe's await, so no command commits between the probe and the transaction.
   const release = deps.admissionGate?.enter();
   try {
     const replay = preflightWebCommand<Result>(deps.store, command);
@@ -257,10 +256,7 @@ export async function applyRequirementSetAgent(deps: RequirementCommandDeps, com
           }
         }
         const group = readRequirementGroup(store, id);
-        // Tester #604: keep the slot being replaced, so the calls that ran on it stay readable as its history.
-        const replaced = canonicalBytes(group.requirement.agentSlot).equals(canonicalBytes(frozen)) ? [] : [group.requirement.agentSlot];
-        const priorAgentSlots = [...(group.requirement.priorAgentSlots ?? []), ...replaced];
-        group.requirement = { ...group.requirement, agentSlot: frozen, ...(priorAgentSlots.length === 0 ? {} : { priorAgentSlots }),
+        group.requirement = { ...group.requirement, agentSlot: frozen,
           maxOutputTokens: singleCallOutputBound(preflight.maxOutputTokens, slot.observation.resolution) };
         group.agentOverrides = overrides;
         saveRequirementGroup(store, group);
@@ -499,11 +495,11 @@ export function applyRequirementDraftFeedback(deps: RequirementCommandDeps, comm
 
 /**
  * N1 spec §9.1: one transaction -- freeze the document, import the stored plan into this group (clarifying -> draft),
- * carry the clarifying spend over, record each work item's traces, and queue the export. The estimator slot is
- * resolved before it, under the admission gate, as requirement-open resolves its own.
+ * carry the clarifying spend over, record each work item's traces, and queue the export. Spec 2026-12-21 D1: no estimate is
+ * prepared, so no estimator slot is probed before it.
  */
 export async function applyRequirementDraftAccept(
-  deps: AsyncImportDeps & { admissionGate?: AdmissionGate; now?: () => Date },
+  deps: ImportDeps & { admissionGate?: AdmissionGate; now?: () => Date },
   command: RequirementDraftAcceptCommand,
 ): Promise<Result> {
   const release = deps.admissionGate?.enter();
@@ -511,16 +507,12 @@ export async function applyRequirementDraftAccept(
     const replay = preflightWebCommand<Result>(deps.store, command);
     if (replay) return replay.body;
     const id = command.target.groupId;
-    let defaults: ImportDefaults, profile: FrozenProfile, slot: PreparedEstimatorSlot;
+    let defaults: ImportDefaults;
     try {
       const configured = deps.defaults();
       if (!configured?.estimatorProfileId || !configured.estimatorProfileHash) throw new ControlError("control-estimator-unconfigured");
       defaults = configured;
-      profile = deps.profileRouter.resolve("budget-estimate", configured.estimatorProfileId, configured.estimatorProfileHash);
-      const draft = readDraft(deps.store, id, command.payload.draftNo);
-      const stored = draft.plan as { targetRepo: string } | null;
-      const planAgent = stored === null ? undefined : schedulerControlPlanSourceOf(stored, stored.targetRepo).agent;
-      slot = await estimatorSlotFor({ store: deps.store, profileRouter: deps.profileRouter }, command.actorId, readGroupAgentOverrides(readRequirementGroup(deps.store, id)), profile, planAgent);
+      deps.profileRouter.resolve("budget-estimate", configured.estimatorProfileId, configured.estimatorProfileHash);
     } catch (error) {
       return applyWebCommand<Result>(deps.store, { rawCommand: command, expand: () => { throw error; }, apply: () => { throw error; } }).body;
     }
@@ -643,14 +635,12 @@ export async function applyRequirementDraftAccept(
         });
         // Multi-directory projects spec §6.4: delivery is the multi landing, so the group gets no integration record.
         const plan = normalizeControlPlan({ ...source, tasks, repoId: group.requirement.repoId, planId });
-        const importDeps: ImportDeps = { ...deps, defaults: () => defaults, estimatorSlot: slot.outcome, estimatorLayerAuthority: slot.layerAuthority,
-          estimatorObservation: (selected) => { if (selected !== profile) throw new ControlError("profile-changed"); return slot.observation; } };
+        const importDeps: ImportDeps = { ...deps, defaults: () => defaults };
         const writes = multi === null ? undefined : Object.fromEntries((draft.output as MultiSplitOutput).tasks.map((task) => [task.taskId,
           orderWrites(task.writes, keys).map((write) => ({ dir: write.dir, targetPaths: [...write.targetPaths], checks: [...write.checks] }))]));
         // Session 3cfc2e73 D3 (spec 2026-11-05 §3.3): the accepted group keeps its requirement's token limit (a group with
-        // no token policy gets a fresh finite one, planImport.ts legacyCarry); with none, no automatic estimate is queued.
-        const unlimited = hasTokenPolicy(deps.store, id) && (group.limit as { tokens: number | null }).tokens === null;
-        const { estimateId, preflight } = writeImportedPlan(importDeps, { groupId: id, repoId: group.requirement.repoId, planId, plan, actorId: command.actorId, commandId: command.commandId, at: now.getTime(),
+        // no token policy gets a fresh finite one, planImport.ts legacyCarry).
+        writeImportedPlan(importDeps, { groupId: id, repoId: group.requirement.repoId, planId, plan, actorId: command.actorId, commandId: command.commandId, at: now.getTime(),
           estimatorProfileId: defaults.estimatorProfileId, estimatorProfileHash: defaults.estimatorProfileHash, estimateMode: defaults.estimateMode,
           ...(multi !== null ? { integration: null } : (draft.output as SplitOutput).historyExpectation === undefined ? {} : {
             integration: { delivery: "local", trigger: "group", method: "merge",
@@ -658,12 +648,11 @@ export async function applyRequirementDraftAccept(
               historyExpectation: (draft.output as SplitOutput).historyExpectation! } as const,
           }) },
           { existingBody: { ...group }, used: group.used, usageUnknown: group.ledger.usageUnknown, traces: Object.fromEntries(draft.output.tasks.map((task) => [task.taskId, task.traces])),
-            ...(writes === undefined ? {} : { writes }) }, { estimate: unlimited ? "deferred" : "preflight" });
+            ...(writes === undefined ? {} : { writes }) });
         // Tester round 2 spec §6.2.1 (ruling H3): the agent the person picked on New requirement (the estimator override)
         // becomes the group's worker default -- an ordinary panel layer, still editable -- unless a worker override exists
-        // or the accepted plan names a group agent (the panel layer would mask it). Seeded after the import, whose
-        // estimator slot was resolved (and is checked) against the layers as they were; requirements opened before this
-        // change get it too.
+        // or the accepted plan names a group agent (the panel layer would mask it). Seeded after the import; requirements
+        // opened before this change get it too.
         const overrides = readGroupAgentOverrides(group);
         if (overrides.estimator !== undefined && overrides.worker === undefined && plan.agent?.agent === undefined) {
           const imported = JSON.parse(String(deps.store.db.prepare("SELECT body FROM groups WHERE id=?").get(id)!.body)) as Record<string, unknown>;
@@ -679,7 +668,7 @@ export async function applyRequirementDraftAccept(
         deps.store.db.prepare("INSERT INTO scheduler_wakes(id,group_id,kind,body,delivered) VALUES (?,?,'requirement-export',?,0) ON CONFLICT(id) DO NOTHING")
           .run(exportWakeId, id, canonicalBytes({ groupId: id }).toString("utf8"));
         deps.beforeCommit?.();
-        return commandSuccess(context, { kind: "requirement-draft-accepted", draftNo: draft.draftNo, estimateId, estimateState: preflight?.state ?? "none", documentSha256, exportWakeId,
+        return commandSuccess(context, { kind: "requirement-draft-accepted", draftNo: draft.draftNo, documentSha256, exportWakeId,
           limitChange: { before: { ...(group.limit as BudgetAmount) }, after: limitAfter }, ...(noStatedOrder ? { noStatedDeliveryOrder: true as const } : {}) });
       },
     }).body;

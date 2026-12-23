@@ -4,13 +4,14 @@
  * runs). Rule 17: the store, the projects file, HOME and the socket are this criterion's temp root, never ~/.orca.
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { openControlStore } from "../../src/control/store.js";
 import { cli } from "./fixtures/fakePanel.js";
+import { parseShell } from "../../src/gate/shell.js";
 
 const DAY = 86_400_000;
 const OLD = Date.now() - 90 * DAY;
@@ -90,6 +91,24 @@ describe("orca gc --orphans (#670)", { timeout: 180_000 }, () => {
     expect(text.stdout).toContain("automatic reclaim: on, 30 days; last pass: never");
   });
 
+  it("a dry run that plans nothing says what would plan it and when the automatic pass may first delete", async () => {
+    const w = await world(true);
+    const db = new DatabaseSync(join(w.state, "control.sqlite"));
+    try {
+      db.prepare("INSERT INTO meta(key,value) VALUES ('orphanReclaimAuto',?)").run(JSON.stringify({ seen: {
+        "g-later": { firstSeenAt: Date.parse("2026-12-25T00:00:00Z"), passes: 1 }, "g-gone": { firstSeenAt: Date.parse("2026-12-20T12:00:00Z"), passes: 1 } } }));
+    } finally { db.close(); }
+    const out = await run(w, ["gc", "--orphans", "--older-than", "3650"]);
+    expect(out.code, out.stderr).toBe(0);
+    expect(out.stdout).toContain("kept by reason: too-recent 1");
+    // mutation: print next only when a group is planned -> red
+    expect(out.stdout).toContain("next: the too-recent groups are newer than --older-than; a smaller --older-than plans them");
+    // mutation: take the first seen entry instead of the soonest -> g-later, red
+    expect(out.stdout).toContain("earliest: group g-gone from 2027-01-19;");
+    // The advice holds: with a smaller age the same store plans the group.
+    expect((await run(w, ["gc", "--orphans", "--older-than", "0"])).stdout).toContain("would delete group g-gone");
+  });
+
   // Mutation (fall back to the CLI's own projects file) -> the dry run plans against ORCA_PROJECTS_FILE, red.
   it("refuses a dry run when no file-mode panel recorded its registry", async () => {
     const w = await world(false);
@@ -102,20 +121,111 @@ describe("orca gc --orphans (#670)", { timeout: 180_000 }, () => {
     const w = await world(true);
     const dispatched = await run(w, ["gc", "--orphans", "--apply", "--json"], { ...w.env, ORCA_DISPATCHED_RUN: "run-x" });
     expect(dispatched.json().body.error.code).toBe("control-dispatched-run-refused");
-    const out = await run(w, ["gc", "--orphans", "--apply", "--json"]);
+    const dry = await run(w, ["gc", "--orphans", "--json"]);
+    const out = await run(w, ["gc", "--orphans", "--apply", "--if-plan", dry.json().body.ifPlan, "--json"]);
     expect(out.code).toBe(1);
     expect(out.json().body.error.code).toBe("panel-not-running");
     expect(w.groups()).toEqual(["g-gone"]);
     expect(existsSync(w.runDir)).toBe(true);
   });
 
+  function changeSelection(w: Awaited<ReturnType<typeof world>>, change: "new-group" | "revision"): void {
+    const db = new DatabaseSync(join(w.state, "control.sqlite"));
+    try {
+      if (change === "revision") db.prepare("UPDATE groups SET revision=2 WHERE id='g-gone'").run();
+      else db.prepare("INSERT INTO groups(id,revision,graph_version,body) SELECT 'g-another',revision,graph_version,body FROM groups WHERE id='g-gone'").run();
+    } finally { db.close(); }
+  }
+
+  it.each(["new-group", "revision"] as const)("refuses a previously printed plan after %s without removing anything", async change => {
+    const w = await world(false);
+    await spawnPanel(w);
+    const dry = await run(w, ["gc", "--orphans", "--json"]);
+    expect(dry.json().body.groups.map((g: { groupId: string }) => g.groupId)).toEqual(["g-gone"]);
+    const token = dry.json().body.ifPlan;
+    expect(token).toMatch(/^orphan-v1-[0-9a-f]{64}$/);
+    changeSelection(w, change);
+    const out = await run(w, ["gc", "--orphans", "--apply", "--if-plan", token, "--json"]);
+    expect(out.json().body.error.code).toBe("orphan-plan-changed");
+    expect(w.groups()).toEqual(change === "new-group" ? ["g-another", "g-gone"] : ["g-gone"]);
+    expect(existsSync(w.runDir)).toBe(true);
+    expect(existsSync(join(w.state, "orphan-reclaim"))).toBe(false);
+  });
+
+  it("does not carry a preview across replaced store bytes, even at the same state path", async () => {
+    const w = await world(true);
+    const dry = await run(w, ["gc", "--orphans", "--json"]);
+    const path = join(w.state, "control.sqlite"), previous = join(w.root, "previous.sqlite");
+    renameSync(path, previous);
+    copyFileSync(previous, path, constants.COPYFILE_EXCL);
+    await spawnPanel(w);
+    const out = await run(w, ["gc", "--orphans", "--apply", "--if-plan", dry.json().body.ifPlan, "--json"]);
+    expect(out.json().body.error.code).toBe("orphan-plan-changed");
+    expect(w.groups()).toEqual(["g-gone"]);
+    expect(existsSync(w.runDir)).toBe(true);
+  });
+
+  it("binds the scope even when the two previews would select the same group", async () => {
+    const w = await world(false);
+    await spawnPanel(w);
+    const dry = await run(w, ["gc", "--orphans", "--group", "g-gone", "--json"]);
+    const out = await run(w, ["gc", "--orphans", "--apply", "--if-plan", dry.json().body.ifPlan, "--json"]);
+    expect(out.json().body.error.code).toBe("orphan-plan-changed");
+    expect(w.groups()).toEqual(["g-gone"]);
+  });
+
+  it("does not recommend apply after truncating the displayed list", async () => {
+    const w = await world(true);
+    const db = new DatabaseSync(join(w.state, "control.sqlite"));
+    try {
+      const add = db.prepare("INSERT INTO groups(id,revision,graph_version,body) SELECT ?,revision,graph_version,body FROM groups WHERE id='g-gone'");
+      for (let i = 0; i < 50; i++) add.run(`g-extra-${i}`);
+    } finally { db.close(); }
+    const dry = await run(w, ["gc", "--orphans"]);
+    expect(dry.code, dry.stderr).toBe(0);
+    expect(dry.stdout).toContain("and 1 more");
+    expect(dry.stdout).not.toContain("--apply");
+    expect(dry.stdout).toContain("--json");
+  });
+
+  it("refuses a bare apply instead of silently choosing new groups", async () => {
+    const w = await world(false);
+    await spawnPanel(w);
+    const out = await run(w, ["gc", "--orphans", "--apply", "--json"]);
+    expect(out.json().body.error?.code).toBe("orphan-plan-required");
+    expect(w.groups()).toEqual(["g-gone"]);
+    expect(existsSync(w.runDir)).toBe(true);
+  });
+
+  it("carries the scoped preview to the panel and keeps the other eligible group", async () => {
+    const w = await world(false);
+    changeSelection(w, "new-group");
+    await spawnPanel(w);
+    const flags = ["--group", "g-gone", "--older-than", "20", "--include-uncleaned"];
+    const dry = await run(w, ["gc", "--orphans", ...flags]);
+    const next = dry.stdout.split("\n").find(line => line.trimStart().startsWith("next:"));
+    const parsed = parseShell(next?.trimStart().slice("next:".length).trim() ?? "");
+    expect(parsed.problem).toBeNull();
+    expect(parsed.commands).toHaveLength(1);
+    const [program, ...argv] = parsed.commands[0]!.words.map(word => word.text);
+    expect(program).toBe("orca");
+    expect(argv).toEqual(["gc", "--orphans", "--control-state-dir", w.state, "--older-than", "20", "--group", "g-gone",
+      "--include-uncleaned", "--apply", "--if-plan", expect.stringMatching(/^orphan-v1-[0-9a-f]{64}$/)]);
+    argv.splice(2, 2); // The CLI fixture adds the same --control-state-dir at the end.
+    const out = await run(w, [...argv, "--json"]);
+    expect(out.json().body.groups.map((g: { groupId: string }) => g.groupId)).toEqual(["g-gone"]);
+    expect(w.groups()).toEqual(["g-another"]);
+    expect(existsSync(w.runDir)).toBe(false);
+  });
+
   // Mutations: delete in the CLI (no panel needed) / skip the export -> red on their own lines.
-  it("--apply through a running file-mode panel deletes the group, its run tree, and exports the rows; a second apply is empty", async () => {
+  it("applies the preview through the panel, exports it, and will not replay the consumed plan", async () => {
     const w = await world(false);
     await spawnPanel(w); // R3.1: the panel's boot records its projects file
     const dry = await run(w, ["gc", "--orphans", "--json"]);
     expect(dry.code, dry.stderr + dry.stdout).toBe(0);
-    const out = await run(w, ["gc", "--orphans", "--apply", "--json"]);
+    const apply = ["gc", "--orphans", "--apply", "--if-plan", dry.json().body.ifPlan ?? "missing", "--json"];
+    const out = await run(w, apply);
     expect(out.code, out.stderr + out.stdout).toBe(0);
     const body = out.json().body;
     expect(body.dryRun).toBe(false);
@@ -123,7 +233,9 @@ describe("orca gc --orphans (#670)", { timeout: 180_000 }, () => {
     expect(w.groups()).toEqual([]);
     expect(existsSync(w.runDir)).toBe(false);
     expect(readdirSync(join(w.state, "orphan-reclaim")).filter((name) => name.endsWith(".sqlite"))).toHaveLength(1);
-    const again = await run(w, ["gc", "--orphans", "--apply", "--json"]);
-    expect(again.json().body.groups).toEqual([]);
+    const again = await run(w, apply);
+    expect(again.json().body.error.code).toBe("orphan-plan-changed");
+    const empty = await run(w, ["gc", "--orphans", "--json"]);
+    expect(empty.json().body.groups).toEqual([]);
   });
 });

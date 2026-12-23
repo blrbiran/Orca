@@ -1,5 +1,5 @@
 import { recordActivity } from "./activity.js";
-import { expectationModelApplies, groupCostReference, groupTaskExpectations, hardCapOf } from "./expectationModel.js";
+import { taskExpectationsApply, groupCostReference, groupTaskExpectations, hardCapOf } from "./expectationModel.js";
 import { groupCostRuns } from "./runUsageView.js";
 import { taskCosts } from "../shared/taskCost.js";
 import { readWork, saveWork, type GroupRecord } from "./queries.js";
@@ -16,14 +16,14 @@ import type { ControlStore } from "./store.js";
  * Call inside recordUsage's transaction, with the run being booked already saved.
  */
 export function noteOverExpectation(store: ControlStore, group: GroupRecord, current: { runId: string; workItemId: string; taskId: string | null; phase?: string }, at: number): boolean {
-  if (current.taskId === null || !expectationModelApplies(group)) return false;
+  if (current.taskId === null || !taskExpectationsApply(group)) return false;
   if (current.phase !== undefined && current.phase !== "work") return false;
   const work = readWork(store, group.groupId, current.workItemId) as unknown as Record<string, unknown> & { kind: string; taskId: string | null };
   if (work.kind !== "task" || work.overExpectation !== undefined || hardCapOf(work) !== null) return false;
   const reference = groupCostReference(store, group.groupId);
   const cost = taskCosts(groupCostRuns(store, group.groupId), at, reference).find((entry) => entry.taskId === current.taskId);
   if (cost === undefined || cost.tokens === null) return false;
-  const expectation = groupTaskExpectations(store, group.groupId, [work], reference).get(work) ?? null;
+  const expectation = groupTaskExpectations(store, group.groupId, [work], { reference, legacyDefault: false }).get(work) ?? null;
   // Past the expectation the task's views show (review S3: never "over" while its expected line reads under), and, unless
   // a person set that amount, also a token outlier -- so an ordinary spread past a small median is not marked.
   if (expectation === null || cost.tokens <= expectation.tokens) return false;

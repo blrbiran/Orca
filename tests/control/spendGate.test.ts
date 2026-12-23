@@ -60,11 +60,11 @@ describe("the claim gate (spec §6.3.1, D9)", () => {
       // The pump's start handler answers "not delivered" for it, so the wake stays pending (D9).
       await deliverSchedulerWakes(h.store, createWebWakeHandlers({ ...deps, service }));
       expect(startWake()).toBe(0);
-      // (The pump also claims the import's queued estimate, which fits; no task run is made.)
+      // No task run is made.
       expect(Number(h.store.db.prepare("SELECT count(*) AS n FROM runs WHERE group_id='g' AND work_item_id IN ('a','b')").get()!.n)).toBe(0);
       // Not a recovery blocker: the group stays dispatchable and nothing has to be retried by hand.
       expect(h.store.db.prepare("SELECT count(*) AS n FROM recovery_blockers WHERE group_id='g'").get()!.n).toBe(0);
-      // The estimate run the pump claimed holds its grant (D4), so the cap is raised to leave exactly G beside it.
+      // The cap is raised to leave exactly G beside what claimed runs hold (D4; none here).
       h.store.db.prepare("UPDATE spend_caps SET tokens=? WHERE scope='all' AND period='total'").run(G + committedTokens(h.store, "all", null));
       expect((await deliverScheduledStart(deps, "g")).kind).toBe("claimed");
       expect(startWake()).toBe(1);
@@ -111,23 +111,6 @@ describe("the claim gate (spec §6.3.1, D9)", () => {
       expect(JSON.parse(String(blockRow(h.store, "g")!.body))).toMatchObject({ capTokens: Ga + Gb - 1, grantTokens: Gb });
       h.store.db.prepare("UPDATE spend_caps SET tokens=? WHERE scope='all' AND period='total'").run(Ga + Gb);
       expect((await deliverScheduledStart(deps, "g")).kind).toBe("claimed");
-    } finally { await h.dispose(); }
-  });
-
-  it("an estimate waits under a cap", async () => {
-    const h = await webFixture(profileSnapshot(), [{ taskId: "a" }, { taskId: "b" }]); try {
-      const service = new WebControlService(h.deps);
-      const state = () => String(h.store.db.prepare("SELECT state FROM estimates WHERE group_id='g' AND id=?").get(h.estimateId)!.state);
-      expect(state()).toBe("queued");
-      setCap(h.store, "total", 1);
-      expect(await service.claimEstimate("g", h.estimateId)).toBe(null);
-      expect(state()).toBe("queued");
-      expect(runCount(h.store, "g")).toBe(0);
-      expect(JSON.parse(String(blockRow(h.store, "g")!.body))).toMatchObject({ code: "spend-cap-reached", scope: "all", period: "total", capTokens: 1 });
-      h.store.db.prepare("DELETE FROM spend_caps").run();
-      expect(await service.claimEstimate("g", h.estimateId)).not.toBe(null);
-      expect(state()).toBe("running");
-      expect(blockRow(h.store, "g")).toBe(undefined);
     } finally { await h.dispose(); }
   });
 
@@ -203,36 +186,6 @@ describe("the claim gate under a repository's cap, and the block's lifetime (Tas
     } finally { await h.dispose(); }
   });
 
-  it("a capped estimate is not probed either", async () => {
-    const h = await webFixture(profileSnapshot(), [{ taskId: "a" }]); try {
-      const service = new WebControlService(h.deps);
-      setCap(h.store, "total", 1);
-      const asked = h.asked.length;
-      expect(await service.claimEstimate("g", h.estimateId)).toBe(null);
-      expect(h.asked.length).toBe(asked);
-      expect(blockRow(h.store, "g")).not.toBe(undefined);
-      h.store.db.prepare("DELETE FROM spend_caps").run();
-      expect(await service.claimEstimate("g", h.estimateId)).not.toBe(null);
-      expect(h.asked.length).toBeGreaterThan(asked);
-    } finally { await h.dispose(); }
-  });
-
-  it("an estimate that leaves the queue while its probe is in flight leaves no block behind", async () => {
-    const h = await webFixture(profileSnapshot(), [{ taskId: "a" }]); try {
-      setCap(h.store, "total", 1);
-      expect(await new WebControlService(h.deps).claimEstimate("g", h.estimateId)).toBe(null);
-      expect(blockRow(h.store, "g")).not.toBe(undefined);
-      h.store.db.prepare("DELETE FROM spend_caps").run();
-      const router = h.deps.profileRouter;
-      const interrupting = { list: router.list.bind(router), resolve: router.resolve.bind(router), probe: async (...args: Parameters<typeof router.probe>) => {
-        h.store.db.prepare("UPDATE estimates SET state='interrupted', body=json_set(body,'$.state','interrupted') WHERE group_id='g' AND id=?").run(h.estimateId);
-        return router.probe(...args);
-      } };
-      expect(await new WebControlService({ ...h.deps, profileRouter: interrupting }).claimEstimate("g", h.estimateId)).toBe(null);
-      expect(blockRow(h.store, "g")).toBe(undefined);
-    } finally { await h.dispose(); }
-  });
-
   it("stopping the group clears its block", async () => {
     const { h, service, deps } = await started(); try {
       setCap(h.store, "total", 1);
@@ -240,21 +193,6 @@ describe("the claim gate under a repository's cap, and the block's lifetime (Tas
       expect(await service.pauseDispatch(h.command("pause-dispatch", {}))).toMatchObject({ result: { kind: "paused" } });
       expect(blockRow(h.store, "g")).toBe(undefined);
       expect(readControlGroup(h.store, "epoch", "g").spendCapBlock).toBe(null);
-    } finally { await h.dispose(); }
-  });
-
-  it("an estimate that left the queue another way no longer waits; an idle start delivery leaves an estimate's block alone", async () => {
-    const h = await webFixture(profileSnapshot(), [{ taskId: "a" }]); try {
-      const service = new WebControlService(h.deps);
-      setCap(h.store, "total", 1);
-      expect(await service.claimEstimate("g", h.estimateId)).toBe(null);
-      // A grant-0 start pass is about the start claim only.
-      expect(h.store.transaction(() => gateClaim(h.store, "g", 0, T0, "start"))).toBe(true);
-      expect(JSON.parse(String(blockRow(h.store, "g")!.body))).toMatchObject({ claim: "estimate" });
-      expect(readControlGroup(h.store, "epoch", "g").spendCapBlock).toEqual({ code: "spend-cap-reached", scope: "all", period: "total", capTokens: 1, grantTokens: expect.any(Number) });
-      h.store.db.prepare("UPDATE estimates SET state='interrupted', body=json_set(body,'$.state','interrupted') WHERE group_id='g' AND id=?").run(h.estimateId);
-      expect(await service.claimEstimate("g", h.estimateId)).toBe(null);
-      expect(blockRow(h.store, "g")).toBe(undefined);
     } finally { await h.dispose(); }
   });
 });

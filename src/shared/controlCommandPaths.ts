@@ -30,7 +30,6 @@ export const CONTROL_COMMAND_PATHS = {
   "correction-debug-open": "/api/control/corrections/:correctionId/debug-group",
   "correction-record": "/api/control/corrections",
   "correction-withdraw": "/api/control/corrections/:correctionId/withdraw",
-  "estimate": "/api/control/groups/:groupId/estimates",
   "flow-answer": "/api/control/flows/answer",
   "flow-effect": "/api/control/flows/effect",
   "flow-message": "/api/control/flows/messages",

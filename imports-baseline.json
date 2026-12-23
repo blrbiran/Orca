@@ -1,6 +1,6 @@
 {
   "cycles": 18,
-  "filesInCycles": 84,
+  "filesInCycles": 83,
   "largest": 17,
   "edges": [
     "src/agents/command.ts -> src/control/ccloopPort.ts",
@@ -37,11 +37,9 @@
     "src/control/debugGroup.ts -> src/control/correctionState.ts",
     "src/control/dependencyReady.ts -> src/control/budget.ts",
     "src/control/executionPort.ts -> src/control/ccloopPort.ts",
-    "src/control/expectationModel.ts -> src/control/queries.ts",
     "src/control/fundedAllowance.ts -> src/control/budget.ts",
     "src/control/fundedAllowance.ts -> src/control/commands.ts",
     "src/control/fundedAllowance.ts -> src/control/dependencyReady.ts",
-    "src/control/fundedAllowance.ts -> src/control/expectationModel.ts",
     "src/control/fundedAllowance.ts -> src/control/handoff.ts",
     "src/control/fundedAllowance.ts -> src/control/liveCeiling.ts",
     "src/control/fundedAllowance.ts -> src/control/queries.ts",
@@ -53,8 +51,8 @@
     "src/control/integrationPass.ts -> src/control/integrationResolve.ts",
     "src/control/integrationResolve.ts -> src/control/integrationPass.ts",
     "src/control/liveCeiling.ts -> src/control/budget.ts",
-    "src/control/liveCeiling.ts -> src/control/expectationModel.ts",
     "src/control/liveCeiling.ts -> src/control/queries.ts",
+    "src/control/migrations.ts -> src/control/budgetBalance.ts",
     "src/control/migrations.ts -> src/control/overGrantBlock.ts",
     "src/control/migrations.ts -> src/control/proposalReopen.ts",
     "src/control/noChangeJudge.ts -> src/control/groupSingleCall.ts",
@@ -155,7 +153,7 @@
     "src/service/command.ts -> src/commands/status.ts"
   ],
   "webTypeGraph": {
-    "srcFiles": 69
+    "srcFiles": 68
   },
   "boundaries": [
     "control-imports-panel src/control/webProtocol.ts -> src/panel/operations.ts"

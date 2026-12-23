@@ -33,7 +33,6 @@ describe("a clarifying group under every command that needs a plan (N1 spec §4.
   it.each([
     ["proposal-edit", (s: WebControlService, c: never) => s.editProposal(c), { baseProposalVersion: 1, operations: [] }, undefined],
     ["proposal-set-agent", (s: WebControlService, c: never) => s.proposalSetAgent(c), { baseProposalVersion: 1, scope: { kind: "group", slot: "worker" }, partial: null }, undefined],
-    ["estimate", (s: WebControlService, c: never) => s.createEstimate(c), { proposalVersion: 1, estimatorProfileId: "all", estimatorProfileHash: "b".repeat(64), estimateMode: "soft" }, undefined],
     ["confirm", (s: WebControlService, c: never) => s.confirm(c), { planHash: "a".repeat(64), proposalVersion: 1, budgetMode: "soft", profileIds: { estimator: "all", worker: "all", handoff: "all", goalReview: "all" }, profileHashes: { estimator: "b".repeat(64), worker: "b".repeat(64), handoff: "b".repeat(64), goalReview: "b".repeat(64) }, contextPolicy: { handoffAtContextTokens: null }, selectionsHash: "c".repeat(64) }, undefined],
     ["start", (s: WebControlService, c: never) => s.start(c), {}, undefined],
     ["pause-dispatch", (s: WebControlService, c: never) => s.pauseDispatch(c), {}, undefined],

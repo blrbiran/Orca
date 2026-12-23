@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { WebControlService } from "../../src/control/webService.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
+import { replenishStartWakes } from "../../src/control/executionDriver.js";
 import { frozenRunIds, readStopIntent } from "../../src/control/stopIntent.js";
 import { lookupCommandResult } from "../../src/control/commandLedger.js";
 import { commandSuccessSchema } from "../../src/control/webProtocol.js";
@@ -24,22 +25,15 @@ const stopped = (store: ControlStore): boolean => (JSON.parse(String(store.db.pr
 const count = (store: ControlStore, sql: string): number => Number(store.db.prepare(sql).get()!.n);
 
 /** A confirmed group `g`; `start` arms the start wake, `claim` delivers it into one `starting` Web work run. */
-async function group(options: { start: boolean; claim: boolean; estimateRun?: boolean }): Promise<{ h: Fixture; service: WebControlService; runId: string | null; estimateRunId: string | null }> {
-  const h = await webFixture();
+async function group(options: { start: boolean; claim: boolean; tasks?: Array<{ taskId: string }> }): Promise<{ h: Fixture; service: WebControlService; runId: string | null }> {
+  const h = await webFixture(undefined, options.tasks);
   const service = new WebControlService(h.deps);
-  // Spec correction 2026-10-20: `start` refuses while an estimate runs, and a queued estimate is withdrawn once the
-  // proposal is confirmed or the group started, so an estimate run beside the driver's run is now only a state an earlier
-  // Orca left behind. It is reached by claiming the estimate first and hiding it from start's raw state read.
-  const estimate = options.estimateRun ? await service.claimEstimate("g", h.estimateId) : null;
-  if (options.estimateRun && estimate === null) throw new Error("the estimate was not claimed");
   // Rewritten for agent selection (2026-09-26, human ruling: "同意修改几个仓库的现有test"): confirmation resolves agent selections through ccloop first, so it is awaited and carries the previewed selectionsHash.
   const confirmed = await service.confirm(h.command("confirm", await h.confirmPayload()));
   if ("error" in confirmed) throw new Error(JSON.stringify(confirmed));
   let runId: string | null = null;
   if (options.start) {
-    if (estimate) h.store.db.prepare("UPDATE estimates SET state='queued' WHERE group_id='g' AND id=?").run(h.estimateId);
     const started = await service.start(h.command("start", {}));
-    if (estimate) h.store.db.prepare("UPDATE estimates SET state='running' WHERE group_id='g' AND id=?").run(h.estimateId);
     if ("error" in started) throw new Error(JSON.stringify(started));
   }
   if (options.claim) {
@@ -47,7 +41,7 @@ async function group(options: { start: boolean; claim: boolean; estimateRun?: bo
     if (claim.kind !== "claimed") throw new Error(JSON.stringify(claim));
     runId = claim.runId;
   }
-  return { h, service, runId, estimateRunId: estimate === null ? null : String((estimate as { runId: string }).runId) };
+  return { h, service, runId };
 }
 
 describe("graceful shutdown and driver-owned groups (handoff delivery m5)", () => {
@@ -139,14 +133,22 @@ describe("graceful shutdown and driver-owned groups (handoff delivery m5)", () =
     } finally { await h.dispose(); }
   });
 
-  it("H7: freezes a driver-owned group as before while a non-driver run (an estimate) is active in it", async () => {
-    const { h, runId, estimateRunId } = await group({ start: true, claim: true, estimateRun: true }); try {
-      expect(frozenRunIds(h.store, "g")).toEqual([runId, estimateRunId].sort());
+  // Spec 2026-12-21-retire-estimate-history-forecast-design.md D1 (「这一轮批准改写所有必要的判据」): the non-driver run was
+  // a claimed estimate's; no estimate is claimed any more, so it is task b's run with its work-claim row removed (the
+  // driver owns a run only through that row, webDispatch.ts isWebWorkRun) -- a run some other path left active.
+  it("H7: freezes a driver-owned group as before while a non-driver run is active in it", async () => {
+    const { h, runId } = await group({ start: true, claim: true, tasks: [{ taskId: "a" }, { taskId: "b" }] }); try {
+      replenishStartWakes({ store: h.store });
+      const second = await deliverScheduledStart({ store: h.store, profileRouter: h.deps.profileRouter, admissionGate: h.deps.admissionGate }, "g");
+      if (second.kind !== "claimed") throw new Error(JSON.stringify(second));
+      const otherRunId = second.runId;
+      h.store.db.prepare("DELETE FROM outbox WHERE id=?").run(`work:g:${otherRunId}`);
+      expect(frozenRunIds(h.store, "g")).toEqual([runId, otherRunId].sort());
       const entry = shutdownGroup(h.store, "g", window, shutdownCommandId(EPOCH), true);
-      // The driver's own run stays exempt (execution driver spec §4); only the estimate is frozen.
-      expect(entry).toMatchObject({ disposition: "created", changed: true, frozenRunIds: [estimateRunId] });
+      // The driver's own run stays exempt (execution driver spec §4); only the other run is frozen.
+      expect(entry).toMatchObject({ disposition: "created", changed: true, frozenRunIds: [otherRunId] });
       expect(entry.requestIds).toHaveLength(1);
-      expect(readStopIntent(h.store, "g")).toMatchObject({ mode: "shutdown", frozenRunIds: [estimateRunId] });
+      expect(readStopIntent(h.store, "g")).toMatchObject({ mode: "shutdown", frozenRunIds: [otherRunId] });
       expect(stopped(h.store)).toBe(true);
     } finally { await h.dispose(); }
   });

@@ -1,5 +1,10 @@
-import type { PartialSelection } from "../agentSelection.js";
+import { resolveSelection, type PartialSelection } from "../agentSelection.js";
 import { readAgentPreferences } from "../agentPreferences.js";
+import { selectionOperatorOf } from "../autoConfirm.js";
+import { ControlError } from "../errors.js";
+import { readConfirmedReconcileSlot, readConfirmedTaskExecution } from "../executionSnapshot.js";
+import { ORCHESTRATION_ACTOR } from "../orchestration.js";
+import type { ModelReviewAdmission } from "../systemDebugMark.js";
 import { isGroupArchived } from "../archivedMark.js";
 import type { RangeGroup } from "../checks/range.js";
 import { listFlaggedDecisions } from "../flaggedDecisions.js";
@@ -16,9 +21,6 @@ import { REVIEW_WRITE_SET } from "./plan.js";
  * whether the repository's own denylist allows its findings file, what it is given to read, and which one end its group
  * reached. The model only finds; every rule here is code.
  */
-
-/** §6.1: a review not admitted (started) within this long of opening is ended `not-admitted` and archived. */
-export const MODEL_REVIEW_ADMIT_MS = 24 * 60 * 60 * 1000;
 
 const groupBody = (store: ControlStore, groupId: string): Record<string, unknown> | null => {
   const row = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
@@ -46,21 +48,60 @@ export function newestConfirmedGroup(store: ControlStore, repoId: string, among?
   return pick(confirmed.filter((entry) => !entry.system)) ?? pick(confirmed);
 }
 
-/**
- * §6.1 Agent: the `review` slot of the person who confirmed the profile group; absent ⇒ that person's `defaultAgent`.
- * The review is confirmed as orca-auto, which has no preferences of its own, so the slot is carried as the plan's agent.
- */
-export function reviewAgentOf(store: ControlStore, profileGroupId: string): PartialSelection | undefined {
-  for (const row of store.db.prepare("SELECT result FROM commands WHERE group_id=? ORDER BY rowid DESC").all(profileGroupId)) {
-    let result: { verb?: unknown; actorId?: unknown; error?: unknown };
+/** The actor on the newest successful confirmation. Failed commands do not own preferences. */
+function confirmingOperator(store: ControlStore, profileGroupId: string): string | null {
+  for (const row of store.db.prepare("SELECT result FROM commands WHERE group_id=? AND verb='confirm' ORDER BY rowid DESC").iterate(profileGroupId)) {
+    let result: { actorId?: unknown; error?: unknown };
     try { result = JSON.parse(String(row.result)) as typeof result; } catch { continue; }
-    if (result.verb !== "confirm" || result.error !== undefined || typeof result.actorId !== "string") continue;
-    try {
-      const prefs = readAgentPreferences(store, result.actorId).preferences;
-      return prefs.review ?? (typeof prefs.defaultAgent === "string" ? { agent: prefs.defaultAgent } : undefined);
-    } catch { return undefined; }
+    if (result.error === undefined && typeof result.actorId === "string") return result.actorId;
   }
-  return undefined;
+  return null;
+}
+
+// A finding's fix may still use this as its plan's agent when none of its involved groups has a worker.
+export function reviewAgentOf(store: ControlStore, profileGroupId: string): PartialSelection | undefined {
+  const actor = confirmingOperator(store, profileGroupId);
+  if (actor === null) return undefined;
+  try {
+    const prefs = readAgentPreferences(store, actor).preferences;
+    return prefs.review ?? (prefs.defaultAgent === undefined ? undefined : { agent: prefs.defaultAgent });
+  } catch { return undefined; }
+}
+
+/** Freeze the profile source and the layers that selected the model before any review input I/O. */
+export function modelReviewAdmission(store: ControlStore, profileGroupId: string): ModelReviewAdmission {
+  const { state, profiles, budgetMode, contextPolicy } = readBudgetProposal(store, profileGroupId);
+  if (state !== "confirmed" || profiles === null || budgetMode === null) throw new ControlError("group-state-invalid", "review-source-not-confirmed");
+  const source = groupBody(store, profileGroupId)!;
+  const confirmer = confirmingOperator(store, profileGroupId);
+  const operatorId = confirmer !== null && confirmer !== ORCHESTRATION_ACTOR ? confirmer : selectionOperatorOf(store, source);
+  const base = { profileGroupId, operatorId, profiles, budgetMode, contextPolicy };
+  const prefs = operatorId === null ? undefined : readAgentPreferences(store, operatorId).preferences;
+  const review = prefs?.review;
+  const explicitReview = review !== undefined && Object.values(review).some((value) => value !== undefined);
+  if (prefs !== undefined && (explicitReview || prefs.defaultAgent !== undefined)) {
+    const defaultLayer = prefs.defaultAgent === undefined ? {} : { agent: prefs.defaultAgent };
+    // A review slot that names only a model inherits the operator's installation. With no named
+    // installation it is an explicit unselected slot, and must not open permission to choose another model.
+    const partial = review?.agent === undefined && prefs.defaultAgent === undefined ? review! : resolveSelection([
+      { name: "operator", partial: defaultLayer }, { name: "group-plan", partial: review ?? {} },
+    ], prefs.perAgent).partial;
+    return { ...base, choice: { kind: explicitReview ? "review" : "default", partial } };
+  }
+
+  let reconcile: PartialSelection | undefined;
+  try { reconcile = readConfirmedReconcileSlot(store, profileGroupId).selection; } catch (error) {
+    if (!(error instanceof ControlError)) throw error;
+  }
+  const taskId = readArchivedPlan(store, profileGroupId).plan.tasks.map((task) => task.taskId).sort()[0];
+  let worker: ModelReviewAdmission["workerFallback"];
+  if (taskId !== undefined) {
+    try { worker = { kind: "worker", taskId, partial: readConfirmedTaskExecution(store, profileGroupId, taskId).agent.agent }; } catch (error) {
+      if (!(error instanceof ControlError)) throw error;
+    }
+  }
+  if (reconcile === undefined) return { ...base, choice: worker ?? null };
+  return { ...base, choice: { kind: "reconcile", partial: reconcile }, ...(worker === undefined ? {} : { workerFallback: worker }) };
 }
 
 /** §6.5: a finding's fix runs where its newest involved group's work ran (a frozen task agent), as other system debug groups. */

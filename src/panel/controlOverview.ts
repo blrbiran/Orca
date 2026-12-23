@@ -10,9 +10,12 @@ import { hasRequirementBlock } from "../control/requirementRecords.js";
 import { awaitingPersonConfirm, type PersonConfirmCode } from "../control/autoConfirm.js";
 import type { ImportDefaults } from "../control/planImport.js";
 import { compareText, overviewSchema, type OverviewV1, type OverviewStepV1, type OverviewDestinationV1 } from "../control/webProtocol.js";
-import { BUSY_WORK, budgetWaitCause, decodeRecoveryBlockerRow, readOverviewGroupSource, withoutFlowGroups, type GroupSourceCache } from "./controlViews.js";
-import { groupCapWait, type GroupCapWait } from "../control/usagePause.js";
+import { BUSY_WORK, budgetWaitOf, decodeRecoveryBlockerRow, readOverviewGroupSource, withoutFlowGroups, type GroupSourceCache } from "./controlViews.js";
+import { withReadScope } from "../control/readScope.js";
 import { membershipIds, type MembershipRead } from "../control/groupMembershipProjection.js";
+import { closedJudgeWithoutVerdict } from "../control/systemDebugMark.js";
+import { DEBUG_TASK_ID } from "../control/debugPlan.js";
+import { repairableCeilingBlock } from "../control/driveRecord.js";
 
 type Source = NonNullable<ReturnType<typeof readOverviewGroupSource>>;
 const UNKNOWN_RUN = new Set(["unknown", "attempt-unknown", "attempt-proof-invalid"]);
@@ -41,7 +44,8 @@ function projectHasFullSuite(store: ControlStore, repoId: string): boolean {
 }
 
 type Add = (kind: OverviewStepV1["kind"], groupId: string | null, repoId: string | null, reason: string,
-  destination: OverviewDestinationV1, identity: string, taskId?: string | null, runId?: string | null, ownerRequired?: boolean) => void;
+  destination: OverviewDestinationV1, identity: string, taskId?: string | null, runId?: string | null, ownerRequired?: boolean,
+  fundingWait?: OverviewStepV1["fundingWait"]) => void;
 
 /**
  * Tester follow-up K, item 1: THE needs-you rule. A group needs you exactly when the overview gives it a problem row --
@@ -62,9 +66,10 @@ const PROBLEM_KINDS: ReadonlySet<OverviewStepV1["kind"]> = new Set(["requirement
 
 function stepCollector(): { add: Add; values(): IterableIterator<OverviewStepV1> } {
   const rows = new Map<string, OverviewStepV1>();
-  const add: Add = (kind, groupId, repoId, reason, destination, identity, taskId = null, runId = null, ownerRequired = false) => {
+  const add: Add = (kind, groupId, repoId, reason, destination, identity, taskId = null, runId = null, ownerRequired = false, fundingWait) => {
     const key = JSON.stringify([kind, groupId, identity]);
-    rows.set(key, { key, kind, groupId, repoId, taskId, runId, reason, ownerRequired: ownerRequired || (rows.get(key)?.ownerRequired ?? false), destination });
+    rows.set(key, { key, kind, groupId, repoId, taskId, runId, reason, ownerRequired: ownerRequired || (rows.get(key)?.ownerRequired ?? false), destination,
+      ...(fundingWait === undefined ? {} : { fundingWait }) });
   };
   return { add, values: () => rows.values() };
 }
@@ -121,7 +126,7 @@ export function withNeedsYouFromOverview<T extends { groupId: string }>(overview
 }
 
 function groupSteps(store: ControlStore, source: Source, add: Add, confirmDefaults: ImportDefaults | null | undefined) {
-    const { summary, body, proposal, estimates, workItems, runs, blockers } = source;
+    const { summary, body, proposal, workItems, runs, blockers } = source;
     const { groupId, repoId } = summary;
     const workById = new Map(workItems.map(work => [work.workItemId, work]));
     const runById = new Map(runs.map(run => [run.runId, run]));
@@ -185,18 +190,22 @@ function groupSteps(store: ControlStore, source: Source, add: Add, confirmDefaul
     // Tester #328 residual: a decision a task's agent recorded that the landing refused to tier 0 waits for a person to
     // approve or reject it (the task's decisions, or `orca decision approve|reject`); the row names how many, per task.
     for (const { taskId, count } of summary.card?.tier0Pending ?? []) add("task-attention", groupId, repoId, `decision-tier0-pending:${count}`, groupDestination("problem", taskId), `tier0-decisions:${taskId ?? ""}`, taskId);
-    let capWait: GroupCapWait | null | undefined;
+    const closedJudge = closedJudgeWithoutVerdict(body.status, summary.systemDebug, () => runs.some(run => run.active));
     for (const work of workItems) {
       const run = work.currentRunId == null ? undefined : runById.get(work.currentRunId);
-      // #717/#718 spec 2026-12-18 D4: a task parked at the group cap is not yours while budget can come back without you
-      // (or the limit already funds it again); a spend cap that refuses it has its own row.
-      // #668: the card's own decision (controlViews.ts budgetWaitCause), so a task its firstFailure names is never skipped.
-      if (budgetWaitCause(work, () => capWait === undefined ? (capWait = groupCapWait(store, groupId)) : capWait) === "group-cap-waiting") continue;
-      if (work.status === "blocked" || work.status === "held" || run?.state === "blocked") {
+      if (closedJudge && work.taskId === DEBUG_TASK_ID) {
+        if (run !== undefined && repairableCeilingBlock(run, Number(run.active))) {
+          add("recovery-review", groupId, repoId, "checkpoint-id-conflict", groupDestination("problem", work.taskId, run.runId), `run:${run.runId}`, work.taskId, run.runId);
+        }
+        continue;
+      }
+      const budgetWait = budgetWaitOf(store, groupId, work.taskId ?? work.workItemId, work);
+      if (budgetWait?.cause === "group-cap-waiting") continue;
+      if (budgetWait !== null || work.status === "blocked" || work.status === "held" || run?.state === "blocked") {
         if (run !== undefined) attendedRuns.add(run.runId);
         // The needs-you rule: a task the escalation ladder is still debugging or rerunning is Orca's, not yet yours.
-        const reason = run?.drive?.blockedReason ?? run?.failureCode ?? `task-${work.status === "held" ? "held" : "blocked"}`;
-        if (work.taskId === null || !ladderHolds.has(work.taskId)) add("task-attention", groupId, repoId, reason, groupDestination("problem", work.taskId, run?.runId ?? null), `task:${work.taskId}:${run?.runId ?? ""}`, work.taskId, run?.runId ?? null);
+        const reason = budgetWait?.cause ?? run?.drive?.blockedReason ?? run?.failureCode ?? `task-${work.status === "held" ? "held" : "blocked"}`;
+        if (work.taskId === null || !ladderHolds.has(work.taskId)) add("task-attention", groupId, repoId, reason, groupDestination("problem", work.taskId, run?.runId ?? null), `task:${work.taskId}:${run?.runId ?? ""}`, work.taskId, run?.runId ?? null, false, budgetWait?.fundingWait);
       }
       if (work.status === "start-unknown" && run === undefined) add("recovery-review", groupId, repoId, "start-unknown", groupDestination("problem", work.taskId), `task:${work.taskId}:start-unknown`, work.taskId);
     }
@@ -232,16 +241,11 @@ function groupSteps(store: ControlStore, source: Source, add: Add, confirmDefaul
         add("integration-review", groupId, repoId, reason, groupDestination("integration"), `multi-landing:${landing.state}:${failed}`, null, null, true);
       }
     }
-    for (const estimate of estimates) {
-      if (estimate.state === "start-unknown") add("recovery-review", groupId, repoId, "estimate-start-unknown", groupDestination("problem"), `estimate:${estimate.estimateId}:start-unknown`);
-    }
-    const estimateLaunching = estimates.some(row => ["running", "start-unknown"].includes(String(row.state)));
-    const estimateInFlight = estimates.some(row => ["queued", "running", "start-unknown"].includes(String(row.state)));
     // #552: the confirm a person must take over, at the preparation region where its button is; it is that draft's one
     // step, so the plain budget row below is not said beside it.
     const confirmCode = confirmDefaults === undefined ? null : awaitingPersonConfirm(store, body as Record<string, unknown>, confirmDefaults);
     if (confirmCode !== null) add("confirm-review", groupId, repoId, confirmCode, groupDestination("preparation"), `confirm:${proposal?.proposalVersion ?? ""}`);
-    if (proposal?.state === "editable" && !estimateInFlight && confirmCode === null) {
+    if (proposal?.state === "editable" && confirmCode === null && summary.systemDebug === undefined) {
       // §9.2 (M-3): a fired group's waiting fire names why it waits; the step stays the budget review at the budget region.
       const scheduled = scheduledWaitingReason(store, groupId, body);
       add("budget-review", groupId, repoId, scheduled ?? "proposal-editable", groupDestination("preparation"), `proposal:${proposal.proposalVersion}`, null, null, integration !== null);
@@ -251,7 +255,7 @@ function groupSteps(store: ControlStore, source: Source, add: Add, confirmDefaul
     const claimable = workItems.some(work => work.status === "ready" && work.dependsOn.every(id => workById.get(id)?.status === "done"));
     const executionBusy = workItems.some(work => BUSY_WORK.has(work.status)) || runs.some(run => run.active);
     if (summary.state === "ready" && proposal?.state === "confirmed" && proposal.executionSnapshotHash !== null
-      && claimable && !executionBusy && !estimateLaunching && !pendingWake && !store.dispatchBlocked && !body.ledger.usageUnknown
+      && claimable && !executionBusy && !pendingWake && !store.dispatchBlocked && !body.ledger.usageUnknown
       && summary.stopState === null && !summary.claimBlocked && capBlock === null
       && (!hasRequirementBlock(body as {requirement?:unknown}) || requirement?.exportState === "done")) {
       add("start-review", groupId, repoId, "ready-to-start-review", groupDestination("dispatch"), `proposal:${proposal.proposalVersion}`);
@@ -273,7 +277,12 @@ function overviewGroupIds(store: ControlStore, changes: ReturnType<typeof readPr
 
 /** Synchronous, request-local stored facts only. Navigation never asserts command eligibility. `sinceChangeSeq`: only
  * the groups that moved since it, or -- when none did -- the tiny empty shape the summary also answers. */
-export function readControlOverview(store: ControlStore, epoch: string, sinceChangeSeq: number | null = null, cache?: GroupSourceCache, confirmDefaults?: ImportDefaults | null, selected?: { groupIds: readonly string[]; changeSeq: number; groupFactsOnly?: true }, membership?: MembershipRead, confirmations?: Map<string, PersonConfirmCode | null>): OverviewV1 {
+export function readControlOverview(store: ControlStore, epoch: string, sinceChangeSeq: number | null = null, cache?: GroupSourceCache, confirmDefaults?: ImportDefaults | null, selected?: OverviewSelection, membership?: MembershipRead, confirmations?: Map<string, PersonConfirmCode | null>): OverviewV1 {
+  return withReadScope(store, () => readControlOverviewScoped(store, epoch, sinceChangeSeq, cache, confirmDefaults, selected, membership, confirmations));
+}
+
+type OverviewSelection = { groupIds: readonly string[]; changeSeq: number; groupFactsOnly?: true };
+function readControlOverviewScoped(store: ControlStore, epoch: string, sinceChangeSeq: number | null, cache?: GroupSourceCache, confirmDefaults?: ImportDefaults | null, selected?: OverviewSelection, membership?: MembershipRead, confirmations?: Map<string, PersonConfirmCode | null>): OverviewV1 {
   const changes = sinceChangeSeq === null || selected !== undefined ? null : readProjectionChanges(store, sinceChangeSeq);
   const changed = selected?.groupIds ?? overviewGroupIds(store, changes);
   const changeSeq = selected?.changeSeq ?? changes?.changeSeq ?? readProjectionState(store).changeSeq;

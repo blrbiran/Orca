@@ -13,16 +13,15 @@
  * too, so the same rule retires them once newer snapshots exist. A copy a person made under another name (a seconds
  * epoch, a date, any other suffix) is never Orca's, nor is anything that is not a regular file.
  */
-import { lstatSync, readFileSync, readdirSync, unlinkSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readdirSync, unlinkSync, type BigIntStats } from "node:fs";
 import { basename, join } from "node:path";
-import { manifestPathFor, type SnapshotReason } from "./storeSnapshot.js";
+import { automaticSnapshotTime, manifestPathFor, SNAPSHOT_MANIFEST_SCHEMA, type SnapshotManifest, type SnapshotReason } from "./storeSnapshot.js";
 
 /** Automatic copies kept by count (R6): the last switch, the migration it led to, and one more. */
 export const SNAPSHOTS_KEPT = 3;
 /** Release-switch snapshots kept by rule: the one now live and the one a one-step rollback's hint names (B1). */
 export const RELEASE_SWITCH_KEPT = 2;
 
-const AUTO_SNAPSHOT = /^control-(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z\.snapshot$/;
 const LEGACY = [/^control\.sqlite\.pre-v\d+-(\d{13,})(?:-(\d+))?$/, /^control\.sqlite\.bak\.(\d{13,})(?:-(\d+))?$/];
 const DATABASE_FILES = new Set(["control.sqlite", "control.sqlite-wal", "control.sqlite-shm", "control.sqlite-journal"]);
 
@@ -42,23 +41,62 @@ export interface StoreCopy {
   n: number;
 }
 
-function regularSize(path: string): number | null {
-  try { const info = lstatSync(path); return info.isFile() ? info.size : null; } catch { return null; }
+function regularInfo(path: string): BigIntStats | undefined {
+  try {
+    const info = lstatSync(path, { bigint: true, throwIfNoEntry: false });
+    return info?.isFile() ? info : undefined;
+  } catch { return undefined; }
 }
 
-function manifestOf(snapshot: string): { reason: SnapshotReason | null; takenAt: number | null; present: boolean } {
-  let text: string;
-  try { text = readFileSync(manifestPathFor(snapshot), "utf8"); } catch { return { reason: null, takenAt: null, present: false }; }
+function sameFile(observed: BigIntStats | undefined, current: BigIntStats | undefined): boolean {
+  return observed !== undefined && current !== undefined && observed.dev === current.dev && observed.ino === current.ino
+    && observed.size === current.size && observed.mtimeNs === current.mtimeNs && observed.ctimeNs === current.ctimeNs;
+}
+
+interface FileObservation { info: BigIntStats; text?: string }
+
+function readRegularText(path: string): { info: BigIntStats; text: string } | undefined {
   try {
-    const manifest = JSON.parse(text) as { reason?: unknown; takenAt?: unknown };
-    const reason = typeof manifest.reason === "string" ? manifest.reason as SnapshotReason : null;
-    const takenAt = typeof manifest.takenAt === "string" ? Date.parse(manifest.takenAt) : NaN;
-    return { reason, takenAt: Number.isFinite(takenAt) ? takenAt : null, present: true };
-  } catch { return { reason: null, takenAt: null, present: true }; }
+    // Inspect and read the same descriptor. Do not follow a sidecar symlink or wait for a FIFO writer.
+    const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      const info = fstatSync(fd, { bigint: true });
+      return info.isFile() ? { info, text: readFileSync(fd, "utf8") } : undefined;
+    } finally { closeSync(fd); }
+  } catch { return undefined; }
+}
+
+type ManifestFields = Partial<Record<keyof SnapshotManifest, unknown>>;
+
+function manifestFields(text: string | undefined): ManifestFields {
+  if (text === undefined) return {};
+  try { return (JSON.parse(text) as ManifestFields | null) ?? {}; }
+  catch { return {}; }
+}
+
+function snapshotReason(reason: unknown): SnapshotReason | null {
+  switch (reason) {
+    case "migration": case "carry-over": case "release-switch": case "manual": return reason;
+    default: return null;
+  }
+}
+
+function mayRotate(fields: ManifestFields, bytes: number, at: number, reason: SnapshotReason | null): boolean {
+  if (fields.schema !== SNAPSHOT_MANIFEST_SCHEMA || !Number.isFinite(at) || new Date(at).toISOString() !== fields.takenAt
+    || typeof fields.schemaVersion !== "number" || !Number.isSafeInteger(fields.schemaVersion) || fields.schemaVersion < 0
+    || typeof fields.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(fields.sha256)
+    || !Number.isSafeInteger(fields.bytes) || fields.bytes !== bytes || bytes <= 0) return false;
+  if (fields.retention === "automatic") return fields.reason === undefined || reason !== null;
+  // Only legacy system reasons establish that the caller passed no name. Both forms of the old manual CLI used `manual`.
+  return fields.retention === undefined && reason !== null && reason !== "manual";
 }
 
 /** Every copy of the store in `stateDir`, newest first by the R5 time key. An unreadable directory has none. */
 export function storeCopies(stateDir: string): StoreCopy[] {
+  return scanStoreCopies(stateDir);
+}
+
+function scanStoreCopies(stateDir: string, observed?: Map<string, FileObservation>): StoreCopy[] {
   let names: string[];
   try { names = readdirSync(stateDir); } catch { return []; }
   const copies: StoreCopy[] = [];
@@ -66,35 +104,45 @@ export function storeCopies(stateDir: string): StoreCopy[] {
   for (const name of names) {
     const path = join(stateDir, name);
     if (name.endsWith(".snapshot")) {
-      const bytes = regularSize(path);
-      if (bytes === null) continue;
-      const auto = AUTO_SNAPSHOT.exec(name);
-      const manifest = manifestOf(path);
-      const files = manifest.present ? [path, manifestPathFor(path)] : [path];
-      const at = auto !== null
-        ? Date.UTC(+auto[1]!, +auto[2]! - 1, +auto[3]!, +auto[4]!, +auto[5]!, +auto[6]!, +auto[7]!)
-        : manifest.takenAt ?? lstatSync(path).mtimeMs;
-      copies.push({ name, files, bytes, kind: auto !== null ? "automatic" : "named", reason: manifest.reason, legacy: false, at, n: 0 });
+      const snapshot = regularInfo(path);
+      if (snapshot === undefined) continue;
+      const bytes = Number(snapshot.size);
+      const manifest = manifestPathFor(path);
+      const sidecar = readRegularText(manifest);
+      const fields = manifestFields(sidecar?.text);
+      const files = sidecar === undefined ? [path] : [path, manifest];
+      const reason = snapshotReason(fields.reason);
+      const takenAt = typeof fields.takenAt === "string" ? Date.parse(fields.takenAt) : NaN;
+      const generatedAt = automaticSnapshotTime(name);
+      if (generatedAt !== null && sidecar !== undefined && mayRotate(fields, bytes, takenAt, reason)) {
+        observed?.set(path, { info: snapshot });
+        observed?.set(manifest, sidecar);
+        copies.push({ name, files, bytes, kind: "automatic", reason, legacy: false, at: generatedAt, n: 0 });
+      } else {
+        const at = Number.isFinite(takenAt) ? takenAt : Number(snapshot.mtimeNs) / 1e6;
+        copies.push({ name, files, bytes, kind: "named", reason, legacy: false, at, n: 0 });
+      }
       continue;
     }
     const legacy = LEGACY.map((pattern) => pattern.exec(name)).find((match) => match !== null) ?? null;
     if (legacy !== null) {
-      const bytes = regularSize(path);
-      if (bytes === null) continue;
+      const info = regularInfo(path);
+      if (info === undefined) continue;
+      observed?.set(path, { info });
       const reason: SnapshotReason = name.startsWith("control.sqlite.pre-v") ? "migration" : "carry-over";
-      copies.push({ name, files: [path], bytes, kind: "automatic", reason, legacy: true, at: Number(legacy[1]), n: legacy[2] === undefined ? 0 : Number(legacy[2]) });
+      copies.push({ name, files: [path], bytes: Number(info.size), kind: "automatic", reason, legacy: true, at: Number(legacy[1]), n: legacy[2] === undefined ? 0 : Number(legacy[2]) });
       continue;
     }
     // Every other `control.sqlite.<x>` copy (a restore's `.replaced-<ms>`, a leftover `.restore-<ms>`, a person's own
     // name), once per main file with its sidecars in its bytes (release-snapshot spec 2026-12-19 R7).
     if (DATABASE_FILES.has(name) || !name.startsWith("control.sqlite.")) continue;
-    const bytes = regularSize(path);
-    if (bytes === null) continue;
+    const info = regularInfo(path);
+    if (info === undefined) continue;
     const main = name.replace(/-(?:wal|shm|journal)$/, "");
     const entry = others.get(main) ?? { name: main, files: [], bytes: 0, kind: "other" as const, reason: null, legacy: false, at: 0, n: 0 };
     entry.files.push(path);
-    entry.bytes += bytes;
-    entry.at = Math.max(entry.at, lstatSync(path).mtimeMs);
+    entry.bytes += Number(info.size);
+    entry.at = Math.max(entry.at, Number(info.mtimeNs) / 1e6);
     others.set(main, entry);
   }
   copies.push(...others.values());
@@ -115,18 +163,31 @@ export interface BackupPrune { removed: string[]; failed: Array<{ path: string; 
 export function pruneStoreCopies(stateDir: string, options: { may?: (copy: StoreCopy) => boolean; protect?: ReadonlyArray<string | null | undefined> } = {}): BackupPrune {
   const may = options.may ?? (() => true);
   const protect = new Set((options.protect ?? []).filter((path): path is string => typeof path === "string").map((path) => basename(path)));
-  const automatic = storeCopies(stateDir).filter((copy) => copy.kind === "automatic");
+  const observed = new Map<string, FileObservation>();
+  const stillObserved = (path: string): boolean => {
+    const previous = observed.get(path);
+    if (previous === undefined) return false;
+    if (previous.text === undefined) return sameFile(previous.info, regularInfo(path));
+    // A same-size edit can stay within one filesystem timestamp tick. Re-read only the sidecar, not the database.
+    const current = readRegularText(path);
+    return current?.text === previous.text && sameFile(previous.info, current.info);
+  };
+  const automatic = scanStoreCopies(stateDir, observed).filter((copy) => copy.kind === "automatic");
   const kept = new Set<StoreCopy>(automatic.slice(0, SNAPSHOTS_KEPT));
   for (const copy of automatic.filter((candidate) => candidate.reason === "release-switch").slice(0, RELEASE_SWITCH_KEPT)) kept.add(copy);
   const result: BackupPrune = { removed: [], failed: [] };
   for (const copy of automatic) {
     if (kept.has(copy) || protect.has(copy.name) || !may(copy)) continue;
-    for (const path of copy.files) {
+    // Discard stale observations of either member before removing the snapshot. Check the sidecar again before its unlink.
+    if (!copy.files.every(stillObserved)) continue;
+    for (const [index, path] of copy.files.entries()) {
+      if (index > 0 && !stillObserved(path)) break;
       try { unlinkSync(path); result.removed.push(path); }
       catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") continue; // already gone (a concurrent prune)
-        result.failed.push({ path, error: error instanceof Error ? error.message : String(error) });
-        break; // keep the manifest of a snapshot that could not be removed
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+          result.failed.push({ path, error: error instanceof Error ? error.message : String(error) });
+        }
+        break; // keep the sidecar if this pass did not unlink the snapshot
       }
     }
   }

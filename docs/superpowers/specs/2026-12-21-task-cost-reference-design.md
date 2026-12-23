@@ -229,3 +229,10 @@ Mutations: use the estimate again (F1 red); threshold 1× (F2 red); peers only (
 - Activity rows `usage-over-expectation` keep their shape.
 - No schema migration (group body JSON only).
 
+
+## Correction (2026-12-21, session `e0f05c56`): §6 B2 decided
+
+The human ruled B2 in session `e0f05c56` without waiting for the tester's B1 round, on the agent's argument that a B1
+round on the tester's machine tests the history reference, not the estimate (whose lack of signal §1 already shows).
+The design is `2026-12-21-retire-estimate-history-forecast-design.md`; it also adds a group forecast from the frozen
+reference. §6's "Decision deferred until B1 has run on the tester's machine for a round" no longer holds.

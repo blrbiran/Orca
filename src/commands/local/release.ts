@@ -5,8 +5,8 @@ import { homedir } from "node:os";
 import { EntryRejection } from "../../entry/envelope.js";
 import { resolveStateDir } from "../../entry/stateDir.js";
 import { ServiceRejection } from "../../service/rejection.js";
-import { buildReleaseArtifact, currentRelease, listReleases, switchCurrentRelease, verifyReleaseArtifact } from "../../service/release.js";
-import { newestRelease, pruneReleases, releasePruneLines } from "../../service/releaseRetention.js";
+import { buildReleaseArtifact, currentRelease, listReleases, resolveReleaseRef, switchCurrentRelease, verifyReleaseArtifact } from "../../service/release.js";
+import { pruneReleases, releasePruneLines } from "../../service/releaseRetention.js";
 import { servicePaths } from "../../service/paths.js";
 import { manifestPathFor, snapshotStore } from "../../control/storeSnapshot.js";
 import { pruneStoreCopies } from "../../control/ownedStorage.js";
@@ -96,9 +96,14 @@ export async function runReleaseCurrent(args: ParsedArgs, io: CommandIo): Promis
   return 0;
 }
 
+function requireRelease(root: string, ref: string): string {
+  const target = resolveReleaseRef(root, ref);
+  if (target === null) throw new EntryRejection("release-none-current", `there is no '${ref}' release under ${root}; orca release list names the releases, and --artifact takes one of those names`);
+  return target;
+}
+
 export async function runReleaseVerify(args: ParsedArgs, io: CommandIo): Promise<number> {
-  const target = typeof args.flags.artifact === "string" ? args.flags.artifact : currentRelease(releaseRoot(io.env));
-  if (target === null) { throw new EntryRejection("release-none-current", "no artifact is current and no --artifact was given"); }
+  const target = requireRelease(releaseRoot(io.env), typeof args.flags.artifact === "string" ? args.flags.artifact : "current");
   try {
     const manifest = verifyReleaseArtifact(target);
     if (args.global.json) { io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-release-verify-v1", artifact: target, manifest } })}\n`); return 0; }
@@ -128,15 +133,9 @@ type RestartOutcome = { ran: true; exitCode: number } | { ran: false; reason: "n
 
 export async function runReleaseUse(args: ParsedArgs, io: CommandIo, seams: ReleaseUseSeams = {}): Promise<number> {
   const requested = typeof args.flags.artifact === "string" ? args.flags.artifact : undefined;
-  if (requested === undefined) throw new EntryRejection("release-artifact-required", "orca release use needs --artifact <dir or newest|current|previous>");
+  if (requested === undefined) throw new EntryRejection("release-artifact-required", "orca release use needs --artifact <name or directory, or newest|current|previous>");
   const root = releaseRoot(io.env);
-  // One-build spec 2026-12-20 D3: `newest` is the retention rule's own order (packaging time), so a deploy needs no path
-  // copied from `release build`'s output.
-  const target = requested === "newest" ? newestRelease(root)
-    : requested === "current" || requested === "previous"
-    ? (() => { const link = join(root, requested); return existsSync(link) ? readFileSync(link, "utf8").trim() : null; })()
-    : requested;
-  if (target === null) throw new EntryRejection("release-none-current", `there is no '${requested}' release under ${root}`);
+  const target = requireRelease(root, requested);
   // The live store is the one this CLI would talk to, resolved the same way `orca store restore` resolves it
   // (`--control-state-dir`, then panel.json, then the projects file, then the default root). A guessed path would
   // silently skip the schema check against the store that is actually open.

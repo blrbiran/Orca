@@ -13,6 +13,10 @@ export interface UsageRun {
   runId?: string; state?: string; endedAt?: number | null; used?: { tokens: number };
   usageObservation?: string; usageAt?: number; usageBreakdown?: { input: number; output: number; cacheRead: number; cacheWrite: number };
   usageLowerBound?: number;
+  /** The run's work usage is unknown even when the ledger's cumulative figure is zero. */
+  usageUnknown?: boolean;
+  /** Soft-mode approximate booking: a numeric observed floor, or null when no floor was observed. */
+  usageApproximate?: { floorTokens: number | null };
   outcome?: string | null;
   failureCause?: { cause: string; phase: string } | null;
   liveUsage?: { attempt: number; phase: "plan" | "execute" | "verify"; tokens: number; observedAt: string; revision: number };
@@ -23,6 +27,20 @@ const count = (n: number): string => n.toLocaleString("en-US");
 /** Under way: not ended (issue-fixes spec §5.2), not settled, and (tester #285, follow-up J) not blocked. */
 export const underWay = (run: UsageRun): boolean => run.endedAt == null && typeof run.state === "string" && !isTerminalRunState(run.state) && run.state !== "blocked";
 const PHASE_END = "booked usage updates only when a phase ends";
+const BOOKED_NOTE = "booked to the ledger; not provider-attested spend";
+const UNKNOWN_USED = "used: unknown (usage is unknown, not zero; the booked figure is not a provider total)";
+
+/** Ended-run usage: used is bookkeeping, unknown is never zero, and an approximate floor is separate from booked tokens. */
+function endedUsageLines(run: UsageRun): string[] {
+  return [
+    ...(run.usageUnknown === true ? [UNKNOWN_USED]
+      : run.used === undefined ? [] : [`used: ${count(run.used.tokens)} tokens (${BOOKED_NOTE})`]),
+    ...(run.usageApproximate === undefined ? []
+      : run.usageApproximate.floorTokens === null
+        ? ["approximate floor: unknown (usage not reported; booked zero is not proof of zero provider spend)"]
+        : [`approximate floor: at least ${count(run.usageApproximate.floorTokens)} tokens (usage not reported; observed lower-bound booking, not an exact total)`]),
+  ];
+}
 
 /** `orca run show`: the used figure's footing, the transcript's last write, and the split once the run has ended. */
 export function runUsageLines(run: UsageRun | undefined, lastTranscriptAt: number | undefined, now: number = Date.now()): string[] {
@@ -40,6 +58,7 @@ export function runUsageLines(run: UsageRun | undefined, lastTranscriptAt: numbe
       ? [`used: ${count(run.used.tokens)} tokens (${run.usageAt === undefined ? "no work event booked yet" : `last booked at ${clock(run.usageAt)}`}; response reading is provisional)`] : []),
     ...(live && run.liveUsage !== undefined
       ? [`observed: at least ${count(run.liveUsage.tokens)} tokens in ${run.liveUsage.phase} (attempt ${run.liveUsage.attempt}), last response at ${run.liveUsage.observedAt} (provisional: not booked; any live ceiling is checked after an observed response, so an in-flight request may pass it)`] : []),
+    ...(!live ? endedUsageLines(run) : []),
     ...(!live && run.usageLowerBound !== undefined
       ? [`observed: at least ${count(run.usageLowerBound)} tokens across calls with incomplete usage reports (lower bound)`] : []),
     ...(!live && run.usageLowerBound === undefined && (run.outcome === "failed" || run.outcome === "exhausted") && run.failureCause?.cause === "stalled"

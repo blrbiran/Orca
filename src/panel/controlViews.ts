@@ -1,10 +1,11 @@
+import { PROJECTED_ATTEMPTS } from "../control/runAttemptAccounting.js";
 import { asPerson } from "../control/asPerson.js";
 import { autoConfirmView } from "../control/autoConfirm.js";
-import { acceptanceAnswers, acceptanceTestChangeAnswers, deliveredAcceptanceAnswers, groupCapRaise, hasWorkFixable, leftToPerson, reviewAnswers } from "../control/groupProblemAnswers.js";
+import { acceptanceAnswers, acceptanceTestChangeAnswers, deliveredAcceptanceAnswers, hasWorkFixable, leftToPerson, reviewAnswers } from "../control/groupProblemAnswers.js";
 import {validSavedNoDispatch} from "../control/savedResultNoDispatch.js";
 import { flowGroupOf, flowRoleSql } from "../flow/groups.js";
 import {savedDispatchSchema,recoveryOfSchema,savedRecoverySchema,savedSourceSchema} from "../control/savedResultProtocol.js";
-import { hasOptionalTaskPolicy, readFundedAllowance } from "../control/fundedAllowance.js";
+import { groupForecast, hasOptionalTaskPolicy, readFundedAllowance } from "../control/fundedAllowance.js";
 import { groupTopUps, type TopUpRow } from "../control/workTopUp.js";
 import { tokenPolicySchema, tokenRemainingStatus } from "../control/tokenPolicy.js";
 import { budgetAmountSchema, operatorNoteSchema } from "../control/schema.js";
@@ -28,20 +29,21 @@ import { readAgentPreferences } from "../control/agentPreferences.js";
 import { liveUsageSchema, peerCode, sessionCleanupSchema } from "../control/ccloopPort.js";
 import { groupExecutionPending } from "../control/executionPending.js";
 import { nextClaimableTask } from "../control/webDispatch.js";
-import { ceilingStopExits, groupCapWait, type GroupCapWait } from "../control/usagePause.js";
+import { ceilingStopExits, groupCapAction, groupCapWait, personTaskRetry, type CeilingStopExits, type GroupCapWait } from "../control/usagePause.js";
 import { dependencyReady } from "../control/dependencyReady.js";
 import { readDebugMark } from "../control/debugGroup.js";
 import { dirWorkspaceOf, groupRepoId, readPlacement } from "../control/dirGroup.js";
 import { multiDirOf } from "../control/multiGroup.js";
 import { readMultiLanding } from "../control/multiLandingRecord.js";
 import { criteriaReviewsOf, escalationsOf } from "../control/systemDebug.js";
-import { readSystemDebugMark } from "../control/systemDebugMark.js";
+import { closedJudgeWithoutVerdict, criteriaJudgeSettlement, readSystemDebugMark } from "../control/systemDebugMark.js";
+import { DEBUG_TASK_ID } from "../control/debugPlan.js";
 import { acceptanceOf, acceptanceProblem, countLandedTasks, deliveredAcceptanceOf, deliveredAcceptanceProblem, fullSuiteWarning } from "../control/groupAcceptanceRecord.js";
 import { landingWatchOf, watchHasNothingLeft } from "../control/landingWatchRecord.js";
 import { allowancesOf } from "../control/groupAllowances.js";
 import type { ExecutionPort } from "../control/executionPort.js";
 import { z } from "zod";
-import { SINGLE_CALL_SETTLE_ACKNOWLEDGE, settleableSingleCallBlock, singleCallPurposeOf } from "../control/singleCall.js";
+import { retiredEstimateIdentity, SINGLE_CALL_SETTLE_ACKNOWLEDGE, settleableSingleCallBlock, singleCallPurposeOf } from "../control/singleCall.js";
 import { approximateCommandId } from "../control/softLoopSince.js";
 import { hasValidUsageSettlement, runEvidenceMissing, settlementProof, releasedSettlementCheckpoint } from "../control/usageSettlement.js";
 import { usageSettlementSchema, singleCallSettlementSchema, singleCallUsageLowerBoundSchema } from "../control/usageSettlementSchema.js";
@@ -58,8 +60,7 @@ import { readProjectionChanges, readProjectionState } from "../control/projectio
 import { effectiveTaskLabels, readTaskLabelState } from "../control/labels.js";
 import { choosePlanByLabels, loopPlanDefinition } from "../control/loopPlans.js";
 import { recipeExpandsTo } from "../control/loopRecipeCheck.js";
-import { decodeEstimateRecord, estimateIsStale, readArchivedPlan, readBudgetProposal, readEstimateRecord, readWork, type BudgetProposalRecord, type EstimateRecord } from "../control/queries.js";
-import { NEWEST_ESTIMATE_INSTRUCTION, olderEstimateInstruction } from "../control/estimateInstructionAge.js";
+import { readArchivedPlan, readBudgetProposal, readWork, type BudgetProposalRecord } from "../control/queries.js";
 import { readCanonicalRecord } from "../control/snapshot.js";
 import { sameProfileHash } from "../control/profiles.js";
 import { compareIdeaCodeShapes } from "../control/ideaCodeShapes.js";
@@ -71,7 +72,6 @@ import { reviewNote, reviewOf, reviewProblem, terminalExhaustedReviewFix } from 
 import { AGENT_QUOTA_REASON, CLARIFY_CAPS, QUOTA_CAUSE, type CallRecord, type RoundBody } from "../control/requirementSchemas.js";
 import { renderRequirementDocument } from "../control/requirementDocument.js";
 import { activeChain, chainRounds } from "../control/clarifyChain.js";
-import { readEstimateContract } from "../control/estimator.js";
 import { effectivePlanTask } from "../control/taskAmendments.js";
 import type { ControlStore } from "../control/store.js";
 import { agentSelectionSchema, amountSchema, artifactSchema, canonicalTimestampSchema, grantSchema, idSchema, runProgressSchema, safeInteger, transcriptListingSchema, type RunProgress } from "../control/schema.js";
@@ -97,8 +97,9 @@ import { orchestrationSummary } from "../control/orchestration.js";
 import { liveNotesOf } from "../control/liveNotes.js";
 import { readHandoffRecords, readStoredHandoff, type TaskHandoffRecord } from "../control/taskHandoffs.js";
 import type { LiveNoteViewV1, TaskHandoffViewV1 } from "../control/webProtocol.js";
-import { expectationModelApplies, groupTaskExpectations, hardCapOf } from "../control/expectationModel.js";
-import { costReferenceOf, estimateHistoryView } from "../control/estimateHistory.js";
+import { expectationModelApplies, groupTaskExpectations, hardCapOf, previewCostReference, storedExpectationBase, taskExpectationsApply } from "../control/expectationModel.js";
+import { costReferenceOf, repoTaskHistory, type CostReference } from "../control/estimateHistory.js";
+import { NO_USE, type GroupForecast, type TaskUse } from "../control/costForecast.js";
 import { boundingCeilingOf, groupHeadroom, liveCeilingRecordSchema } from "../control/liveCeiling.js";
 import { abandonRequestSchema, abandonSettlementSchema } from "../control/abandonRun.js";
 import { allTasksDone, prerequisiteDoneFrom, prerequisitesOf, waitingPrerequisites } from "../control/groupEdges.js";
@@ -130,7 +131,6 @@ import {
   type CheckpointViewV1,
   type ControlSummaryV1,
   type EvidenceManifestV1,
-  type EstimateViewV1,
   type ExecutionSnapshotV1,
   type GroupSummaryV1,
   type GroupViewV1,
@@ -319,6 +319,7 @@ const persistedRunSchema = z.object({
   // resumed (webDispatch.ts createStartingRun), so the lineage counts that attempt once (fundedAllowance.ts resumedAttempts).
   ceilingContinuation: z.object({ nextPhase: z.enum(["plan", "execute", "verify"]), resumesAttempt: z.boolean() }).strict().optional(),
   resumesAttemptOf: idSchema.optional(),
+  attemptAccounting: z.literal(PROJECTED_ATTEMPTS).optional(),
   // Reviewed acceptance (spec 2026-11-11 §7, #227): an owner's accept-attempt intent and its outcome (acceptAttempt.ts
   // OperatorAcceptance). The fields the view shows are checked; the driver's own bookkeeping passes through untouched.
   // Tester #294 (follow-up J): the operator's note a claim copies onto the run (webDispatch.ts createStartingRun: a
@@ -580,10 +581,6 @@ function completedTask(work: { status?: unknown } | null | undefined): boolean {
 
 const completionOf = (done: number, total: number, verdictGroup: boolean) => ({ done: verdictGroup ? total : done, total });
 
-function settledCriteriaReview(mark: ReturnType<typeof readSystemDebugMark>): boolean {
-  return mark?.source.kind === "criteria-review" && (mark.settled?.state === "justified" || mark.settled?.state === "restored");
-}
-
 /**
  * Labels and progress spec §4.1 (§8 R14): `done` is the plan tasks whose work item the view shows as `completed` (stored
  * `done`, or already `completed`); `total` is the archived plan's task count, never the work_items rows (a handoff has
@@ -720,7 +717,7 @@ export function readTaskHistoryCard(store: ControlStore, groupId: string, kind: 
     let completion: TaskHistoryCard["completion"];
     let recoveryBlockerCount = blockers.length;
     if (archived !== null) {
-      const verdict = settledCriteriaReview(readSystemDebugMark(body));
+      const verdict = criteriaJudgeSettlement(readSystemDebugMark(body)) === "verdict";
       const tasks = archived.plan.tasks;
       let done = 0;
       if (!verdict) {
@@ -913,7 +910,7 @@ function finalCheckForCard(store: ControlStore, groupId: string, taskId: string,
   return identity.success ? readFinalRequiredCheck(store, identity.data, attempt!) : undefined;
 }
 
-function cardFacts(store: ControlStore, groupId: string, body: Record<string, unknown>, taskIds: readonly string[], snapshot: GroupReadSnapshot, planHash: string) {
+function cardFacts(store: ControlStore, groupId: string, body: Record<string, unknown>, taskIds: readonly string[], snapshot: GroupReadSnapshot, proposal: BudgetProposalRecord, closedJudge: boolean) {
   const tokens = (value: unknown): number | null => {
     const n = (value as { tokens?: unknown } | undefined)?.tokens;
     return typeof n === "number" ? n : null;
@@ -935,7 +932,7 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
     tier0.set(taskId, (tier0.get(taskId) ?? 0) + 1);
   }
   const flagged = groupCardFlaggedCount(store, groupId);
-  let firstFailure: { taskId: string; cause: string; next?: string; alternatives?: string[]; failingCommand?: string } | null = null;
+  let firstFailure: NonNullable<GroupSummaryV1["card"]>["firstFailure"] = null;
   for (const taskId of taskIds) {
     // Over the summary's own snapshot: each body is decoded once, shared with the counts (controlPollPerformance).
     type CardRunDrive = { blockedAt?: unknown; blockedReason?: unknown; outcome?: unknown; failureCause?: { cause?: unknown }; pathPolicyMisses?: unknown; parallelClaim?: { siblingIds?: unknown }; lastFailure?: { rejectCategory?: unknown; failingCommand?: unknown } };
@@ -945,18 +942,27 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
       runId = work?.currentRunId;
       run = typeof runId === "string" ? decodedValue(snapshot.decodeRun(runId)) as typeof run : undefined;
     } catch { continue; }
+    if (closedJudge && taskId === DEBUG_TASK_ID) {
+      if (typeof runId === "string" && run != null && repairableCeilingBlock(run, Number(snapshot.runById.get(runId)?.active))) {
+        firstFailure = { taskId, cause: "checkpoint-id-conflict", next: recoveryRetryCommand(runId) };
+        break;
+      }
+      continue;
+    }
     // Failure-cause spec 2026-10-21 §5: ccloop's typed cause first, when it stated one.
     const runCause = run === undefined || run === null ? null : typeof run.drive?.failureCause?.cause === "string" ? run.drive.failureCause.cause : typeof run.failureCode === "string" ? run.failureCode : typeof run.drive?.blockedReason === "string" ? run.drive.blockedReason : null;
     // Issue #153: a blocked task whose run names no cause still shows (the overview's own `task-blocked`), not nothing.
     // Tester follow-up G spec §2.1/§2.5: a task waiting at its pause line or at the group cap says so, with what answers it.
     // Tester follow-up G spec §2.1/§2.5, #432, #478: a task waiting on a budget decision says so, with what answers it --
     // the same commands as the task's budgetState.next (#668: budgetWaitOf is the one derivation).
-    const wait = budgetWaitOf(store, groupId, taskId, work as Record<string, unknown> | undefined, () => tokens(body.limit));
+    const wait = budgetWaitOf(store, groupId, taskId, work as Record<string, unknown> | undefined);
     // #717/#718: a group-cap wait that budget can still answer by itself is not the group's failure (nor is its run's stop).
     if (wait?.cause === "group-cap-waiting") continue;
     if (wait !== null) {
-      firstFailure = { taskId, cause: wait.cause, next: wait.next[0]!, ...(wait.next.length > 1 ? { alternatives: wait.next.slice(1) } : {}),
-        ...(wait.cause === "usage-paused" && continueRestartsFresh(store, work as never) ? { note: USAGE_PAUSE_FRESH_START } : {}) };
+      const note = wait.cause === "usage-paused" && continueRestartsFresh(store, work as never) ? USAGE_PAUSE_FRESH_START : wait.detail;
+      firstFailure = { taskId, cause: wait.cause, ...(wait.next.length > 0 ? { next: wait.next[0]! } : {}),
+        ...(wait.next.length > 1 ? { alternatives: wait.next.slice(1) } : {}), ...(note === undefined ? {} : { note }),
+        ...(wait.fundingWait === undefined ? {} : { fundingWait: wait.fundingWait }) };
       break;
     }
     // Stuck-runs spec 2026-11-17 S4: a task held behind a run a handoff stopped, once the stop is lifted, is the person's;
@@ -994,11 +1000,14 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
   }
   const findings = listFlagsInvolving(store, groupId).filter((row) => row.state === "flagged");
   const major = findings.filter((row) => row.severity === "major").length;
-  // Budget defaults spec 2026-11-11 §7 item 4: absent in a finite group, so its card keeps its bytes.
-  const expectation = expectationModelApplies(body) ? modelCardExpectation(store, groupId, body, taskIds, snapshot)
-    : tokens(body.limit) === null ? cardExpectation(store, groupId, planHash, taskIds, snapshot) : null;
+  // Budget defaults spec 2026-11-11 §7 item 4: only an expectation-model group's card has one (spec 2026-12-21 D1: a
+  // legacy group's estimate-derived one left with the estimate), so every other card keeps its bytes.
+  const model = expectationModelApplies(body);
+  // Review M3: each task's use, one pass over the snapshot's runs, shared by the expectation and the forecast.
+  const uses = model ? taskUses(snapshot, taskIds) : null;
+  const expectation = uses !== null && taskExpectationsApply(body) ? modelCardExpectation(store, groupId, taskIds, snapshot, uses, storedExpectationBase(body, () => proposal.state)) : null;
   // Tester follow-up G spec §2.4/§2.5: how many tasks are over their expectation, wait for a decision, or wait at the cap.
-  const alerts = expectationModelApplies(body) ? budgetAlerts(snapshot, taskIds) : null;
+  const alerts = model ? budgetAlerts(snapshot, taskIds) : null;
   const headroomTokens = groupHeadroom(body as unknown as Parameters<typeof groupHeadroom>[0]);
   // Tester #479: with no headroom, the ready tasks whose dependencies are met and that no run holds wait for budget.
   const waitingForBudget = headroomTokens !== null && headroomTokens <= 0 ? readyUnclaimedTasks(store, groupId) : 0;
@@ -1015,6 +1024,13 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
       ...(waitingForBudget === 0 ? {} : { waitingForBudget }) }, pendingDecisions: pending + flagged, firstFailure,
     ...(findings.length === 0 ? {} : { reviewFindings: { major, minor: findings.length - major } }),
     ...(expectation === null ? {} : { expectation }),
+    // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4 (review S7): the polled card reads the frozen reference
+    // only (no history walk), so a group not yet confirmed has none to price its tasks with unless persons set amounts.
+    // Absent when there is no forecast, so such a card keeps its bytes. Review M3: a finished group (done, or archived or
+    // closed) has none -- every task's cost is final, so "expected to cost" would only repeat its used figure; its card shows
+    // used/limit. The proposal is the one the summary already read, so the forecast adds no query.
+    ...((forecast) => forecast === null ? {} : { forecast })(uses !== null && body.status !== "done" && !Object.hasOwn(body, "archived")
+      ? snapshotForecast(store, groupId, body, costReferenceOf(body), taskIds, snapshot, uses, proposal) : null),
     ...(alerts === null ? {} : { budgetAlerts: alerts }),
     ...(tier0.size === 0 ? {} : { tier0Pending: [...tier0].map(([taskId, count]) => ({ taskId, count })) }),
   };
@@ -1150,7 +1166,7 @@ function readGroupSummaryScoped(store: ControlStore, groupId: string, snapshot?:
   // N1 spec §4.1, §11.2: a clarifying group is summarised without a plan or a proposal, and without a completion.
   const clarifying = body.status === "clarifying";
   const archived = clarifying ? null : readArchivedPlan(store, groupId, canonicalRecords);
-  if (!clarifying) readBudgetProposal(store, groupId, canonicalRecords);
+  const proposal = clarifying ? null : readBudgetProposal(store, groupId, canonicalRecords);
   const versions = store.db.prepare("SELECT revision,projection_seq FROM groups WHERE id=?").get(groupId);
   if (!versions) throw new ControlError("group-not-found");
   const stop = stopView(store, groupId, body.stopped, snapshot);
@@ -1183,7 +1199,8 @@ function readGroupSummaryScoped(store: ControlStore, groupId: string, snapshot?:
   const systemDebugMark = readSystemDebugMark(body);
   // Tester #179: a judge that reached its verdict is a success, not a blocked task. The review group is done by its
   // verdict (groupDone.ts), so its completion must say so too instead of the D14-blocked judge task's `done 0/1`.
-  const verdictGroup = settledCriteriaReview(systemDebugMark);
+  const verdictGroup = criteriaJudgeSettlement(systemDebugMark) === "verdict";
+  const closedJudge = closedJudgeWithoutVerdict(body.status, systemDebugMark, () => readSnapshot?.runsByRowid.some(row => row.active === 1) === true);
   const completion = tally === null ? undefined : completionOf(tally.completion.done, tally.completion.total, verdictGroup);
   const counts: (Record<WorkItemCategory, number> & { settling?: number }) | undefined = verdictGroup && archived !== null
     ? { idle: 0, running: 0, waiting: 0, blocked: 0, done: archived.plan.tasks.length }
@@ -1241,7 +1258,8 @@ function readGroupSummaryScoped(store: ControlStore, groupId: string, snapshot?:
   const blockedOnly = (counts?.blocked ?? 0) > escalating && (counts?.running ?? 0) === 0 && (counts?.settling ?? 0) === 0
     && tally?.allPendingBehindBlocked === true;
   const terminal = terminalKindOf(body as Record<string, unknown>);
-  const shownState = terminal ?? (blockedOnly ? "blocked" : (body.status === "ready" || body.status === "review") && ((counts?.running ?? 0) > 0 || (counts?.settling ?? 0) > 0)
+  const settledDraft = body.status === "draft" && systemDebugMark?.settled != null;
+  const shownState = terminal ?? (settledDraft || closedJudge ? "done" : blockedOnly ? "blocked" : (body.status === "ready" || body.status === "review") && ((counts?.running ?? 0) > 0 || (counts?.settling ?? 0) > 0)
     ? "running" : body.status);
   const summary = {
     groupId,
@@ -1270,7 +1288,7 @@ function readGroupSummaryScoped(store: ControlStore, groupId: string, snapshot?:
     ...(requirementBlock ? { requirement: requirementSummaryFromSnapshot(store, groupId, readSnapshot) } : {}),
     ...(dependsOn.length === 0 ? {} : { dependsOn }),
     ...(landed ? { landed: true as const } : {}),
-    ...(archived === null ? {} : { card: cardFacts(store, groupId, body as Record<string, unknown>, planOrderTasks(archived.plan.tasks).map((task) => task.taskId), readSnapshot!, archived.planHash) }),
+    ...(archived === null ? {} : { card: cardFacts(store, groupId, body as Record<string, unknown>, planOrderTasks(archived.plan.tasks).map((task) => task.taskId), readSnapshot!, proposal!, closedJudge) }),
     ...(orchestration === null ? {} : { orchestration }),
     ...(systemDebugMark === null ? {} : { systemDebug: { source: systemDebugMark.source, stackOn: systemDebugMark.stackOn, settled: systemDebugMark.settled,
       // Tester #419/#485: the judge's code-defined work cap, when its source task had no token ceiling; absent otherwise.
@@ -1337,7 +1355,6 @@ export interface GroupSourceV1 {
   body: ReturnType<typeof groupBody>;
   summary: GroupSummaryV1;
   proposal: BudgetProposalRecord | null;
-  estimates: EstimateRecord[];
   workItems: Array<z.infer<typeof workBodySchema>>;
   runs: Array<z.infer<typeof persistedRunSchema> & { active: boolean }>;
   blockers: ReturnType<typeof blockerRows>;
@@ -1369,7 +1386,6 @@ export function readOverviewGroupSource(store: ControlStore, groupId: string, ca
   const summary = readGroupSummaryFromSnapshot(store, groupId, snapshot, canonicalRecords);
   const archived = body.status === "clarifying" ? null : readArchivedPlan(store, groupId, canonicalRecords);
   const plan = archived?.plan ?? null;
-  const estimates = archived === null ? [] : store.db.prepare("SELECT id,estimate_version,state,body FROM estimates WHERE group_id=?").all(groupId).map(row => decodeEstimateRecord(String(row.id),row,archived));
   const proposal = plan === null ? null : readBudgetProposal(store, groupId, canonicalRecords);
   const workItems = (plan?.tasks ?? []).map(task => {
     const work = parseSnapshot(workBodySchema, snapshot.decodeWork(task.taskId), `work-item-invalid:${task.taskId}`);
@@ -1388,7 +1404,7 @@ export function readOverviewGroupSource(store: ControlStore, groupId: string, ca
     if (run === undefined) return blocked(`run-missing:${work.currentRunId}`);
     if (run.workItemId !== work.workItemId || run.taskId !== work.taskId || run.phase !== "work") return blocked(`run-work-identity:${run.runId}`);
   }
-  const source = { body, summary, proposal, estimates, workItems, runs, blockers: blockerRows(store, groupId, snapshot) };
+  const source = { body, summary, proposal, workItems, runs, blockers: blockerRows(store, groupId, snapshot) };
   cache?.set(groupId, source);
   return source;
 }
@@ -1617,54 +1633,6 @@ function validateExecutionSnapshot(
   return parsed.data;
 }
 
-/**
- * Tester #381: the estimate instruction the group's newest estimate request was made with, when it is older than the
- * newest this Orca holds (the warning `group confirm` printed once); null otherwise, and when the estimates cannot be
- * read -- a note never fails the read it rides on. #379-381 review (M6): null for a done group (`state`, the summary's),
- * whose budgets no longer change.
- */
-export function estimatorInstructionOf(store: ControlStore, groupId: string, state: string): { used: number; newest: number } | null {
-  if (state === "done") return null;
-  try {
-    for (const row of store.db.prepare("SELECT id FROM estimates WHERE group_id=? ORDER BY estimate_version DESC").all(groupId)) {
-      const request = readEstimateRecord(store, groupId, String(row.id)).request;
-      if (request === null) continue;
-      const older = olderEstimateInstruction(request.instructionVersion);
-      return older === null ? null : { used: Number(older), newest: NEWEST_ESTIMATE_INSTRUCTION };
-    }
-  } catch { /* no note */ }
-  return null;
-}
-
-function estimateViews(store: ControlStore, groupId: string, currentPlanCanonicalJson: string): { views: EstimateViewV1[]; allocations: AllocationViewV1[] } {
-  const rows = store.db.prepare("SELECT id FROM estimates WHERE group_id=? ORDER BY id").all(groupId);
-  const views: EstimateViewV1[] = [];
-  const allocations: AllocationViewV1[] = [];
-  const field = { provenance: "system" as const, estimateId: null };
-  for (const row of rows) {
-    const estimate = readEstimateRecord(store, groupId, String(row.id));
-    views.push({
-      estimateId: estimate.estimateId, estimateVersion: estimate.estimateVersion, state: estimate.state,
-      profile: estimate.profile, mode: estimate.mode, requestHash: estimate.requestHash,
-      outputHash: estimate.outputHash, output: estimate.output, reasonCode: estimate.reasonCode,
-      ...(estimate.compatibilityReasonCodes === undefined ? {} : { compatibilityReasonCodes: estimate.compatibilityReasonCodes }),
-      ...(estimate.proposalVersion === undefined ? {} : { proposalVersion: estimate.proposalVersion }),
-      ...(estimate.repairs === undefined ? {} : { repairs: estimate.repairs }),
-      ...(estimate.origin === undefined ? {} : { origin: estimate.origin }),
-      ...(estimate.retriedAs === undefined ? {} : { retriedAs: estimate.retriedAs }),
-      ...(estimate.retrySkipped === undefined ? {} : { retrySkipped: estimate.retrySkipped }),
-      stale: estimateIsStale(estimate, currentPlanCanonicalJson),
-    });
-    allocations.push(allocationViewSchema.parse({
-      ownerKind: "estimate", ownerId: estimate.estimateId, bucket: "work",
-      state: estimate.state === "queued" ? "draft-encumbered" : estimate.state === "running" || estimate.state === "start-unknown" ? "active" : "terminal",
-      amount: estimate.grant,
-      fieldProvenance: { tokens: field, activeMs: field, attempts: field, sessions: field },
-    }));
-  }
-  return { views, allocations };
-}
-
 /** The six frozen fields of `record` are byte-for-byte `entry`'s (its taskId aside). */
 function sameFrozen(record: unknown, entry: { taskId: string } & Record<string, unknown>): boolean {
   const { taskId: _taskId, ...expected } = entry;
@@ -1862,7 +1830,11 @@ function noChangeView(value: unknown): { noChangeCompletion?: z.infer<typeof noC
 /** Tester follow-up G spec §2.3-§2.5: the task's budget state; absent when the work item has none of it. */
 function budgetStateView(store: ControlStore, groupId: string, body: Record<string, unknown>): { budgetState?: NonNullable<WorkItemViewV1["budgetState"]> } {
   const keys = ["tokenIntent", "overExpectation", "usagePause", "usageStopped", "groupCapStop"];
-  if (!keys.some(key => body[key] !== undefined)) return {};
+  const hasBudgetState = keys.some(key => body[key] !== undefined);
+  if (!hasBudgetState && typeof body.allowancePredecessorRunId !== "string") return {};
+  const exits = ceilingStopExits(store, groupId, body);
+  const wait = budgetWaitOf(store, groupId, String(body.taskId ?? ""), body, exits);
+  if (!hasBudgetState && wait === null) return {};
   return { budgetState: {
     hardCapTokens: hardCapOf(body),
     overExpectation: (body.overExpectation ?? null) as never,
@@ -1872,54 +1844,54 @@ function budgetStateView(store: ControlStore, groupId: string, body: Record<stri
     // Tester #432: whether any task of the group is claimable now (the driver's own test), beside a stop only -- the stop's
     // "continue the group's ready tasks" exit is named only when there is one.
     ...(body.usageStopped === undefined ? {} : { groupHasClaimableTask: nextClaimableTask(store, groupId) !== null }),
-    // #478 §5.4: beside a wait after a live-ceiling stop, the stopped run and every way on (usagePause.ts ceilingStopExits).
-    ...(() => { const exits = ceilingStopExits(store, groupId, body); return exits === null ? {} : { ceilingStop: { runId: exits.runId, next: exits.next } }; })(),
-    // #668: the commands that answer the task's budget wait, as the card's firstFailure names them; absent with no wait.
-    ...((wait) => wait === null || wait.next.length === 0 ? {} : { next: wait.next })(budgetWaitOf(store, groupId, String(body.taskId ?? ""), body,
-      () => ((groupBody(store, groupId).limit as { tokens?: unknown } | undefined)?.tokens ?? null) as number | null)),
+    ...(exits === null ? {} : { ceilingStop: { runId: exits.runId, next: exits.next } }),
+    ...(wait === null || wait.next.length === 0 ? {} : { next: wait.next }),
+    ...(wait?.raiseScope === undefined ? {} : { raiseScope: wait.raiseScope }),
+    ...(wait?.detail === undefined ? {} : { budgetWaitDetail: wait.detail }),
+    ...(wait?.fundingWait === undefined ? {} : { fundingWait: wait.fundingWait }),
   } };
 }
 
-/**
- * #668: a blocked task waiting on a budget decision -- at its pause line, stopped over its expectation, or at the group
- * cap -- and the commands that answer it, first one first. The one derivation behind the card's firstFailure (group brief,
- * Board) and the task's budgetState.next (group show). A wait after a live-ceiling stop also offers taking the stopped
- * run's attempt (usagePause.ts ceilingStopExits). The group cap's raise is groupCapRaise's figure. Null with no wait.
- */
-function budgetWaitOf(store: ControlStore, groupId: string, taskId: string, work: Record<string, unknown> | undefined, limitTokens: () => number | null):
-  { cause: BudgetWaitCause; next: string[] } | null {
-  let wait: GroupCapWait | null | undefined;
-  const capWait = (): GroupCapWait | null => wait === undefined ? (wait = groupCapWait(store, groupId)) : wait;
+/** The next actions for group show, group brief and the board. */
+export function budgetWaitOf(store: ControlStore, groupId: string, taskId: string, work: Record<string, unknown> | undefined, exits?: CeilingStopExits | null):
+  { cause: BudgetWaitCause; next: string[]; detail?: string; raiseScope?: "parked-tasks" | "group-forecast"; fundingWait?: NonNullable<WorkItemViewV1["budgetState"]>["fundingWait"] } | null {
+  if (work?.status === "ready" && typeof work.allowancePredecessorRunId === "string") {
+    const stopped = exits === undefined ? ceilingStopExits(store, groupId, work) : exits;
+    return stopped === null ? null : { cause: stopped.readyFunding?.cause ?? "grant-exhausted", next: stopped.next,
+      ...(stopped.detail === undefined ? {} : { detail: stopped.detail }),
+      ...(stopped.readyFunding?.fundingWait === undefined ? {} : { fundingWait: stopped.readyFunding.fundingWait }) };
+  }
+  const capWait = () => groupCapWait(store, groupId);
   const cause = budgetWaitCause(work, capWait);
   if (cause === null) return null;
-  const accept = (): string[] => {
-    const command = ceilingStopExits(store, groupId, work!)?.next.at(-1);
-    return command === undefined ? [] : [command];
-  };
+  if (cause === "usage-stopped") return { cause, next: [personTaskRetry(groupId, taskId)] };
+  if (exits === undefined) exits = ceilingStopExits(store, groupId, work!);
+  const accept = exits?.accept == null ? [] : [exits.accept];
   if (cause === "usage-paused") return { cause, next: [`orca task decide-usage ${groupId} ${taskId} --decision continue`,
-    `orca task decide-usage ${groupId} ${taskId} --decision stop`, ...accept()] };
-  if (cause === "usage-stopped") return { cause, next: [`orca task retry ${groupId} ${taskId} --as-person`] };
-  if (cause === "group-cap-waiting") return { cause, next: accept() };
-  return { cause, next: [capWait()?.next ?? groupCapRaise(groupId, limitTokens(), (work!.groupCapStop as { observedTokens?: number }).observedTokens), ...accept()] };
+    `orca task decide-usage ${groupId} ${taskId} --decision stop`, ...accept] };
+  const wait = capWait();
+  const action = groupCapAction(wait);
+  return { cause, next: action === null ? accept : [action, ...accept],
+    ...(wait?.detail === undefined ? {} : { detail: wait.detail }),
+    ...(wait?.raiseScope == null ? {} : { raiseScope: wait.raiseScope }) };
 }
 
-export type BudgetWaitCause = "usage-paused" | "usage-stopped" | "group-cap-reached" | "group-cap-waiting";
+type BudgetWaitCause = "usage-paused" | "usage-stopped" | "group-cap-reached" | "group-cap-waiting" | "spend-cap-reached" | "group-cap-unverified" | "grant-exhausted";
 
-/**
- * #668: which budget wait a blocked task is in, null with none -- the one decision behind budgetWaitOf (the card's
- * firstFailure, the task's budgetState.next) and the Overview's needs-you rule (controlOverview.ts), so a task the card
- * names is never one the Overview skips. A pause line or an expectation stop is checked before a group-cap record.
- * #717/#718 spec 2026-12-18 D4: a group-cap wait asks nobody while budget can come back without a person
- * (`group-cap-waiting`); `capWait` is read only for a task with a group-cap record.
- */
-export function budgetWaitCause(work: { status?: unknown; usagePause?: unknown; usageStopped?: unknown; groupCapStop?: unknown } | undefined,
+/** Live reservations and already funded tasks recheck automatically. */
+function budgetWaitCause(work: { status?: unknown; usagePause?: unknown; usageStopped?: unknown; groupCapStop?: unknown } | undefined,
   capWait: () => GroupCapWait | null): BudgetWaitCause | null {
   if (work?.status !== "blocked") return null;
   if (work.usagePause !== undefined) return "usage-paused";
   if (work.usageStopped !== undefined) return "usage-stopped";
   if (work.groupCapStop === undefined) return null;
-  const wait = capWait();
-  return wait !== null && wait.state !== "limit" && wait.state !== "unknown" ? "group-cap-waiting" : "group-cap-reached";
+  switch (capWait()?.state) {
+    case "releasable":
+    case "continues": return "group-cap-waiting";
+    case "limit": return "group-cap-reached";
+    case "spend-cap": return "spend-cap-reached";
+    default: return "group-cap-unverified";
+  }
 }
 
 /** The task's top-up lines (spec §2 "The board"); absent when it has none, so a view without one is as it was. */
@@ -2018,15 +1990,15 @@ function continuableRun(store: ControlStore, run: z.infer<typeof persistedRunSch
   return row !== undefined && (parseJson(row.body, `checkpoint-invalid:${run.checkpointId}`) as { result?: unknown }).result === "partial";
 }
 
-/** Spec 2026-10-15 §6.2 and plan issue 11: every estimate or requirement single call; computed from the stored usage event. */
-function outputBoundView(store: ControlStore, groupId: string, run: { runId: string; phase: string; estimateId: string | null }): { outputBound?: number; outputBoundExceededBy?: number } {
-  if (run.phase !== "estimate" && run.phase !== "single-call") return {};
-  // Task 12 review fix 1 (Rule 12): every dispatched estimate run has a contract, so one that cannot be read is missing or
-  // corrupt evidence and the view refuses, like the sibling identity checks. A requirement's group was already read above.
+/**
+ * Spec 2026-10-15 §6.2 and plan issue 11: every single call's output bound; computed from the stored usage event. A retired
+ * estimate's run (phase `estimate`, spec 2026-12-21 D2) shows none: its contract is read by nothing any more.
+ */
+function outputBoundView(store: ControlStore, groupId: string, run: { runId: string; phase: string }): { outputBound?: number; outputBoundExceededBy?: number } {
+  if (run.phase !== "single-call") return {};
+  // A requirement's group was already read above.
   let bound: number;
-  if (run.phase === "estimate") {
-    try { bound = readEstimateContract(store, groupId, run.estimateId!).maxOutputTokens; } catch { return blocked(`run-estimate-contract:${run.runId}`); }
-  } else if ((run as { purpose?: string }).purpose === "quota-probe") bound = QUOTA_PROBE_MAX_OUTPUT_TOKENS;
+  if ((run as { purpose?: string }).purpose === "quota-probe") bound = QUOTA_PROBE_MAX_OUTPUT_TOKENS;
   else if (isGroupCallPurpose((run as { purpose?: string }).purpose)) {
     // Tester follow-up G: a group's own call states its output cap in its frozen contract (groupSingleCall.ts).
     const cap = readGroupCallContract(store, groupId, (run as { workItemId?: string }).workItemId ?? "")?.maxOutputTokens;
@@ -2127,24 +2099,17 @@ function runViewBuilder(store: ControlStore, groupId: string, graphVersion: numb
       const requirement = (requirementGroup ??= readRequirementGroup(store, groupId)).requirement;
       if (run.taskId !== null || run.estimateId !== null || run.claimOrdinal !== null || run.handoffProfile !== null || run.purpose === undefined
         || !/^(round|draft)-[1-9]\d*$/.test(run.workItemId) || run.executionProfile.workKind !== "budget-estimate") return blocked(`run-requirement-identity:${runId}`);
-      // Tester #604: `requirement set-agent` re-freezes the slot for later calls; a call no longer active may have run on a
-      // slot set-agent replaced (kept in priorAgentSlots), and reads as that history. An active call holds the current slot.
-      const onSlot = (slot: typeof requirement.agentSlot) => run.configHash === slot.configHash
-        && canonicalBytes(run.agent).compare(canonicalBytes(slot.selection)) === 0;
-      const slots = Number(row.active) === 1 ? [requirement.agentSlot] : [requirement.agentSlot, ...(requirement.priorAgentSlots ?? [])];
-      if (!sameBinding(run.executionProfile, requirement.profile, "budget-estimate") || !slots.some(onSlot)) return blocked(`run-requirement-agent:${runId}`);
+      // Tester #604, #766: `requirement set-agent` re-freezes the slot for later calls, so only an active call must hold the
+      // current one. A call that ended names the agent it was frozen with; the group keeps no second list to check it by.
+      const onSlot = run.configHash === requirement.agentSlot.configHash
+        && canonicalBytes(run.agent).compare(canonicalBytes(requirement.agentSlot.selection)) === 0;
+      if (!sameBinding(run.executionProfile, requirement.profile, "budget-estimate") || (Number(row.active) === 1 && !onSlot)) return blocked(`run-requirement-agent:${runId}`);
       profile = profileView(run.executionProfile);
     } else if (run.phase === "estimate") {
-      if (run.taskId !== null || run.estimateId === null || run.claimOrdinal !== null || run.handoffProfile !== null
-        || run.workItemId !== run.estimateId || run.executionProfile.workKind !== "budget-estimate") return blocked(`run-estimate-identity:${runId}`);
-      const estimate = readEstimateRecord(store, groupId, run.estimateId);
-      const zero = { tokens: 0, activeMs: 0, attempts: 0, sessions: 0 };
-      if (estimate.profile === null || !sameBinding(run.executionProfile, estimate.profile, "budget-estimate")
-        || canonicalBytes(run.grant.work).compare(canonicalBytes(estimate.grant)) !== 0
-        || canonicalBytes(run.grant.handoff).compare(canonicalBytes(zero)) !== 0) return blocked(`run-estimate-profile:${runId}`);
-      // Spec §12 C5: an estimate run carries its estimate's frozen estimator selection and nothing else.
-      if (!estimate.estimatorSlot || run.configHash !== estimate.estimatorSlot.configHash
-        || canonicalBytes(run.agent ?? null).compare(canonicalBytes(estimate.estimatorSlot.selection)) !== 0) return blocked(`run-estimate-agent:${runId}`);
+      // Spec 2026-12-21-retire-estimate-history-forecast-design.md D2 (review B3): a retired estimate's run is checked by
+      // what it carries -- its work item is its estimate, it runs as a single call (budget-estimate, no task, no claim
+      // ordinal, no handoff profile) with a zero handoff grant -- never by the estimate's row, which migration 29 drops.
+      if (!retiredEstimateIdentity(run)) return blocked(`run-estimate-identity:${runId}`);
       profile = profileView(run.executionProfile);
     } else {
       // Tester #374 (c): a clarifying group's entry read (readRunEntry) has no proposal; a task run there is not its own.
@@ -2381,14 +2346,16 @@ function readControlGroupScoped(store: ControlStore, epoch: string, groupId: str
     return effectivePlanTask(store, groupId, task, result?.ok ? result.value : null);
   }) };
   const snapshot = validateExecutionSnapshot(store, groupId, archived.graphVersion, proposal, plan);
-  const estimates = estimateViews(store, groupId, canonicalBytes(plan).toString("utf8"));
   const summary = readGroupSummaryFromSnapshot(store, groupId, readSnapshot);
   const blockers = blockerRows(store, groupId).map(({ groupId: _groupId, ...blocker }) => blocker);
   const commandIds = store.db.prepare("SELECT id FROM commands WHERE group_id=? AND original_status IS NOT NULL ORDER BY rowid DESC LIMIT 20").all(groupId).map(row => String(row.id));
   // Read-degrade spec D2: one per-run verdict for the runs, the group's unreadableRuns and each task's.
   const runRead = runViews(store, groupId, archived.graphVersion, proposal, readSnapshot);
-  const allocations = [...proposal.allocations, ...estimates.allocations]
+  const allocations = [...proposal.allocations]
     .sort((left, right) => compareText(`${left.ownerKind}\0${left.ownerId}\0${left.bucket}`, `${right.ownerKind}\0${right.ownerId}\0${right.bucket}`));
+  // Before confirm: this repository's history, walked once for the preview reference.
+  const history = proposal.state === "editable" ? repoTaskHistory(store, groupId) : null;
+  const preview = previewCostReference(store, groupId, body, proposal.state, history ?? undefined);
   const view = {
     schema: "orca-control-group-v1" as const,
     epoch,
@@ -2408,7 +2375,6 @@ function readControlGroupScoped(store: ControlStore, epoch: string, groupId: str
     workItems: workViews(store, groupId, plan, snapshot, archived.plan, readSnapshot, runRead.unreadable),
     // validateExecutionSnapshot has already proved the group record's reconcile slot equals the snapshot's.
     agents: { reconcile: snapshot?.agents.reconcile ?? null },
-    estimates: estimates.views,
     runs: runRead.runs,
     checkpoints: checkpointViews(store, groupId, readSnapshot),
     handoffRequests: handoffViews(store, groupId, readSnapshot, runRead.unreadable),
@@ -2433,18 +2399,15 @@ function readControlGroupScoped(store: ControlStore, epoch: string, groupId: str
     ...(expectationModelApplies(body) ? { expectationModel: true as const } : {}),
     // Spec 2026-12-21-task-cost-reference-design.md D4: the frozen history reference the cost rule compares a group's
     // first tasks with, so the panel's client-side taskCosts and `task show` apply the one rule; absent when none.
-    ...((reference) => reference === null ? {} : { costReference: reference })(costReferenceOf(body)),
-    // Tester #173/#224/#266 (follow-up L): read before confirm, so only while the proposal is editable.
-    ...(proposal.state === "editable" ? { estimateHistory: estimateHistoryView(store, groupId,
-      plan.tasks.map(task => task.taskId).sort(compareText), newestReadyEstimate(estimates.views, archived.planHash)) } : {}),
+    // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4 (review S4): while the proposal is editable, the preview
+    // -- what confirm would freeze now, from the one bounded walk this read takes.
+    ...((reference) => reference === null ? {} : { costReference: reference })(preview === undefined ? costReferenceOf(body) : preview),
     // Tester #348: the group's runs that do not decode -- left out of `runs` and `checkpoints`, each named here with its
-    // work item, its task (null when the item is not a task: a probe, an estimate, a requirement call) and why. Read-degrade
+    // work item, its task (null when the item is not a task: a probe, a retired estimate, a requirement call) and why. Read-degrade
     // spec D2: a run that fails its own view checks is left out of `runs` and named here too. Absent when none.
     ...(runRead.unreadable.length === 0 ? {} : { unreadableRuns: runRead.unreadable }),
     // Pre-existing failures spec L2 (#341): absent when none, so every other group's view is what it was.
     ...((rows) => rows.length === 0 ? {} : { preexistingFailures: rows })(preexistingFailuresView(store, groupId, body, readSnapshot)),
-    // Tester #381: the older estimate instruction the group's estimates used, as the brief carries it; absent otherwise.
-    ...((fact) => fact === null ? {} : { estimatorInstruction: fact })(estimatorInstructionOf(store, groupId, summary.storedState ?? summary.state)),
   };
   // Tester #348 review: counted from the stored rows, so a run left out of `runs` as unreadable still counts; a readable
   // run's marker was already checked above (runViews refuses an invalid settlement). A body that is not JSON cannot say.
@@ -2452,8 +2415,13 @@ function readControlGroupScoped(store: ControlStore, epoch: string, groupId: str
     const result = readSnapshot.decodeRun(String(row.id));
     return result?.ok === true && (result.value as { usageSettlement?: { method?: unknown } } | null)?.usageSettlement?.method === "owner-acknowledged-unmetered";
   }).length;
-  deriveExpectations(store, groupId, view, readSnapshot);
-  const parsed = groupViewSchema.safeParse(view);
+  // Review M3: each task's use, one pass over the snapshot's runs, shared by the expectations and the forecast.
+  const uses = expectationModelApplies(body) ? taskUses(readSnapshot, plan.tasks.map((task) => task.taskId)) : null;
+  if (uses !== null && taskExpectationsApply(body)) deriveExpectations(store, groupId, view, readSnapshot, preview, uses);
+  // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4 (review S7): what the group's work is expected to cost,
+  // from the reference above and the snapshot this read holds (no history scan after confirm, I3).
+  const forecast = uses !== null ? { forecast: snapshotForecast(store, groupId, body, view.costReference ?? null, plan.tasks.map((task) => task.taskId), readSnapshot, uses, proposal) } : {};
+  const parsed = groupViewSchema.safeParse({ ...view, ...forecast });
   if (!parsed.success) return blocked(`group-view:${parsed.error.issues[0]?.path.join(".")}:${parsed.error.issues[0]?.message}`);
   return parsed.data;
 }
@@ -2524,98 +2492,74 @@ function preexistingFailuresView(store: ControlStore, groupId: string, body: unk
 }
 
 /**
- * Budget defaults spec 2026-11-11 §7 items 2 and 4: in a group with no token limit, each task's expectation is its work
- * tokens in the newest ready estimate for the current plan (with that estimate's id and stale flag), and beside it the work
- * tokens its runs have used -- null when any of them has unknown or only approximate usage. Derived from rows the view
- * already read: estimates are immutable and none is created after confirm, so nothing is stored. A finite group, or one
- * with no such estimate, gets none (its applied estimate is the ceiling the budget editor shows).
+ * Tester follow-up G spec §2.2 / tester #740: an expectation-model group's tasks carry their expectation (taskExpectation's,
+ * the alerts' own) and beside it the work tokens their runs have used -- null when any of them has unknown or only
+ * approximate usage. Derived from rows the view already read, never stored. Every other group gets none (spec 2026-12-21
+ * D1: a legacy group's estimate-derived expectation left with the estimate; it never funded anything).
  */
-function deriveExpectations(store: ControlStore, groupId: string, view: Pick<GroupViewV1, "ledger" | "plan" | "estimates" | "workItems" | "expectationModel" | "estimateHistory" | "costReference">, snapshot: GroupReadSnapshot): void {
-  // Tester follow-up G spec §2.2 / tester #740: an expectation-model group has expectations whatever its limit, and they
-  // are taskExpectation's -- the alerts' own -- not a second computation with a constant floor.
-  if (view.expectationModel === true) {
-    const works = view.workItems.map((item) => ({ item, work: { ...(decodedValue(snapshot.decodeWork(item.taskId)) as Record<string, unknown> | null ?? {}), taskId: item.taskId } }));
-    // Review S1: before confirm nothing is frozen yet; an editable proposal's view previews the reference confirm would
-    // freeze from the history it already read (estimateHistory), so it does not say "no expectation" falsely.
-    const preview = view.costReference === undefined && view.estimateHistory?.medianTokens != null
-      ? { tokens: view.estimateHistory.medianTokens, activeMs: null, n: view.estimateHistory.sampleCount } : undefined;
-    const expectations = groupTaskExpectations(store, groupId, works.map(({ work }) => work), preview);
-    for (const { item, work } of works) {
-      const expectation = expectations.get(work);
-      // Spec 2026-12-21-task-cost-reference-design.md D4: an expectation here is a person's amount or the group's frozen
-      // history reference, never an estimate, so it has no estimate id and is never stale.
-      if (expectation !== null && expectation !== undefined) item.expected = { tokens: expectation.tokens, source: expectation.source, estimateId: null, stale: false, usedTokens: taskWorkUsed(snapshot, item.taskId) };
-    }
-    return;
+function deriveExpectations(store: ControlStore, groupId: string, view: Pick<GroupViewV1, "workItems">, snapshot: GroupReadSnapshot, preview: CostReference | null | undefined, uses: ReadonlyMap<string, TaskUse>): void {
+  const works = view.workItems.map((item) => ({ item, work: { ...(decodedValue(snapshot.decodeWork(item.taskId)) as Record<string, unknown> | null ?? {}), taskId: item.taskId } }));
+  // Review S1: before confirm nothing is frozen yet; an editable proposal's view previews the reference confirm would
+  // freeze (previewCostReference, the walk the view already took), so it does not say "no expectation" falsely.
+  const expectations = groupTaskExpectations(store, groupId, works.map(({ work }) => work), preview === undefined ? undefined : { reference: preview, legacyDefault: false });
+  for (const { item, work } of works) {
+    const expectation = expectations.get(work);
+    // Spec 2026-12-21-task-cost-reference-design.md D4: an expectation here is a person's amount or the group's frozen
+    // history reference, never an estimate, so it has no estimate id and is never stale.
+    if (expectation !== null && expectation !== undefined) item.expected = { tokens: expectation.tokens, source: expectation.source, estimateId: null, stale: false, usedTokens: knownUse(uses, item.taskId) };
   }
-  if (view.ledger.groupLimit.tokens !== null) return;
-  const newest = newestReadyEstimate(view.estimates, view.plan.planHash);
-  if (newest === null) return;
-  for (const item of view.workItems) {
-    const suggested = newest.output!.tasks.find(task => task.taskId === item.taskId);
-    if (suggested === undefined) continue;
-    item.expected = { tokens: suggested.work.tokens, source: "estimate", estimateId: newest.estimateId, stale: newest.stale === true, usedTokens: taskWorkUsed(snapshot, item.taskId) };
-  }
-}
-
-type ExpectationSource = { estimateId: string; estimateVersion: number; state: string; output: { planHash: string; tasks: ReadonlyArray<{ taskId: string; work: { tokens: number } }> } | null; stale?: boolean };
-/** The newest ready estimate for this plan (by version), or null: the one whose work tokens are the tasks' expectation. */
-function newestReadyEstimate<E extends ExpectationSource>(estimates: readonly E[], planHash: string): E | null {
-  let newest: E | null = null;
-  for (const estimate of estimates) {
-    if (estimate.state !== "ready" || estimate.output === null || estimate.output.planHash !== planHash) continue;
-    if (newest === null || estimate.estimateVersion > newest.estimateVersion) newest = estimate;
-  }
-  return newest;
-}
-/** The work tokens a task's runs have used, or null when any of them has unknown or only approximate usage. */
-function taskWorkUsed(snapshot: GroupReadSnapshot, taskId: string): number | null {
-  let used = 0;
-  for (const row of snapshot.runsByRowid) {
-    if (String(row.work_item_id) !== taskId) continue;
-    // Tester #348: a run that does not decode has no usage this can count, so the task's use is unknown.
-    const decoded = runDecode(snapshot, String(row.id));
-    if (!("run" in decoded)) return null;
-    const run = decoded.run;
-    if (run.unknown.work || run.usageApproximate !== undefined) return null;
-    used += run.cumulative.work.tokens;
-  }
-  return used;
 }
 /**
- * §7 item 4 on the board card: the group's summed expectation over its tasks, and their summed use (null when any task's
- * is unknown). Only for a group with no token limit and a ready estimate for its plan; one indexed read of its ready rows.
+ * Each plan task's use, one pass over the snapshot's runs (review M3: not one pass per task): the known runs' work tokens,
+ * and `unknown` when any run's usage is unknown or only approximate -- or (tester #348) the run does not decode. Only the
+ * named tasks' runs are decoded: a summary never decodes a run no task owns (an unreferenced legacy run, a converted
+ * requirement's history run), so one broken body there cannot cost the card its read.
  */
-function cardExpectation(store: ControlStore, groupId: string, planHash: string, taskIds: readonly string[], snapshot: GroupReadSnapshot): { expectedTokens: number; usedTokens: number | null } | null {
-  const ready = store.db.prepare("SELECT id FROM estimates WHERE group_id=? AND state='ready'").all(groupId).map(row => readEstimateRecord(store, groupId, String(row.id)));
-  const newest = newestReadyEstimate(ready, planHash);
-  if (newest === null) return null;
-  let expectedTokens = 0, usedTokens: number | null = 0, any = false;
-  for (const taskId of taskIds) {
-    const suggested = newest.output!.tasks.find(task => task.taskId === taskId);
-    if (suggested === undefined) continue;
-    any = true;
-    expectedTokens += suggested.work.tokens;
-    const used = taskWorkUsed(snapshot, taskId);
-    usedTokens = usedTokens === null || used === null ? null : usedTokens + used;
+function taskUses(snapshot: GroupReadSnapshot, taskIds: readonly string[]): ReadonlyMap<string, TaskUse> {
+  const uses = new Map<string, TaskUse>(), tasks = new Set(taskIds);
+  for (const row of snapshot.runsByRowid) {
+    const id = String(row.work_item_id);
+    if (!tasks.has(id)) continue;
+    const prior = uses.get(id) ?? NO_USE;
+    const decoded = runDecode(snapshot, String(row.id));
+    const run = "run" in decoded ? decoded.run : null;
+    uses.set(id, run === null || run.unknown.work || run.usageApproximate !== undefined
+      ? { tokens: prior.tokens, unknown: true }
+      : { tokens: prior.tokens + run.cumulative.work.tokens, unknown: prior.unknown });
   }
-  return any ? { expectedTokens, usedTokens } : null;
+  return uses;
+}
+/** The work tokens a task's runs have used, or null when any of them is not known (the view's and the card's `usedTokens`). */
+function knownUse(uses: ReadonlyMap<string, TaskUse>, taskId: string): number | null {
+  const use = uses.get(taskId) ?? NO_USE;
+  return use.unknown ? null : use.tokens;
+}
+/**
+ * Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: the group's forecast (costForecast.ts) from the facts a read
+ * snapshot holds -- the work bodies and each task's used work tokens -- so the view and the card add only the proposal's
+ * allocations to what they read. A view stays lenient: an unreadable proposal gives no forecast rather than no view.
+ */
+function snapshotForecast(store: ControlStore, groupId: string, body: unknown, reference: CostReference | null, taskIds: readonly string[], snapshot: GroupReadSnapshot,
+  uses: ReadonlyMap<string, TaskUse>, proposal: { state?: unknown; allocations?: unknown }): GroupForecast | null {
+  // The plan's tasks only (the bodies the read already decodes); a body that does not decode is a task with no amount.
+  const works = taskIds.map((taskId) => { const decoded = snapshot.decodeWork(taskId); return { ...(decoded?.ok === true && decoded.value !== null && typeof decoded.value === "object" ? decoded.value as Record<string, unknown> : {}), kind: "task", taskId, workItemId: taskId }; });
+  try { return groupForecast(store, groupId, reference, { group: body as never, works, proposal, usedOf: (id) => uses.get(id) ?? NO_USE }); } catch { return null; }
 }
 
 /** Tester #740: an expectation-model group's card sums the tasks' own expectations (taskExpectation's rule). */
-function modelCardExpectation(store: ControlStore, groupId: string, body: unknown, taskIds: readonly string[], snapshot: GroupReadSnapshot): { expectedTokens: number; usedTokens: number | null } | null {
+function modelCardExpectation(store: ControlStore, groupId: string, taskIds: readonly string[], snapshot: GroupReadSnapshot, uses: ReadonlyMap<string, TaskUse>, base: ReturnType<typeof storedExpectationBase>): { expectedTokens: number; usedTokens: number | null } | null {
   // The snapshot already holds every work body (no read per task); a body that does not parse gives no intent.
   const works = taskIds.map((taskId) => { const decoded = snapshot.decodeWork(taskId); return { ...(decoded?.ok === true && decoded.value !== null && typeof decoded.value === "object" ? decoded.value as Record<string, unknown> : {}), taskId }; });
   // A view stays lenient: an intent that does not validate gives the card no expectation rather than refusing the summary.
   let expectations: ReturnType<typeof groupTaskExpectations<(typeof works)[number]>>;
-  try { expectations = groupTaskExpectations(store, groupId, works, costReferenceOf(body)); } catch { return null; }
+  try { expectations = groupTaskExpectations(store, groupId, works, base); } catch { return null; }
   let expectedTokens = 0, usedTokens: number | null = 0, any = false;
   for (const work of works) {
     const expectation = expectations.get(work);
     if (expectation === null || expectation === undefined) continue;
     any = true;
     expectedTokens += expectation.tokens;
-    const used = taskWorkUsed(snapshot, work.taskId);
+    const used = knownUse(uses, work.taskId);
     usedTokens = usedTokens === null || used === null ? null : usedTokens + used;
   }
   return any ? { expectedTokens, usedTokens } : null;
@@ -2753,21 +2697,23 @@ export function readControlRecovery(store: ControlStore, epoch: string, options:
 
 function readControlRecoveryScoped(store: ControlStore, epoch: string, options: { all?: boolean; membership?: MembershipRead }): RecoveryViewV1 {
   const unmarked = unmarkedGroups(store, options.membership);
-  const terminalRuns = terminalRunRows(store);
+  const unreadable = new Set(store.dispatchObligations.flatMap(row => row.reason === "run-unreadable" && row.runId !== null ? [row.runId] : []));
+  const terminalRuns = terminalRunRows(store, unreadable);
   const reviewFixStops = reviewFixStopRows(store, unmarked);
   const deferredWakes = deferredWakeRows(store);
-  const blockedRuns = blockedRunRows(store);
-  const blockedCalls = blockedCallRows(store);
+  const blockedRuns = blockedRunRows(store, unreadable);
+  const blockedCalls = blockedCallRows(store, unreadable);
   const capBlocked = capBlockedRows(store);
   const outboxRows = undeliveredHandoffRows(store);
   const handoffOutbox = options.all === true ? outboxRows : outboxRows.filter((row) => row.delivery !== "finished");
   const finishedHidden = outboxRows.length - handoffOutbox.length;
   const heldTasks = heldTaskRows(store, unmarked);
   const ceilingStops = ceilingStopRows(store, unmarked);
-  const unresolvedRuns = unresolvedRunRows(store);
+  const unresolvedRuns = unresolvedRunRows(store, unreadable);
   const integrationBlocked = integrationBlockedRows(store, unmarked);
   const failedRounds = failedRoundRows(store, unmarked);
-  const view = { schema: "orca-control-recovery-v1" as const, epoch, dispatchBlocked: store.dispatchBlocked, blockers: blockerRows(store), ...(terminalRuns.length === 0 ? {} : { terminalRuns }), ...(reviewFixStops.length === 0 ? {} : { reviewFixStops }), ...(deferredWakes.length === 0 ? {} : { deferredWakes }), ...(blockedRuns.length === 0 ? {} : { blockedRuns }), ...(blockedCalls.length === 0 ? {} : { blockedCalls }), ...(capBlocked.length === 0 ? {} : { capBlocked }), ...(handoffOutbox.length === 0 ? {} : { handoffOutbox }), ...(finishedHidden === 0 ? {} : { finishedHidden }), ...(heldTasks.length === 0 ? {} : { heldTasks }), ...(ceilingStops.length === 0 ? {} : { ceilingStops }), ...(unresolvedRuns.length === 0 ? {} : { unresolvedRuns }), ...(integrationBlocked.length === 0 ? {} : { integrationBlocked }), ...(failedRounds.length === 0 ? {} : { failedRounds }) };
+  const dispatchObligations = store.dispatchObligations.length === 0 ? {} : { dispatchObligations: store.dispatchObligations };
+  const view = { schema: "orca-control-recovery-v1" as const, epoch, dispatchBlocked: store.dispatchBlocked, ...dispatchObligations, blockers: blockerRows(store), ...(terminalRuns.length === 0 ? {} : { terminalRuns }), ...(reviewFixStops.length === 0 ? {} : { reviewFixStops }), ...(deferredWakes.length === 0 ? {} : { deferredWakes }), ...(blockedRuns.length === 0 ? {} : { blockedRuns }), ...(blockedCalls.length === 0 ? {} : { blockedCalls }), ...(capBlocked.length === 0 ? {} : { capBlocked }), ...(handoffOutbox.length === 0 ? {} : { handoffOutbox }), ...(finishedHidden === 0 ? {} : { finishedHidden }), ...(heldTasks.length === 0 ? {} : { heldTasks }), ...(ceilingStops.length === 0 ? {} : { ceilingStops }), ...(unresolvedRuns.length === 0 ? {} : { unresolvedRuns }), ...(integrationBlocked.length === 0 ? {} : { integrationBlocked }), ...(failedRounds.length === 0 ? {} : { failedRounds }) };
   const parsed = recoveryViewSchema.safeParse(view);
   if (!parsed.success) return blocked(`recovery-view:${parsed.error.issues[0]?.message ?? "invalid"}`);
   return parsed.data;
@@ -2808,7 +2754,7 @@ function deferredWakeRows(store: ControlStore): Array<{ groupId: string; kind: s
  * command that resumes it. Such a run has no recovery blocker row, so `recovery list` said nothing while its task sat
  * blocked (half an hour in the dogfood run); the group summary counts the same runs in recoveryBlockerCount.
  */
-function blockedRunRows(store: ControlStore): Array<{ groupId: string; taskId: string; runId: string; blockedAt: string; reason: string | null; next: string }> {
+function blockedRunRows(store: ControlStore, unreadable: ReadonlySet<string>): Array<{ groupId: string; taskId: string; runId: string; blockedAt: string; reason: string | null; next: string }> {
   const out: Array<{ groupId: string; taskId: string; runId: string; blockedAt: string; reason: string | null; next: string }> = [];
   // Two indexed arms merged in rowid order (#644 §9.5): one OR across both made SQLite scan every run ever written.
   const rows = [
@@ -2816,6 +2762,7 @@ function blockedRunRows(store: ControlStore): Array<{ groupId: string; taskId: s
     ...store.db.prepare("SELECT rowid AS seq,id,body,active FROM runs WHERE active=0 AND json_valid(body) AND json_extract(body,'$.drive.blockedReason')='checkpoint-id-conflict'").all(),
   ].sort((a, b) => Number(a.seq) - Number(b.seq));
   for (const row of rows) {
+    if (unreadable.has(String(row.id))) continue;
     const run = parseJson(row.body, `run-invalid:${String(row.id)}`) as { runId?: unknown; groupId?: unknown; taskId?: unknown; phase?: unknown; state?: unknown; checkpointId?: unknown; liveCeilingStop?: unknown; drive?: { blockedAt?: unknown; blockedReason?: unknown; outcome?: unknown } };
     if (run.phase !== "work" || typeof run.runId !== "string" || run.runId !== String(row.id) || typeof run.groupId !== "string" || typeof run.taskId !== "string") continue;
     if (!(Number(row.active) === 1 && resumableBlockedRun(run)) && !repairableCeilingBlock(run, Number(row.active))) continue;
@@ -2826,16 +2773,17 @@ function blockedRunRows(store: ControlStore): Array<{ groupId: string; taskId: s
 }
 
 /**
- * Tester follow-up J (#308): every current single call (a requirement's clarify, split or review, an estimate, a flow call)
+ * Tester follow-up J (#308): every current single call (a requirement's clarify, split or review, a flow call)
  * the driver blocked where recovery-retry resumes it, with that command -- a split whose worker never started sat blocked
  * while `recovery list` was empty. A call blocked on unknown usage is settled, not resumed, so its command names the
  * acknowledgement; its charge is shown where the requirement is (requirement show).
  */
-function blockedCallRows(store: ControlStore): Array<{ groupId: string; runId: string; purpose: string; blockedAt: string; reason: string | null; next: string }> {
+function blockedCallRows(store: ControlStore, unreadable: ReadonlySet<string>): Array<{ groupId: string; runId: string; purpose: string; blockedAt: string; reason: string | null; next: string }> {
   const out: Array<{ groupId: string; runId: string; purpose: string; blockedAt: string; reason: string | null; next: string }> = [];
   for (const row of store.db.prepare("SELECT id,body FROM runs WHERE active=1 ORDER BY rowid").all()) {
+    if (unreadable.has(String(row.id))) continue;
     const run = parseJson(row.body, `run-invalid:${String(row.id)}`) as { runId?: unknown; groupId?: unknown; phase?: unknown; purpose?: unknown; state?: unknown; drive?: { blockedAt?: unknown; blockedReason?: unknown; outcome?: unknown } };
-    if ((run.phase !== "single-call" && run.phase !== "estimate") || typeof run.runId !== "string" || run.runId !== String(row.id) || typeof run.groupId !== "string") continue;
+    if (run.phase !== "single-call" || typeof run.runId !== "string" || run.runId !== String(row.id) || typeof run.groupId !== "string") continue;
     if (!resumableBlockedRun(run)) continue;
     // A purpose this Orca does not know is the run view's to refuse; this list skips it rather than fail every row.
     let purpose: string, settleable: boolean;
@@ -2925,8 +2873,8 @@ export function heldTaskOf(groupId: string, taskId: string, run: { state?: unkno
  * Tester #513: an auto-continued stop whose own grant the overshoot emptied is `ready` (not waiting), and is listed too --
  * its wait is the task's own budget, whose only exits are the top-up retry and accept-attempt.
  */
-function ceilingStopRows(store: ControlStore, unmarked: UnmarkedGroups): Array<{ groupId: string; taskId: string; runId: string; cause: "group" | "pause-line"; next: string[] }> {
-  const out: Array<{ groupId: string; taskId: string; runId: string; cause: "group" | "pause-line"; next: string[] }> = [];
+function ceilingStopRows(store: ControlStore, unmarked: UnmarkedGroups): NonNullable<RecoveryViewV1["ceilingStops"]> {
+  const out: NonNullable<RecoveryViewV1["ceilingStops"]> = [];
   const rows = store.db.prepare("SELECT group_id,id,body FROM work_items WHERE group_id IN (SELECT value FROM json_each(?)) AND json_valid(body) AND ("
     + "(json_extract(body,'$.status')='blocked' AND (json_extract(body,'$.groupCapStop') IS NOT NULL OR json_extract(body,'$.usagePause') IS NOT NULL))"
     + " OR (json_extract(body,'$.status')='ready' AND json_extract(body,'$.allowancePredecessorRunId') IS NOT NULL)) ORDER BY group_id,id").all(unmarked.ids);
@@ -2936,7 +2884,11 @@ function ceilingStopRows(store: ControlStore, unmarked: UnmarkedGroups): Array<{
     if (group === undefined || archivedMarkOf(JSON.parse(String(group.body))) !== null) continue;
     const work = parseJson(row.body, `work-invalid:${String(row.id)}`) as Record<string, unknown>;
     const exits = ceilingStopExits(store, groupId, work);
-    if (exits !== null) out.push({ groupId, taskId: String(work.taskId), ...exits });
+    if (exits !== null) {
+      const { runId, cause, next, detail, readyFunding } = exits;
+      out.push({ groupId, taskId: String(work.taskId), runId, cause, next, ...(detail === undefined ? {} : { detail }),
+        ...(readyFunding?.fundingWait === undefined ? {} : { fundingWait: readyFunding.fundingWait }) });
+    }
   }
   return out;
 }
@@ -2973,9 +2925,10 @@ function heldTaskRows(store: ControlStore, unmarked: UnmarkedGroups): Array<{ gr
  * first. A group that already has a handoff or shutdown stop is not offered `stop-handoff` (stop-already-active /
  * stop-mode-conflict); an outcome-unknown request is asked for again by `recovery retry` instead.
  */
-function unresolvedRunRows(store: ControlStore): Array<{ groupId: string; taskId: string; runId: string; code: "handoff-unresolved" | "abandon-unresolved"; next: string[] }> {
+function unresolvedRunRows(store: ControlStore, unreadable: ReadonlySet<string>): Array<{ groupId: string; taskId: string; runId: string; code: "handoff-unresolved" | "abandon-unresolved"; next: string[] }> {
   const out: Array<{ groupId: string; taskId: string; runId: string; code: "handoff-unresolved" | "abandon-unresolved"; next: string[] }> = [];
   for (const row of store.db.prepare("SELECT id,body FROM runs WHERE active=1 ORDER BY rowid").all()) {
+    if (unreadable.has(String(row.id))) continue;
     const run = parseJson(row.body, `run-invalid:${String(row.id)}`) as { runId?: unknown; groupId?: unknown; taskId?: unknown; phase?: unknown; state?: unknown; abandon?: { unresolvedAt?: unknown } };
     if (run.phase !== "work" || typeof run.runId !== "string" || run.runId !== String(row.id) || typeof run.groupId !== "string" || typeof run.taskId !== "string") continue;
     const { groupId, taskId, runId } = { groupId: run.groupId, taskId: run.taskId, runId: run.runId };
@@ -3034,9 +2987,10 @@ function outOfBoundsPaths(listed: string, multi: boolean): string[] {
   });
 }
 
-function terminalRunRows(store: ControlStore): TerminalRunRow[] {
+function terminalRunRows(store: ControlStore, unreadable: ReadonlySet<string>): TerminalRunRow[] {
   const out: TerminalRunRow[] = [];
   for (const row of store.db.prepare("SELECT id,body FROM runs WHERE active=1 ORDER BY rowid").all()) {
+    if (unreadable.has(String(row.id))) continue;
     const run = parseJson(row.body, `run-invalid:${String(row.id)}`) as { runId?: unknown; groupId?: unknown; taskId?: unknown; phase?: unknown; state?: unknown; unknown?: { work?: unknown; handoff?: unknown };
       drive?: { blockedAt?: unknown; outcome?: unknown; blockedReason?: unknown; dirs?: unknown; parallelClaim?: { siblingIds?: unknown } } };
     if (run.phase !== "work" || typeof run.runId !== "string" || run.runId !== String(row.id) || typeof run.groupId !== "string" || typeof run.taskId !== "string") continue;
@@ -3184,7 +3138,10 @@ export async function readSelectionPreview(
     }
   };
   const rolePreviews = { worker: await rolePreview("worker"), estimator: await rolePreview("estimator") };
-  const parsed = agentSelectionPreviewSchema.safeParse({ schema: "orca-agent-selection-preview-v1", groupId, ...resolved, rolePreviews });
+  const slots = resolved.slots.map(({ key, slot, taskId, outcome, warning }) => ({
+    key, slot, taskId, outcome, ...(warning === undefined ? {} : { warning }),
+  }));
+  const parsed = agentSelectionPreviewSchema.safeParse({ schema: "orca-agent-selection-preview-v1", groupId, ...resolved, slots, rolePreviews });
   if (!parsed.success) return blocked(`agent-preview:${parsed.error.issues[0]?.path.join(".")}:${parsed.error.issues[0]?.message}`);
   return parsed.data;
 }

@@ -31,11 +31,11 @@ describe("one run's failed check stays with that run (read-degrade)", () => {
       await x.until(() => x.round(1).state === "awaiting-answers");
       const ids = x.runs().map((run) => run.runId).sort();
       expect(ids).toHaveLength(2);
-      // The run sorted first fails its agent-slot check (as run-9de57f34 did on the live panel).
+      // The run sorted first fails its profile check, the same reason as an agent mismatch (as run-9de57f34 did on the live panel).
       const [bad, good] = ids as [string, string];
       const row = x.store.db.prepare("SELECT body FROM runs WHERE id=?").get(bad) as { body: string };
       const body = JSON.parse(row.body);
-      body.agent = { ...body.agent, model: "never-frozen" };
+      body.executionProfile = { ...body.executionProfile, profileId: "never-bound" };
       x.store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify(body), bad);
 
       // mutation: build every run of the group for one entry (drop `only`) -> the sibling's run-requirement-agent refuses, red

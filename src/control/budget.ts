@@ -1,5 +1,5 @@
-import { allocateFundedAllowance, hasOptionalTaskPolicy, pendingResumedAttemptOf, persistFundedAllowance } from "./fundedAllowance.js";
-import { finiteCommitment, tokenProofCovers, type BudgetAmount } from "./tokenPolicy.js";
+import { allocateFundedAllowance, hasOptionalTaskPolicy, persistFundedAllowance } from "./fundedAllowance.js";
+import { tokenProofCovers, type BudgetAmount } from "./tokenPolicy.js";
 import { controlGraph } from "./graph.js";
 import { randomUUID } from "node:crypto";
 import { hasValidUsageSettlement } from "./usageSettlement.js";
@@ -17,6 +17,7 @@ import { writeGroupBody } from "./groupWrites.js";
 import { clarifyingLedger } from "./requirementRecords.js";
 // readRun and RunRecord live in the leaf runRecord.ts (#644); re-exported so callers keep importing them from here.
 import { readRun, type RunRecord } from "./runRecord.js";
+import { groupWorkCommitment, projectedPredecessor } from "./runAttemptAccounting.js";
 export { readRun, type RunRecord };
 export function saveRun(store:ControlStore,run:RunRecord):void {
   // Issue-fixes spec §5.2: a state change writes its activity row (and endedAt) in this same transaction.
@@ -38,18 +39,10 @@ export function add(a:Amount,b:Amount):Amount {
   }
   return result;
 }
-export function subtract(a:Amount,b:Amount):Amount {
-  amountSchema.parse(a);amountSchema.parse(b);
-  const result={...a};for(const k of dimensions) {
-    const value=BigInt(a[k])-BigInt(b[k]);
-    if(value<0n)throw new ControlError("usage-regression");
-    result[k]=Number(value);
-  }
-  return result;
-}
-// Moved to the leaf budgetBalance.ts (survey 2026-11-17 item 11); re-exported so callers keep importing it from here.
-import { budgetBalance } from "./budgetBalance.js";
-export { budgetBalance };
+// Moved to the leaf budgetBalance.ts (survey 2026-11-17 item 11; subtract with migration 29, which releases a grant
+// before any ControlStore exists); re-exported so callers keep importing them from here.
+import { budgetBalance, setCommitted, subtract } from "./budgetBalance.js";
+export { budgetBalance, subtract };
 export function isTerminalRunState(state:string):boolean {
   return state==="settled" || ["failed-before-provider","settled-recoverable","settled-restartable","settled-unrecoverable","settled-failed"].includes(state);
 }
@@ -121,7 +114,11 @@ export function claimWork(store:ControlStore,input:ClaimInput, preparedWork?:Wor
     if(store.db.prepare("SELECT id FROM runs WHERE group_id=? AND work_item_id=? AND active=1").get(groupId,workItemId)) throw new ControlError("work-already-active");
     if(allocation===null)throw new ControlError("group-budget-unavailable","funded-allowance");
     const grant=allocation?.grant??work.grant;
-    const total=add(finiteCommitment(grant.work),grant.handoff);
+    const accounting = allocation?.runAccounting;
+    // The caller-driven bridge lets its caller supply the start envelope; unlike Web A2 it cannot bind a projected claim
+    // to the predecessor's committed checkpoint. It may claim fresh work, but cannot spend that predecessor's slot.
+    if (accounting?.resumesAttemptOf !== undefined) throw new ControlError("recovery-blocked", "resume-attempt-requires-web-dispatch");
+    const total=add(groupWorkCommitment(grant.work, 0, false),grant.handoff);
     if(work.kind==="goal-review") {
       if(!fits(group.used,group.reserved,group.limit)) throw new ControlError("group-budget-unavailable");
       if(!fits(total,zero(),group.reviewRemaining)) throw new ControlError("group-review-budget-unavailable");
@@ -132,9 +129,7 @@ export function claimWork(store:ControlStore,input:ClaimInput, preparedWork?:Wor
       group.reserved=reserved;
     }
     const claim:Claim={groupId,workItemId,taskId:work.taskId,runId:"run-"+randomUUID(),generation:1,graphVersion,targetVersion,commandId:meta.commandId,configHash:work.configHash,agent:work.agent,grant,ownerToken:randomUUID()};
-    // #478 goal 2: as webDispatch.ts createStartingRun -- the stopped run whose attempt this claim resumes, counted once.
-    const resumedOf=allocation?pendingResumedAttemptOf(store,groupId,workItemId):null;
-    const run:RunRecord={...claim,...(resumedOf===null?{}:{resumesAttemptOf:resumedOf}),...(executionProfile?{executionProfile}:{}),...(handoffProfile?{handoffProfile}:{}),executionId:null,state:"claimed",checkpointId:null,recoverable:false,remaining:structuredClone(grant),cumulative:{work:zero(),handoff:zero()},unknown:{work:true,handoff:true},highWater:0,breaches:[],handoffWorkItemId:null};
+    const run:RunRecord={...claim,...accounting,...(executionProfile?{executionProfile}:{}),...(handoffProfile?{handoffProfile}:{}),executionId:null,state:"claimed",checkpointId:null,recoverable:false,remaining:structuredClone(grant),cumulative:{work:zero(),handoff:zero()},unknown:{work:true,handoff:true},highWater:0,breaches:[],handoffWorkItemId:null};
     store.db.prepare("INSERT INTO runs VALUES (?,?,?,?,1,?)").run(claim.runId,groupId,workItemId,1,JSON.stringify(run));
     if(allocation)persistFundedAllowance(store,claim.runId,groupId,workItemId,allocation);
     work.status="running";saveWork(store,groupId,work);
@@ -142,8 +137,8 @@ export function claimWork(store:ControlStore,input:ClaimInput, preparedWork?:Wor
   });
 }
 /** Numeric counters begin at zero, but zero consumption must be observed. */
-export function hasObservedUsage(store:ControlStore,run:RunRecord):boolean {
- if((run as {usageSettlement?:unknown}).usageSettlement!==undefined) return hasValidUsageSettlement(store,run as never);
+export function hasObservedUsage(store:ControlStore,run:Pick<RunRecord,"runId"|"highWater"|"unknown"> & {usageSettlement?:unknown}):boolean {
+ if(run.usageSettlement!==undefined) return hasValidUsageSettlement(store,run as never);
  if(run.unknown.work||run.unknown.handoff) return false;
  const observed=new Set<string>();
  for(const row of store.db.prepare("SELECT body FROM usage_events WHERE run_id=? AND seq<=?").all(run.runId,run.highWater)) {
@@ -165,10 +160,10 @@ export function releaseRunReserve(store:ControlStore,id:string,proof:StopProof):
     // same one `terminaliseRun` (stopIntent.ts) uses.
     run.state="settled";saveRun(store,run);store.db.prepare("UPDATE runs SET active=0 WHERE id=?").run(id);
     setAllocationStates(store,run.groupId,run.workItemId,"terminal");
-    releaseCommitment(store,run.groupId,add(finiteCommitment(run.remaining.work),run.remaining.handoff));
+    releaseCommitment(store,run.groupId,runGroupCommitment(run));
     return;
   }
-  group.reserved=subtract(group.reserved,add(finiteCommitment(run.remaining.work),run.remaining.handoff));
+  group.reserved=subtract(group.reserved,runGroupCommitment(run));
   group.budgetVersion++;run.remaining={work:zero(),handoff:zero()};run.state="settled";
   saveGroup(store,group);saveRun(store,run);store.db.prepare("UPDATE runs SET active=0 WHERE id=?").run(id);
 }
@@ -230,6 +225,13 @@ export function setAllocationStates(
   recordProjectionChange(store, [groupId]);
 }
 
+export function runGroupCommitment(run: {
+  remaining: { work: BudgetAmount; handoff: Amount };
+  cumulative: { work: { attempts: number } };
+}): Amount {
+  return add(groupWorkCommitment(run.remaining.work, run.cumulative.work.attempts, projectedPredecessor(run) !== null), run.remaining.handoff);
+}
+
 /** Give the group reserve back for a commitment that has ended, keeping every ledger mirror in sync. */
 export function releaseCommitment(store: ControlStore, groupId: string, released: Amount): void {
   moveCommitment(store, groupId, (reserved) => subtract(reserved, released));
@@ -247,16 +249,7 @@ export function reserveCommitment(store: ControlStore, groupId: string, reserved
 function moveCommitment(store: ControlStore, groupId: string, next: (reserved: Amount) => Amount): void {
   const group = readGroupBody(store, groupId);
   const proposal = readBudgetProposal(store, groupId);
-  group.reserved = next(group.reserved);
-  const balance = budgetBalance(group.limit, group.used, group.reserved);
-  group.ledger = {
-    ...group.ledger, used: group.used, committedRemaining: group.reserved,
-    explicitUnallocatedReserve: balance.reserve, budgetDeficit: balance.deficit,
-  };
-  const reserve = proposal.allocations.find(allocation => allocation.ownerKind === "reserve");
-  if (!reserve) return blocked("reserve-allocation-missing");
-  reserve.amount = balance.reserve;
-  proposal.explicitUnallocatedReserve = balance.reserve;
+  if (!setCommitted(group, proposal, next(group.reserved))) return blocked("reserve-allocation-missing");
   writeGroupBody(store, groupId, JSON.stringify(group));
   store.db.prepare("UPDATE budget_proposals SET body=? WHERE group_id=?").run(canonicalBytes(proposal).toString("utf8"), groupId);
   recordProjectionChange(store, [groupId]);

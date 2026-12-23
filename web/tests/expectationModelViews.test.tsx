@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../src/i18n.js";
 import { editedOperations, hardCapKey } from "../src/BudgetEditor.js";
-import { budgetFieldKey } from "../../src/shared/budgetSuggestions.js";
+import { budgetFieldKey } from "../src/BudgetEditor.js";
 import { budgetWaiting } from "../src/ControlGroupView.js";
 import { UsagePause } from "../src/UsagePause.js";
 import type { GroupViewV1, WorkItemViewV1 } from "../src/controlTypes.js";
@@ -12,10 +12,10 @@ import { workItem } from "./fixtures/board.js";
 /**
  * Tester follow-up G spec §2.3-§2.5, §10.3 (Part B, O6), the Web half. A task over its expectation shows an amber hint and
  * nothing to press; a task at its pause line offers Continue (with an optional note) and Stop, which send
- * usage-pause-decide exactly; a task at the group cap names the top-up; the budget editor's Hard cap switch adds
- * `hard: true` to that task's work tokens, only in an expectation-model group. Named mutations, each seen red: show the
- * hint for a hard-capped task (no expectation) -> "over its expectation" red; send the note on Stop -> "Stop sends" red;
- * drop the expectationModel gate on the switch -> "a legacy group" red.
+ * usage-pause-decide exactly; a task at the group cap explains its verified top-up or why it is waiting (#718 D3/D4).
+ * The budget editor's Hard cap switch adds `hard: true` to that task's work tokens, only in an expectation-model group.
+ * Named mutations, each seen red: show the hint for a hard-capped task (no expectation) -> "over its expectation" red;
+ * send the note on Stop -> "Stop sends" red; drop the expectationModel gate on the switch -> "a legacy group" red.
  */
 afterEach(cleanup);
 const NONE = { hardCapTokens: null, overExpectation: null, usagePause: null, usageStopped: null, groupCapStop: null };
@@ -63,18 +63,44 @@ describe("a task's budget state (spec §2.4, §2.5)", () => {
     expect(screen.queryByTestId("budget-restarts-fresh")).toBeNull();
   });
 
-  it("at the group cap: says to raise the limit; the Problems list holds paused and capped tasks only", () => {
-    show({ ...NONE, groupCapStop: { runId: "run-a", at: 1, observedTokens: 2_900_000 } });
-    expect(screen.getByTestId("budget-group-cap").textContent).toContain("Raise the group's token limit");
-    const items = [workItem({ taskId: "a", budgetState: { ...NONE, groupCapStop: { runId: "r", at: 1, observedTokens: 1 } } }), workItem({ taskId: "b", budgetState: { ...NONE, overExpectation: { at: 1, usedTokens: 2, expectationTokens: 1 } } }), workItem({ taskId: "c" })];
-    expect(budgetWaiting({ workItems: items }).map(item => item.taskId)).toEqual(["a"]);
+  const capped = { ...NONE, groupCapStop: { runId: "run-a", at: 1, observedTokens: 2_900_000 } };
+
+  // #718 D3/D4 updates the original §2.5 criterion: a group-limit command and scope require a verified raise.
+  it("at the group cap: names what the verified raise funds", () => {
+    show({ ...capped, next: ["orca group set-limit g --limit 4000000 --as-person"], raiseScope: "parked-tasks" });
+    expect(screen.getByTestId("budget-group-cap").textContent).toContain("this run used 2.9M");
+    expect(screen.getByTestId("budget-group-cap-scope").textContent).toContain("The suggested raise continues the parked tasks only");
+  });
+
+  it("at the group cap: reports an automatic wait without asking for a raise", () => {
+    const detail = "Other work still holds budget. Orca will recheck funding when that work settles.";
+    show({ ...capped, budgetWaitDetail: detail });
+    expect(screen.getByTestId("budget-group-cap").textContent).toContain("this run used 2.9M");
+    expect(screen.getByTestId("budget-wait-detail").textContent).toBe(detail);
+    expect(screen.queryByTestId("budget-group-cap-scope")).toBeNull();
+    expect(screen.queryByText(/raise the group's token limit/i)).toBeNull();
+  });
+
+  it("the Problems list includes a ready continuation's budget wait", () => {
+    const items = [
+      workItem({ taskId: "a", status: "blocked", budgetState: capped }),
+      workItem({ taskId: "b", budgetState: { ...NONE, overExpectation: { at: 1, usedTokens: 2, expectationTokens: 1 } } }),
+      workItem({ taskId: "c" }),
+      workItem({ taskId: "d", status: "blocked", budgetState: { ...NONE, usagePause: { line: 10, multiple: 1, usedTokens: 11, expectationTokens: 10, runId: "run-d", at: 1 } } }),
+      workItem({ taskId: "e", status: "ready", budgetState: { ...NONE, fundingWait: { dimensions: ["sessions"] }, budgetWaitDetail: "The group limit cannot fund this continuation (sessions).", next: ["orca proposal show g"] } }),
+    ];
+    expect(budgetWaiting({ workItems: items }).map(item => item.taskId)).toEqual(["a", "d", "e"]);
+    show(items[4]!.budgetState!);
+    expect(screen.getByTestId("budget-wait-detail").textContent).toContain("sessions");
+    expect(screen.getByText("orca proposal show g")).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });
 
 describe("the Hard cap switch (spec §10.3)", () => {
   const groupView = (expectationModel: boolean): GroupViewV1 => ({
     summary: { groupId: "g", commandRevision: 3 }, plan: { planHash: "h" }, ledger: { groupLimit: { tokens: 20_000_000, activeMs: 1, attempts: 1, sessions: 1 } },
-    proposal: { state: "editable", proposalVersion: 2 }, workItems: [workItem({ taskId: "a" })], estimates: [],
+    proposal: { state: "editable", proposalVersion: 2 }, workItems: [workItem({ taskId: "a" })], 
     allocations: [{ ownerKind: "task", ownerId: "a", bucket: "work", state: "draft-encumbered", amount: { tokens: null, activeMs: 1, attempts: 1, sessions: 1 }, fieldProvenance: {} }],
     ...(expectationModel ? { expectationModel: true as const } : {}),
   }) as unknown as GroupViewV1;

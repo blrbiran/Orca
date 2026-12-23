@@ -1003,49 +1003,6 @@ export const OPERATIONS: OperationSurface = {
       ]
     },
     {
-      "verb": "estimate",
-      "routes": [
-        {
-          "path": "/api/control/groups/:groupId/estimates",
-          "target": "from-params"
-        }
-      ],
-      "access": "any",
-      "socketTier": null,
-      "socketTierPredicate": false,
-      "socketTierFields": [],
-      "humanOnlyFields": null,
-      "dispatch": "await service.createEstimate(command);",
-      "cli": [
-        {
-          "domain": "group",
-          "action": "estimate",
-          "access": "open",
-          "positionals": [
-            {
-              "name": "group",
-              "summary": "a group id or a unique prefix",
-              "required": true
-            }
-          ],
-          "flags": [
-            {
-              "name": "estimator-profile",
-              "type": "string",
-              "summary": "default: the panel's estimator"
-            },
-            {
-              "name": "mode",
-              "type": "string",
-              "summary": "strict|soft; default: the panel's"
-            }
-          ],
-          "summary": "ask the estimator for budgets at the current proposal version",
-          "examples": []
-        }
-      ]
-    },
-    {
       "verb": "flow-answer",
       "routes": [
         {
@@ -4431,7 +4388,7 @@ export const OPERATIONS: OperationSurface = {
               "summary": "switch it off"
             }
           ],
-          "summary": "whether Orca's reviewer judges a flagged test change before a person sees it",
+          "summary": "whether Orca's reviewer judges a flagged test change before a person sees it, in a group without a requirement review (a requirement review reads its group's test changes itself)",
           "examples": []
         }
       ]
@@ -4804,7 +4761,7 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "criteria-review-tokens",
               "type": "integer",
-              "summary": "the work tokens a criteria-review judge gets when the flagged task's contract has no token ceiling (default 200000; a person's setting)"
+              "summary": "the work tokens a criteria-review judge gets when the flagged task's contract has no token ceiling (default 1000000; a person's setting)"
             },
             {
               "name": "record-prune",
@@ -5404,4 +5361,4 @@ export const OPERATIONS: OperationSurface = {
 };
 
 /** The descriptor's verb names, as a literal union (the wire enum is derived from it). */
-export type OperationVerbName = "abandon-run" | "accept-attempt" | "accept-no-change" | "accept-test-changes" | "add-group-dependency" | "add-live-note" | "allow-request" | "answer-preexisting-failure" | "apply-agent-update" | "approve-pending-decision" | "archive-group" | "clear-spend-cap" | "close-group" | "close-run" | "confirm" | "continue-task" | "correction-close" | "correction-debug-open" | "correction-record" | "correction-withdraw" | "estimate" | "flow-answer" | "flow-effect" | "flow-message" | "flow-plan" | "flow-plan-step" | "flow-pool" | "flow-rerun" | "flow-start" | "handoff-stop" | "import-plan" | "integrate-now" | "multi-dir-landing" | "pause-dispatch" | "plan-library-archive" | "plan-library-import" | "plan-library-save" | "proposal-edit" | "proposal-set-agent" | "ratify-flagged-decision" | "recheck-acceptance" | "recovery-retry" | "reject-pending-decision" | "remove-group-dependency" | "reopen-task" | "requirement-amend-criterion" | "requirement-answer" | "requirement-clarify-more" | "requirement-classify" | "requirement-consensus" | "requirement-draft-accept" | "requirement-draft-edit" | "requirement-draft-feedback" | "requirement-open" | "requirement-resplit" | "requirement-revise" | "requirement-set-agent" | "resolve-folder-change" | "resolve-integration-conflict" | "resume-check" | "resume-dispatch" | "resume-from-handoff" | "retry-integration" | "retry-task" | "review-accept" | "review-fix" | "review-rerun" | "revoke-allowance" | "run-check-now" | "schedule-enable" | "schedule-from-group" | "schedule-remove" | "schedule-resume" | "schedule-set" | "set-agent-preferences" | "set-check-locks" | "set-check-settings" | "set-criteria-review" | "set-flow-locks" | "set-flow-settings" | "set-group-integration" | "set-integration-scheme" | "set-limit" | "set-orchestration-settings" | "set-scheduled-check" | "set-spend-cap" | "set-task-labels" | "set-task-loop" | "set-usage-calendar" | "set-workspace-mode" | "settle-unknown-usage" | "start" | "unarchive-group" | "unclose-group" | "usage-pause-decide" | "verify-saved-result" | "waive-acceptance";
+export type OperationVerbName = "abandon-run" | "accept-attempt" | "accept-no-change" | "accept-test-changes" | "add-group-dependency" | "add-live-note" | "allow-request" | "answer-preexisting-failure" | "apply-agent-update" | "approve-pending-decision" | "archive-group" | "clear-spend-cap" | "close-group" | "close-run" | "confirm" | "continue-task" | "correction-close" | "correction-debug-open" | "correction-record" | "correction-withdraw" | "flow-answer" | "flow-effect" | "flow-message" | "flow-plan" | "flow-plan-step" | "flow-pool" | "flow-rerun" | "flow-start" | "handoff-stop" | "import-plan" | "integrate-now" | "multi-dir-landing" | "pause-dispatch" | "plan-library-archive" | "plan-library-import" | "plan-library-save" | "proposal-edit" | "proposal-set-agent" | "ratify-flagged-decision" | "recheck-acceptance" | "recovery-retry" | "reject-pending-decision" | "remove-group-dependency" | "reopen-task" | "requirement-amend-criterion" | "requirement-answer" | "requirement-clarify-more" | "requirement-classify" | "requirement-consensus" | "requirement-draft-accept" | "requirement-draft-edit" | "requirement-draft-feedback" | "requirement-open" | "requirement-resplit" | "requirement-revise" | "requirement-set-agent" | "resolve-folder-change" | "resolve-integration-conflict" | "resume-check" | "resume-dispatch" | "resume-from-handoff" | "retry-integration" | "retry-task" | "review-accept" | "review-fix" | "review-rerun" | "revoke-allowance" | "run-check-now" | "schedule-enable" | "schedule-from-group" | "schedule-remove" | "schedule-resume" | "schedule-set" | "set-agent-preferences" | "set-check-locks" | "set-check-settings" | "set-criteria-review" | "set-flow-locks" | "set-flow-settings" | "set-group-integration" | "set-integration-scheme" | "set-limit" | "set-orchestration-settings" | "set-scheduled-check" | "set-spend-cap" | "set-task-labels" | "set-task-loop" | "set-usage-calendar" | "set-workspace-mode" | "settle-unknown-usage" | "start" | "unarchive-group" | "unclose-group" | "usage-pause-decide" | "verify-saved-result" | "waive-acceptance";

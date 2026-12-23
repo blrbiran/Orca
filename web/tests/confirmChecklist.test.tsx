@@ -2,7 +2,8 @@
 /**
  * Tester round 2 spec §7.4 (C27, C28): one function, confirmBlockers, decides both the checklist above the confirm buttons
  * and whether they are disabled; an unlimited-token group Orca confirms on its own says so instead of the starts note, with
- * what still holds it (a running estimate, a person's own default agent, an earlier refusal). The static "Review task
+ * what still holds it (a person's own default agent, an earlier refusal; the running-estimate line left with the
+ * estimate step, spec 2026-12-21 D1). The static "Review task
  * plan" lines -- among them the false "Start is a separate action" -- are gone from the page.
  */
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -12,7 +13,7 @@ import { AccountContext } from "../src/AuthGate.js";
 import type { Me } from "../src/auth.js";
 import { BudgetEditor, confirmBlockers } from "../src/BudgetEditor.js";
 import { ControlGroupView } from "../src/ControlGroupView.js";
-import type { ControlConfigV1, EstimateViewV1, GroupViewV1 } from "../src/controlTypes.js";
+import type { ControlConfigV1, GroupViewV1 } from "../src/controlTypes.js";
 import { amount, config, view as boardView } from "./fixtures/board.js";
 
 afterEach(cleanup);
@@ -33,7 +34,6 @@ const unlimited = (over: Partial<GroupViewV1> = {}): GroupViewV1 => {
   return { ...base, ledger: { ...base.ledger, groupLimit: { ...base.ledger.groupLimit, tokens: null } }, autoConfirm: { eligible: true, refusedCode: null }, ...over };
 };
 const integration = { scheme: { delivery: "github-pr", trigger: "task", target: "main", remote: "origin" }, schemeHash: "7".repeat(64), frozen: false, state: "idle", reason: null, lastIntegrated: null, integratedCommit: null, pr: null } as unknown as NonNullable<GroupViewV1["integration"]>;
-const estimate = (state: EstimateViewV1["state"]): EstimateViewV1 => ({ estimateId: "e1", estimateVersion: 1, state, profile: { profileId: "all", profileHash: "b".repeat(64) }, mode: "soft", requestHash: null, outputHash: null, output: null, reasonCode: null });
 
 function editor(v: GroupViewV1, options: { config?: ControlConfigV1; hash?: string | null; drafts?: Record<string, string>; me?: Me; ownAgent?: boolean } = {}): ReturnType<typeof vi.fn> {
   const onCommand = vi.fn();
@@ -116,18 +116,15 @@ describe("unlimited-token groups (C28)", () => {
     expect(buttons().map((button) => button.disabled)).toEqual([false, false]);
   });
 
-  it("names a running estimate, the person's own default agent and an earlier refusal, each on its condition", () => {
-    editor(unlimited({ estimates: [estimate("queued")] }));
-    expect(screen.queryByTestId("auto-estimate")).toBeNull();
+  it("names the person's own default agent and an earlier refusal, each on its condition", () => {
+    editor(unlimited());
     expect(screen.queryByTestId("auto-own-agent")).toBeNull();
     expect(screen.queryByTestId("auto-refused")).toBeNull();
     cleanup();
-    editor(unlimited({ estimates: [estimate("running")] }), { ownAgent: true });
-    expect(screen.getByTestId("auto-estimate").textContent).toBe("Waiting for the running estimate to finish.");
+    editor(unlimited(), { ownAgent: true });
     expect(screen.getByTestId("auto-own-agent").textContent).toContain("your personal default agent does not count");
     cleanup();
-    editor(unlimited({ estimates: [estimate("start-unknown")], autoConfirm: { eligible: true, refusedCode: "auto-confirm-selections-unresolved" } }));
-    expect(screen.getByTestId("auto-estimate")).toBeTruthy();
+    editor(unlimited({ autoConfirm: { eligible: true, refusedCode: "auto-confirm-selections-unresolved" } }));
     expect(screen.getByTestId("auto-refused").textContent).toBe("Orca's automatic confirm was refused: Orca could not resolve every agent slot with the group's own choices. Fix it and edit the proposal to try again, or confirm by hand.");
   });
 
@@ -143,9 +140,9 @@ describe("unlimited-token groups (C28)", () => {
   });
 
   it("a limited group never shows the automatic lines, even when the server calls it eligible", () => {
-    editor(draft({ autoConfirm: { eligible: true, refusedCode: "x" }, estimates: [estimate("running")] }), { ownAgent: true });
+    editor(draft({ autoConfirm: { eligible: true, refusedCode: "x" } }), { ownAgent: true });
     expect(screen.queryByTestId("auto-confirm-pending")).toBeNull();
-    expect(screen.queryByTestId("auto-estimate")).toBeNull();
+    expect(screen.queryByTestId("auto-own-agent")).toBeNull();
     expect(screen.queryByTestId("auto-refused")).toBeNull();
   });
 });

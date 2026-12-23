@@ -6,11 +6,12 @@ import { ControlError } from "./errors.js";
 import { assertRegular, privateDirectory, syncDirectory } from "./paths.js";
 import { controlMay, pruneStoreCopies } from "./ownedStorage.js";
 import { snapshotStore } from "./storeSnapshot.js";
-import { initialSchema, migrateSchema, orphanUsageEventRepair, readPathIndexes, schemaVersion, settledHandoffOutboxRepair } from "./migrations.js";
+import { assertEstimateMigrationClear, initialSchema, migrateSchema, orphanUsageEventRepair, readPathIndexes, schemaVersion, settledHandoffOutboxRepair, supportsControlSchema } from "./migrations.js";
 import { beginProjectionTransaction, finishProjectionTransaction } from "./projectionJournal.js";
 import { invalidateReadScope, withReadSnapshot } from "./readScope.js";
 import { sweepStaging, type StagingSweep } from "./stagingSweep.js";
 import { acquireServiceLock, machineIdentity } from "../service/serviceLock.js";
+import type { DispatchObligation } from "./schema.js";
 
 function privateIO<T>(fn:()=>T):T {
   const old = process.umask(0o077);
@@ -20,6 +21,7 @@ export interface ControlStore {
   readonly stateDir:string;
   readonly db:DatabaseSync;
   dispatchBlocked:boolean;
+  dispatchObligations: readonly DispatchObligation[];
   /** Issue-fixes spec §5.2: the store's clock, ms since the epoch; injected at open (tests), Date.now otherwise. */
   now():number;
   transaction<T>(fn:()=>T):T;
@@ -95,9 +97,12 @@ export async function openControlStore(options:{stateDir:string;recovery?:boolea
       try {
         const version = probe.prepare("SELECT value FROM meta WHERE key='schemaVersion'").get()?.value;
         if (options.maintenance !== undefined && version !== schemaVersion) throw new ControlError("control-schema-unsupported", `offline maintenance requires schema ${schemaVersion}`);
-        if (version !== schemaVersion && version !== "1" && version !== "2" && version !== "3" && version !== "4" && version !== "5" && version !== "6" && version !== "7" && version !== "8" && version !== "9" && version !== "10" && version !== "11" && version !== "12" && version !== "13" && version !== "14" && version !== "15" && version !== "16" && version !== "17" && version !== "18" && version !== "19" && version !== "20" && version !== "21" && version !== "22" && version !== "23" && version !== "24" && version !== "25" && version !== "26" && version !== "27") throw new ControlError("control-schema-unsupported");
+        if (!supportsControlSchema(version)) throw new ControlError("control-schema-unsupported");
         const identity = probe.prepare("SELECT value FROM meta WHERE key='identity'").get()?.value;
         if (identity !== JSON.stringify({host,path:stateDir})) throw new ControlError("control-host-mismatch");
+        // Review S1: a store migration 29 would refuse is refused here, read-only, before the migration snapshot below --
+        // the service restarts a failed panel every 10 s, and each refused open would otherwise leave a full store copy.
+        if (Number(version) < 29) assertEstimateMigrationClear(probe);
       } finally { probe.close(); }
     } else {
       if (options.maintenance !== undefined) throw Object.assign(new Error("Control store does not exist"), { code: "ENOENT" });
@@ -157,8 +162,13 @@ export async function openControlStore(options:{stateDir:string;recovery?:boolea
     let inTransaction = false;
     let operationActive = false;
     const assertOwner=()=>{if(closed) throw new ControlError("control-owner-changed");held.assert();};
+    const pendingRecovery = (): readonly DispatchObligation[] => [{groupId:null,runId:null,reason:"recovery-checking"}];
     const store:ControlStore = {
-      stateDir, db:connection, ...(stagingSweep === undefined ? {} : { stagingSweep }), dispatchBlocked:recovered || !!connection.prepare("SELECT id FROM runs WHERE active=1 LIMIT 1").get(),
+      stateDir, db:connection, ...(stagingSweep === undefined ? {} : { stagingSweep }),
+      dispatchObligations: recovered || connection.prepare("SELECT id FROM runs WHERE active=1 LIMIT 1").get() !== undefined ? pendingRecovery() : [],
+      get dispatchBlocked() { return this.dispatchObligations.length > 0; },
+      // Older callers use a bare latch; it never replaces the reason of an already closed gate.
+      set dispatchBlocked(blocked) { if (!blocked) this.dispatchObligations=[]; else if (!this.dispatchBlocked) this.dispatchObligations=pendingRecovery(); },
       now:options.now ?? Date.now,
       assertOwner,
       beginOperation() {

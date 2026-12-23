@@ -451,7 +451,7 @@ describe("two-project lists", () => {
   });
 
   // Final review I2: All mode shows what will be imported, as project mode does, and a target without a plan imports nothing.
-  it("11: in All projects a chosen target shows the repository, plan and estimate mode before the button enables", async () => {
+  it("11: in All projects a chosen target shows the repository, plan and budget mode before the button enables", async () => {
     // Ruling: human 「这次批准改写所有必要的判据」 (session b999cc81): which scope the sidebar picker chooses and shows, the options it and the target pickers offer, and which repository and plan reach the command
     seedLists();
     // Ruling: R1 (plan 2026-11-10-tester-followup-b T8, #219): the import form is in Task control, which renders only while it is the current section.
@@ -460,9 +460,9 @@ describe("two-project lists", () => {
     await listsReady();
     await chooseAll();
     await waitFor(() => expect(shownText(repositorySelect(importRegion()))).toBe("Choose a repository"));
-    expect(within(importRegion()).queryByText(/estimate mode/)).toBeNull();
+    expect(within(importRegion()).queryByText(/budget mode/)).toBeNull();
     await pickOption(repositorySelect(importRegion()), "Beta");
-    expect(within(importRegion()).getByText(/^beta · Beta plan · estimate mode /)).toBeTruthy();
+    expect(within(importRegion()).getByText(/^beta · Beta plan · budget mode /)).toBeTruthy();
     expect((within(importRegion()).getByRole("button", { name: "Import plan" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
@@ -478,7 +478,7 @@ describe("two-project lists", () => {
     await waitFor(() => expect(shownText(repositorySelect(importRegion()))).toBe("Choose a repository"));
     await pickOption(repositorySelect(importRegion()), "Beta");
     expect(within(importRegion()).getByRole("note").textContent).toBe("No plan is configured for this repository, so nothing can be imported into it.");
-    expect(within(importRegion()).queryByText(/estimate mode/)).toBeNull();
+    expect(within(importRegion()).queryByText(/budget mode/)).toBeNull();
     const button = within(importRegion()).getByRole("button", { name: "Import plan" }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     fireEvent.click(button);

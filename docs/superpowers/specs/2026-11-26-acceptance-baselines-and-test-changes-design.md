@@ -152,3 +152,9 @@ The independent builder check raised questions about command ordering, flaky att
 9. Extend mechanical test classification to catch focus/skip/todo in added files and deleted test declarations, not only assertion-count drops.
 
 These are the controller's reversible implementation calls for this session. They favor avoiding false acceptance over minimizing the human step when an existing test changes; the person can explicitly approve a justified test change without losing the original run evidence.
+
+## Correction (2026-12-23, session `e9fcad69`)
+
+`2026-12-23-one-reader-for-test-changes-design.md` supersedes what is scanned: a changed check program is read by its
+content (`check-script-changed` is no longer produced), and a flagged landing is also compared with the tree before it.
+The person's and the review's answer to the record also close the `test-change` flags the record lists.

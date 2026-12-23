@@ -51,7 +51,7 @@ re-hash an artifact against its manifest; a changed or missing file is a refusal
 
 ```
 orca release verify
-orca release verify --artifact ~/.orca/panel/releases/<name>
+orca release verify --artifact <name>
 ```
 
 ## `orca release use --artifact <artifact> [--skip-store-snapshot] [--no-restart]`
@@ -60,7 +60,7 @@ snapshot the control store, point the deploy slot at a verified artifact (keeps 
 
 - What it does: runs locally.
 - Who may: anyone; runs here, needs no panel.
-- `--artifact <artifact>` (required): a release directory, or newest|current|previous (newest: the one packaged last)
+- `--artifact <artifact>` (required): a release name as release list prints it, a directory path, or newest|current|previous (newest: the one packaged last)
 - `--skip-store-snapshot`: switch without the store snapshot the switch otherwise takes first (a full disk, a store too damaged to copy)
 - `--no-restart`: switch only; the running panel keeps its release until orca panel restart
 - Exit codes: 0 the slot now points at the artifact and a running panel runs it (the live store was snapshotted first; a one-step rollback also prints how to restore that snapshot); with no running panel nothing was started; 1 refused (no such release, the artifact fails its manifest, or the store snapshot failed -- nothing switched), or switched but the panel restart failed (run orca panel restart).

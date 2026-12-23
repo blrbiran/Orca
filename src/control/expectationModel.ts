@@ -2,9 +2,10 @@ import { z } from "zod";
 import { flowBlockOf } from "../flow/groups.js";
 import { ControlError } from "./errors.js";
 import { isFollowupG } from "./modelVersion.js";
-import { costReferenceOf, type CostReference } from "./estimateHistory.js";
+import { costReferenceFromHistory, costReferenceOf, repoTaskHistory, type CostReference, type RepoTaskHistory } from "./estimateHistory.js";
 import { idSchema, safeInteger } from "./schema.js";
 import type { ControlStore } from "./store.js";
+import { isCriteriaReviewGroup } from "./systemDebugMark.js";
 
 /**
  * Tester follow-up G spec §2 (budget) and §10.3: in a group created under the follow-up G model, a task's token amount
@@ -19,9 +20,29 @@ export function expectationModelApplies(group: unknown): boolean {
   return isFollowupG(group) && flowBlockOf(group)?.role !== "child";
 }
 
+/** Criteria judges use the ceiling accounting model without the ordinary expectation and pause. */
+export function taskExpectationsApply(group: unknown): boolean {
+  return expectationModelApplies(group) && !isCriteriaReviewGroup(group);
+}
+
 /** The group's frozen cost reference (estimateHistory.ts costReferenceOf), read from its stored body. */
 export function groupCostReference(store: ControlStore, groupId: string): CostReference | null {
   return expectationBaseOf(store, groupId).reference;
+}
+
+/**
+ * Spec 2026-12-21-retire-estimate-history-forecast-design.md D4 (review S4): the reference a group is priced with by its
+ * reads. While its proposal is editable nothing is frozen yet, so the reads preview what confirm would freeze now -- the
+ * same bounded walk (`history`, when the caller already walked it) -- for an expectation-model group only, as confirm
+ * freezes one only there. Otherwise `undefined`: the frozen reference, read with groupTaskExpectations' legacy rule -- also
+ * for an editable group that already holds one (a reopened proposal), so the view, the card and a task's own expectation
+ * (taskExpectation, which reads the body) give one figure (#740).
+ */
+export function previewCostReference(store: ControlStore, groupId: string, body: unknown, proposalState: unknown, history?: RepoTaskHistory): CostReference | null | undefined {
+  if (proposalState !== "editable") return undefined;
+  const stored = body as Record<string, unknown> | null;
+  if (stored !== null && typeof stored === "object" && (Object.hasOwn(stored, "costReference") || Object.hasOwn(stored, "expectationFloorTokens"))) return undefined;
+  return taskExpectationsApply(body) ? costReferenceFromHistory(history ?? repoTaskHistory(store, groupId)) : null;
 }
 
 /**
@@ -30,15 +51,19 @@ export function groupCostReference(store: ControlStore, groupId: string): CostRe
  * max(1M, estimate) as each task's expectation; it keeps the 1M default for it, so a running task does not lose its pause
  * line (review S2). A group not yet confirmed is not one: its reference is frozen at confirm.
  */
-function expectationBaseOf(store: ControlStore, groupId: string): { reference: CostReference | null; legacyDefault: boolean } {
-  const row = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
-  if (row === undefined) return { reference: null, legacyDefault: false };
-  let body: Record<string, unknown>;
-  try { body = JSON.parse(String(row.body)) as Record<string, unknown>; } catch { return { reference: null, legacyDefault: false }; }
+type ExpectationBase = { reference: CostReference | null; legacyDefault: boolean };
+
+export function storedExpectationBase(body: unknown, proposalState: () => unknown): ExpectationBase {
   const reference = costReferenceOf(body);
-  if (reference !== null || Object.hasOwn(body, "costReference") || Object.hasOwn(body, "expectationFloorTokens")) return { reference, legacyDefault: false };
-  const proposal = store.db.prepare("SELECT json_extract(body,'$.state') AS state FROM budget_proposals WHERE group_id=?").get(groupId);
-  return { reference: null, legacyDefault: proposal?.state === "confirmed" };
+  const missing = body !== null && typeof body === "object" && !Object.hasOwn(body, "costReference") && !Object.hasOwn(body, "expectationFloorTokens");
+  return { reference, legacyDefault: missing && proposalState() === "confirmed" };
+}
+
+function expectationBaseOf(store: ControlStore, groupId: string): ExpectationBase {
+  const row = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
+  let body: unknown;
+  try { body = row === undefined ? null : JSON.parse(String(row.body)); } catch { body = null; }
+  return storedExpectationBase(body, () => store.db.prepare("SELECT json_extract(body,'$.state') AS state FROM budget_proposals WHERE group_id=?").get(groupId)?.state);
 }
 
 export const tokenIntentSchema = z.object({
@@ -92,11 +117,11 @@ export function taskExpectation(store: ControlStore, groupId: string, work: { ta
 }
 
 /** Tester #740: every listed task's expectation under taskExpectation's one rule, reading the group's reference once. */
-export function groupTaskExpectations<W extends { taskId: string | null }>(store: ControlStore, groupId: string, works: readonly W[], known?: CostReference | null): Map<W, TaskExpectation | null> {
+export function groupTaskExpectations<W extends { taskId: string | null }>(store: ControlStore, groupId: string, works: readonly W[], known?: ExpectationBase): Map<W, TaskExpectation | null> {
   const out = new Map<W, TaskExpectation | null>();
-  // A caller holding the reference passes it (the polled card from the parsed body; the editable view its preview), so
-  // no row is read; otherwise it is read once, with the legacy rule.
-  let base: { reference: CostReference | null; legacyDefault: boolean } | undefined = known === undefined ? undefined : { reference: known, legacyDefault: false };
+  // A caller holding the proposal and group passes the full base, including the distinction between a legacy default
+  // and an explicit null. Otherwise the base is read once, and only on first use.
+  let base = known;
   for (const work of works) {
     const intent = tokenIntentOf(work);
     if (intent !== null && intent.hard) { out.set(work, null); continue; }

@@ -72,16 +72,6 @@ describe("set-task-loop refusals (criterion 8)", () => {
     } finally { await h.dispose(); }
   });
 
-  it("refuses while an estimate is running (estimate-in-flight)", async () => {
-    const h = await draft();
-    try {
-      const service = new WebControlService(h.deps);
-      expect(await service.claimEstimate("g", h.estimateId)).not.toBeNull();
-      expect(errorOf(await service.setTaskLoop(change(h, "a", CHANGED)))).toMatchObject({ code: "estimate-in-flight" });
-      expectUntouched(h, 1);
-    } finally { await h.dispose(); }
-  });
-
   it("refuses a stale loopVersion, a hand-written task, an unknown plan, a bad path shape and an unknown task by name", async () => {
     const h = await draft();
     try {

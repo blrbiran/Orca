@@ -145,6 +145,9 @@ function BoardCard(props: { group: GroupSummaryV1; epoch?: string; advisoryScope
       )}
       {group.debug !== undefined && <span className={`badge ${cardBadge}`} data-tone="info">{t("board.card.debug", { correctionId: group.debug.correctionId })}</span>}
       {group.systemDebug !== undefined && <span className={`badge ${cardBadge}`} data-tone="info" data-testid="board-card-system-debug">{t("board.card.systemDebug", { groupId: "groupId" in group.systemDebug.source ? group.systemDebug.source.groupId : group.systemDebug.source.kind === "model-review" ? group.systemDebug.source.target : group.systemDebug.source.reviewGroupId, kind: t(`board.card.systemDebugKind.${group.systemDebug.source.kind}` as const) })}</span>}
+      {group.systemDebug?.source.kind === "criteria-review" && group.systemDebug.settled?.state === "unfinished" && (
+        <span className={`badge ${cardBadge}`} data-tone="warn">{t("board.card.judgeUnfinished")}</span>
+      )}
       {(group.escalation ?? []).map((entry) => (
         <p key={entry.taskId} className="detail-note" data-testid="board-card-escalation">
           {entry.state === "debugging" ? t("board.card.escalating", { taskId: entry.taskId, debugGroupId: entry.debugGroupId })
@@ -156,10 +159,10 @@ function BoardCard(props: { group: GroupSummaryV1; epoch?: string; advisoryScope
               : t("board.card.escalationExhausted", { taskId: entry.taskId, reason: entry.reason ?? "" })}
         </p>
       ))}
-      {(group.criteriaReviews ?? []).filter((entry) => entry.state === "failed" || entry.state === "debugging").map((entry) => (
+      {(group.criteriaReviews ?? []).filter((entry) => entry.state === "failed" || entry.state === "unfinished" || entry.state === "debugging").map((entry) => (
         <p key={entry.debugGroupId} className="detail-note" data-testid="board-card-criteria-review">
           {entry.state === "debugging" ? t("board.card.criteriaReviewDebugging", { taskId: entry.taskId })
-            : t("board.card.criteriaReviewFailed", { taskId: entry.taskId, reason: entry.reason ?? "" })}
+            : t(entry.state === "unfinished" ? "board.card.criteriaReviewUnfinished" : "board.card.criteriaReviewFailed", { taskId: entry.taskId, reason: entry.reason ?? "" })}
         </p>
       ))}
       {/* Tester follow-up E §5 (#241): the group's final tree failed its tasks' checks, so it is not done. */}
@@ -241,9 +244,10 @@ function BoardCard(props: { group: GroupSummaryV1; epoch?: string; advisoryScope
           <button type="button" className="btn-quiet" onClick={() => { void navigator.clipboard?.writeText(command); }}>{t("board.card.copyCommand")}</button>
         </p>
       ))}
-      {/* Tester #295 residue (follow-up K): the one note the card carries -- continue at a pause restarts the task afresh. */}
-      {facts?.firstFailure?.note !== undefined && facts.firstFailure.cause === "usage-paused" && (
-        <p className="detail-note" data-tone="warn" data-testid="board-card-failure-note">{t("control.budgetState.restartsFresh")}</p>
+      {facts?.firstFailure?.note !== undefined && (
+        <p className="detail-note" data-tone="warn" data-testid="board-card-failure-note">
+          {facts.firstFailure.cause === "usage-paused" ? t("control.budgetState.restartsFresh") : facts.firstFailure.note}
+        </p>
       )}
       {/* Checks spec 2026-10-22 §7: a model review's findings this group is involved in -- major red, minor grey (P5). */}
       {(facts?.reviewFindings?.major ?? 0) > 0 && <span className={`badge ${cardBadge}`} data-tone="danger" data-testid="board-card-findings-major">{t("board.card.findingsMajor", { count: facts!.reviewFindings!.major })}</span>}

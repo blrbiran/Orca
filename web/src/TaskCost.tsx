@@ -28,19 +28,20 @@ function ownText(cost: TaskCost): string {
   return i18n.t("control.taskCost.own", { count: cost.runs, minutes: minutes(cost.ms), tokens }) + (cost.underWay ? i18n.t("control.taskCost.soFar") : "");
 }
 
-const REASON_TEXT: Record<Exclude<CostReason, "long-running">, (cost: TaskCost) => string> = {
+const REASON_TEXT: Record<CostReason, (cost: TaskCost) => string> = {
   "tokens-multiple": (cost) => i18n.t("control.taskCost.reasonTokens", { times: cost.tokensMultiple!.toFixed(1) }),
   "time-multiple": (cost) => i18n.t("control.taskCost.reasonTime", { times: cost.timeMultiple!.toFixed(1) }),
+  "long-running": () => i18n.t("control.taskCost.reasonLong", { minutes: minutes(COST_LONG_RUNNING_MS) }),
 };
 
 /**
- * A flagged task in one sentence: why, what it cost, and that nothing was stopped. The 30-minute line applies only where
- * there is no median (taskCost.ts), so a task it flags is said to have run long, not to cost more than its group.
+ * A flagged task in one sentence: why, what it cost, and that nothing stopped. With no usable time baseline the
+ * absolute time reason can still apply alongside a token comparison.
  */
 export function flaggedText(cost: TaskCost): string {
-  if (cost.reasons.includes("long-running")) return i18n.t("control.taskCost.longRunning", { taskId: cost.taskId, minutes: minutes(COST_LONG_RUNNING_MS), own: ownText(cost) });
+  if (cost.reasons.length === 1 && cost.reasons[0] === "long-running") return i18n.t("control.taskCost.longRunning", { taskId: cost.taskId, minutes: minutes(COST_LONG_RUNNING_MS), own: ownText(cost) });
   return i18n.t("control.taskCost.flagged", { taskId: cost.taskId, own: ownText(cost),
-    reasons: cost.reasons.map((reason) => REASON_TEXT[reason as Exclude<CostReason, "long-running">](cost)).join(i18n.t("control.taskCost.reasonJoin")) });
+    reasons: cost.reasons.map((reason) => REASON_TEXT[reason](cost)).join(i18n.t("control.taskCost.reasonJoin")) });
 }
 
 /** The task's cost and what it is compared with, for the task detail. */

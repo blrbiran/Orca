@@ -29,6 +29,12 @@ describe("the record read-site registry", () => {
     expect(found).toEqual(listed);
   });
 
+  it("counts webService's direct record reads exactly (estimate-contract path retired by 9c314f011)", () => {
+    const source = readFileSync(join(ROOT, "src/control/webService.ts"), "utf8");
+    expect(count(source, "readCanonicalRecord(")).toBe(3);
+    expect(Object.keys(RECORD_READ_SITES)).toContain("src/control/webService.ts");
+  });
+
   it("gives every site a class and a reason", () => {
     for (const [file, site] of Object.entries(RECORD_READ_SITES)) {
       expect(site.classes.length, file).toBeGreaterThan(0);

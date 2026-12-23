@@ -26,7 +26,7 @@
 // grant (--group-tokens / --task-tokens), the agent's per-phase timeout frozen in the installation, and the outer
 // --deadline-ms watchdog, which kills every process group ccloop registered. --fake-omp spends nothing but cannot run the
 // work phase (the fixture writes only in the primary's cwd); with --stop-after-export it validates open -> clarify ->
-// split -> accept -> estimate -> export without starting anything.
+// split -> accept -> export without starting anything.
 //
 // Rule 17: Orca's own writes all go under --output (ORCA_CONTROL_DIR, ORCA_CORRECTIONS_DIR, ORCA_VAULT_DIR); ~/.orca is
 // snapshotted and must not change. ccloop's cache (CCLOOP_CACHE_DIR) defaults to <output>/ccloop-cache. HOME is not
@@ -47,7 +47,7 @@ import { resolveGroupSelections } from "../src/control/agentFreeze.js";
 import { DriverCrash, type CrashPoint } from "../src/control/driverCore.js";
 import { createMultiDirProjects } from "../src/control/multiGroup.js";
 import { readMultiLanding } from "../src/control/multiLandingRecord.js";
-import { readArchivedPlan, readBudgetProposal, readEstimateRecord } from "../src/control/queries.js";
+import { readArchivedPlan, readBudgetProposal } from "../src/control/queries.js";
 import { latestDraft, readDraft, readDrafts, readRequirementGroup, readRound, readRounds, taskWrites } from "../src/control/requirementRecords.js";
 import { readCanonicalRecord } from "../src/control/snapshot.js";
 import { readWebGroup } from "../src/control/webService.js";
@@ -350,12 +350,6 @@ const SPLIT_FAKE = {
     dependsOn: [], traces: ["AC1", "AC2", "AC3"],
   }],
 };
-const estimateFake = (): unknown => ({
-  schema: "budget-estimate-answer-v2",
-  tasks: { release: { complexity: "S", confidence: "high", work: { tokens: taskTokens, activeMs: 600_000, attempts: 1, sessions: 1 },
-    handoff: { tokens: 0, activeMs: 0, attempts: 0, sessions: 0 }, rationale: "three one-line edits", assumptions: ["the members start at 0.1.0"] } },
-  goalReviewReserve: { tokens: 1, activeMs: 1, attempts: 0, sessions: 0 }, groupRationale: "one small release task",
-});
 
 const workspaceOfDirs = (run: { body: { drive?: { dirs?: Array<{ key: string; workspacePath: string }> } } }): Array<{ key: string; workspacePath: string }> => run.body.drive?.dirs ?? [];
 /** `git merge-base --is-ancestor` exits 1 for "no", which execFileSync raises; the answer is the boolean. */
@@ -467,25 +461,13 @@ try {
   }
 
   if (accepted) {
-    const estimateId = (summary.accept as { result: { estimateId: string } }).result.estimateId;
-    if (fakeOmp) await fakeAnswer(estimateFake());
+    // Spec 2026-12-21-retire-estimate-history-forecast-design.md D1: an accept queues no estimate; the export is awaited.
     const exportDone = () => readRequirementGroup(rt.store, "g").requirement.export.state;
-    // An invalid estimate answer is retried by Orca as a new version (A2): the retry row is written in the failed one's
-    // own transaction, so the chain is settled when no estimate is queued or running and the export has finished.
-    const latestEstimate = (): { id: string } | undefined => rt.store.db
-      .prepare("SELECT id FROM estimates WHERE group_id='g' ORDER BY estimate_version DESC LIMIT 1").get() as { id: string } | undefined;
-    const unsettled = () => rt.store.db.prepare("SELECT 1 FROM estimates WHERE group_id='g' AND state IN ('queued','running') LIMIT 1").get() !== undefined;
-    await waitFor("the estimate chain and the export", () => latestEstimate() !== undefined && !unsettled() && exportDone() !== "pending");
-    summary.estimates = rt.store.db.prepare("SELECT id, estimate_version, state FROM estimates WHERE group_id='g' ORDER BY estimate_version").all();
-    const latest = latestEstimate()?.id ?? estimateId;
-    summary.estimate = readEstimateRecord(rt.store, "g", latest);
+    await waitFor("the export", () => exportDone() !== "pending");
     const requirement = readRequirementGroup(rt.store, "g").requirement;
     summary.export = requirement.export;
-    // O9 observes the landing, not the estimate: a failed estimate leaves the person the default proposal (soft mode),
-    // which is what they would confirm. Recorded as an observation, not a check, so it does not decide the acceptance.
-    summary.estimateReady = latestEstimate() !== undefined && readEstimateRecord(rt.store, "g", latest).state === "ready";
     checks.exported = requirement.export.state === "done";
-    log(`estimates ${JSON.stringify(summary.estimates)}; export ${requirement.export.state}; estimate ready ${summary.estimateReady}`);
+    log(`export ${requirement.export.state}`);
     if (requirement.document) {
       const text = (JSON.parse(readCanonicalRecord(rt.store, requirement.document.recordHash)) as { text: string }).text;
       await writeFile(join(root, "requirement-document.md"), text);
@@ -495,7 +477,6 @@ try {
       const profile = rt.router.list()[0]!, hash = profile.profileHash;
       const selections = await resolveGroupSelections({ store: rt.store, port: rt.port }, "g", "human");
       summary.proposal = readBudgetProposal(rt.store, "g");
-      summary.estimateFallback = summary.estimateReady !== true;
       const confirmed = await rt.service.confirm(raw(rt, "confirm", "confirm", { planHash: readArchivedPlan(rt.store, "g").planHash, proposalVersion: readBudgetProposal(rt.store, "g").proposalVersion,
         budgetMode: "soft", profileIds: { estimator: "all", worker: "all", handoff: "all", goalReview: "all" }, profileHashes: { estimator: hash, worker: hash, handoff: hash, goalReview: hash },
         contextPolicy: { handoffAtContextTokens: profile.snapshot.profile.capabilities.contextWindowTokens }, selectionsHash: selections.selectionsHash }));

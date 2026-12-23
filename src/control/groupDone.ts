@@ -5,7 +5,7 @@ import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { isGroupArchived } from "./archivedMark.js";
 import { prerequisiteDone } from "./groupEdges.js";
 import { historySatisfied } from "./historyAcceptance.js";
-import { criteriaReviewTerminalDependents } from "./systemDebugMark.js";
+import { criteriaJudgeSettlement, criteriaReviewTerminalDependents, readSystemDebugMark } from "./systemDebugMark.js";
 import type { ControlStore } from "./store.js";
 
 /**
@@ -36,7 +36,8 @@ export function markGroupsDone(store: ControlStore): string[] {
     if (body.planHash === undefined) continue;
     // Tester #476: a ladder or judge settled before #467 (bae697fa) kept `ready`, and a settle never replays; a recorded
     // verdict closes it from `ready` too. A `ready` group without one is work not yet started and is not touched.
-    if (body.status !== "review" && body.status !== "running" && !(body.status === "ready" && verdictRecorded(body))) continue;
+    const settled = systemCompletion(body);
+    if (body.status !== "review" && body.status !== "running" && !(body.status === "ready" && settled !== null)) continue;
     let open = true;
     store.db.exec("SAVEPOINT group_done");
     try {
@@ -45,7 +46,7 @@ export function markGroupsDone(store: ControlStore): string[] {
       if (!historySatisfied(store, groupId)) continue;
       if (store.db.prepare("SELECT 1 FROM stop_intents WHERE group_id=?").get(groupId) !== undefined) continue;
       if (store.db.prepare("SELECT 1 FROM runs WHERE group_id=? AND active=1").get(groupId) !== undefined) continue;
-      const cause = verdictRecorded(body) ? "verdict" : prerequisiteDone(store, groupId) ? "delivered" : null;
+      const cause = settled ?? (prerequisiteDone(store, groupId) ? "delivered" : null);
       if (cause === null) continue;
       writeGroupBodyInTransaction(store, groupId, JSON.stringify({ ...body, status: "done" }), { dependentGroups: criteriaReviewTerminalDependents(store.db, groupId, body) });
       recordActivity(store, { groupId, kind: "group-done", body: { from: body.status, cause } });
@@ -61,9 +62,13 @@ export function markGroupsDone(store: ControlStore): string[] {
   return moved;
 }
 
-/** A criteria-review judge or a ladder group whose outcome the settle pass recorded. */
-function verdictRecorded(body: Record<string, unknown>): boolean {
+function systemCompletion(body: Record<string, unknown>): "verdict" | "system-settled" | null {
   const mark = body.systemDebug as { source?: { kind?: unknown }; settled?: unknown } | undefined;
-  if (mark === undefined || mark === null || typeof mark !== "object") return false;
-  return (mark.source?.kind === "criteria-review" || mark.source?.kind === "ladder") && typeof mark.settled === "object" && mark.settled !== null;
+  if (mark === undefined || mark === null || typeof mark !== "object") return null;
+  if (mark.source?.kind === "ladder") return typeof mark.settled === "object" && mark.settled !== null ? "verdict" : null;
+  if (mark.source?.kind !== "criteria-review") return null;
+  try {
+    const result = criteriaJudgeSettlement(readSystemDebugMark(body));
+    return result === "verdict" ? "verdict" : result === "no-verdict" ? "system-settled" : null;
+  } catch { return null; } // This group's read side reports the malformed mark.
 }

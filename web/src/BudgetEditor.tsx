@@ -5,8 +5,8 @@
  * numbers as drafts, and hands one command back per action. It never derives a
  * reserve, a deficit, an "is there budget" answer or a snapshot hash: those are
  * the ledger's, and the panel shows them read-only. A field whose value came
- * from the model or a complex-1m default says so next to the box, because the
- * person is about to type over it.
+ * from a complex-1m default (or, on an older group, a retired estimate) says so
+ * next to the box, because the person is about to type over it.
  */
 import { ConfirmFullSuiteNote, ConfirmKnownRedNote } from "./GroupFullSuiteWarning.js";
 import { useContext, useEffect, useState } from "react";
@@ -20,26 +20,42 @@ import i18n, { enumText, refusalText } from "./i18n.js";
 import { TokenInput, parseTokens, shortTokens } from "./TokenInput.js";
 import { phaseEndRuns } from "./runFacts.js";
 import { clockText } from "./usageNotes.js";
-import {
-  DIMENSIONS, MIN_APPLIED_WORK_ATTEMPTS, adviceOf as sharedAdviceOf, appliedWorkAttempts, budgetFieldKey, estimateIsAdvisory, loopOwned, suggestedLoopActions as sharedSuggestedLoopActions,
-  suggestedOperations as sharedSuggestedOperations, suggestionActions as sharedSuggestionActions, targetOf,
-} from "../../src/shared/budgetSuggestions.js";
 import { Select } from "./ui/Select.js";
+import { GroupForecast } from "./GroupForecast.js";
 import { localDateTime } from "./ui/localTime.js";
 import type {
   BudgetAmount,
   AmountDimensionV1,
-  BudgetEstimateV1,
   ControlConfigV1,
   FieldProvenanceV1,
   GroupViewV1,
   ProfileBindingV1,
   ProposalOperationV1,
   ProposalTargetV1,
+  WorkItemViewV1,
 } from "./controlTypes.js";
 
-// Issue #156 (session 3cfc2e73): the suggestion transform moved to a module the CLI shares; re-exported under the same names.
-export { DIMENSIONS, budgetFieldKey, loopOwned };
+export const DIMENSIONS: AmountDimensionV1[] = ["tokens", "activeMs", "attempts", "sessions"];
+
+/** The draft key of one proposal field. */
+export function budgetFieldKey(groupId: string, target: ProposalTargetV1): string {
+  return target.scope === "task"
+    ? `${groupId}:task:${target.taskId}:${target.allocation}:${target.dimension}`
+    : `${groupId}:goal-review:${target.dimension}`;
+}
+
+/** Loop plans spec §4.3 (C6): a loop task's work budget is changed only through set-task-loop (its plan card). */
+export const loopOwned = (item: Pick<WorkItemViewV1, "loopPlan">): boolean => item.loopPlan !== undefined && item.loopPlan !== null;
+
+/** The proposal field an allocation cell edits, or null when it is read-only here (a reserve, or a loop task's work). */
+function targetOf(view: GroupViewV1, ownerId: string, bucket: string, dimension: AmountDimensionV1): ProposalTargetV1 | null {
+  if (bucket === "review") return { scope: "goal-review", dimension };
+  if (bucket !== "work" && bucket !== "handoff") return null;
+  const task = view.workItems.find((item) => item.taskId === ownerId);
+  // Drafter finding F14: a loop task's work is read-only here; its plan card sends set-task-loop instead.
+  if (task !== undefined && bucket === "work" && loopOwned(task)) return null;
+  return task ? { scope: "task", taskId: ownerId, allocation: bucket, dimension } : null;
+}
 
 export function groupLimitKey(groupId: string, dimension: AmountDimensionV1): string {
   return `${groupId}:group-limit:${dimension}`;
@@ -92,21 +108,6 @@ export function editedOperations(view: GroupViewV1, drafts: Record<string, strin
   }
   return operations;
 }
-
-/** Single-call estimate spec §7: what one "apply" control covers. */
-export type SuggestionScope =
-  | { kind: "field"; target: ProposalTargetV1 }
-  | { kind: "row"; ownerKind: "task" | "goal-review"; ownerId: string; bucket: "work" | "handoff" | "review" }
-  | { kind: "all" };
-
-/** The newest ready estimate for this plan while the proposal is editable, or null (shared: budgetSuggestions.ts). */
-export const adviceOf = (view: GroupViewV1): { estimateId: string; output: BudgetEstimateV1; stale: boolean } | null => sharedAdviceOf(view);
-/** The proposal-edit operations one suggestion control sends (shared: budgetSuggestions.ts). */
-export const suggestedOperations = (view: GroupViewV1, scope: SuggestionScope): ProposalOperationV1[] => sharedSuggestedOperations(view, scope);
-/** The set-task-loop commands a loop task's work suggestion sends (shared: budgetSuggestions.ts). */
-export const suggestedLoopActions = (view: GroupViewV1, scope: SuggestionScope): ControlAction[] => sharedSuggestedLoopActions(view, scope) as ControlAction[];
-/** Every command one suggestion control sends, in order (shared: budgetSuggestions.ts). */
-export const suggestionActions = (view: GroupViewV1, scope: SuggestionScope): ControlAction[] => sharedSuggestionActions(view, scope) as ControlAction[];
 
 function limitAmount(view: GroupViewV1, drafts: Record<string, string>): BudgetAmount {
   const groupId = view.summary.groupId;
@@ -181,12 +182,6 @@ export interface BudgetEditorProps {
   onDraft: (key: string, text: string) => void;
   onCommand: (action: ControlAction) => void;
   /**
-   * W5 (human ruling H16: no manual step): send these in order, each at the commandRevision the previous one's success
-   * returned, stopping at the first that does not succeed. Used when one control needs more than one command. Absent
-   * (a render without the page around it), only the first is sent; the rest stay offered on screen.
-   */
-  onCommands?: (actions: ControlAction[]) => void;
-  /**
    * Agent selection spec §6.4 step 3: the hash of the agent resolution on screen (the group's preview, T15).
    * Without one, confirm is not offered: a confirmation is never sent unbound to the selections the operator saw.
    */
@@ -213,25 +208,6 @@ export function BudgetEditor(props: BudgetEditorProps): JSX.Element {
     for (const [key, text] of Object.entries(drafts)) if (text === BAD_DRAFT) onDraft(key, "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const estimator = view.estimates.at(-1) ?? null;
-  const advice = adviceOf(view);
-  const allSuggested = suggestionActions(view, { kind: "all" });
-  // Spec §7: applying a suggestion is its own command, never a draft; the server re-checks every value.
-  // Ruling 26 (Orca ledger 2026-09-27-single-call-estimate §3.21; session c85d2c4e, 2026-09-28): an unsaved draft of a
-  // field being applied was left in place and kept masking the applied value, so applying drops those fields' drafts --
-  // choosing the model's number replaces what was typed there. Drafts of other fields stay.
-  const applySuggestions = (actions: ControlAction[]): void => {
-    if (actions.length === 0) return;
-    for (const action of actions) {
-      if (action.verb !== "proposal-edit") continue;
-      for (const operation of action.payload.operations) {
-        const key = budgetFieldKey(groupId, operation.target);
-        if (drafts[key] !== undefined) onDraft(key, "");
-      }
-    }
-    if (actions.length > 1 && props.onCommands !== undefined) props.onCommands(actions);
-    else onCommand(actions[0]!);
-  };
   const firstProfile = config.profiles[0];
   const observedEnforcement = view.proposal.profiles === null
     ? firstProfile === undefined ? t("common.unknown") : enumText("budgetEnforcement", firstProfile.observed.budgetEnforcement)
@@ -255,8 +231,8 @@ export function BudgetEditor(props: BudgetEditorProps): JSX.Element {
   const unlimitedGroup = view.ledger.groupLimit.tokens === null;
   const autoEligible = unlimitedGroup && view.autoConfirm?.eligible === true;
   const refusedCode = view.autoConfirm?.refusedCode ?? null;
-  // Budget defaults spec 2026-11-11 §7 items 1, 4: in an unlimited group an estimate's task-work tokens are offered as no
-  // ceiling (the shared transform sends none); the task's work tokens cell names the expectation instead.
+  // Budget defaults spec 2026-11-11 §7 items 1, 4: in an unlimited (or expectation-model) group the task's work tokens
+  // cell names the task's expectation beside the field.
   const expectedCell = (allocation: { ownerKind: string; ownerId: string; bucket: string }, dimension: string): JSX.Element | null => {
     const model = view.expectationModel === true;
     if ((!unlimitedGroup && !model) || dimension !== "tokens" || allocation.ownerKind !== "task" || allocation.bucket !== "work") return null;
@@ -281,7 +257,6 @@ export function BudgetEditor(props: BudgetEditorProps): JSX.Element {
         {blocker === "deficit" && <> <button type="button" onClick={toLimit}>{t("budget.blocker.toLimit")}</button></>}
       </li>
     )),
-    ...(autoEligible && view.estimates.some((estimate) => estimate.state === "running" || estimate.state === "start-unknown") ? [<li key="estimate" data-testid="auto-estimate">{t("budget.blocker.estimate")}</li>] : []),
     ...(autoEligible && props.ownAgent === true ? [<li key="own-agent" data-testid="auto-own-agent">{t("budget.blocker.ownAgent")}</li>] : []),
     ...(autoEligible && refusedCode !== null ? [<li key="refused" data-testid="auto-refused">{t("budget.autoConfirm.refused", { reason: clause(refusalText({ code: refusedCode, message: refusedCode, status: null })) })}</li>] : []),
   ];
@@ -335,20 +310,6 @@ export function BudgetEditor(props: BudgetEditorProps): JSX.Element {
       },
     });
   };
-  const submitEstimate = (): void => {
-    if (estimator?.profile == null) return;
-    onCommand({
-      verb: "estimate",
-      groupId,
-      expectedRevision: view.summary.commandRevision,
-      payload: {
-        proposalVersion: view.proposal.proposalVersion,
-        estimatorProfileId: estimator.profile.profileId,
-        estimatorProfileHash: estimator.profile.profileHash,
-        estimateMode: estimator.mode,
-      },
-    });
-  };
 
   return (
     <section aria-label={t("budget.region")}>
@@ -377,12 +338,12 @@ export function BudgetEditor(props: BudgetEditorProps): JSX.Element {
         </p>
       ))}
       {/* Tester #7, #11, #13: the per-task allocation table is long and wide and seldom changed, so it folds; it opens by
-          itself when something in it needs the person -- an invalid value, a deficit, or an estimate's suggestions. */}
-      <details className="budget-allocations" open={hasBadDraft(drafts) || view.ledger.budgetDeficit.tokens > 0 || (allSuggested.length > 0 && !archived)}>
+          itself when something in it needs the person -- an invalid value or a deficit. */}
+      <details className="budget-allocations" open={hasBadDraft(drafts) || view.ledger.budgetDeficit.tokens > 0}>
       <summary className="my-[6px] cursor-pointer">{t("budget.allocations", { count: view.allocations.length })}</summary>
       <table className="num">
         <thead>
-          <tr><th>{t("budget.th.owner")}</th><th>{t("budget.th.bucket")}</th><th>{t("budget.th.state")}</th>{DIMENSIONS.map((dimension) => <th key={dimension}>{enumText("dimension", dimension)}</th>)}{advice !== null && <th>{t("budget.th.suggestion")}</th>}</tr>
+          <tr><th>{t("budget.th.owner")}</th><th>{t("budget.th.bucket")}</th><th>{t("budget.th.state")}</th>{DIMENSIONS.map((dimension) => <th key={dimension}>{enumText("dimension", dimension)}</th>)}</tr>
         </thead>
         <tbody>
           {view.allocations.map((allocation) => (
@@ -394,21 +355,14 @@ export function BudgetEditor(props: BudgetEditorProps): JSX.Element {
                 const target = targetOf(view, allocation.ownerId, allocation.bucket, dimension);
                 if (target === null) {
                   const owned = allocation.ownerKind === "task" && allocation.bucket === "work" && view.workItems.some((item) => item.taskId === allocation.ownerId && loopOwned(item));
-                  const [loopAction] = owned ? suggestedLoopActions(view, { kind: "field", target: { scope: "task", taskId: allocation.ownerId, allocation: "work", dimension } }) : [];
-                  const loopValue = loopAction?.verb === "set-task-loop" && dimension !== "sessions" ? loopAction.payload.work[dimension] : null;
                   return (
                     <td key={dimension}>
                       {allocation.amount[dimension]}{owned ? <small>{t("budget.changeInCard")}</small> : null}
                       {expectedCell(allocation, dimension)}
-                      {loopValue !== null && !archived && (
-                        <button type="button" aria-label={t("budget.useFor", { value: loopValue, owner: allocation.ownerId, bucket: enumText("bucket", allocation.bucket), dimension: enumText("dimension", dimension) })}
-                          onClick={() => applySuggestions([loopAction!])}>{t("budget.use", { value: loopValue })}</button>
-                      )}
                     </td>
                   );
                 }
                 const key = budgetFieldKey(groupId, target);
-                const [fieldOperation] = suggestedOperations(view, { kind: "field", target });
                 return (
                   <td key={dimension}>
                     <label>
@@ -435,19 +389,9 @@ export function BudgetEditor(props: BudgetEditorProps): JSX.Element {
                       <small>{provenanceText(allocation.fieldProvenance[dimension])}</small>
                     </label>
                     {expectedCell(allocation, dimension)}
-                    {fieldOperation !== undefined && !archived && (
-                      <button type="button" aria-label={t("budget.useFor", { value: fieldOperation.value??t("budget.unlimited"), owner: allocation.ownerId, bucket: enumText("bucket", allocation.bucket), dimension: enumText("dimension", dimension) })}
-                        onClick={() => applySuggestions(suggestionActions(view, { kind: "field", target }))}>{t("budget.use", { value: fieldOperation.value??t("budget.unlimited") })}</button>
-                    )}
                   </td>
                 );
               })}
-              {advice !== null && (() => {
-                const row = allocation.ownerKind === "task" || allocation.ownerKind === "goal-review"
-                  ? suggestionActions(view, { kind: "row", ownerKind: allocation.ownerKind, ownerId: allocation.ownerId, bucket: allocation.bucket as "work" | "handoff" | "review" })
-                  : [];
-                return <td>{row.length > 0 && !archived && <button type="button" aria-label={t("budget.applyRowFor", { owner: allocation.ownerId, bucket: enumText("bucket", allocation.bucket) })} onClick={() => applySuggestions(row)}>{t("budget.applyRow")}</button>}</td>;
-              })()}
             </tr>
           ))}
         </tbody>
@@ -469,46 +413,8 @@ export function BudgetEditor(props: BudgetEditorProps): JSX.Element {
           </ul>
         </section>
       ))}
-      {advice?.stale === true && <p role="note">{t("budget.staleEstimate")}</p>}
-      {/* #381 (session 3ba26002, human ruling 2): no older-instruction note -- Orca always estimates with its newest instruction. */}
-      {/* Tester #173/#224/#266 (follow-up L): this repository's median task spend and each estimate's multiple of it (the view's, before confirm). */}
-      {view.estimateHistory !== undefined && (
-        <div role="note" data-testid="budget-history">
-          {view.estimateHistory.medianTokens === null
-            ? <p className="my-[6px]">{t("budget.history.tooFew", { n: view.estimateHistory.sampleCount, minimum: view.estimateHistory.minimumSample })}</p>
-            : <>
-              <p className="my-[6px]">{t("budget.history.median", { median: shortTokens(view.estimateHistory.medianTokens), n: view.estimateHistory.sampleCount })}</p>
-              <ul>
-                {view.estimateHistory.tasks.map((task) => (
-                  <li key={task.taskId} className="num">{task.estimateTokens === null
-                    ? t("budget.history.unestimated", { taskId: task.taskId })
-                    : t("budget.history.task", { taskId: task.taskId, estimate: shortTokens(task.estimateTokens), ratio: task.ratio ?? "—" })}</li>
-                ))}
-              </ul>
-            </>}
-        </div>
-      )}
-      {/* Tester follow-up F §4 (#162): a task's work attempts the estimate put below the floor is applied raised; say so. */}
-      {advice !== null && !advice.stale && !archived && !estimateIsAdvisory(view) && advice.output.tasks.filter((task) => task.work.attempts < MIN_APPLIED_WORK_ATTEMPTS).map((task) => (
-        <p role="note" key={`attempts-raised:${task.taskId}`} data-testid={`budget-attempts-raised-${task.taskId}`}>
-          {t("budget.attemptsRaised", { taskId: task.taskId, estimated: task.work.attempts, applied: appliedWorkAttempts(task.work.attempts), min: MIN_APPLIED_WORK_ATTEMPTS })}
-        </p>
-      ))}
-      {allSuggested.length > 0 && !archived && <button type="button" onClick={() => applySuggestions(allSuggested)}>{t("budget.applyAll")}</button>}
-      {advice !== null && (
-        <details>
-          <summary>{t("budget.rationale", { estimateId: advice.estimateId })}</summary>
-          <p>{advice.output.groupRationale}</p>
-          <ul>
-            {advice.output.tasks.map((task) => (
-              <li key={task.taskId}>
-                {t("budget.rationaleLine", { taskId: task.taskId, complexity: enumText("complexity", task.complexity), confidence: enumText("confidence", task.confidence), rationale: task.rationale })}
-                <ul>{task.assumptions.map((assumption) => <li key={assumption}>{assumption}</li>)}</ul>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
+      {/* Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: the repository's reference and the group's forecast. */}
+      <GroupForecast view={view} testId="budget-forecast" />
       <fieldset id={`group-limit-${groupId}`}>
         <legend>{t("budget.groupLimit")}</legend>
         {DIMENSIONS.map((dimension) => dimension === "tokens" ? (
@@ -560,7 +466,6 @@ export function BudgetEditor(props: BudgetEditorProps): JSX.Element {
         {((lag) => lag.count === 0 ? "" : lag.asOf === null ? t("budget.phaseEndNone") : t("budget.phaseEnd", { time: clockText(lag.asOf) }))(phaseEndRuns(view))}
       </p>
       {!archived && <button type="button" disabled={!editable || hasBadDraft(drafts) || editedOperations(view, drafts).length === 0} onClick={submitEdit}>{t("budget.save")}</button>}
-      {estimator !== null && !archived && <button type="button" disabled={estimator.profile === null} onClick={submitEstimate}>{t("budget.reestimate")}</button>}
       {editable && <GroupIntegrationConfirm view={view} suggestedTarget={props.suggestedTarget ?? null} onCommand={onCommand} />}
       {!archived && editable && checklist.length > 0 && <ul aria-label={t("budget.checklist.title")} className="confirm-checklist">{checklist}</ul>}
       {!archived && editable && blockers.length === 0 && !autoEligible && <p role="status" data-testid="blocker-none">{t("budget.blocker.none")}</p>}

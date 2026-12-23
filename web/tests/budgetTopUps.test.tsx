@@ -35,7 +35,7 @@ const view: GroupViewV1 = { ...GROUP_VIEW_DEFAULTS,
   ],
   workItems: [{ ...WORK_ITEM_DEFAULTS, taskId: "a", status: "draft", dependencyTaskIds: [], targetVersion: 1, configHash: null, originalContractHash: "e".repeat(64), derivedContractHash: null, currentRunId: null, pendingRunId: null, lineageRunIds: [],
     topUps: [{ amount: { tokens: 0, activeMs: 0, attempts: 2, sessions: 0 }, by: "user:u-owner", at: Date.UTC(2026, 10, 6, 9, 0, 0), fromRunId: "run-1" }] }],
-  estimates: [], runs: [], checkpoints: [], handoffRequests: [], stop: null, recoveryBlockers: [], recentCommandIds: [],
+  runs: [], checkpoints: [], handoffRequests: [], stop: null, recoveryBlockers: [], recentCommandIds: [],
 };
 afterEach(cleanup);
 

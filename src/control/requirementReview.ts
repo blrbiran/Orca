@@ -22,7 +22,9 @@ import { readGroupIntegration } from "./integrationScheme.js";
 import { appendConfirmedTaskInTransaction } from "./groupTaskAppend.js";
 import { readArchivedContract, readArchivedPlan, readBudgetProposal } from "./queries.js";
 import { boundedGroupGrant, claimGroupSingleCallInTransaction, completeGroupSingleCallInTransaction, interruptGroupSingleCall, readGroupCallContract } from "./groupSingleCall.js";
-import { saveRun } from "./budget.js";
+import { readRun, saveRun } from "./budget.js";
+import { boundedFailureCauseOf, isMaxOutputTokensReviewFailure, keptFailureCause } from "./singleCallFailure.js";
+import { MAX_OUTPUT_TOKENS_SUMMARY_MARKER } from "../shared/reviewFailureEvidence.js";
 import { closeSingleCall } from "./singleCallLedger.js";
 import { dirTargetRepoId, isMultiGroup, multiDirOf, type FrozenMultiDir } from "./multiGroup.js";
 import { targetShapeOk } from "./requirementOverview.js";
@@ -32,7 +34,7 @@ import { readWork } from "./queries.js";
 import { taskContractSchema } from "../scheduler/planFile.js";
 import { readDraft, readRounds, taskWrites, type TaskWrite } from "./requirementRecords.js";
 import { acceptedIdeaShapesSchema, ideaShapeLine, reviewIdeaCodeShapes, type IdeaShapeFinding } from "./ideaCodeShapes.js";
-import { reviewOf, reviewRequired, type CriterionVerdict, type RelativePass, type RequirementReview, type ReviewRound, type ReviewRoundResult, type ReviewTestChangeAnswer, type ReviewWhy } from "./requirementReviewRecord.js";
+import { reviewOf, reviewRequired, type CriterionVerdict, type RelativePass, type RequirementReview, type ReviewRound, type ReviewRoundResult, type ReviewRoundTestChanges, type ReviewTestChangeAnswer, type ReviewWhy } from "./requirementReviewRecord.js";
 import type { SingleCallHandler, SingleCallPrepareDeps, SingleCallRecordFacts, SingleCallRunRow } from "./singleCallPurposes.js";
 import { taskWorkTokens } from "./usagePause.js";
 import { QUIET_GIT, workBranchTip } from "./workspace.js";
@@ -307,6 +309,8 @@ export interface ReviewPromptInput { idea: string; statement: string; criteria: 
   namedFiles?: ReadonlyArray<{ path: string; content: string; cut: boolean }>; namedFilesOmitted?: number;
   /** #544 §2.4: why Orca refused this round's first answer (the re-ask). */
   reask?: ReadonlyArray<{ criterionId: string; reason: string }>;
+  /** #777: the ids this call answers, when the round is asked in halves. */
+  asks?: readonly string[];
   /** #640 disposition (2026-12-12): the idea's quoted shapes and the agreed forms; the receipt the person accepted. */
   ideaShapes?: ReadonlyArray<{ key: string; expected: readonly string[]; found: ReadonlyArray<{ location: string; signature: string }> }>;
   acceptedIdeaShapes?: { draftNo: number; acceptedAt: string; acceptedBy: string; entries: ReadonlyArray<IdeaShapeFinding> };
@@ -353,7 +357,8 @@ function composeReviewParts(input: ReviewPromptInput, citableLists: boolean): Re
     "For every criterion, match the evidence to its exact subject and relation. A path's existence or a citation to an unrelated file does not by itself prove a content or dependency constraint.",
     "For a dependency constraint, use the criterion, original requirement and agreed statement together to determine whether it describes a direct import or the transitive dependency graph. Do not silently substitute one relation for the other.",
     "If those sources still permit materially different readings that would change the verdict, use cannot-judge and name the clarification needed; otherwise use your judgment for the evidence provided. This guidance does not require static analysis.",
-    "Compare what the group changed with each acceptance criterion and answer for every criterion, by its id.",
+    input.asks === undefined ? "Compare what the group changed with each acceptance criterion and answer for every criterion, by its id."
+      : `Compare what the group changed with these acceptance criteria and answer for them only, by id: ${input.asks.join(", ")}. The other criteria are listed for context and are reviewed separately.`,
     // #544 (spec 2026-12-02 review-evidence-checked §2.1-§2.2): what was checked, and for a prohibition what was inspected.
     "- every evidence item is {\"path\", \"line\", \"checked\"}: `checked` says what you verified at that location, as the relation the criterion names (for example \"imports only node:timers; no import of the policy module\"); a path's existence, size or hash shows only that, and says so.",
     `- prohibition: true when the criterion forbids or limits something (must not, never, unchanged, only, 不得, 禁止, 不修改 ...). For a prohibition, whatever the verdict, list in \"inspected\" every file or record you examined for it ({\"path\", \"occurrences\"}) and, in each, every occurrence relevant to the relation ({\"line\", \"text\"}, the text copied verbatim from the material above -- for an import rule, every import line of the subject file); an empty occurrences list says you searched that path and found none. At most ${LISTING_LIMITS.paths} paths, ${LISTING_LIMITS.occurrences} occurrences each, ${LISTING_LIMITS.textBytes} bytes of text each. For any other criterion, \"inspected\" is [].`,
@@ -431,7 +436,7 @@ function composeReviewParts(input: ReviewPromptInput, citableLists: boolean): Re
     "- verdict cannot-judge: only when neither the diff, the files listed nor Orca's records above can show it; if the supplied material does not show the relevant subject and relation, name in `missing` which record or content would. Do not guess what a file's unshown content says.",
     "- fixableBy, for every criterion, says who could meet it: \"work\" when changing files in the repository (or, for a folder group, the folder) can meet it; \"plan\" when it is about the accepted plan itself (its tasks, their targetPaths, dependsOn or order), which no change to files alters; \"person\" when only the person can decide (their instructions contradict each other, or it depends on a fact outside the repository). Orca opens an automatic fix task only for not-met criteria that are \"work\".",
     "If a not-met criterion asks for a change that contradicts an explicit human restriction and a required check, add checkConflict: {criterionId, requiredCheck, because}; \"checkConflict\": null when there is none. Name the exact check and the person's instruction; do not assume that two red test runs have the same cause. Orca will stop automatic repair for review, not waive the check.",
-    "Every criterion id above must appear exactly once.",
+    input.asks === undefined ? "Every criterion id above must appear exactly once." : `Exactly these criterion ids must appear, once each: ${input.asks.join(", ")}.`,
   ];
 }
 
@@ -439,10 +444,10 @@ function composeReviewParts(input: ReviewPromptInput, citableLists: boolean): Re
 function testChangeLines(section: NonNullable<ReviewPromptInput["testChanges"]>): string[] {
   const notText = new Set(section.notText);
   return ["",
-    `Pre-existing test files this group changed (Orca's scan; mechanical weakening signals: ${section.weakeningSignals.length === 0 ? "none" : section.weakeningSignals.join("; ")}):`,
+    `Pre-existing test and check files this group changed (Orca's scan; mechanical weakening signals: ${section.weakeningSignals.length === 0 ? "none" : section.weakeningSignals.join("; ")}):`,
     ...section.paths.map((path) => `- ${listTextSafe(path) ? path : singleLineJsonString(path)}${notText.has(path) ? " (not text: its diff is not shown)" : ""}`),
     "For each path above, add one entry to `testChanges`: {\"path\", \"verdict\", \"criteria\", \"because\"}. Verdict `follows-requirement` when the change follows from what a criterion requires -- an expectation updated to the new required behaviour, or an added assertion of it -- and loosens or removes no check of behaviour the requirement leaves unchanged; `criteria` names those criterion ids, `because` says what in the diff shows it. Otherwise `unexplained`, and `because` says why. This answer never changes a criterion's verdict.",
-    ...(section.diffs.length === 0 ? [] : ["", "Whole diffs of changed test files the diff above does not show in full:", ...section.diffs.flatMap((diff) => [diff.text])]),
+    ...(section.diffs.length === 0 ? [] : ["", "Whole diffs of changed test files the diff above does not show in full (a file an earlier task of this group had already changed is also compared with that earlier version):", ...section.diffs.flatMap((diff) => [diff.text])]),
     ...(section.omitted > 0 ? [`(${section.omitted} changed test file diff(s) were not shown: the ${TEST_DIFFS_MAX_BYTES}-byte budget was spent)`] : []),
   ];
 }
@@ -1117,6 +1122,16 @@ export async function testChangeTexts(repo: string, base: string, tip: string, p
   return texts;
 }
 
+/** Every diff a round must see: each path's from the group's base, then a `since` path's from the tree before the landing that flagged it. */
+async function shownTestChangeTexts(repo: string, base: string, tip: string, shown: ContractTestChanges): Promise<TestChangeText[]> {
+  const texts = await testChangeTexts(repo, base, tip, shown.paths);
+  const since = shown.since ?? {};
+  for (const from of new Set(Object.values(since))) {
+    if (from !== base) texts.push(...await testChangeTexts(repo, from, tip, shown.paths.filter((path) => since[path] === from)));
+  }
+  return texts;
+}
+
 /** #721: the test-change section's whole diffs -- those the main diff does not already hold, within their budget. */
 export function testChangeSection(paths: readonly string[], weakeningSignals: readonly string[], texts: readonly TestChangeText[], mainDiff: string): NonNullable<ReviewPromptInput["testChanges"]> {
   const diffs: Array<{ path: string; text: string }> = [];
@@ -1156,7 +1171,7 @@ function unclassifiedTestPaths(contract: Record<string, unknown> | null, facts: 
 }
 
 /** #721: the contract's test changes (frozen at claim), or undefined when the round was shown none. */
-interface ContractTestChanges { digest: string; paths: string[]; weakeningSignals: string[] }
+interface ContractTestChanges { digest: string; paths: string[]; weakeningSignals: string[]; since?: Record<string, string> }
 function contractTestChanges(contract: Record<string, unknown> | null): ContractTestChanges | undefined {
   const value = contract?.testChanges as Partial<ContractTestChanges> | undefined;
   return value !== undefined && typeof value.digest === "string" && Array.isArray(value.paths) && Array.isArray(value.weakeningSignals) ? value as ContractTestChanges : undefined;
@@ -1166,7 +1181,8 @@ function testChangesForContract(body: unknown, tip: string): { testChanges: Cont
   const accepted = acceptanceOf(body);
   const changes = accepted?.testChanges;
   if (accepted === null || accepted.tip !== tip || accepted.result !== "test-change-pending" || changes === undefined || changes.paths.length === 0) return {};
-  return { testChanges: { digest: changes.digest, paths: changes.paths, weakeningSignals: changes.weakeningSignals } };
+  return { testChanges: { digest: changes.digest, paths: changes.paths, weakeningSignals: changes.weakeningSignals,
+    ...(changes.since === undefined || Object.keys(changes.since).length === 0 ? {} : { since: changes.since }) } };
 }
 
 /**
@@ -1245,8 +1261,17 @@ export function reviewShapeFailure(failure: string | null, facts: SingleCallReco
  */
 function askReviewAgain(store: ControlStore, runRow: SingleCallRunRow, roundNo: number, tip: string, contract: Record<string, unknown> | null, tips?: Record<string, string>,
   reask?: ReadonlyArray<{ criterionId: string; reason: string }>): boolean {
+  if (Number(store.db.prepare("SELECT count(*) AS n FROM runs WHERE group_id=? AND work_item_id=?").get(runRow.groupId, runRow.workItemId)!.n) !== 1) return false;
+  return claimRoundCall(store, runRow, roundNo, tip, contract, tips, {
+    // #721: the re-asked call is shown the same test changes as the call it replaces.
+    ...(contractTestChanges(contract) === undefined ? {} : { testChanges: contractTestChanges(contract) }),
+    // #544 §2.4: why the first answer was refused, rendered in the second call's prompt.
+    ...(reask === undefined || reask.length === 0 ? {} : { reask: reask.map((entry) => ({ criterionId: entry.criterionId, reason: entry.reason })) }) });
+}
+
+/** Another call of a round, on its work item and tips; false when the group is archived, stopping or cannot fund it. */
+function claimRoundCall(store: ControlStore, runRow: SingleCallRunRow, roundNo: number, tip: string, contract: Record<string, unknown> | null, tips: Record<string, string> | undefined, asked: Record<string, unknown>): boolean {
   const { groupId, workItemId } = runRow;
-  if (Number(store.db.prepare("SELECT count(*) AS n FROM runs WHERE group_id=? AND work_item_id=?").get(groupId, workItemId)!.n) !== 1) return false;
   if (isGroupArchived(store, groupId) || store.db.prepare("SELECT 1 FROM stop_intents WHERE group_id=?").get(groupId) !== undefined) return false;
   const funded = boundedGroupGrant(store, groupId, { ...REQUIREMENT_REVIEW_GRANT }, REVIEW_FLOOR_TOKENS, store.now());
   if ("unfunded" in funded) return false;
@@ -1256,12 +1281,25 @@ function askReviewAgain(store: ControlStore, runRow: SingleCallRunRow, roundNo: 
   const ofTips = tips === undefined ? {} : { tips };
   claimGroupSingleCallInTransaction(store, { groupId, workItemId, purpose: "requirement-review",
     identity: { requirementReview: { roundNo, tip, ...ofTips } }, slot: reviewer.slot, profile: reviewer.profile, grant: funded.grant,
-    contract: { schema: "orca-requirement-review-contract-v1", roundNo, tip, ...ofTips, maxOutputTokens: REVIEW_MAX_OUTPUT_TOKENS, ...note,
-      // #721: the re-asked call is shown the same test changes as the call it replaces.
-      ...(contractTestChanges(contract) === undefined ? {} : { testChanges: contractTestChanges(contract) }),
-      // #544 §2.4: why the first answer was refused, rendered in the second call's prompt.
-      ...(reask === undefined || reask.length === 0 ? {} : { reask: reask.map((entry) => ({ criterionId: entry.criterionId, reason: entry.reason })) }) } });
+    contract: { schema: "orca-requirement-review-contract-v1", roundNo, tip, ...ofTips, maxOutputTokens: REVIEW_MAX_OUTPUT_TOKENS, ...note, ...asked } });
   return true;
+}
+
+/**
+ * #777 (spec 2026-12-23): a round whose whole call was cut at the output cap is asked in two halves. `half` on a call's
+ * contract: the ids it asks, and `rest` on the first or `first` on the second. The criteria cannot change between them: a
+ * person amends one only on a review that did not pass (applyRequirementAmendCriterion).
+ */
+interface ReviewHalf { ids: string[]; rest?: string[]; first?: FirstHalf }
+interface FirstHalf { runId: string; answers: ValidReview["answers"]; summary: string; checkConflict?: ValidReview["checkConflict"]; lint: Record<string, ReviewLint>; testChanges?: ReviewRoundTestChanges }
+type ValidReview = Exclude<ReturnType<typeof classifyReviewOutput>, { result: "invalid" }>;
+const halfOf = (contract: Record<string, unknown> | null): ReviewHalf | undefined => contract?.half as ReviewHalf | undefined;
+
+/** Claims the call for one half. Both are given a refused answer's reasons; each prompt shows its own (prepare). */
+function askHalf(store: ControlStore, runRow: SingleCallRunRow, roundNo: number, tip: string, contract: Record<string, unknown> | null, tips: Record<string, string> | undefined, half: ReviewHalf): boolean {
+  const testChanges = half.first === undefined ? contractTestChanges(contract) : undefined;
+  const reask = reaskOf(contract?.reask) ?? [];
+  return claimRoundCall(store, runRow, roundNo, tip, contract, tips, { half, ...(testChanges === undefined ? {} : { testChanges }), ...(reask.length === 0 ? {} : { reask }) });
 }
 
 type ReviewLint = { prohibition: boolean; reasons: string[]; inspected: Inspected[] };
@@ -1289,8 +1327,8 @@ const reaskOf = (value: unknown): Array<{ criterionId: string; reason: string }>
 async function testChangeFacts(deps: SingleCallPrepareDeps, run: SingleCallRunRow, shown: ContractTestChanges, rawOutput: unknown, prompt: string): Promise<{ answers: ReviewTestChangeAnswer[]; blockers: string[] }> {
   if (shown.paths.length > MAX_REVIEW_TEST_PATHS) return { answers: [], blockers: [`too-many-test-files:${shown.paths.length}`] };
   const { tip } = reviewIdentity(run);
-  const texts = await testChangeTexts(deps.resolveRepository(groupRepoId(deps.store, run.groupId)), groupBaseCommit(deps.store, run.groupId), tip, shown.paths);
-  const blockers = texts.flatMap((item) => item.text === null ? [`not-text:${item.path}`] : item.cut || !prompt.includes(item.text) ? [`not-shown:${item.path}`] : []);
+  const texts = await shownTestChangeTexts(deps.resolveRepository(groupRepoId(deps.store, run.groupId)), groupBaseCommit(deps.store, run.groupId), tip, shown);
+  const blockers = texts.flatMap((item) => item.text === null ? [`not-text:${item.path}`] : item.cut || !prompt.includes(item.text) ? [`not-shown:${item.path}`] : []).filter((blocker, index, all) => all.indexOf(blocker) === index);
   return { answers: parseTestChangeAnswers(rawOutput, shown.paths), blockers };
 }
 
@@ -1301,6 +1339,8 @@ export const REQUIREMENT_REVIEW_HANDLER: SingleCallHandler = {
     const body = JSON.parse(String(deps.store.db.prepare("SELECT body FROM groups WHERE id=?").get(run.groupId)!.body));
     const inputs = reviewInputsOf(deps.store, run.groupId, body);
     const contract = readGroupCallContract(deps.store, run.groupId, run.workItemId);
+    const half = halfOf(contract);
+    const reask = reaskOf(contract?.reask)?.filter(({ criterionId }) => half === undefined || half.ids.includes(criterionId) || criterionId === "answer" || (criterionId === "testChanges" && half.first === undefined));
     // #337 §4.2: a multi-directory group is one call with a section per member; §4.1: a folder group's own files are left out.
     const multi = multiDirOf(body), folder = dirWorkspaceOf(body) !== null;
     const repo = multi === null ? deps.resolveRepository(groupRepoId(deps.store, run.groupId)) : "";
@@ -1326,11 +1366,12 @@ export const REQUIREMENT_REVIEW_HANDLER: SingleCallHandler = {
     // #721 (R2.1, R2.7): at most MAX_REVIEW_TEST_PATHS changed test files are put to the reviewer, with their own diff budget.
     const shownChanges = contractTestChanges(contract);
     const testChanges = shownChanges === undefined || multi !== null || shownChanges.paths.length > MAX_REVIEW_TEST_PATHS ? {} : { testChanges: testChangeSection(shownChanges.paths, shownChanges.weakeningSignals,
-      await testChangeTexts(repo, groupBaseCommit(deps.store, run.groupId), tip, shownChanges.paths), changes.diff) };
+      await shownTestChangeTexts(repo, groupBaseCommit(deps.store, run.groupId), tip, shownChanges), changes.diff) };
     const rendered = renderReviewPrompt({ ...inputs, ...changes, facts, ...testChanges, ...(typeof contract?.note === "string" ? { note: contract.note } : {}),
       acceptanceFailed: acceptance?.result === "failed", ...(acceptanceBaseline === undefined ? {} : { acceptanceBaseline }),
       ...(multi === null ? await namedFiles(repo, tip, inputs.criteria, changes.changedFiles, changes.truncated, orcaOwnPaths(body, folder)) : {}),
-      ...(reaskOf(contract?.reask) === undefined ? {} : { reask: reaskOf(contract?.reask)! }) });
+      ...(half === undefined ? {} : { asks: half.ids }),
+      ...(reask === undefined ? {} : { reask }) });
     return {
       prompt: rendered.prompt, material: rendered.material,
       responseSchema: { ...requirementReviewResponseSchema }, maxOutputTokens: REVIEW_MAX_OUTPUT_TOKENS,
@@ -1340,7 +1381,9 @@ export const REQUIREMENT_REVIEW_HANDLER: SingleCallHandler = {
     if (failure !== null) return { classified: null, failure } satisfies ReviewSettled;
     const body = JSON.parse(String(deps.store.db.prepare("SELECT body FROM groups WHERE id=?").get(run.groupId)!.body));
     const dirKeys = multiDirOf(body)?.dirs.map((member) => member.key);
-    const classified = classifyReviewOutput(rawOutput, reviewInputsOf(deps.store, run.groupId, body).criteria.map((c) => c.id), dirKeys);
+    const { criteria } = reviewInputsOf(deps.store, run.groupId, body);
+    const contract = readGroupCallContract(deps.store, run.groupId, run.workItemId), half = halfOf(contract);
+    const classified = classifyReviewOutput(rawOutput, half?.ids ?? criteria.map((c) => c.id), dirKeys);
     if (classified.result !== "invalid" && classified.checkConflict !== undefined) {
       const named = classified.checkConflict.requiredCheck;
       const accepted = acceptanceOf(body);
@@ -1354,9 +1397,15 @@ export const REQUIREMENT_REVIEW_HANDLER: SingleCallHandler = {
     const segments = reviewMaterialSegments(prompt);
     // #689: the changed-file list is citable only from material frozen at A2 and verified against this exact prompt.
     const lists = verifiedListSegments((run as { drive?: { reviewMaterial?: unknown } }).drive?.reviewMaterial, prompt);
-    const texts = new Map(reviewInputsOf(deps.store, run.groupId, body).criteria.map((c) => [c.id, c.text] as const));
+    const texts = new Map(criteria.map((c) => [c.id, c.text] as const));
     const lint = Object.fromEntries(classified.answers.map((answer) => [answer.id, lintCriterion(answer, texts.get(answer.id) ?? "", segments, REVIEW_RECORD_PATHS, lists)]));
-    const shownChanges = contractTestChanges(readGroupCallContract(deps.store, run.groupId, run.workItemId));
+    if (half?.first !== undefined) {
+      // #777: the two halves become the round's one answer here; nothing after this knows of them.
+      const { first } = half, checkConflict = first.checkConflict ?? classified.checkConflict;
+      return { classified: classifyReviewOutput({ criteria: [...first.answers, ...classified.answers], summary: `${first.summary}\n${classified.summary}`, ...(checkConflict === undefined ? {} : { checkConflict }) },
+        criteria.map((c) => c.id), dirKeys), failure: null, lint: { ...first.lint, ...lint } } satisfies ReviewSettled;
+    }
+    const shownChanges = contractTestChanges(contract);
     return { classified, failure: null, lint, ...(shownChanges === undefined ? {} : { testChanges: await testChangeFacts(deps, run, shownChanges, rawOutput, prompt) }) } satisfies ReviewSettled;
   },
   classify: classifyReviewOutput,
@@ -1370,11 +1419,39 @@ export const REQUIREMENT_REVIEW_HANDLER: SingleCallHandler = {
     const contract = readGroupCallContract(store, runRow.groupId, runRow.workItemId);
     const grant = (contract?.grant as { work?: Amount } | undefined)?.work;
     if (grant === undefined) throw new ControlError("recovery-blocked", "requirement-review-contract");
-    if (completeGroupSingleCallInTransaction(store, runRow, grant, commitTerminal, REQUIREMENT_REVIEW_USAGE_UNKNOWN) === null) return;
-    const answer = (settled as ReviewSettled | null)?.classified ?? null;
-    const failed = failure ?? (settled as ReviewSettled | null)?.failure ?? null;
+    let failed = failure ?? (settled as ReviewSettled | null)?.failure ?? null;
+    const failureCause = failed === null ? null : boundedFailureCauseOf(facts);
+    const commit = failureCause === null ? commitTerminal : () => {
+      const current = readRun(store, runRow.runId) as unknown as Record<string, unknown> & { drive?: Record<string, unknown> };
+      saveRun(store, { ...current, drive: { ...(current.drive ?? {}), failureCause } } as never);
+      commitTerminal();
+    };
+    if (completeGroupSingleCallInTransaction(store, runRow, grant, commit, REQUIREMENT_REVIEW_USAGE_UNKNOWN) === null) return;
+    let answer = (settled as ReviewSettled | null)?.classified ?? null;
     const body = JSON.parse(String(store.db.prepare("SELECT body FROM groups WHERE id=?").get(runRow.groupId)!.body));
     const current = reviewOf(body) ?? { state: "reviewing" as const, rounds: [], autoFixRounds: 0 };
+    // #721 (R2.5): the test changes this call was shown, with its own tip and digest; only with an answer. #777: the
+    // second half was shown none and carries the first's.
+    const half = halfOf(contract);
+    const testChanges = ((): ReviewRoundTestChanges | undefined => {
+      if (answer === null || answer.result === "invalid") return undefined;
+      const shown = contractTestChanges(contract), facts = (settled as ReviewSettled | null)?.testChanges;
+      return shown === undefined ? half?.first?.testChanges : { ...(half === undefined ? {} : { runId: runRow.runId }), tip, digest: shown.digest, answers: facts?.answers ?? [], blockers: facts?.blockers ?? [] };
+    })();
+    if (half === undefined && current.state === "reviewing" && isMaxOutputTokensReviewFailure(failed, facts)) {
+      const ids = reviewInputsOf(store, runRow.groupId, body).criteria.map((c) => c.id), middle = Math.ceil(ids.length / 2);
+      if (ids.length > 1 && askHalf(store, runRow, roundNo, tip, contract, tips, { ids: ids.slice(0, middle), rest: ids.slice(middle) })) {
+        recordActivity(store, { groupId: runRow.groupId, runId: runRow.runId, kind: "requirement-review", body: { roundNo, result: "split", tip, state: current.state, failure: facts?.errorCode ?? failed } });
+        return;
+      }
+    }
+    if (half?.rest !== undefined && failed === null && answer !== null && answer.result !== "invalid") {
+      const first: FirstHalf = { runId: runRow.runId, answers: answer.answers, summary: answer.summary, lint: (settled as ReviewSettled).lint ?? {},
+        ...(answer.checkConflict === undefined ? {} : { checkConflict: answer.checkConflict }), ...(testChanges === undefined ? {} : { testChanges }) };
+      if (current.state === "reviewing" && askHalf(store, runRow, roundNo, tip, contract, tips, { ids: half.rest, first })) return;
+      // Only a whole answer decides: the first half's verdicts are never settled alone.
+      failed = `review-half-unasked:${half.rest.join(",")}`; answer = null;
+    }
     // Tester #358: an answer in a broken shape says nothing about the work; the round's call is asked once more, and the
     // activity says so (review of D3).
     if (reviewShapeFailure(failed, facts) && current.state === "reviewing" && askReviewAgain(store, runRow, roundNo, tip, contract, tips)) {
@@ -1405,17 +1482,13 @@ export const REQUIREMENT_REVIEW_HANDLER: SingleCallHandler = {
     const conflict = answer !== null && answer.result !== "invalid" && result === "not-met" ? answer.checkConflict : undefined;
     const round: ReviewRound = { roundNo, tip, runId: runRow.runId, at: store.now(), result,
       criteria: answer === null || answer.result === "invalid" ? [] : lint === undefined ? answer.criteria : answer.answers.map((a) => storedCriterion(a, lint[a.id])),
-      summary: failed !== null ? `review call failed: ${failed}` : answer === null ? "no answer" : answer.result === "invalid" ? `answer invalid: ${answer.reason}`
+      summary: failed !== null ? `review call failed: ${failed}${isMaxOutputTokensReviewFailure(failed, facts) ? ` — ${MAX_OUTPUT_TOKENS_SUMMARY_MARKER}` : ""}${half === undefined ? "" : ` (asked in halves after the output cap; this one asked ${half.ids.join(", ")})`}` : answer === null ? "no answer" : answer.result === "invalid" ? `answer invalid: ${answer.reason}`
         : conflict === undefined ? answer.summary : `check conflict reported for ${conflict.criterionId}: ${cutUtf8(conflict.requiredCheck, 200)}; ${cutUtf8(conflict.because, 500)}. No automatic fix; review the person's restriction and the check.`,
       ...(current.rerun === undefined ? {} : { note: current.rerun.note }),
       // Tester #340: kept as data, not only in the summary sentence.
       ...(conflict === undefined ? {} : { checkConflict: { criterionId: conflict.criterionId, requiredCheck: cutUtf8(conflict.requiredCheck, 4096), because: cutUtf8(conflict.because, 4096) } }),
       ...(relative.length === 0 ? {} : { relativePass: relative }),
-      // #721 (R2.5): the test changes this round was shown, with its own tip and digest; only on a round with an answer.
-      ...((() => {
-        const shown = contractTestChanges(contract), facts = (settled as ReviewSettled | null)?.testChanges;
-        return shown === undefined || answer === null || answer.result === "invalid" ? {} : { testChanges: { tip, digest: shown.digest, answers: facts?.answers ?? [], blockers: facts?.blockers ?? [] } };
-      })()) };
+      ...(testChanges === undefined || answer === null ? {} : { testChanges }) };
     const { rerun: _rerun, why: _why, ...rest } = current;
     const testChangeOnly = result === "not-met" && conflict === undefined && testChangeOnlyReview(body, round);
     let next: RequirementReview = { ...rest, rounds: [...current.rounds, round], state: "passed" };
@@ -1436,10 +1509,11 @@ export const REQUIREMENT_REVIEW_HANDLER: SingleCallHandler = {
     next = settledReview(store, runRow.groupId, next);
     saveReview(store, runRow.groupId, next);
     // #721 (R2.5 site 1): the review's decision on the tip's pending test changes, in the round's own transaction.
-    const testChanges = applyReviewTestChangeDecision(store, runRow.groupId);
+    const decided = applyReviewTestChangeDecision(store, runRow.groupId);
     recordActivity(store, { groupId: runRow.groupId, kind: "requirement-review", body: { roundNo, result, tip, state: next.state, ...(round.fixTaskId === undefined ? {} : { action: "fix-opened", taskId: round.fixTaskId }),
-      ...(relative.length === 0 ? {} : { relativePass: relative.map((r) => r.criterionId) }), ...(testChanges === null ? {} : { testChanges }) } });
+      ...(relative.length === 0 ? {} : { relativePass: relative.map((r) => r.criterionId) }), ...(decided === null ? {} : { testChanges: decided }) } });
   },
+  blockedRunFields: keptFailureCause,
   usageUnknownReason: REQUIREMENT_REVIEW_USAGE_UNKNOWN,
 };
 

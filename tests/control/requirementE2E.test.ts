@@ -5,7 +5,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { resolveGroupSelections } from "../../src/control/agentFreeze.js";
 import { sha256Canonical } from "../../src/control/canonicalJson.js";
 import { normalizeControlPlan } from "../../src/control/planImport.js";
-import { readArchivedPlan, readBudgetProposal, readEstimateRecord } from "../../src/control/queries.js";
+import { readArchivedPlan, readBudgetProposal } from "../../src/control/queries.js";
 // human 2026-12-01 session eea3b4cf: 这次批准改写所有必要的判据 -- tester #548: a single-directory round is sent clarify v5
 // and a new split call instruction v10, so the fake claude queue matches those heads (still: it answers the calls Orca sends).
 // Ruling: human approved rewriting necessary criteria (Orca session 74135111, 2026-12-03)
@@ -31,26 +31,20 @@ import { loadScaledMs } from "../helpers/loadScale.js";
 /**
  * N1 spec §12.3 against the real ccloop build (ORCA_CCLOOP_BIN, which must contain ccloop's plan Task C1) with its
  * CLI-level fake claude (single calls from a queue) and fake codex (the tasks): open -> two rounds -> consensus ->
- * draft 1 invalid, automatic retry -> valid -> accept -> import -> export -> estimate -> confirm -> start -> land on
+ * draft 1 invalid, automatic retry -> valid -> accept -> import -> export -> confirm -> start -> land on
  * orca/<groupId>, and the landed history contains the document commit.
  */
 const { world, removeRoots, relocateHome } = ccloopWorlds({ rootPrefix: "orca-requirement-e2e-", epochPrefix: "epoch-requirement-e2e-" });
 afterAll(removeRoots);
 const CODEX = { exporter: { files: { "src/export.ts": "export const exported = true;\n" } }, images: { files: { "src/images.ts": "export const images = true;\n" } } };
-const estimateFor = (planHash: string) => ({ schema: "budget-estimate-v1", planHash, groupRationale: "two small tasks",
-  goalReviewReserve: { tokens: 50_000, activeMs: 60_000, attempts: 1, sessions: 1 },
-  tasks: ["exporter", "images"].map((taskId) => ({ taskId, complexity: "S", confidence: "high", work: { tokens: 180_000, activeMs: 200_000, attempts: 1, sessions: 1 },
-    handoff: { tokens: 10_000, activeMs: 30_000, attempts: 0, sessions: 0 }, rationale: "one new file", assumptions: ["the file does not exist yet"] })) });
 const answerAll = (runtime: ControlRuntime, roundNo: number, commandId: string) => {
   const result = readRound(runtime.store, "g", roundNo).result!;
   return runtime.service.answerRequirement(raw(runtime, commandId, "requirement-answer", { roundNo,
     answers: result.questions.map((q) => ({ id: q.id, kind: "recommended" })), glossaryDecisions: result.glossary.map((e) => ({ id: e.id, accept: true })), adrDecisions: result.adrs.map((a) => ({ id: a.id, accept: true })) }));
 };
 /**
- * Preflight ruling PR-I10: the estimate's queue entry is written before the accept that queues the estimate, so the
- * running pump can never claim it first. Its answer must echo the plan hash the accept will archive, which is known
- * only from the draft -- derived here the way requirement-draft-accept derives it (requirementCommands.ts), and checked
- * against the archive right after the accept, so a divergence is red there and not a timeout.
+ * The plan hash the accept will archive, known only from the draft -- derived here the way requirement-draft-accept
+ * derives it (requirementCommands.ts), and checked against the archive right after the accept.
  */
 const planHashOfDraft = (runtime: ControlRuntime, draftNo: number): string => {
   const stored = readDraft(runtime.store, "g", draftNo).plan as { targetRepo: string };
@@ -93,19 +87,15 @@ describe("a requirement from idea to landed work, against real ccloop (N1 spec �
       // Four single calls (two rounds, two drafts), each booked as fake claude's 12 input + 3 output tokens.
       expect(usedBeforeAccept.tokens).toBe(4 * 15);
       const planHash = planHashOfDraft(runtime, 2);
-      await writeFile(w.claudeScriptPath, JSON.stringify({ "single-call-queue": [...queue, { match: "budget-estimate-request-v1", output: estimateFor(planHash) }] }));
+      await writeFile(w.claudeScriptPath, JSON.stringify({ "single-call-queue": [...queue] }));
       const accepted = await runtime.service.acceptRequirementDraft(raw(runtime, "accept", "requirement-draft-accept", { draftNo: 2, draftHash: readDraft(runtime.store, "g", 2).draftHash! }));
-      // Ruling (session 3cfc2e73 R3): 「这次批准改写所有必要的判据。」 The requirement has no token limit, so its accept queues no
-      // estimate (spec 2026-11-05 §3.3); the estimate this flow runs is the one the person asks for with `orca group estimate`.
-      expect(accepted).toMatchObject({ result: { kind: "requirement-draft-accepted", estimateId: null, estimateState: "none" } });
+      // Spec 2026-12-21-retire-estimate-history-forecast-design.md D1 (「这一轮批准改写所有必要的判据」): an accept queues no
+      // estimate, and there is no estimate step to ask for; the flow goes on to the export.
+      expect(accepted).toMatchObject({ result: { kind: "requirement-draft-accepted" } });
       expect(readArchivedPlan(runtime.store, "g").planHash).toBe(planHash);
       // N1 spec §9.1: the clarifying spend is carried over unchanged.
       expect(readWebGroup(runtime.store, "g").used).toEqual(usedBeforeAccept);
-      const created = await runtime.service.createEstimate(raw(runtime, "estimate", "estimate", { proposalVersion: readBudgetProposal(runtime.store, "g").proposalVersion,
-        estimatorProfileId: "all", estimatorProfileHash: runtime.router.list()[0]!.profileHash, estimateMode: "soft" }));
-      expect(created).toMatchObject({ result: { kind: "estimate-created", estimateState: "queued" } });
-      const estimateId = (created as { result: { estimateId: string } }).result.estimateId;
-      await until(() => readEstimateRecord(runtime.store, "g", estimateId).state === "ready" && readRequirementGroup(runtime.store, "g").requirement.export.state === "done", 120_000, "the estimate and the export", 50);
+      await until(() => readRequirementGroup(runtime.store, "g").requirement.export.state === "done", 120_000, "the export", 50);
       // The pinned legacy peer is exercised with explicit finite task ceilings through the owner API.
       if((await runtime.port.readFeatures?.())?.tokenPolicy!=="optional-v1") {
         for(const task of readArchivedPlan(runtime.store,"g").plan.tasks){

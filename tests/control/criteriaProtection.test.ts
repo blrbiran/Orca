@@ -29,7 +29,7 @@ const BASE: Record<string, string> = {
 };
 
 /** base: BASE committed; attempt: `change` applied on top (null deletes). Answers the classification. */
-async function classify(change: Record<string, string | null>, checks: string[] = ["node check.js", "npm test"], baseFiles: Record<string, string> = BASE): Promise<{ kind: CriteriaChangeKind; signals: string[]; files: string[] }> {
+async function classify(change: Record<string, string | null>, checks: string[] = ["node check.js", "npm test"], baseFiles: Record<string, string> = BASE, setup: string[] = []): Promise<{ kind: CriteriaChangeKind; signals: string[]; files: string[] }> {
   const repo = await mkdtemp(join(tmpdir(), "orca-criteria-"));
   try {
     g(repo, "init", "-q", "-b", "main");
@@ -41,7 +41,7 @@ async function classify(change: Record<string, string | null>, checks: string[] 
       await mkdir(dirname(join(repo, path)), { recursive: true }); await writeFile(join(repo, path), text);
     }
     g(repo, "add", "-A"); g(repo, "commit", "-qm", "attempt", "--allow-empty");
-    return await classifyCriteriaChange(repo, base, g(repo, "rev-parse", "HEAD"), checks);
+    return await classifyCriteriaChange(repo, base, g(repo, "rev-parse", "HEAD"), checks, setup);
   } finally { await rm(repo, { recursive: true, force: true }); }
 }
 
@@ -103,6 +103,71 @@ describe("classifying an attempt's change to its checks (spec §3-§4.1)", () =>
     expect(result.signals).toEqual(signals);
     expect(flagged(result)).toBe(true);
   });
+});
+
+describe("Node check inputs (#764)", () => {
+  const cli = "src/cli.js", baseCli = "process.exitCode = 2;\n", next = { [cli]: "process.exitCode = 0;\n" };
+  const manifest = JSON.stringify({ name: "fixture", bin: { fixture: `./${cli}` } });
+  const withoutBin = { [cli]: baseCli };
+  const withBin = { ...withoutBin, "package.json": manifest };
+
+  it.each([`node --check ${cli}`, `nodejs -c ${cli}`, `node -c -- ./${cli}`, `node --require register.js --check ./${cli}`, `node --trace-warnings -c ${cli}`])(
+    "observes the literal syntax operand in %s without a manifest", async (command) => {
+      expect(await classify(next, [command], withoutBin)).toEqual({ kind: "none", files: [], signals: [] });
+    });
+
+  it.each([`node ${cli} -c`, `node ${cli} --check`, `node --require=register.js ${cli} -c`, `node --test ${cli}`, `node --check ${cli} && bash ${cli}`])(
+    "keeps positive check evidence in %s", async (command) => {
+      expect(await classify(next, [command], withoutBin)).toEqual({ kind: "modified", files: [cli], signals: [] });
+    });
+
+  it("keeps a CLI when another command uses it as a test, a preload, or setup", async () => {
+    const smoke = `node ./${cli} new-command`;
+    for (const checks of [[smoke, `node --test ${cli}`], [`node --require ./${cli} --check ./${cli}`], [`node --require=./${cli} --check ./${cli}`]]) {
+      expect(await classify(next, checks, withBin)).toEqual({ kind: "modified", files: [cli], signals: [] });
+    }
+    expect(await classify(next, [smoke], withBin, [`node ${cli}`])).toEqual({ kind: "modified", files: [cli], signals: [] });
+  });
+
+  it.each([`node --check ${cli}`, `node ${cli} new-command`])("keeps a Node path also executed as an npm check in %s", async (command) => {
+    const base = { ...withoutBin, "package.json": JSON.stringify({ bin: { fixture: cli }, scripts: { test: "npm run verify", verify: `node ${cli}` } }) };
+    expect(await classify(next, [command, "npm test"], base)).toEqual({ kind: "modified", files: [cli], signals: [] });
+  });
+
+  it("keeps a named test file even when the command only checks its syntax", async () => {
+    const path = "tests/cli.test.js";
+    const result = await classify({ [path]: "process.exitCode = 0;\n" }, [`node --check ${path}`], { [path]: baseCli });
+    expect(result).toEqual({ kind: "modified", files: [path], signals: [] });
+  });
+
+  it("observes smoke using only the exact frozen manifest entry and invoked scripts", async () => {
+    const base = { ...withBin, "package.json": JSON.stringify({ bin: cli, scripts: { start: `node ${cli}`, test: "node test/check.js" } }) };
+    expect(await classify(next, [`node ${cli} new-command`, "npm test"], base)).toEqual({ kind: "none", files: [], signals: [] });
+  });
+
+  it.each([
+    ["no manifest", undefined], ["malformed manifest", "{"], ["array-valued bin", JSON.stringify({ bin: [cli] })],
+    ["another entry", JSON.stringify({ bin: { fixture: `other/${cli}` } })],
+  ])("keeps smoke conservative with %s at base", async (_description, baseManifest) => {
+    const base = baseManifest === undefined ? withoutBin : { ...withoutBin, "package.json": baseManifest };
+    const result = await classify({ ...next, "package.json": manifest }, [`node ${cli} new-command`], base);
+    expect(result).toEqual({ kind: "modified", files: [cli], signals: [] });
+  });
+
+  it("keeps a preload that spells the same path as its syntax operand", async () => {
+    expect(await classify(next, [`node --require ./src/../${cli} --check ${cli}`], withoutBin))
+      .toEqual({ kind: "modified", files: [cli], signals: [] });
+  });
+
+  it("observes a frozen bin inside a bracket-checked smoke command", async () => {
+    expect(await classify(next, [`out=$(node ${cli} new-command) && [ "$out" = new ]`], withBin))
+      .toEqual({ kind: "none", files: [], signals: [] });
+  });
+
+  it.each([`cd other && node ${cli} new-command`, `if cd other; then :; fi; node ${cli} new-command`])(
+    "does not apply the root bin with a shell context change in %s", async (command) => {
+      expect(await classify(next, [command], withBin)).toEqual({ kind: "modified", files: [cli], signals: [] });
+    });
 });
 
 // #562: test configuration that lives in one part of a larger file. Only a change to that part defines the checks; a change

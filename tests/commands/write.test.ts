@@ -31,7 +31,6 @@ const MAPPINGS: Array<[string[], string, number, unknown]> = [
   [["group", "resume-handoff", "g-alpha", "--continue", "t1"], "groups/g-alpha/resume-from-handoff", 5, { selections: [{ taskId: "t1", predecessorRunId: "run-1", checkpointId: "cp-1" }] }],
   [["group", "archive", "g-alpha"], "groups/g-alpha/archive", 5, {}],
   [["group", "unarchive", "g-alpha"], "groups/g-alpha/unarchive", 5, {}],
-  [["group", "estimate", "g-alpha"], "groups/g-alpha/estimates", 5, { proposalVersion: 3, estimatorProfileId: "est-1", estimatorProfileHash: H.est, estimateMode: "soft" }],
   [["group", "confirm", "g-alpha"], "groups/g-alpha/confirm", 5, CONFIRM],
   [["group", "confirm", "g-alpha", "--hold"], "groups/g-alpha/confirm", 5, { ...CONFIRM, hold: true }],
   // Tester #479: a person accepts a limit below the goal-review and handoff allocations.

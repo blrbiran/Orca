@@ -95,10 +95,10 @@ describe("a requirement's runs in the group view (N1 DR26)", () => {
     } finally { await x.dispose(); }
   });
 
-  it("refuses a single-call run whose agent is not the requirement's frozen agent", async () => {
+  it("refuses a single-call run bound to another profile than the requirement's (#766: a call that ended is read by its own frozen agent)", async () => {
     const x = await accepted();
     try {
-      const runId = tamper(x, (run) => { run.agent = { ...(run.agent as Record<string, unknown>), model: "another-model" }; });
+      const runId = tamper(x, (run) => { run.executionProfile = { ...(run.executionProfile as Record<string, unknown>), profileId: "another-profile" }; });
       expect(readControlGroup(x.store, "epoch", "r").unreadableRuns).toEqual([expect.objectContaining({ runId, reason: `run-requirement-agent:${runId}` })]);
     } finally { await x.dispose(); }
   });

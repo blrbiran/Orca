@@ -8,6 +8,8 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readGroupActivity } from "../../src/control/activity.js";
 import { acceptanceLines } from "../../src/commands/domains/verbs.js";
+import { listFlaggedDecisions } from "../../src/control/flaggedDecisions.js";
+import { criteriaReviewCandidates } from "../../src/control/criteriaReview.js";
 import { readGroupSummary } from "../../src/panel/controlViews.js";
 import { replenishStartWakes } from "../../src/control/executionDriver.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
@@ -27,10 +29,10 @@ const groupBody = (w: ReviewWorld) => JSON.parse(String(w.t.h.store.db.prepare("
 const reviewCalls = (w: ReviewWorld) => w.calls.filter((call) => call.purpose === "requirement-review");
 
 /** Base files committed before the work; task `a` writes `changed` (and its own file), task `b` its own file. */
-async function world(base: Record<string, string>, changed: Record<string, string>, answer: (call: SingleCallSeen) => SingleCallAnswer, extra: Record<string, string> = {}) {
+async function world(base: Record<string, string>, changed: Record<string, string>, answer: (call: SingleCallSeen) => SingleCallAnswer, extra: Record<string, string> = {}, requiredChecks = ["true"]) {
   const w = await reviewWorld({
     tasks: [{ taskId: "a", targetPaths: ["a", "tests/**"] }, { taskId: "b", targetPaths: ["b"] }],
-    harness: { requiredChecks: ["true"], files: (taskId) => (taskId === "a" ? { a: "a\n", ...changed } : { [taskId]: `${taskId}\n`, ...extra }) },
+    harness: { requiredChecks, files: (taskId) => (taskId === "a" ? { a: "a\n", ...changed } : { [taskId]: `${taskId}\n`, ...extra }) },
     answer,
   });
   for (const [path, content] of Object.entries(base)) {
@@ -72,7 +74,7 @@ describe("the requirement review accepts the test changes it can explain (#721)"
       expect(acceptance.testChanges.disposition.note).toContain(`${SNAP} follows AC1: AC1 adds blockedBy`);
       expect(acceptance.testChanges.reviewBlockers).toBeUndefined();
       expect(reviewCalls(w)).toHaveLength(1);
-      expect(reviewCalls(w)[0]!.prompt).toContain("Pre-existing test files this group changed (Orca's scan; mechanical weakening signals: none):");
+      expect(reviewCalls(w)[0]!.prompt).toContain("Pre-existing test and check files this group changed (Orca's scan; mechanical weakening signals: none):");
       expect(reviewCalls(w)[0]!.prompt).toContain(`- ${SNAP}`);
       // R2.6: the reviewer is not told what Orca does with the answer.
       expect(reviewCalls(w)[0]!.prompt).not.toContain("without asking");
@@ -81,6 +83,65 @@ describe("the requirement review accepts the test changes it can explain (#721)"
       const lines = acceptanceLines("g", readGroupSummary(w.t.h.store, "g").acceptance as never);
       expect(lines).toContain(`test changes: accepted by requirement review round 1 on ${acceptance.tip.slice(0, 12)} (paths digest ${acceptance.testChanges.digest.slice(0, 12)}): ${SNAP}`);
       expect(lines.some((line) => line.startsWith("  undo: git revert --no-edit"))).toBe(true);
+    } finally { await w.t.h.dispose(); }
+  });
+
+  // Spec 2026-12-23 (one reader), acceptance 1-3: the check passes only with the changed test, so the landing raises a flag.
+  const NEEDS_CHANGE = [`grep -q blockedBy ${SNAP} || test ! -e a`];
+  it("a flagged landing opens no judge, and the review's acceptance closes the flag", async () => {
+    const w = await world({ [SNAP]: BASE_SNAP }, { [SNAP]: AFTER_SNAP }, () => ({ outcome: "complete", output: { ...allMet(), testChanges: [follows()] } }), {}, NEEDS_CHANGE);
+    const candidates: number[] = [];
+    try {
+      await settle(w, () => { candidates.push(criteriaReviewCandidates(w.t.h.store, () => false).length); return w.groupStatus() === "done"; });
+      // mutation: drop the reviewClassifiesTests skip -> a candidate while the flag is red
+      expect(Math.max(...candidates)).toBe(0);
+      expect(listFlaggedDecisions(w.t.h.store, "g")).toEqual([expect.objectContaining({ source: "test-change", state: "ratified",
+        ratifiedBy: "orca-requirement-review", note: expect.stringContaining(`${SNAP} follows AC1`) })]);
+      expect(reviewCalls(w)[0]!.prompt).toContain("(Orca's scan; mechanical weakening signals: none)");
+    } finally { await w.t.h.dispose(); }
+  });
+
+  it("a later task's rewrite of a test the group itself added is shown against its earlier version", async () => {
+    const NEW = "tests/new.test.ts", V2 = BASE_SNAP.replace("{ version: 1 }", "{ version: 2 }");
+    const w = await reviewWorld({
+      tasks: [{ taskId: "a", targetPaths: ["a", "tests/**"] }, { taskId: "b", targetPaths: ["b", "tests/**"], dependsOn: ["a"] }],
+      harness: { requiredChecks: [`test ! -e b || grep -q 'version: 2' ${NEW}`], files: (taskId): Record<string, string> => (taskId === "a" ? { a: "a\n", [NEW]: BASE_SNAP } : { b: "b\n", [NEW]: V2 }) },
+      answer: () => ({ outcome: "complete", output: { ...allMet(), testChanges: [follows(NEW)] } }),
+    });
+    try {
+      await settle(w, () => w.groupStatus() === "done");
+      const { testChanges } = groupBody(w).acceptance;
+      expect(testChanges).toMatchObject({ paths: [NEW], weakeningSignals: [], disposition: { by: "orca-requirement-review" }, since: { [NEW]: expect.stringMatching(/^[a-f0-9]{40}$/) } });
+      // mutation: leave `since` out of the contract, or its diffs out of the section -> the removed line is not in the prompt
+      expect(reviewCalls(w)[0]!.prompt).toContain("-it('writes v1', () => { expect(write()).toEqual({ version: 1 }); });");
+      expect(listFlaggedDecisions(w.t.h.store, "g").map((flag) => flag.state)).toEqual(["ratified"]);
+    } finally { await w.t.h.dispose(); }
+  });
+
+  it("a review asked in halves classifies the test changes in the first, which the disposition names (#777)", async () => {
+    let n = 0;
+    const w = await world({ [SNAP]: BASE_SNAP }, { [SNAP]: AFTER_SNAP }, () => {
+      n += 1;
+      if (n === 1) return { outcome: "failed", errorCode: "codex-exit-error", failureCause: { cause: "unknown", detail: "Incomplete response returned, reason: max_output_tokens" } };
+      const { criteria, summary } = allMet();
+      return { outcome: "complete", output: { criteria: [criteria[n - 2]!], summary, ...(n === 2 ? { testChanges: [follows()] } : {}) } };
+    });
+    try {
+      await settle(w, () => w.groupStatus() === "done");
+      const calls = reviewCalls(w);
+      expect(calls.map((call) => call.prompt.includes("Pre-existing test and check files this group changed"))).toEqual([true, true, false]);
+      // mutation: leave the first half's test changes out of the second call -> never accepted
+      expect(w.review()!.rounds[0]!.testChanges).toMatchObject({ runId: calls[1]!.runId, blockers: [], answers: [expect.objectContaining({ path: SNAP })] });
+      expect(groupBody(w).acceptance.testChanges.disposition).toMatchObject({ by: "orca-requirement-review", review: { roundNo: 1, runId: calls[1]!.runId } });
+    } finally { await w.t.h.dispose(); }
+  });
+
+  it("a path the review cannot explain leaves the flag red", async () => {
+    const w = await world({ [SNAP]: BASE_SNAP }, { [SNAP]: AFTER_SNAP }, () => ({ outcome: "complete", output: { ...allMet(),
+      testChanges: [{ ...follows(), verdict: "unexplained", because: "no criterion asks for blockedBy" }] } }), {}, NEEDS_CHANGE);
+    try {
+      await settle(w, () => groupBody(w).acceptance?.testChanges?.reviewBlockers !== undefined);
+      expect(listFlaggedDecisions(w.t.h.store, "g")).toEqual([expect.objectContaining({ state: "flagged" })]);
     } finally { await w.t.h.dispose(); }
   });
 
@@ -137,7 +198,7 @@ describe("the requirement review accepts the test changes it can explain (#721)"
     try {
       await settle(w, () => groupBody(w).acceptance?.testChanges?.reviewBlockers !== undefined);
       // mutation: raise the cap check -> the section is in the prompt and the blocker is absent
-      expect(reviewCalls(w)[0]!.prompt).not.toContain("Pre-existing test files this group changed");
+      expect(reviewCalls(w)[0]!.prompt).not.toContain("Pre-existing test and check files this group changed");
       expect(groupBody(w).acceptance.testChanges.reviewBlockers).toEqual({ roundNo: 1, blockers: ["too-many-test-files:41"] });
       expect(reviewCalls(w)).toHaveLength(1);
     } finally { await w.t.h.dispose(); }
@@ -152,7 +213,7 @@ describe("the requirement review accepts the test changes it can explain (#721)"
       await settle(w, () => groupBody(w).acceptance?.testChanges?.reviewBlockers !== undefined);
       const prompt = reviewCalls(w)[0]!.prompt;
       expect(prompt).toContain("(The diff was cut at 200000 bytes; what follows was not shown to you.)");
-      expect(prompt).toContain("Whole diffs of changed test files the diff above does not show in full:");
+      expect(prompt).toContain("Whole diffs of changed test files the diff above does not show in full");
       expect(prompt).toContain("{ version: 1, blockedBy: [] }");
       // mutation: count every path as shown -> accepted
       expect(groupBody(w).acceptance.testChanges.reviewBlockers).toEqual({ roundNo: 1, blockers: ["not-shown:tests/large.test.ts"] });

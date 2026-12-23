@@ -15,17 +15,16 @@ import type { Amount } from "./types.js";
 /**
  * N1 spec §5.1 ("claim plumbing ... written once", controller ruling PR-I4): the run row, the frozen dispatch envelope
  * and the settlement checks every single-call purpose shares. What a purpose owns -- its claim row, its contract, what it
- * records once the call is settled -- stays with the purpose (webService.ts for the estimate, requirementCalls.ts for
- * clarify and split).
+ * records once the call is settled -- stays with the purpose (requirementCalls.ts for clarify and split, and so on).
  */
 
 const same = (a: unknown, b: unknown) => canonicalBytes(a).equals(canonicalBytes(b));
 
 export interface SingleCallClaimInput {
   groupId: string; workItemId: string; runId: string; ownerToken: string;
-  /** DR1: an estimate is stored as phase "estimate" with no purpose; every other purpose as phase "single-call" with it. */
+  /** DR1: stored as phase "single-call" with its purpose. */
   purpose: SingleCallPurpose;
-  /** The purpose's own run fields, placed right after `taskId` (the estimate's `estimateId`). */
+  /** The purpose's own run fields, placed right after `taskId`. */
   identity: Record<string, unknown>;
   graphVersion: number; targetVersion: number; commandId: string;
   slot: FrozenSlot; agentCapabilities: unknown; workGrant: Amount; profile: ProfileBindingV1;
@@ -38,8 +37,8 @@ export interface SingleCallClaimInput {
  */
 export function insertSingleCallRun(store: ControlStore, input: SingleCallClaimInput): { run: Record<string, unknown>; envelopeHash: string } {
   const { groupId, workItemId, runId, ownerToken, slot } = input;
-  const phase = input.purpose === "estimate" ? "estimate" : "single-call";
-  const named = input.purpose === "estimate" ? {} : { purpose: input.purpose };
+  const phase = "single-call";
+  const named = { purpose: input.purpose };
   const grant = { work: { ...input.workGrant }, handoff: zero() };
   const run = {
     runId, groupId, workItemId, taskId: null, ...input.identity, ...named, generation: 1, graphVersion: input.graphVersion, targetVersion: input.targetVersion,

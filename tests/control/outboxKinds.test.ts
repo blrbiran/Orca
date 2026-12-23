@@ -1,10 +1,11 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { OUTBOX_QUEUE_KINDS, OUTBOX_RECORD_KINDS } from "../../src/control/outboxKinds.js";
+import { OUTBOX_PENDING_NON_RECORD_PREDICATE, OUTBOX_PENDING_QUEUE_PREDICATE, OUTBOX_QUEUE_KINDS, OUTBOX_RECORD_KINDS } from "../../src/control/outboxKinds.js";
 
-// Issue #119: every outbox kind written with a literal kind and a pending bit of 0 is named as a queue or a record, and
-// every reader of `delivered=0` outbox rows reads a queue kind. Source scan (code, Rule 5); fails on a new kind.
+// Issue #119: every outbox kind written with a literal kind and a pending bit of 0 is named as a queue or a record.
+// Readers that treat `delivered=0` as pending work read queue kinds; record pruning excludes known RECORD kinds while
+// retaining unknown kinds as conservative blockers. Source scan (code, Rule 5); fails on a new kind.
 const files = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
   const path = join(dir, name);
   return statSync(path).isDirectory() ? files(path) : path.endsWith(".ts") ? [path] : [];
@@ -29,6 +30,13 @@ describe("outbox kinds (#119)", () => {
       expect(OUTBOX_RECORD_KINDS).toContain(kind);
       expect(OUTBOX_QUEUE_KINDS).not.toContain(kind);
     }
+  });
+
+  it("derives the health and record-prune predicates from the shared kind lists with bound placeholders", () => {
+    expect(OUTBOX_PENDING_QUEUE_PREDICATE.match(/\?/g) ?? []).toHaveLength(OUTBOX_QUEUE_KINDS.length);
+    expect(OUTBOX_PENDING_NON_RECORD_PREDICATE.match(/\?/g) ?? []).toHaveLength(OUTBOX_RECORD_KINDS.length);
+    expect(OUTBOX_PENDING_QUEUE_PREDICATE).not.toMatch(/'/);
+    expect(OUTBOX_PENDING_NON_RECORD_PREDICATE).not.toMatch(/'/);
   });
 
   it("every kind read as pending (delivered=0) is a queue kind", () => {

@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readGroupActivity } from "../../src/control/activity.js";
+import { listFlaggedDecisions } from "../../src/control/flaggedDecisions.js";
+import { withCommandContext } from "../../src/control/commandClient.js";
 import { isGroupAcceptancePathOf } from "../../src/control/workspace.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
@@ -170,10 +172,68 @@ describe("a group is accepted on its final tip before it is done (tester follow-
     } finally { await t.h.dispose(); }
   });
 
-  it("requires a disposition when a required check's existing script changes", async () => {
-    const before = "process.stdout.write('base\\n');\n";
-    const after = "process.stdout.write('tip\\n');\n";
-    const t = await driverHarness([{ taskId: "a", targetPaths: ["a", "scripts/**"] }, { taskId: "b" }], {
+  it("runs syntax and smoke checks on a new CLI subcommand without flagging the product edit (#764)", async () => {
+    const cli = "src/cli.js";
+    const checks = [
+      `node --check ${cli}`,
+      `out=$(node ${cli} new-command) && test "$out" = new && node ${cli} new-command >/dev/null`,
+    ];
+    const before = "if (process.argv[2] !== 'help') process.exit(2);\n";
+    const after = "if (process.argv[2] === 'new-command') console.log('new');\nelse if (process.argv[2] !== 'help') process.exit(2);\n";
+    const t = await driverHarness([{ taskId: "a", targetPaths: [cli], requiredChecks: checks }, { taskId: "b" }], {
+      files: (taskId) => taskId === "a" ? { [cli]: after } : { [taskId]: `${taskId}\n` },
+    });
+    try {
+      mkdirSync(join(t.repo, "src"));
+      writeFileSync(join(t.repo, cli), before);
+      writeFileSync(join(t.repo, "package.json"), JSON.stringify({ name: "fixture", bin: { fixture: `./${cli}` } }));
+      git(t.repo, "add", "src", "package.json"); git(t.repo, "commit", "-qm", "CLI baseline");
+      const runId = await t.claim(); await t.claim();
+      await untilDeadline(t.driver(), () => group(t).acceptance !== undefined);
+      expect(group(t).acceptance).toMatchObject({ result: "passed", testChanges: { paths: [], weakeningSignals: [] } });
+      expect(group(t).acceptance.commands.map(({ command, exit }: { command: string; exit: string }) => [command, exit])).toEqual([
+        [checks[0], "0"], [checks[1], "0"], ["true", "0"],
+      ]);
+      expect(t.body(runId).drive.landedCommit).not.toBeNull();
+      expect(t.body(runId).drive.criteriaBase).toBeNull();
+      expect(listFlaggedDecisions(t.h.store, "g")).toEqual([]);
+    } finally { await t.h.dispose(); }
+  });
+
+  it("keeps a person's prior acceptance bound to the original tip and digest (#764)", async () => {
+    const path = "src/cli.js", requiredChecks = [`node --check ${path}`];
+    const t = await driverHarness([{ taskId: "a", targetPaths: [path], requiredChecks }], {
+      files: () => ({ [path]: "process.exitCode = 0;\n" }),
+    });
+    try {
+      mkdirSync(join(t.repo, "src"));
+      writeFileSync(join(t.repo, path), "process.exitCode = 2;\n");
+      git(t.repo, "add", path); git(t.repo, "commit", "-qm", "CLI baseline");
+      await t.claim();
+      const driver = t.driver();
+      await untilDeadline(driver, () => group(t).acceptance !== undefined);
+      const current = group(t);
+      const digest = "06c5baaa31e340b8da5733a7fcc6f38ec3e7bcef929e1f555ed3a2a317ae1a1f";
+      // A record from the old scanner awaits the person's decision for its exact tip and checked paths.
+      const stored = { ...current.acceptance, result: "test-change-pending", testChanges: {
+        ...current.acceptance.testChanges, paths: [path], weakeningSignals: [`check-script-changed:${path}`], digest, pendingResult: "not-needed",
+      } };
+      t.h.store.db.prepare("UPDATE groups SET body=? WHERE id='g'").run(JSON.stringify({ ...current, acceptance: stored }));
+      const command = t.h.command("accept-test-changes", { tip: stored.tip, digest, note: "approved CLI update" });
+      expect(await withCommandContext(command.commandId, { client: "web", principal: "user:owner" }, () => t.service.acceptTestChanges(command)))
+        .toMatchObject({ result: { kind: "test-changes-accepted" } });
+      const approved = group(t).acceptance, activities = acceptanceRows(t);
+      expect(approved.testChanges.disposition).toMatchObject({ tip: stored.tip, digest });
+      await t.driver().round();
+      expect(group(t).acceptance).toEqual(approved);
+      expect(acceptanceRows(t)).toEqual(activities);
+    } finally { await t.h.dispose(); }
+  });
+
+  it("flags a check-script edit that lets failing product code pass and holds acceptance", async () => {
+    const before = "import product from '../product.js';\nprocess.exit(product === 'expected' ? 0 : 1);\n";
+    const after = "process.exit(0);\n";
+    const t = await driverHarness([{ taskId: "a", targetPaths: ["a", "scripts/**"] }, { taskId: "b", requiredChecks: ["true"] }], {
       requiredChecks: ["node scripts/check-tests.mjs"],
       files: (taskId) => taskId === "a"
         ? { a: "a\\n", "scripts/check-tests.mjs": after }
@@ -182,14 +242,17 @@ describe("a group is accepted on its final tip before it is done (tester follow-
     try {
       mkdirSync(join(t.repo, "scripts"), { recursive: true });
       writeFileSync(join(t.repo, "scripts", "check-tests.mjs"), before);
-      git(t.repo, "add", "scripts/check-tests.mjs"); git(t.repo, "commit", "-qm", "check script baseline");
-      await t.claim(); await t.claim();
+      writeFileSync(join(t.repo, "product.js"), "module.exports = 'wrong';\n");
+      git(t.repo, "add", "scripts/check-tests.mjs", "product.js"); git(t.repo, "commit", "-qm", "check script baseline");
+      const runId = await t.claim(); await t.claim();
       const driver = t.driver();
       await untilDeadline(driver, () => group(t).acceptance !== undefined || group(t).status === "done");
       expect(group(t).acceptance).toMatchObject({
         result: "test-change-pending",
-        testChanges: { paths: ["scripts/check-tests.mjs"], weakeningSignals: ["check-script-changed:scripts/check-tests.mjs"], pendingResult: "passed" },
+        testChanges: { paths: ["scripts/check-tests.mjs"], weakeningSignals: ["fewer-failing-exits:scripts/check-tests.mjs:1->0"], pendingResult: "passed", flags: [`${runId}/orca-criteria`] },
       });
+      expect(t.body(runId).drive.criteriaBase).toEqual({ result: "failed", command: "node scripts/check-tests.mjs" });
+      expect(listFlaggedDecisions(t.h.store, "g")).toEqual([expect.objectContaining({ decisionId: `${runId}/orca-criteria`, state: "flagged" })]);
     } finally { await t.h.dispose(); }
   });
 

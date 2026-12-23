@@ -3,6 +3,13 @@ import { z } from "zod";
 import { idSchema, safeInteger } from "../contracts/taskHistoryProtocol.js";
 export { idSchema, safeInteger };
 
+export const dispatchObligationSchema = z.object({
+  groupId: idSchema.nullable(), runId: idSchema.nullable(),
+  reason: z.enum(["recovery-checking", "run-unreadable", "retired-estimate-unproved", "start-intent-missing", "execution-unresolved",
+    "landing-unresolved", "publication-unresolved", "cleanup-unresolved", "attempt-evidence-unresolved"]),
+}).strict();
+export type DispatchObligation = z.infer<typeof dispatchObligationSchema>;
+
 /** #689: strictly bounded renderer offsets, shared by the persisted run reader and the requirement-review consumer. */
 export const REVIEW_LIST_MATERIAL_MAX_BYTES = 64 * 1024;
 export const reviewListMaterialSchema = z.object({

@@ -21,8 +21,13 @@ import { CCMEM_TASK_EXPORT_MAX_BYTES, parseCcmemRunExport, parseCcmemTaskExport 
 export const MEMORY_BUNDLE_MAX_BYTES = 8192;
 export const MEMORY_DEFAULT_BUDGET_TOKENS = 1200;
 const CCMEM_TIMEOUT_MS = 30_000;
+export const CCMEM_TASK_GOAL_MAX_BYTES = 16 * 1024;
 const CCMEM_MAX_BUFFER = 64 * 1024 * 1024;
 const HEADER = "## ccmem context\n";
+
+export function ccmemExportMaxBytes(ranked: boolean): number {
+  return ranked ? CCMEM_TASK_EXPORT_MAX_BYTES : CCMEM_MAX_BUFFER;
+}
 
 export interface MemoryBundle {
   format: "ccloop-memory-v1";
@@ -106,7 +111,7 @@ function exportCurrent(bin: string, cwd: string, env: NodeJS.ProcessEnv, timeout
   return new Promise((resolve, reject) => {
     let stdinFailed = false;
     const child = execFile(bin, argv, { cwd, env, encoding: "utf8", timeout,
-      ...(query === undefined ? { maxBuffer: CCMEM_MAX_BUFFER } : { maxBuffer: CCMEM_TASK_EXPORT_MAX_BYTES, killSignal: "SIGKILL" }) },
+      maxBuffer: ccmemExportMaxBytes(query !== undefined), ...(query === undefined ? {} : { killSignal: "SIGKILL" }) },
       (error, stdout) => {
         if (stdinFailed) reject(new Error("ccmem task stdin unavailable"));
         else if (error === null) resolve(stdout);
@@ -119,6 +124,37 @@ function exportCurrent(bin: string, cwd: string, env: NodeJS.ProcessEnv, timeout
   });
 }
 
+export function rankedMemoryGoalError(goal: string | undefined): MemoryBundleOutcome | undefined {
+  if (!goal?.trim() || goal.includes("\0") || Buffer.byteLength(goal) > CCMEM_TASK_GOAL_MAX_BYTES) {
+    return { bundle: null, error: "ccmem-failed:ccmem-task-query-invalid" };
+  }
+}
+
+export function memoryExportFailure(ranked: boolean, error: unknown = { message: "ccmem-memory-unavailable" }): MemoryBundleOutcome {
+  const code = (error as { code?: unknown }).code;
+  if (ranked) {
+    // Neither a subprocess diagnostic nor a malformed row may make private goal bytes durable.
+    return { bundle: null, error: code === "ccmem-failed:ccmem-task-export-unsupported" || code === "ccmem-failed:ccmem-task-export-invalid"
+      ? code : "ccmem-failed:ccmem-task-memory-unavailable" };
+  }
+  const reason = String(code ?? (error as Error).message);
+  return { bundle: null, error: (reason.startsWith("ccmem-failed:") ? reason : `ccmem-failed:${reason}`).slice(0, 120) };
+}
+
+/** Accept execFile's bounded UTF-8 text or replay the exact bytes that would have reached execFile. */
+export function consumeMemoryExport(stdout: string | Buffer, ranked: boolean, budgetTokens?: number): MemoryBundleOutcome {
+  const text = typeof stdout === "string" ? stdout : stdout.toString("utf8");
+  // For replay, match execFile's UTF-8 decoding and byte accounting, including LF and invalid-sequence replacements.
+  if (typeof stdout !== "string" && Buffer.byteLength(text) > ccmemExportMaxBytes(ranked)) {
+    return memoryExportFailure(ranked, { code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" });
+  }
+  try {
+    return memoryBundleOf(ranked ? parseCcmemTaskExport(text) : parseCcmemRunExport(text), budgetTokens, ranked);
+  } catch (error) {
+    return memoryExportFailure(ranked, error);
+  }
+}
+
 /** Project and global rows describe the same ccmem read instant. The frozen bundle's wire stays unchanged. */
 export async function produceMemoryBundle(options: {
   ccmemBin: string; env: NodeJS.ProcessEnv; cwd: string; budgetTokens?: number; timeoutMs?: number; taskGoal?: string;
@@ -126,21 +162,14 @@ export async function produceMemoryBundle(options: {
   const ranked = options.env.ORCA_CCMEM_TASK_RECALL === "1";
   if (ranked && !isAbsolute(options.ccmemBin)) return { bundle: null, error: "ccmem-failed:ccmem-task-bin-invalid" };
   const goal = options.taskGoal;
-  if (ranked && (!goal?.trim() || goal.includes("\0") || Buffer.byteLength(goal) > 16 * 1024)) {
-    return { bundle: null, error: "ccmem-failed:ccmem-task-query-invalid" };
+  if (ranked) {
+    const invalid = rankedMemoryGoalError(goal);
+    if (invalid) return invalid;
   }
   try {
     const stdout = await exportCurrent(options.ccmemBin, options.cwd, options.env, options.timeoutMs ?? CCMEM_TIMEOUT_MS, ranked ? goal : undefined);
-    return memoryBundleOf(ranked ? parseCcmemTaskExport(stdout) : parseCcmemRunExport(stdout),
-      options.budgetTokens ?? MEMORY_DEFAULT_BUDGET_TOKENS, ranked);
+    return consumeMemoryExport(stdout, ranked, options.budgetTokens ?? MEMORY_DEFAULT_BUDGET_TOKENS);
   } catch (error) {
-    if (ranked) {
-      const code = (error as { code?: unknown }).code;
-      // Neither a subprocess diagnostic nor a malformed row may make private goal bytes durable.
-      return { bundle: null, error: code === "ccmem-failed:ccmem-task-export-unsupported" || code === "ccmem-failed:ccmem-task-export-invalid"
-        ? code : "ccmem-failed:ccmem-task-memory-unavailable" };
-    }
-    const code = String((error as { code?: unknown }).code ?? (error as Error).message);
-    return { bundle: null, error: (code.startsWith("ccmem-failed:") ? code : `ccmem-failed:${code}`).slice(0, 120) };
+    return memoryExportFailure(ranked, error);
   }
 }

@@ -48,8 +48,8 @@ import {
 const ROOT_TEST = /^tests\/.+\.test\.ts$/;
 const WEB_TEST = /^web\/tests\/.+\.test\.tsx?$/;
 // Never fed to `related` (vitest would turn them into a full run silently); they select the whole suite explicitly.
-// package.json stays whole even when only `scripts` changed: tests spawn `npm run <name>` and read the scripts as text,
-// and no code here can prove a script entry is outside every test's reach.
+// Most manifest changes keep this global scope. A script can narrow it only when the changed command is recognized and
+// its test is named by the manifest rule below. Unknown scripts, lifecycle hooks, and manifest fields stay global.
 const isRootConfig = (p) =>
   ["package.json", "package-lock.json", "vitest.config.ts"].includes(p) || /^tsconfig[^/]*\.json$/.test(p) || p.startsWith("tests/setup/");
 // web/tests/setup.ts is web/vite.config.ts's setupFiles entry: it runs before every web test.
@@ -249,7 +249,7 @@ const gateIdentity = Object.entries(cliIdentity());
 const gateEnv = environmentFacts(process.env);
 const setupFilesDir = "tests/setup";
 const setupHash = treeHash(root, setupFilesDir, (p) => gateHasher.hash(p));
-const configFiles = ["package-lock.json", "vitest.config.ts", "web/package.json", "web/vite.config.ts", "web/tsconfig.json", "web/tests/setup.ts"]
+const configFiles = ["package.json", "package-lock.json", "vitest.config.ts", "web/package.json", "web/vite.config.ts", "web/tsconfig.json", "web/tests/setup.ts"]
   .concat(readdirSync(root).filter((n) => /^tsconfig[^/]*\.json$/.test(n)));
 const packageLockHash = gateHasher.hash("node_modules/.package-lock.json");
 // Which root tests serve the panel (they read web/dist): computed once, not once per file (servesPanel walks every test).
@@ -518,9 +518,11 @@ function nameStatusPaths(out) {
 
 const startHead = git(["rev-parse", "HEAD"]).trim();
 const baseCommit = git(["rev-parse", "--verify", "--end-of-options", `${base}^{commit}`]).trim();
+const stagedPaths = nameStatusPaths(git(["diff", "--name-status", "-z", "-M", "--cached", startHead]));
+const unstagedPaths = nameStatusPaths(git(["diff", "--name-status", "-z", "-M"]));
 const localChanges = [
-  ...nameStatusPaths(git(["diff", "--name-status", "-z", "-M", "--cached", startHead])),
-  ...nameStatusPaths(git(["diff", "--name-status", "-z", "-M"])),
+  ...stagedPaths,
+  ...unstagedPaths,
   ...git(["ls-files", "--others", "--exclude-standard", "-z"]).split("\0").filter(Boolean),
 ];
 const changed = [...new Set([
@@ -608,18 +610,30 @@ function withoutCcloop(manifest) {
   return copy;
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const jsonObject = (text) => {
+  const value = JSON.parse(text);
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value : null;
+};
+let manifestBase;
+function manifestAtBase(path) {
+  if (manifestBase === undefined) {
+    const r = spawnSync("git", ["merge-base", baseCommit, startHead], { cwd: root, encoding: "utf8" });
+    manifestBase = r.status === 0 ? r.stdout.trim() : null;
+  }
+  if (manifestBase === null) return null;
+  const r = spawnSync("git", ["show", `${manifestBase}:${path}`], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 });
+  return r.status === 0 ? jsonObject(r.stdout) : null;
+}
+function manifestHere(path) { return jsonObject(readFileSync(join(root, path), "utf8")); }
+let packagePair;
+function rootPackages() {
+  return packagePair ??= [manifestAtBase("package.json"), manifestHere("package.json")];
+}
 function ccloopPinOnly() {
-  const mergeBase = spawnSync("git", ["merge-base", baseCommit, startHead], { cwd: root, encoding: "utf8" });
-  if (mergeBase.status !== 0) return false;
-  const at = (path) => {
-    const r = spawnSync("git", ["show", `${mergeBase.stdout.trim()}:${path}`], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 });
-    return r.status === 0 ? JSON.parse(r.stdout) : null;
-  };
   try {
-    const [pkgBefore, lockBefore] = [at("package.json"), at("package-lock.json")];
-    const pkgNow = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-    const lockNow = JSON.parse(readFileSync(join(root, "package-lock.json"), "utf8"));
-    if (!pkgBefore || !lockBefore || !same(withoutCcloop(pkgBefore), withoutCcloop(pkgNow))) return false;
+    const [pkgBefore, pkgNow] = rootPackages();
+    const lockBefore = manifestAtBase("package-lock.json"), lockNow = manifestHere("package-lock.json");
+    if (!pkgBefore || !pkgNow || !lockBefore || !lockNow || !same(withoutCcloop(pkgBefore), withoutCcloop(pkgNow))) return false;
     const { packages: before = {}, ...lockRestBefore } = lockBefore;
     const { packages: after = {}, ...lockRestNow } = lockNow;
     if (!same(lockRestBefore, lockRestNow)) return false;
@@ -633,7 +647,28 @@ const PIN_FILES = new Set(["package.json", "package-lock.json"]);
 // Files the pin rule selected run in npm test even when they would be deferred (ruling 2026-11-24, question 1): a repin
 // is exactly when the real-ccloop E2E must run.
 const pinSelected = new Set();
-const pinOnly = changed.some((p) => PIN_FILES.has(p)) && ccloopPinOnly();
+const ambiguousManifest = [...PIN_FILES].some((p) => stagedPaths.includes(p) && unstagedPaths.includes(p));
+const pinOnly = !ambiguousManifest && changed.some((p) => PIN_FILES.has(p)) && ccloopPinOnly();
+
+// The read-budget alias runs exactly the test it names. Do not guess the effects of a different shell command, a
+// lifecycle hook, a script with a different target, or any non-script manifest delta. Extend with evidence of consumers.
+const READ_BUDGET_TEST = "tests/panel/readBudgets.test.ts";
+const readBudgetAlias = (command) => typeof command === "string" &&
+  /^vitest run tests\/panel\/readBudgets\.test\.ts(?: --reporter=(?:dot|default|verbose))?$/.test(command);
+function readBudgetAliasOnly() {
+  try {
+    const [before, after] = rootPackages();
+    if (!before || !after) return false;
+    const { scripts: beforeScripts, ...beforeFields } = before;
+    const { scripts: afterScripts, ...afterFields } = after;
+    if (!same(beforeFields, afterFields) || !beforeScripts || !afterScripts) return false;
+    const { "gate:perf": beforeAlias, ...beforeOther } = beforeScripts;
+    const { "gate:perf": afterAlias, ...afterOther } = afterScripts;
+    return beforeAlias !== afterAlias && readBudgetAlias(beforeAlias) && readBudgetAlias(afterAlias) && same(beforeOther, afterOther);
+  } catch { return false; }
+}
+const narrowManifest = !ambiguousManifest && changed.includes("package.json") && !changed.includes("package-lock.json") && readBudgetAliasOnly();
+const requiredGuards = new Set();
 
 // What each file cost on record; a suite without a results cache cannot defer by duration (said out loud below).
 const durations = { root: recordedDurations("root"), web: recordedDurations("web") };
@@ -685,6 +720,10 @@ for (const p of changed) {
     for (const suite of ["root", "web"]) {
       for (const [f, why] of realCcloopTests(suite)) { select(suite, [f], `${p} (ccloop pin only: ${why})`, p); pinSelected.add(f); }
     }
+  } else if (p === "package.json" && narrowManifest) {
+    if (!regularGuardAt(root, READ_BUDGET_TEST)) fail(`guard-unavailable: ${READ_BUDGET_TEST} (required by ${p}#scripts.gate:perf)`);
+    requiredGuards.add(READ_BUDGET_TEST);
+    select("root", [READ_BUDGET_TEST], `${p} (read-budget alias)`, p);
   } else if (isRootConfig(p)) select("root", listTests("tests", ROOT_TEST), `${p} (config: whole suite)`, p);
   else if (WEB_CONFIG.has(p)) select("web", listTests("web/tests", WEB_TEST), `${p} (config: whole web suite)`, p);
   else if (/^(src|tests|scripts)\//.test(p)) {
@@ -760,8 +799,7 @@ for (const p of changed.filter((p) => CATALOGUE_SOURCES.test(p))) {
 // Tester #608: a pin-only `package.json` is not a version change, so it does not stale the generated references. #601's
 // guard row for `package.json` exists to catch a version bump; letting it see the pin's own package.json contradicted the
 // pin rows above. `guarded` stays the human-readable reason for the paths that do activate a guard.
-const guardPaths = changed.filter((p) => !(pinOnly && PIN_FILES.has(p)));
-const requiredGuards = new Set();
+const guardPaths = changed.filter((p) => !(pinOnly && PIN_FILES.has(p)) && !(narrowManifest && p === "package.json"));
 for (const { path: guarded, test: guard } of guardTestsFor(guardPaths)) {
   if (!requiredGuards.has(guard) && !regularGuardAt(root, guard)) fail(`guard-unavailable: ${guard} (required by ${guarded})`);
   requiredGuards.add(guard);

@@ -127,6 +127,22 @@ describe("a multi-directory group's requirement review (#337 C2)", () => {
     } finally { await w.t.h.dispose(); }
   }, 400000);
 
+  it("asks a cut review in halves on the same tips (#777)", async () => {
+    let n = 0;
+    const w = await multiWorld(() => ((n += 1) === 1 ? { outcome: "failed", errorCode: "codex-exit-error", failureCause: { cause: "unknown", detail: "Incomplete response returned, reason: max_output_tokens" } }
+      : { outcome: "complete", output: { criteria: [{ id: `AC${n - 1}`, verdict: "met", evidence: [{ path: n === 2 ? "main:a" : "docs:guide.md", line: 1 }], missing: null, fixableBy: "work" }], summary: "fine" } }));
+    try {
+      makeMulti(w);
+      await w.runAll();
+      await w.t.until(w.driver, () => w.review()?.state === "passed" || w.review()?.state === "noted", 120);
+      const runs = reviewRuns(w);
+      expect(runs).toHaveLength(3);
+      expect(runs[0]!.requirementReview.tips).toBeDefined();
+      for (const run of runs) expect(run.requirementReview).toEqual(runs[0]!.requirementReview);
+      expect(reviewActivities(w).map((row) => row.result)).toEqual(["split", "passed"]);
+    } finally { await w.t.h.dispose(); }
+  }, 400000);
+
   it("gives each changed member an equal part of the diff bound, with a cut line each", async () => {
     const big = (fill: string) => `${fill.repeat(63)}\n`.repeat(2_400);
     const w = await multiWorld(() => ({ outcome: "complete", output: {

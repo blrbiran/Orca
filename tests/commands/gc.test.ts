@@ -5,6 +5,7 @@
  * never --force). Rule 17: every path here is a temp state dir; nothing reads or writes the real ~/.orca.
  */
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -608,21 +609,28 @@ describe("orca status --disk (#366)", () => {
   // the tester's machine). Mutation: drop the snapshot or release part -> red.
   it("names the automatic and named store snapshots and the releases", async () => {
     const { h, stateDir, root } = await caseDir();
-    const saved = process.env.ORCA_PANEL_DIR;
     try {
-      writeFileSync(join(stateDir, "control-2026-12-01T00-00-00-000Z.snapshot"), Buffer.alloc(2048));
-      writeFileSync(join(stateDir, "mine.snapshot"), Buffer.alloc(1024));
-      process.env.ORCA_PANEL_DIR = join(root, "panel");
-      const rel = join(root, "panel", "releases", "abcdefabcdef-2026-12-01T00-00-00-000Z");
+      const automatic = join(stateDir, "control-2026-12-01T00-00-00-000Z");
+      const image = Buffer.alloc(2048);
+      writeFileSync(`${automatic}.snapshot`, image);
+      writeFileSync(`${automatic}.manifest.json`, JSON.stringify({
+        schema: "orca-store-snapshot-v1", schemaVersion: 28, takenAt: "2026-12-01T00:00:00.000Z",
+        bytes: image.length, sha256: createHash("sha256").update(image).digest("hex"), retention: "automatic",
+      }));
+      // A generated filename without a manifest belongs in the retained inventory.
+      writeFileSync(join(stateDir, "control-2026-11-01T00-00-00-000Z.snapshot"), Buffer.alloc(1024));
+      const panel = join(root, "panel");
+      const rel = join(panel, "releases", "abcdefabcdef-2026-12-01T00-00-00-000Z");
       await mkdir(rel, { recursive: true });
       writeFileSync(join(rel, "manifest.json"), "{}");
       const disk = capture();
+      disk.io.env = { ...disk.io.env, HOME: root, ORCA_PANEL_DIR: panel };
       const args = parsed({ disk: true }, stateDir);
       args.global.json = true;
       expect(await runStatus(args, disk.io, [])).toBe(0);
       const fact = (JSON.parse(disk.out().trim()) as { body: { checks: Array<{ subject: string; fact: string }> } }).body.checks[0]!.fact;
       expect(fact).toContain("store copies 1 automatic 2.0K (keeps the newest 3 plus the last 2 release switches) + 1 named 1.0K (yours, never removed)");
       expect(fact).toMatch(/releases 1 \S+ \(keeps the newest 3 plus every one that may still run\)/);
-    } finally { if (saved === undefined) delete process.env.ORCA_PANEL_DIR; else process.env.ORCA_PANEL_DIR = saved; await h.dispose(); }
+    } finally { await h.dispose(); }
   });
 });

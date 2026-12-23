@@ -17,7 +17,7 @@ import { useTranslation } from "react-i18next";
 import { GroupActionsMenu } from "./GroupActionsMenu.js";
 import { ChargeRetry } from "./ChargeRetry.js";
 import i18n, { LANGUAGE_NAMES, PANEL_LANGUAGES, enumText } from "./i18n.js";
-import { explainBesideCode, explainEstimateReason, explainEstimatorCheck } from "./ccloopCodes.js";
+import { explainBesideCode, explainEstimatorCheck, explainEstimatorRejection } from "./ccloopCodes.js";
 import { explainRefusal, explainRunReason } from "./refusalExplain.js";
 import type { PanelLanguage } from "./i18n.js";
 import { TokenInput, shortTokens } from "./TokenInput.js";
@@ -1058,7 +1058,7 @@ function refusalWords(refusal: ControlRefusal): string {
   const check = refusal.code === "agent-selection-rejected" ? explainEstimatorCheck(refusal.message) : null;
   if (check !== null) return check;
   const text = explainRefusal(refusal).text;
-  const words = refusal.code === "agent-selection-rejected" ? explainEstimateReason(refusal.message) : null;
+  const words = refusal.code === "agent-selection-rejected" ? explainEstimatorRejection(refusal.message) : null;
   return words === null ? text : `${text} · ${words}`;
 }
 

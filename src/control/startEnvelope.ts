@@ -168,7 +168,8 @@ export interface SingleCallEnvelopeWork { sourceDir: string; prompt: string; res
  */
 export function toSingleCallEnvelope(envelope: DispatchEnvelopeV1, run: unknown, work: SingleCallEnvelopeWork): StartEnvelope {
   const { frozen, claim } = frozenClaim(envelope, run);
-  if (frozen.phase !== "estimate" && frozen.phase !== "single-call") throw new ControlError("start-envelope-conflict", `phase:${frozen.phase}`);
+  // Spec 2026-12-21 D1: the estimate step is retired, so only a single-call claim (requirement, flow or group call) is one.
+  if (frozen.phase !== "single-call") throw new ControlError("start-envelope-conflict", `phase:${frozen.phase}`);
   const built: StartEnvelope = {
     protocol: 3, claim, contractHash: frozen.derivedContractHash, inputCheckpoint: null,
     work: { kind: "single-call", prompt: work.prompt, responseSchema: work.responseSchema, maxOutputTokens: work.maxOutputTokens, sourceDir: work.sourceDir },

@@ -35,7 +35,6 @@ import type {
   CorrectionClosePayloadV1,
   CorrectionDebugOpenPayloadV1,
   CorrectionListV1,
-  EstimatePayloadV1,
   EvidenceManifestV1,
   GroupDecisionsViewV1,
   GroupViewV1,
@@ -523,7 +522,6 @@ export type ControlAction =
   | { verb: "import-plan"; groupId: string; expectedRevision: number; payload: ImportPlanPayloadV1 }
   | { verb: "proposal-edit"; groupId: string; expectedRevision: number; payload: ProposalEditPayloadV1 }
   | { verb: "proposal-set-agent"; groupId: string; expectedRevision: number; payload: ProposalSetAgentPayloadV1 }
-  | { verb: "estimate"; groupId: string; expectedRevision: number; payload: EstimatePayloadV1 }
   | { verb: "confirm"; groupId: string; expectedRevision: number; payload: ConfirmPayloadV1 }
   | { verb: "set-limit"; groupId: string; expectedRevision: number; payload: SetLimitPayloadV1 }
   | { verb: "start" | "pause-dispatch" | "resume-dispatch"; groupId: string; expectedRevision: number; payload: Record<string, never> }

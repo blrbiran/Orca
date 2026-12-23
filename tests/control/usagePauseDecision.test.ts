@@ -186,11 +186,17 @@ describe("deciding on a paused task (spec §2.5)", { timeout: 300_000 }, () => {
   // said only `task-blocked`, with no way out, while the group read `running` with 0 runs. It names the stop and the retry
   // that gives the task a fresh claim, the same command `group show` prints (verbs.ts budgetStateLines).
   it("a stopped task's card names the stop and the retry group show names", async () => {
-    const { t, driver } = await paused(["a", "b"], 40 * M);
+    const { t, driver, first } = await paused(["a", "b"], 40 * M);
     try {
       expect(decide(t, { decision: "stop" })).toMatchObject({ result: { decision: "stop" } });
-      // mutation: drop the usageStopped branch in cardFacts -> { cause: "task-blocked" } with no next, red.
-      expect(readGroupSummary(t.h.store, "g").card!.firstFailure).toEqual({ taskId: "a", cause: "usage-stopped", next: "orca task retry g a --as-person" });
+      const next = "orca task retry g a --as-person";
+      // mutation: treat predecessor alone as proof that a task is still paused -> the task view offers decide-usage.
+      const budget = readControlGroup(t.h.store, "epoch", "g").workItems.find(item => item.taskId === "a")?.budgetState;
+      expect.soft(JSON.stringify(budget)).not.toContain("decide-usage");
+      expect(budget?.next).toEqual([next]);
+      expect(readGroupSummary(t.h.store, "g").card!.firstFailure).toEqual({ taskId: "a", cause: "usage-stopped", next });
+      const recovery = await t.service.recoveryRetry(t.h.runCommand("recovery-retry", first, { scope: "run", runId: first }));
+      expect(recovery).toMatchObject({ error: { message: expect.stringContaining(next) } });
       await driver.stop();
     } finally { await t.h.dispose(); }
   });

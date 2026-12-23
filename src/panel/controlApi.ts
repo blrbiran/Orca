@@ -51,12 +51,13 @@ import { AgentCeilingRefusal } from "../control/spendCaps.js";
 import type { WebControlService } from "../control/webService.js";
 import type { ExecutionPort } from "../control/executionPort.js";
 import { readOnlySnapshot, type ControlStore } from "../control/store.js";
+import { withReadScope } from "../control/readScope.js";
 import { suiteCountEvidenceOf } from "../control/groupAcceptanceRecord.js";
 import { suiteCountEvidenceBriefOmittedSchema, suiteCountEvidenceViewSchema, suiteCountEvidenceWithBriefSchema } from "../control/webProtocol.js";
 import type { TrustedControlConfig } from "./controlConfig.js";
 import { controlErrorCatalog, sendControlError, sendMappedControlError } from "./controlErrors.js";
 import { registerTranscriptRoutes } from "../agentTranscript/routes.js";
-import { deliveryQuestionView, estimatorInstructionOf, integrationView, readControlGroup, readControlRecovery, readControlSummary, readGroupSummary, readOpenGroupSummary, readCurrentWorkBlockers, readRequirementView, readRunActivityView, readRunEntry, readRunEvidence, readSelectionPreview, readUnreadableRuns, taskHandoffView, type GroupSourceCache } from "./controlViews.js";
+import { deliveryQuestionView, integrationView, readControlGroup, readControlRecovery, readControlSummary, readGroupSummary, readOpenGroupSummary, readCurrentWorkBlockers, readRequirementView, readRunActivityView, readRunEntry, readRunEvidence, readSelectionPreview, readUnreadableRuns, taskHandoffView, type GroupSourceCache } from "./controlViews.js";
 import { readStoredHandoff } from "../control/taskHandoffs.js";
 import { resolveControlIds } from "./idResolution.js";
 import { activeRunsOf, costOutliersOf, phaseEndUsageOf } from "../control/runUsageView.js";
@@ -385,13 +386,13 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
 
   if (channel === "socket") app.get("/api/control/group-list-current", asyncRoute((req, res) => {
     if (Object.keys(req.query).length > 0) return sendControlError(res,400,"query-invalid","group-list-current takes no query parameters");
-    res.json(readOnlySnapshot(deps.store, () => {
+    res.json(readOnlySnapshot(deps.store, () => withReadScope(deps.store, () => {
       const cache: GroupSourceCache = new Map();
       const { summary, groupIds } = readOpenGroupSummary(deps.store, deps.epoch, null, cache, membershipMode(deps));
       const current = decorateGroups(summary.groups, cache, null, { groupIds, changeSeq: summary.changeSeq });
       const terminal = liveTerminalGroupRows(deps.store).map(row => terminalListRow(row.groupId,row.repoId,row.state));
       return groupListCurrentBody(summary,[...current,...terminal]);
-    }));
+    })));
   }));
 
   app.get("/api/control/open-groups", asyncRoute((req, res) => {
@@ -401,7 +402,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
       sendControlError(res, 400, "query-invalid", "sinceChangeSeq (and optionally generation) must be canonical decimal safe integers");
       return;
     }
-    const view = readOnlySnapshot(deps.store, () => {
+    const view = readOnlySnapshot(deps.store, () => withReadScope(deps.store, () => {
       // Open-deltas spec §2.4: the first statement fixes the snapshot; the generation is observed inside it. A cursor of
       // another generation may have missed a write the journal never saw, so it is answered as if it had none (reset).
       readProjectionState(deps.store);
@@ -419,7 +420,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
       return { ...summary, schema: "orca-control-open-groups-v1", groups, removedGroupIds, ...(deletedGroupIds.length === 0 ? {} : { deletedGroupIds }),
         generation, since: cursor === null ? null : { changeSeq: cursor.since, generation: cursor.generation },
         ...(moved ? { terminalCounts: currentTerminalCounts(deps.store, membershipMode(deps), generation) } : {}) };
-    });
+    }));
     res.json(view);
   }));
 
@@ -553,14 +554,13 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
       // #419: `state` is the shown word now (an archived done group says archived), so this reads the stored status.
       const storedState = summary.storedState ?? summary.state;
       const delivery = storedState === "done" ? deliveryOf(deps.store, groupId) : null;
-      const estimatorInstruction = estimatorInstructionOf(deps.store, groupId, storedState);
       // Working-tree delivery spec §4.2, §4.6: the first-use question's key, and a working-tree group's record (where its
       // files went, or why not, or which prerequisite it waits for) -- each absent otherwise, so other briefs keep their bytes.
       const workingTree = workingTreeBrief(deps.store, deps.service, groupId, storedState, observation);
       return { schema: "orca-group-brief-v1", ...summary, ...(phaseEndUsage === null ? {} : { phaseEndUsage }), ...(warnings.length === 0 ? {} : { warnings }),
         ...(activeRuns === null ? {} : { activeRuns }), ...(costOutliers === null ? {} : { costOutliers }), ...(unreadableRuns.length === 0 ? {} : { unreadableRuns }), ...(knownRed.length === 0 ? {} : { knownRedAtBase: knownRed }),
         ...(waiting.length === 0 ? {} : { preexistingFailuresWaiting: waiting }),
-        ...(delivery === null ? {} : { delivery }), ...(estimatorInstruction === null ? {} : { estimatorInstruction }), ...workingTree };
+        ...(delivery === null ? {} : { delivery }), ...workingTree };
   };
   app.get("/api/control/groups/:groupId/brief", (req, res) => {
     const groupId = String(req.params.groupId);
@@ -758,7 +758,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
   }));
 
   if (channel === "socket") app.get("/api/control/work-health-v2", asyncRoute((_req, res) => {
-    const view = readOnlySnapshot(deps.store, () => {
+    const view = readOnlySnapshot(deps.store, () => withReadScope(deps.store, () => {
       const cache: GroupSourceCache = new Map();
       const { summary, groupIds } = readOpenGroupSummary(deps.store, deps.epoch, null, cache, membershipMode(deps));
       const { groups, issues } = observeGroupDecoration(summary.groups, cache, null, { groupIds, changeSeq: summary.changeSeq, groupFactsOnly: true });
@@ -767,7 +767,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
       const { blockers, blockersIncomplete } = readCurrentWorkBlockers(deps.store, groupIds);
       return workHealthV2Schema.parse({ schema: "orca-control-work-health-v2",
         ...currentWorkFacts({ groups, dispatchBlocked: summary.dispatchBlocked }, blockers), unreadableGroups: unreadable.size, blockersIncomplete });
-    });
+    }));
     res.json(view);
   }));
 

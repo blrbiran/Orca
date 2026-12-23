@@ -17,7 +17,6 @@ import { committedCheckpoint } from "./committedCheckpoint.js";
 import { applyWebCommand } from "./commandLedger.js";
 import { idSchema, operatorNoteSchema, safeInteger, type OperatorNote } from "./schema.js";
 import { refuseClarifying } from "./requirementRecords.js";
-import { rearmParkedEstimates } from "./estimateParking.js";
 import {
   commandSuccess,
   groupCommandTarget,
@@ -197,7 +196,7 @@ function registerContinuation(store: ControlStore, groupId: string, selection: {
       if (allocation.amount[dimension]!==null&&allocation.amount[dimension]! < remaining[dimension]!) throw new ControlError("recovery-blocked", `continuation-commitment:${work.workItemId}:${allocation.bucket}`);
     }
   }
-  const inherited=hasTokenPolicy(store,groupId)?inheritedWorkUsage(store,groupId,work.workItemId):undefined;
+  const inherited=hasTokenPolicy(store,groupId)?inheritedWorkUsage(store,groupId,work.workItemId,selection.predecessorRunId):undefined;
   if(inherited===null)throw new ControlError("recovery-blocked","usage-unknown");
   // Retry work top-up spec 2026-11-06 §2: an allowance continuation is a later run, so every top-up of the task applies.
   const available=inherited?remainingBudget(withTopUp(work.grant.work,topUpSum(store,groupId,work.workItemId,null)),inherited):work.grant.work;
@@ -275,7 +274,6 @@ export function resumeFlowChildInTransaction(store: ControlStore, groupId: strin
     const group = readGroup(store, groupId);
     group.stopped = false;
     saveGroup(store, group);
-    rearmParkedEstimates(store, groupId);
     armContinuationWake(store, groupId, revision, [registered]);
     return { pendingRunId: registered.pendingRunId };
   }
@@ -284,7 +282,6 @@ export function resumeFlowChildInTransaction(store: ControlStore, groupId: strin
     const group = readGroup(store, groupId);
     group.stopped = false;
     saveGroup(store, group);
-    rearmParkedEstimates(store, groupId);
     startSchedulerWake(store, groupId, revision);
     return { pendingRunId: null };
   }
@@ -325,7 +322,6 @@ export function applyResumeFromHandoff(deps: ContinuationDeps, command: ResumeFr
         store.db.prepare("DELETE FROM stop_intents WHERE group_id=?").run(groupId);
         group.stopped = false;
         saveGroupBody(store, group);
-        rearmParkedEstimates(store, groupId);
         const wakeId = armContinuationWake(store, groupId, context.nextCommandRevision, registrations);
         deps.beforeCommit?.();
         return commandSuccess(context, { kind: "resumed-from-handoff", wakeId, pendingRuns: pendingRunViews(registrations) });

@@ -3,7 +3,7 @@
 // directory (Rule 17); nothing reads ~/.orca.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -282,6 +282,85 @@ describe("#670 apply (spec §4, §6, R2.10, R2.13, R3.6)", () => {
     expect(groupsLeft(w)).toEqual(["gone", "live"]);
     // The re-check before the file step already saw the registration, so even the run tree stays.
     expect(existsSync(join(`${w.stateDir}.runs`, "run-gone"))).toBe(true);
+  });
+
+  it.each(["new owned run", "late retained reference"])("keeps the remaining group after %s appears during the file stage", async change => {
+    const w = await seeded();
+    const options = { olderThanDays: 30, now: NOW };
+    const dry = await dryRunOrphansAt(w.stateDir, options);
+    expect(dry.groups.map(g => g.groupId)).toEqual(["gone"]);
+    const removedRoot = join(`${w.stateDir}.runs`, "run-gone");
+    const lateRoot = join(`${w.stateDir}.runs`, "run-late");
+    let lateId: string | undefined;
+    let injected = false;
+    const result = await applyOrphanReclaim({ store: w.store, registry: () => w.registry, pinned: new Set(), gate: fn => {
+      if (!injected && !existsSync(removedRoot)) {
+        injected = true;
+        if (change === "new owned run") {
+          w.addRun("run-late", "gone");
+          mkdirSync(lateRoot);
+          writeFileSync(join(lateRoot, "f"), "late data");
+        } else {
+          lateId = artifact(w, JSON.stringify({ groupId: "gone" }));
+          w.store.db.prepare("UPDATE runs SET body=? WHERE id='run-live'").run(run({ artifacts: [lateId] }));
+        }
+      }
+      return fn();
+    } }, options, dry.ifPlan!);
+    expect(injected).toBe(true);
+    expect(result.files.items.map(item => item.runId)).toEqual(["run-gone"]);
+    expect(result.groups).toEqual([]);
+    expect(groupsLeft(w)).toEqual(["gone", "live"]);
+    expect(result.exportPath).toBeNull();
+    if (change === "new owned run") {
+      expect(w.store.db.prepare("SELECT id FROM runs WHERE id='run-late'").get()?.id).toBe("run-late");
+      expect(existsSync(join(lateRoot, "f"))).toBe(true);
+    } else expect(existsSync(join(w.stateDir, "artifacts", lateId!, "data"))).toBe(true);
+  });
+
+  it("keeps a group when an existing artifact starts being pinned without a database write", async () => {
+    const w = await seeded();
+    const id = artifact(w, JSON.stringify({ groupId: "gone" }));
+    const options = { olderThanDays: 30, now: NOW };
+    const dry = await dryRunOrphansAt(w.stateDir, options);
+    expect(dry.groups.map(group => group.groupId)).toEqual(["gone"]);
+    const first = join(`${w.stateDir}.runs`, "run-gone");
+    const pinned = new Set<string>();
+    const result = await applyOrphanReclaim({ store: w.store, registry: () => w.registry, pinned, gate: fn => {
+      if (!existsSync(first)) pinned.add(id);
+      return fn();
+    } }, options, dry.ifPlan!);
+    expect(pinned.has(id)).toBe(true);
+    expect(result.files.items.map(item => item.runId)).toEqual(["run-gone"]);
+    expect(result.groups).toEqual([]);
+    expect(groupsLeft(w)).toEqual(["gone", "live"]);
+    expect(existsSync(join(w.stateDir, "artifacts", id, "data"))).toBe(true);
+  });
+
+  it("does not remove a replacement run directory after an earlier approved removal", async () => {
+    const w = await seeded();
+    w.addGroup("second", group(GONE));
+    w.addRun("run-second", "second");
+    const first = join(`${w.stateDir}.runs`, "run-gone"), second = join(`${w.stateDir}.runs`, "run-second");
+    mkdirSync(second);
+    writeFileSync(join(second, "old"), "approved tree");
+    const options = { olderThanDays: 30, now: NOW };
+    const dry = await dryRunOrphansAt(w.stateDir, options);
+    expect(dry.files.items.map(item => item.runId)).toEqual(["run-gone", "run-second"]);
+    let replaced = false;
+    const result = await applyOrphanReclaim({ store: w.store, registry: () => w.registry, pinned: new Set(), gate: fn => {
+      if (!replaced && !existsSync(first)) {
+        replaced = true;
+        rmSync(second, { recursive: true });
+        mkdirSync(second);
+        writeFileSync(join(second, "new"), "not approved");
+      }
+      return fn();
+    } }, options, dry.ifPlan!);
+    expect(replaced).toBe(true);
+    expect(result.files.items.map(item => item.runId)).toEqual(["run-gone"]);
+    expect(result.groups).toEqual([]);
+    expect(readFileSync(join(second, "new"), "utf8")).toBe("not approved");
   });
 
   // Review S3 -- mutation: run the artifact step before the file step -> the held group's artifact is gone with its rows kept -> red.

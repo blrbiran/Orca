@@ -1,6 +1,50 @@
 import { describe,it,expect } from "vitest";
 import { crashCase } from "./fixtures/crashCase.js";
-import { readRun } from "../../src/control/budget.js";
+import { claimWork, readRun } from "../../src/control/budget.js";
+import { recoverControl } from "../../src/control/recovery.js";
+import { publishPending } from "../../src/control/projection.js";
+import { readControlRecovery } from "../../src/panel/controlViews.js";
+import { openTestStore, seedBudgetCase } from "./fixtures/store.js";
+
+it("names a real missing start intent without pretending it can retry it", async () => {
+ const h=await openTestStore();try {
+  const seeded=seedBudgetCase(h.store);
+  const {runId}=claimWork(h.store,seeded.t1Claim);
+  await recoverControl(h.store,{} as never);
+  expect(readControlRecovery(h.store,"e")).toMatchObject({dispatchBlocked:true,dispatchObligations:[{groupId:"g1",runId,reason:"start-intent-missing"}]});
+ }finally{await h.dispose();}
+});
+
+it("keeps dispatch closed for a group publication with no run id, then clears it on a successful recheck", async () => {
+ const h=await openTestStore();try {
+  const outbox=h.store.db.prepare("INSERT INTO outbox(id,kind,body,delivered) VALUES ('broken','group-handoff','{',0)");
+  outbox.run();
+  await recoverControl(h.store,{} as never);
+  expect(readControlRecovery(h.store,"e")).toMatchObject({dispatchBlocked:true,dispatchObligations:[{groupId:null,runId:null,reason:"publication-unresolved"}]});
+  h.store.db.prepare("UPDATE outbox SET delivered=1 WHERE id='broken'").run();
+  // The running panel's publication pass, not a second startup pass, must release the publication obligation.
+  await publishPending(h.store);
+  expect(readControlRecovery(h.store,"e").dispatchBlocked).toBe(false);
+  expect(readControlRecovery(h.store,"e")).not.toHaveProperty("dispatchObligations");
+ }finally{await h.dispose();}
+});
+it("names an active unreadable run without losing the recovery response", async () => {
+ const h=await openTestStore();try {
+  const {runId}=claimWork(h.store,seedBudgetCase(h.store).t1Claim);
+  h.store.db.prepare("UPDATE runs SET body='{' WHERE id=?").run(runId);
+  await recoverControl(h.store,{} as never);
+  expect(readControlRecovery(h.store,"e")).toMatchObject({dispatchBlocked:true,dispatchObligations:[{groupId:"g1",runId,reason:"run-unreadable"}]});
+ }finally{await h.dispose();}
+});
+
+it("reports a dangling publication without writing a cursor for a missing group", async () => {
+ const h=await openTestStore();try {
+  h.store.db.prepare("INSERT INTO outbox(id,kind,body,delivered) VALUES ('orphan','group-handoff',?,0)").run(JSON.stringify({groupId:"gone"}));
+  await recoverControl(h.store,{} as never);
+  expect(readControlRecovery(h.store,"e")).toMatchObject({dispatchBlocked:true,dispatchObligations:[{groupId:null,runId:null,reason:"publication-unresolved"}]});
+ }finally{await h.dispose();}
+});
+
 describe("crash recovery with real SIGKILL",()=>{
  for(const point of ["after-claim","after-accept","after-archive","after-transaction","before-projection","before-cleanup"]) it(point,async()=>{
   const sample=await crashCase(point);try{

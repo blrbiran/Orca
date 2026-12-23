@@ -1,5 +1,8 @@
 import { dependencyReady } from "./dependencyReady.js";
-import { expectationModelApplies, hardCapOf, taskExpectation } from "./expectationModel.js";
+import { expectationModelApplies, groupTaskExpectations, hardCapOf, previewCostReference, taskExpectationsApply, tokenIntentOf } from "./expectationModel.js";
+import { isCriteriaReviewGroup } from "./systemDebugMark.js";
+import { costReferenceOf } from "./estimateHistory.js";
+import { FORECAST_FINISHED, forecastNeed, NO_USE, type ForecastReference, type ForecastTask, type GroupForecast, type TaskUse } from "./costForecast.js";
 import { reconcileWaitTokens } from "./liveCeiling.js";
 import {readCanonicalRecord} from "./snapshot.js";
 import {savedRecoverySchema,savedResultAdmissionSchema,recoveryPolicyAuthoritySchema} from "./savedResultProtocol.js";
@@ -11,7 +14,9 @@ import { packetSchema } from "./handoff.js";
 import type { Candidate } from "./types.js";
 import type { StartEnvelope } from "./executionPort.js";
 import { canonicalBytes } from "./canonicalJson.js";
-import { add, groupUsageUnknown, isTerminalRunState, type RunRecord } from "./budget.js";
+import { add, groupUsageUnknown, hasObservedUsage, isTerminalRunState, runGroupCommitment, type RunRecord } from "./budget.js";
+import { committedCheckpoint } from "./committedCheckpoint.js";
+import { groupWorkAttempts, groupWorkCommitment, PROJECTED_ATTEMPTS, projectedPredecessor, type RunAttemptAccounting } from "./runAttemptAccounting.js";
 import { zero } from "./commands.js";
 import { ControlError } from "./errors.js";
 import { continuableRun } from "./driveRecord.js";
@@ -19,12 +24,16 @@ import { allWork, readBudgetProposal, readGroup, readWork } from "./queries.js";
 import { amountSchema, budgetAmountSchema, safeInteger, grantSchema, tokenPolicySchema } from "./schema.js";
 import { capStatusReader, type CapStatus } from "./spendCaps.js";
 import type { ControlStore } from "./store.js";
-import { remainingBudget, type TokenPolicy } from "./tokenPolicy.js";
+import { remainingBudget, type BudgetAmount, type TokenPolicy } from "./tokenPolicy.js";
+import { multiDirOf } from "./multiGroup.js";
 import type { Amount, Grant } from "./types.js";
 import { groupRepoIdOf } from "./usageLedger.js";
 import { topUpSum, withTopUp } from "./workTopUp.js";
+import { membershipIds, membershipReadOf } from "./groupMembershipProjection.js";
+import { memoized } from "./readScope.js";
 
 export interface FundedAllowance extends TokenPolicy { grant: Grant }
+export interface ClaimAllowance extends FundedAllowance { runAccounting?: RunAttemptAccounting; legacyNoStartHoldRunId?: string }
 export function saveTokenPolicy(store:ControlStore,groupId:string,workItemId:string,tokens:number|null,mode:"finite-legacy"|"optional-v1"="optional-v1"):void {
   if(tokens!==null)safeInteger.parse(tokens);
   store.db.prepare("INSERT INTO token_policies VALUES (?,?,?,?) ON CONFLICT(group_id,work_item_id) DO UPDATE SET mode=excluded.mode,tokens=excluded.tokens").run(groupId,workItemId,mode,tokens);
@@ -51,58 +60,145 @@ export function ceilingContinuationOf(run:unknown):CeilingContinuationMark|null 
  const mark=(run as {ceilingContinuation?:CeilingContinuationMark}|null)?.ceilingContinuation;
  return mark===undefined||mark===null?null:mark;
 }
-/**
- * #478 goal 2: the run a claim of this task now would continue by resuming its stopped attempt -- the task's newest run,
- * named by its `allowancePredecessorRunId`, continuable (driveRecord.ts continuableRun, the predicate stepA2 continues on)
- * and marked as resuming its attempt. That attempt is then counted once, in the stopped run: the claim inherits one
- * attempt fewer, and the new run records `resumesAttemptOf` so every later lineage sum subtracts it the same way.
- */
-export function pendingResumedAttemptOf(store:ControlStore,groupId:string,workItemId:string):string|null {
- const work=readWork(store,groupId,workItemId) as unknown as {allowancePredecessorRunId?:unknown};
- const predecessor=work.allowancePredecessorRunId;
- if(typeof predecessor!=="string")return null;
- const newest=store.db.prepare("SELECT id,body FROM runs WHERE group_id=? AND work_item_id=? ORDER BY rowid DESC LIMIT 1").get(groupId,workItemId);
- if(newest===undefined||String(newest.id)!==predecessor)return null;
- const run=JSON.parse(String(newest.body)) as Record<string,unknown>;
- return ceilingContinuationOf(run)?.resumesAttempt===true&&continuableRun(run)?predecessor:null;
+type LineageRun = Omit<RunRecord, "state"> & RunAttemptAccounting & { state: string; failureCode?: string; usageSettlement?: unknown; liveCeilingStop?: { cause: string } };
+
+function allowanceSourceId(work: unknown): string | undefined {
+ const source = work as { status?: string; allowancePredecessorRunId?: string; continuation?: { predecessorRunId?: string } };
+ return source.status === "continuing" ? source.continuation?.predecessorRunId : source.allowancePredecessorRunId;
 }
-/** #478 goal 2: how many attempts of these runs (rowid order) the run after each resumed -- and so counted again. */
-export function resumedAttempts(runs:readonly unknown[]):number {
- let resumed=0;
- for(let i=1;i<runs.length;i++){
-  const previous=runs[i-1] as {runId?:unknown},resumes=(runs[i] as {resumesAttemptOf?:unknown}).resumesAttemptOf;
-  if(resumes!==undefined&&resumes===previous.runId&&ceilingContinuationOf(previous)?.resumesAttempt===true)resumed++;
+
+/** Old funded allowances include an overlap even when the continuation never started. Keep their original validator. */
+function legacyResumedAttempts(runs: readonly unknown[]): number {
+ let resumed = 0;
+ for (let i = 1; i < runs.length; i++) {
+  const previous = runs[i - 1] as LineageRun, current = runs[i] as LineageRun;
+  if (current.resumesAttemptOf !== undefined && current.resumesAttemptOf === previous.runId && ceilingContinuationOf(previous)?.resumesAttempt === true) resumed++;
  }
  return resumed;
 }
-/** Every observation is run-local: summing settled work once carries overshoot and every non-token dimension. */
-export function inheritedWorkUsage(store:ControlStore,groupId:string,workItemId:string):Amount|null {
- let total=zero();
- const runs:RunRecord[]=[];
- for(const row of store.db.prepare("SELECT body,active FROM runs WHERE group_id=? AND work_item_id=? ORDER BY rowid").all(groupId,workItemId)) {
-  const run=JSON.parse(String(row.body)) as RunRecord;
-  if(row.active===1||!isTerminalRunState(run.state)||run.unknown.work||run.unknown.handoff)return null;
-  if(store.db.prepare("SELECT seq FROM usage_events WHERE run_id=? AND seq>?").get(run.runId,run.highWater))return null;
-  total=add(total,amountSchema.parse(lineageWorkUsage(run)));
+
+/** A settlement may conservatively book unobserved attempts. It cannot prove that the provider started an attempt. */
+function observedAttempts(run: LineageRun): number {
+ const settlement = run.usageSettlement as { charged?: { work: { attempts: number } } } | undefined;
+ return Math.max(0, run.cumulative.work.attempts - (settlement?.charged?.work.attempts ?? 0));
+}
+
+function isOverlapSource(run: LineageRun): boolean {
+ return ceilingContinuationOf(run)?.resumesAttempt === true && !run.unknown.work && !run.unknown.handoff && observedAttempts(run) > 0;
+}
+
+function provedNoStart(run: LineageRun): boolean {
+ return run.executionId === null && run.highWater === 0 && !run.unknown.work && !run.unknown.handoff
+  && ((run.state === "failed-before-provider" && run.failureCode === "request-bound-proof-invalid") || run.state === "settled-restartable");
+}
+
+function actualLineage(runs: readonly LineageRun[], inherited: Amount): { usage: Amount; latest: LineageRun | null } {
+ let overlapCount = 0, latest: LineageRun | null = null;
+ for (const run of runs) {
+  const overlaps = latest !== null && run.resumesAttemptOf === latest.runId && isOverlapSource(latest);
+  if (overlaps && provedNoStart(run)) continue;
+  if (overlaps && observedAttempts(run) > 0 && lineageWorkUsage(run).attempts > 0) overlapCount++;
+  latest = run;
+ }
+ return { usage: { ...inherited, attempts: inherited.attempts - overlapCount }, latest };
+}
+
+function providerInheritance(usage: Amount, overlaps: boolean): Amount {
+ return overlaps ? { ...usage, attempts: usage.attempts - 1 } : usage;
+}
+
+export function workLineage(store: ControlStore, groupId: string, workItemId: string, predecessor?: string, throughRunId?: string) {
+ let inherited = zero();
+ const runs: LineageRun[] = [];
+ const rows = throughRunId === undefined
+  ? store.db.prepare("SELECT id,body,active FROM runs WHERE group_id=? AND work_item_id=? ORDER BY rowid").all(groupId, workItemId)
+  : store.db.prepare("SELECT id,body,active FROM runs WHERE group_id=? AND work_item_id=? AND rowid<=(SELECT rowid FROM runs WHERE id=?) ORDER BY rowid").all(groupId, workItemId, throughRunId);
+ for (const row of rows) {
+  const run = JSON.parse(String(row.body)) as LineageRun;
+  if (run.runId !== row.id || run.groupId !== groupId || run.workItemId !== workItemId) return null;
+  if ((run.runId !== throughRunId && (row.active === 1 || !isTerminalRunState(run.state))) || run.unknown.work || run.unknown.handoff) return null;
+  if (store.db.prepare("SELECT seq FROM usage_events WHERE run_id=? AND seq>?").get(run.runId, run.highWater)) return null;
+  inherited = add(inherited, amountSchema.parse(lineageWorkUsage(run)));
   runs.push(run);
  }
- // #478 goal 2: a resumed attempt is counted once -- in the run that stopped in it, not again in its continuation.
- const pending=pendingResumedAttemptOf(store,groupId,workItemId);
- const resumed=resumedAttempts(pending===null?runs:[...runs,{resumesAttemptOf:pending}]);
- return resumed===0?total:{...total,attempts:total.attempts-resumed};
+ const last = runs.at(-1);
+ if (throughRunId !== undefined && last?.runId !== throughRunId) return null;
+ const { usage, latest } = actualLineage(runs, inherited);
+ const resumesAttemptOf = latest !== null && latest.runId === predecessor && latest.groupId === groupId && latest.workItemId === workItemId
+  && continuableRun(latest) && isOverlapSource(latest) && usage.attempts > 0 ? latest.runId : undefined;
+ return { usage: providerInheritance(usage, resumesAttemptOf !== undefined), resumesAttemptOf, last,
+  groupCeiling: latest !== null && latest.runId === predecessor && latest.liveCeilingStop?.cause === "group" };
 }
-interface Binder { id:string; cause:"group"|"spend-cap"; remaining:number; candidates:number;cap?:CapStatus }
-interface Demand { groupId:string;workId:string;allowance:FundedAllowance;binders:Binder[];minimum:number;fixed:boolean }
+
+/** Schema 29 released only the tokens of a restartable allowance run, even when its task allocations said terminal. */
+function legacyNoStartHold(run: LineageRun | undefined, predecessor: string, work: unknown): Amount | null {
+ const owner = work as { currentRunId?: string; status?: string; fundingReleased?: boolean; continuation?: { predecessorRunId?: string } };
+ if (run === undefined || owner.fundingReleased || run.attemptAccounting !== undefined || run.resumesAttemptOf !== predecessor
+  || run.state !== "settled-restartable" || !provedNoStart(run) || !settlementSame(run.remaining, run.grant)) return null;
+ if (owner.currentRunId !== run.runId && !(owner.status === "continuing" && owner.currentRunId === predecessor
+  && owner.continuation?.predecessorRunId === predecessor)) return null;
+ return { ...runGroupCommitment(run), tokens: 0 };
+}
+
+/** Read the specific historical owner and check its original allowance before counting or moving its commitment. */
+export function readVerifiedLegacyNoStartHold(store: ControlStore, groupId: string, workItemId: string, runId: string, predecessor: string, work: unknown): Amount | null {
+ const row = store.db.prepare("SELECT id,active,body FROM runs WHERE group_id=? AND work_item_id=? ORDER BY rowid DESC LIMIT 1").get(groupId, workItemId);
+ if (row === undefined || row.id !== runId || row.active !== 0) return null;
+ const run = JSON.parse(String(row.body)) as LineageRun;
+ const held = legacyNoStartHold(run, predecessor, work);
+ if (run.runId !== runId || run.groupId !== groupId || run.workItemId !== workItemId || held === null || readFundedAllowance(store, run) === null
+  || store.db.prepare("SELECT 1 FROM usage_events WHERE run_id=?").get(runId)) return null;
+ return held;
+}
+
+/** Without a proposed predecessor this is the task's actual inherited usage. */
+export function inheritedWorkUsage(store: ControlStore, groupId: string, workItemId: string, predecessor?: string): Amount | null {
+ return workLineage(store, groupId, workItemId, predecessor)?.usage ?? null;
+}
+
+/** Verify the frozen source once in the claim transaction. Polling only reads the lineage it already needs. */
+export function verifyAttemptPredecessor(store: ControlStore, groupId: string, workItemId: string, predecessor: string): void {
+ const row = store.db.prepare("SELECT body FROM runs WHERE id=? AND group_id=? AND work_item_id=? AND active=0").get(predecessor, groupId, workItemId);
+ if (!row) throw new ControlError("recovery-blocked", "resume-attempt-predecessor");
+ const run = JSON.parse(String(row.body)) as LineageRun;
+ if (run.runId !== predecessor || run.groupId !== groupId || run.workItemId !== workItemId || !run.checkpointId
+  || !continuableRun(run) || !isOverlapSource(run) || !hasObservedUsage(store, run)) throw new ControlError("recovery-blocked", "resume-attempt-predecessor");
+ const { candidate } = committedCheckpoint(store, predecessor, run.checkpointId);
+ if (candidate.runId !== predecessor || candidate.groupId !== groupId || candidate.workItemId !== workItemId || candidate.taskId !== run.taskId
+  || candidate.checkpointId !== run.checkpointId || candidate.usageHighWater !== run.highWater || candidate.result !== "partial" || candidate.snapshot === null || candidate.missing.length !== 0)
+  throw new ControlError("recovery-blocked", "resume-attempt-checkpoint");
+}
+
+/** Provider inheritance excludes a pending slot. Restore it when calculating the lineage after that run. */
+export function fundedUsageAfterRun(inherited: Amount, source: { cumulative: { work: Amount }; usageSettlement?: unknown }): Amount {
+ const run = source as LineageRun;
+ const used = lineageWorkUsage(run);
+ if (projectedPredecessor(run) === null) return add(inherited, used);
+ const newAttempts = groupWorkAttempts(used.attempts, observedAttempts(run) > 0);
+ return add(inherited, { ...used, attempts: 1 + newAttempts });
+}
+
+interface Binder { cause: "group" | "spend-cap"; remaining: number; candidates: number; cap?: CapStatus }
+interface FundingCandidate {
+ workId: string; allowance: ClaimAllowance; minimum: number; fixed: boolean; groupCredit: number; renewal: Amount | null;
+}
+interface FundingGroup {
+ id: string; limit: BudgetAmount; held: Amount; caps: CapStatus[]; candidates: FundingCandidate[];
+ skipped: Map<string, FundingSkip>; previewing: boolean; hasParked: boolean;
+}
+interface Demand { groupId: string; candidate: FundingCandidate; binders: Binder[] }
 /**
  * Token policy §6.1: use inside the claim transaction. This computes the joint prospective
  * allocation; the caller persists ONLY its own claim. No speculative reservations are written.
  */
-export function allocateFundedAllowance(store:ControlStore,groupId:string,workId:string,at:number):FundedAllowance|null {
+export function allocateFundedAllowance(store:ControlStore,groupId:string,workId:string,at:number):ClaimAllowance|null {
  return decideFundedAllowance(store,groupId,workId,at).allowance;
 }
-export interface FundedDecision {allowance:FundedAllowance|null;workItemId:string|null;reason:string;cap?:CapStatus;minimumTokens?:number;
- /** Spec D4: the group's non-token limits a released allowance does not fit. */
- dimensions?:Array<"activeMs"|"attempts"|"sessions">}
+export interface FundedDecision {allowance:ClaimAllowance|null;workItemId:string|null;reason:string;cap?:CapStatus;minimumTokens?:number;
+ /** Remaining spend headroom after earlier candidates' minimum commitments. */
+ availableTokens?: number;
+ /** Group dimensions in which this candidate does not fit. */
+ dimensions?: Dimension[]}
 export interface FundedDecisionOptions {
  /** A display-only preview of an unconfirmed group: relax that group's status/proposal gates and subtract `extraReserved`. */
  previewGroupId?: string; extraReserved?: Amount;
@@ -111,22 +207,32 @@ export interface FundedDecisionOptions {
   * (`blocked` with `groupCapStop`, no active run) exactly as ready ones, to learn which of them the decision would fund.
   */
  includeParked?: boolean;
+ /** Test one complete proposed limit against the same authorities and candidate order without persisting it. */
+ groupLimitOverride?: { groupId: string; limit: BudgetAmount };
+ /** View reads use live membership and retain the inputs for a read-only group-limit trial. */
+ forRead?: true;
 }
 /**
  * #717 (spec D1): the least a claim that continues a run stopped at a live ceiling is worth -- below it the continuation
  * would reload its context and stop again at once, a paid stop that buys nothing.
  */
 export const CONTINUATION_MIN_TOKENS = 1_000_000;
-/**
- * Spec D1: this task's next claim continues a run its group's slice stopped (the predecessor is its newest run and carries a
- * `group` live-ceiling stop). Pause-line continuations are a person's decision and keep the ordinary minimum.
- */
-export function continuesCeilingStop(store:ControlStore,groupId:string,work:unknown):boolean {
- const predecessor=(work as {allowancePredecessorRunId?:unknown}).allowancePredecessorRunId,workItemId=(work as {workItemId?:unknown}).workItemId;
- if(typeof predecessor!=="string"||typeof workItemId!=="string")return false;
- const newest=store.db.prepare("SELECT id,body FROM runs WHERE group_id=? AND work_item_id=? ORDER BY rowid DESC LIMIT 1").get(groupId,workItemId);
- if(newest===undefined||String(newest.id)!==predecessor)return false;
- return (JSON.parse(String(newest.body)) as {liveCeilingStop?:{cause?:unknown}}).liveCeilingStop?.cause==="group";
+/** The group stop to resume. The task points at its newest run, which may be a proved no-start of the stopped attempt. */
+export function groupCeilingPredecessor(store: ControlStore, groupId: string, work: unknown): string | null {
+ const predecessor = allowanceSourceId(work);
+ const { workItemId, currentRunId, status, groupCapStop, usagePause, usageStopped } = work as {
+  workItemId?: string; currentRunId?: string; status?: string; groupCapStop?: { runId?: string }; usagePause?: unknown; usageStopped?: unknown;
+ };
+ if (typeof predecessor !== "string" || typeof workItemId !== "string") return null;
+ if (status === "blocked" && (groupCapStop?.runId !== predecessor || usagePause !== undefined || usageStopped !== undefined)) return null;
+ const newest = store.db.prepare("SELECT id,active,body FROM runs WHERE group_id=? AND work_item_id=? ORDER BY rowid DESC LIMIT 1").get(groupId, workItemId);
+ if (newest === undefined || newest.id !== currentRunId || newest.active !== 0) return null;
+ const latest = JSON.parse(String(newest.body)) as LineageRun;
+ if (latest.runId !== currentRunId || latest.groupId !== groupId || latest.workItemId !== workItemId) return null;
+ if (latest.runId === predecessor) return latest.state === "settled-recoverable" && latest.liveCeilingStop?.cause === "group" ? predecessor : null;
+ if (latest.resumesAttemptOf !== predecessor || !provedNoStart(latest)) return null;
+ const lineage = workLineage(store, groupId, workItemId, predecessor);
+ return lineage?.groupCeiling === true && lineage.resumesAttemptOf === predecessor ? predecessor : null;
 }
 /** Null workId chooses the first jointly funded ready task, so an unfit earlier task cannot stall its group. */
 export function decideFundedAllowance(store:ControlStore,groupId:string,workId:string|null,at:number,options:FundedDecisionOptions = {}):FundedDecision {
@@ -135,95 +241,194 @@ export function decideFundedAllowance(store:ControlStore,groupId:string,workId:s
  return funded.values().next().value??[...refused.values()].at(-1)??{allowance:null,workItemId:null,reason:fallback};
 }
 
-type Dimension = "tokens"|"activeMs"|"attempts"|"sessions";
-const DIMENSIONS:readonly Dimension[]=["tokens","activeMs","attempts","sessions"];
-/** A task the calculation passed over before funding (not a refusal): why. */
-export type FundingSkip = "dependencies-pending"|"usage-unknown"|"grant-exhausted";
+type Dimension = keyof BudgetAmount;
+const NON_TOKEN_DIMENSIONS = ["activeMs", "attempts", "sessions"] as const;
+export function exhaustedDimensions(remaining: BudgetAmount): Dimension[] {
+ return (["tokens", ...NON_TOKEN_DIMENSIONS] as const).filter(dim => remaining[dim] === 0);
+}
+/** Why a task was ineligible before its funding was considered. */
+export type FundingSkip = "dependencies-pending" | "usage-unknown" | "grant-exhausted" | "continuation-unverified" | "multi-dir-continuation-unsupported";
 /** One group's part of the joint calculation. */
 export interface GroupFunding {
- funded:Map<string,FundedDecision>; refused:Map<string,FundedDecision>; skipped:Map<string,FundingSkip>;
- /**
-  * Spec D4: the smallest group limit, per dimension, at which every task the calculation considered is funded -- what the
-  * group already holds plus each task's actual charge on its group binder (historical Web credit included). Null for a
-  * dimension the group does not limit. `otherBinder` is set when a spend cap refused a task: no group limit answers that.
-  */
- requiredLimit:Record<Dimension,number|null>; otherBinder:boolean;
+ funded: Map<string, FundedDecision>; refused: Map<string, FundedDecision>; skipped: ReadonlyMap<string, FundingSkip>;
+ /** What the group already holds plus the commitments of all eligible candidates, before considering spend caps. */
+ requiredLimit: BudgetAmount;
 }
-export interface JointFunding { evaluated:ReadonlySet<string>; fallback:string; of(groupId:string):GroupFunding }
+interface FundingFeasibility { funded: ReadonlySet<string>; refused: ReadonlyMap<string, FundedDecision> }
+export interface JointFunding {
+ evaluated: ReadonlySet<string>; fallback: string; hasParked: boolean; of(groupId: string): GroupFunding;
+ dryGroupLimit(proposal: NonNullable<FundedDecisionOptions["groupLimitOverride"]>): FundingFeasibility;
+}
 
-/**
- * One ordered evaluation of every eligible group (shared caps couple them). Callers read their group's part; a driver pass
- * computes it once for all groups (spec 2026-12-18 D2/D3).
- */
-export function jointFunding(store:ControlStore,at:number,options:FundedDecisionOptions = {}):JointFunding {
- const parts=new Map<string,GroupFunding>(),evaluated=new Set<string>();
- const part=(id:string)=>{let item=parts.get(id);if(!item){item={funded:new Map(),refused:new Map(),skipped:new Map(),requiredLimit:{tokens:null,activeMs:null,attempts:null,sessions:null},otherBinder:false};parts.set(id,item);}return item;};
- const binders=new Map<string,Binder>(),ready:Demand[]=[];
- const binder=(id:string,cause:Binder["cause"],headroom:number,cap?:CapStatus)=>{
-  let item=binders.get(id);if(!item){item={id,cause,remaining:headroom,candidates:0,...(cap?{cap}:{})};binders.set(id,item);}return item;
- };
- const result=(fallback:string):JointFunding=>({evaluated,fallback,of:(id)=>parts.get(id)??part(id)});
- if(store.dispatchBlocked)return result("control-recovery-required");
- const readCapStatuses=capStatusReader(store,at);
- for(const row of store.db.prepare("SELECT id FROM groups ORDER BY id").all()) {
-  const id=String(row.id),group=readGroup(store,id);
-  const previewing=options.previewGroupId===id;
-  if(group.stopped||archivedMarkOf(group)!==null||(!previewing&&!["ready","running","review","blocked"].includes(group.status)))continue;
-  if(!previewing&&"proposal" in group&&(group.proposal as {state?:string})?.state!=="confirmed")continue;
-  if(store.db.prepare("SELECT group_id FROM stop_intents WHERE group_id=?").get(id)||store.db.prepare("SELECT id FROM recovery_blockers WHERE group_id=?").get(id)||groupUsageUnknown(store,id))continue;
-  evaluated.add(id);
-  const mine=part(id);
-  const limit=budgetAmountSchema.parse(group.limit),applicable:Binder[]=[];
-  // Tester follow-up H: a reconciliation waiting for the tokens running ceilings hold is funded before any new claim.
-  const waiting=expectationModelApplies(group)?reconcileWaitTokens(store,id):0;
-  const extraReserved=previewing?options.extraReserved?.tokens??0:0;
-  for(const k of DIMENSIONS)if(limit[k]!==null)mine.requiredLimit[k]=group.used[k]+group.reserved[k]+(k==="tokens"?waiting+extraReserved:0);
-  if(limit.tokens!==null)applicable.push(binder(`group:${id}`,"group",limit.tokens-group.used.tokens-group.reserved.tokens-waiting-extraReserved));
-  const repo=groupRepoIdOf(group as unknown as Record<string,unknown>);
-  for(const cap of readCapStatuses(repo))applicable.push(binder(`cap:${cap.scope}:${cap.period}`,"spend-cap",cap.headroom,cap));
-  const works=allWork(store,id).sort((a,b)=>a.workItemId<b.workItemId?-1:a.workItemId>b.workItemId?1:0);
-  // Tester follow-up I (seat K; dogfood g-28d9b560): before confirmation every task is `draft`, so the preview `proposal show`
-  // and `group confirm` print said "funds nothing (task-budget-unavailable)" for every task that then ran at once.
-  const eligible=previewing?["draft","pending","ready","continuing"]:["ready","continuing"];
-  for(const work of works) {
-   const parked=options.includeParked===true&&work.status==="blocked"&&(work as {groupCapStop?:unknown}).groupCapStop!==undefined;
-   if(work.kind!=="task"||(!eligible.includes(work.status)&&!parked)||store.db.prepare("SELECT id FROM runs WHERE group_id=? AND work_item_id=? AND active=1").get(id,work.workItemId))continue;
-   // Tester follow-up G §6.1 (#192): a dependency that landed releases its dependent before its own settle.
-   // Tester follow-up I (seat K): the preview names that wait instead of the generic task-budget-unavailable.
-   if(work.dependsOn.some(dep=>!dependencyReady(store,id,dep))){mine.skipped.set(work.workItemId,"dependencies-pending");if(previewing&&id===options.previewGroupId)mine.refused.set(work.workItemId,{allowance:null,workItemId:work.workItemId,reason:"dependencies-pending"});continue;}
-   const fixed=!hasOptionalTaskPolicy(store,id,work.workItemId);
-   const observed=inheritedWorkUsage(store,id,work.workItemId);if(observed===null){mine.skipped.set(work.workItemId,"usage-unknown");continue;}
-   const inheritedUsage=fixed?zero():observed;
-   // Retry work top-up spec 2026-11-06 §2: the claim sizes the new (newest) run from the authored grant plus every top-up.
-   const authored=fixed?budgetAmountSchema.parse(work.grant.work):withTopUp(work.grant.work,topUpSum(store,id,work.workItemId,null)),remaining=fixed?amountSchema.parse(authored):remainingBudget(authored,inheritedUsage),handoff=amountSchema.parse(work.grant.handoff);
-   if(remaining.tokens===0||remaining.activeMs===0||remaining.attempts===0||remaining.sessions===0){mine.skipped.set(work.workItemId,"grant-exhausted");continue;}
-   // A released allowance must fit the group's own non-token limits; that shortfall is the group's (spec D4 names it).
-   if((work as {fundingReleased?:boolean}).fundingReleased){
-    const shortDims=(["activeMs","attempts","sessions"] as const).filter(k=>group.used[k]+group.reserved[k]+remaining[k]+handoff[k]>limit[k]);
-    for(const k of ["activeMs","attempts","sessions"] as const)if(limit[k]!==null)mine.requiredLimit[k]=Math.max(mine.requiredLimit[k]!,group.used[k]+group.reserved[k]+remaining[k]+handoff[k]);
-    if(shortDims.length>0){mine.refused.set(work.workItemId,{allowance:null,workItemId:work.workItemId,reason:"group-budget-unavailable",dimensions:shortDims});continue;}
+function fundingGroups(store: ControlStore, at: number, options: FundedDecisionOptions): FundingGroup[] {
+ const groups: FundingGroup[] = [], readCapStatuses = capStatusReader(store, at);
+ const ids = options.forRead
+  ? memoized(store, "funding", "group-ids", () => membershipIds(store, "unmarked", membershipReadOf(store)))
+  : store.db.prepare("SELECT id FROM groups ORDER BY id").all().map(row => String(row.id));
+ for (const id of ids) {
+  const group = readGroup(store, id), previewing = options.previewGroupId === id;
+  if (options.forRead && (group === null || typeof group !== "object" || Array.isArray(group))) {
+   throw new ControlError("recovery-blocked", `funding-group-invalid:${id}`);
+  }
+  if (group.stopped || archivedMarkOf(group) !== null || (!previewing && !["ready", "running", "review", "blocked"].includes(group.status))) continue;
+  if (!previewing && "proposal" in group && (group.proposal as { state?: string })?.state !== "confirmed") continue;
+  if (store.db.prepare("SELECT group_id FROM stop_intents WHERE group_id=?").get(id) || store.db.prepare("SELECT id FROM recovery_blockers WHERE group_id=?").get(id) || groupUsageUnknown(store, id)) continue;
+  const held = add(group.used, group.reserved);
+  // A reconciliation waiting for live reservations has priority over any new claim.
+  if (expectationModelApplies(group)) held.tokens += reconcileWaitTokens(store, id);
+  if (previewing) held.tokens += options.extraReserved?.tokens ?? 0;
+  const caps = readCapStatuses(groupRepoIdOf(group as unknown as Record<string, unknown>));
+  const candidates: FundingCandidate[] = [], skipped = new Map<string, FundingSkip>();
+  const fundingGroup: FundingGroup = { id, limit: budgetAmountSchema.parse(group.limit), held, caps, candidates, skipped, previewing, hasParked: false };
+  groups.push(fundingGroup);
+  const works = allWork(store, id).sort((a, b) => a.workItemId < b.workItemId ? -1 : a.workItemId > b.workItemId ? 1 : 0);
+  // The preview can show proposed tasks before they become ready at confirm (#291).
+  const eligible = previewing ? ["draft", "pending", "ready", "continuing"] : ["ready", "continuing"];
+  for (const work of works) {
+   const state = work as { groupCapStop?: { runId: string }; allowancePredecessorRunId?: string };
+   const parked = work.kind === "task" && work.status === "blocked" && state.groupCapStop !== undefined;
+   if (parked) fundingGroup.hasParked = true;
+   if (work.kind !== "task" || (!eligible.includes(work.status) && !(options.includeParked === true && parked)) || store.db.prepare("SELECT id FROM runs WHERE group_id=? AND work_item_id=? AND active=1").get(id, work.workItemId)) continue;
+   if (parked && (!expectationModelApplies(group) || !hasTokenPolicy(store, id) || groupCeilingPredecessor(store, id, work) === null)) {
+    skipped.set(work.workItemId, "continuation-unverified");
+    continue;
    }
-   const minimum=fixed?remaining.tokens!:continuesCeilingStop(store,id,work)?Math.min(CONTINUATION_MIN_TOKENS,remaining.tokens??CONTINUATION_MIN_TOKENS):1;
-   // Historical confirmed Web allocations already hold their whole grant in the group reserve.
-   // Credit only that group's existing allocation; global/project caps still need the full fixed minimum.
-   const groupCredit=(b:Binder)=>fixed&&"planHash" in group&&b.cause==="group"?handoff.tokens+minimum:0;
-   if(mine.requiredLimit.tokens!==null)mine.requiredLimit.tokens+=handoff.tokens+minimum-(fixed&&"planHash" in group?handoff.tokens+minimum:0);
-   const short=applicable.find(b=>b.remaining+groupCredit(b)<handoff.tokens+minimum);
-   if(short){if(short.cause!=="group")mine.otherBinder=true;mine.refused.set(work.workItemId,{allowance:null,workItemId:work.workItemId,reason:short.cause==="group"?"group-budget-unavailable":"spend-cap-reached",...(short.cap?{cap:short.cap,minimumTokens:handoff.tokens+minimum}:{})});continue;}
-   for(const b of applicable){b.remaining+=groupCredit(b)-handoff.tokens-minimum;if(!fixed)b.candidates++;}
-   ready.push({groupId:id,workId:work.workItemId,minimum,fixed,binders:applicable,allowance:{authoredTokenCeiling:authored.tokens,bindingCauses:[...(authored.tokens===null?[]:["task" as const]),...new Set(applicable.map(b=>b.cause))],inheritedUsage,grant:{work:remaining,handoff}}});
+   if ((parked || state.allowancePredecessorRunId !== undefined) && multiDirOf(group) !== null && (parked || groupCeilingPredecessor(store, id, work) !== null)) {
+    skipped.set(work.workItemId, "multi-dir-continuation-unsupported");
+    continue;
+   }
+   if (work.dependsOn.some(dep => !dependencyReady(store, id, dep))) { skipped.set(work.workItemId, "dependencies-pending"); continue; }
+   const fixed = !hasOptionalTaskPolicy(store, id, work.workItemId);
+   const lineage = workLineage(store, id, work.workItemId, fixed ? undefined : allowanceSourceId(work));
+   if (lineage === null) { skipped.set(work.workItemId, "usage-unknown"); continue; }
+   const { last, resumesAttemptOf } = lineage;
+   let retained = resumesAttemptOf === undefined ? null : legacyNoStartHold(last, resumesAttemptOf, work);
+   if (parked && retained !== null) {
+    // Do not revive or suggest a raise on the strength of a hold the next claim cannot transfer.
+    try { retained = readVerifiedLegacyNoStartHold(store, id, work.workItemId, last!.runId, resumesAttemptOf!, work); }
+    catch (error) {
+     if (!(error instanceof ControlError) || error.code !== "recovery-blocked") throw error;
+     retained = null;
+    }
+    if (retained === null) { skipped.set(work.workItemId, "continuation-unverified"); continue; }
+   }
+   const inheritedUsage = fixed ? zero() : lineage.usage;
+   const authored = fixed ? budgetAmountSchema.parse(work.grant.work) : withTopUp(work.grant.work, topUpSum(store, id, work.workItemId, null));
+   const remaining = fixed ? amountSchema.parse(authored) : remainingBudget(authored, inheritedUsage);
+   if (exhaustedDimensions(remaining).length > 0) { skipped.set(work.workItemId, "grant-exhausted"); continue; }
+   const handoff = amountSchema.parse(work.grant.handoff);
+   const minimum = fixed ? remaining.tokens! : lineage.groupCeiling ? Math.min(CONTINUATION_MIN_TOKENS, remaining.tokens ?? CONTINUATION_MIN_TOKENS) : 1;
+   // Historical confirmed Web allocations already hold their token grant on the group ledger.
+   const groupCredit = fixed && "planHash" in group ? handoff.tokens + minimum : 0;
+   let renewal: Amount | null = null;
+   if ((work as { fundingReleased?: boolean }).fundingReleased || retained !== null) {
+    const workCommitment = groupWorkCommitment(remaining, 0, lineage.resumesAttemptOf !== undefined);
+    renewal = { tokens: 0, activeMs: 0, attempts: 0, sessions: 0 };
+    for (const dim of NON_TOKEN_DIMENSIONS) renewal[dim] = workCommitment[dim] + handoff[dim] - (retained?.[dim] ?? 0);
+   }
+   candidates.push({ workId: work.workItemId, minimum, fixed, groupCredit, renewal,
+    allowance: { authoredTokenCeiling: authored.tokens, bindingCauses: authored.tokens === null ? [] : ["task"], inheritedUsage, grant: { work: remaining, handoff },
+     ...(fixed ? {} : { runAccounting: { attemptAccounting: PROJECTED_ATTEMPTS, resumesAttemptOf: lineage.resumesAttemptOf },
+      ...(retained === null ? {} : { legacyNoStartHoldRunId: lineage.last!.runId }) }) } });
   }
  }
- for(const demand of ready) {
-  if(demand.fixed)continue;
-  const max=demand.allowance.grant.work.tokens;
-  let extra:number|null=max===null?null:Math.max(0,max-demand.minimum);
-  for(const b of demand.binders){const share=Math.floor(Math.max(0,b.remaining)/b.candidates);extra=extra===null?share:Math.min(extra,share);}
-  const tokens=extra===null?null:demand.minimum+extra;
-  demand.allowance.grant.work.tokens=tokens;
-  for(const b of demand.binders){b.remaining-=extra!;b.candidates--;}
+ return groups;
+}
+
+/** The minimum-reservation pass is the only stage that can admit or refuse a candidate. */
+function admitFundingGroup(group: FundingGroup, limit: BudgetAmount, spend: Binder[]) {
+ const { id, held, skipped } = group;
+ const required: BudgetAmount = { ...held, tokens: limit.tokens === null ? null : held.tokens };
+ const groupBinder: Binder | null = limit.tokens === null ? null : { cause: "group", remaining: limit.tokens - held.tokens, candidates: 0 };
+ const binders = groupBinder === null ? spend : [groupBinder, ...spend];
+ const refused = new Map<string, FundedDecision>(), ready: Demand[] = [];
+ if (group.previewing) for (const [workItemId, reason] of skipped) {
+  if (reason === "dependencies-pending") refused.set(workItemId, { allowance: null, workItemId, reason });
  }
- for(const demand of ready)part(demand.groupId).funded.set(demand.workId,{allowance:demand.allowance,workItemId:demand.workId,reason:"funded"});
+ const nonTokenHeld = { ...held };
+ for (const candidate of group.candidates) {
+  const { workId, minimum, fixed, groupCredit, renewal } = candidate;
+  const tokens = minimum + candidate.allowance.grant.handoff.tokens;
+  if (required.tokens !== null) required.tokens += tokens - groupCredit;
+  const short: Dimension[] = [];
+  if (groupBinder !== null && groupBinder.remaining + groupCredit < tokens) short.push("tokens");
+  if (renewal !== null) for (const dim of NON_TOKEN_DIMENSIONS) {
+   required[dim] += renewal[dim];
+   if (nonTokenHeld[dim] + renewal[dim] > limit[dim]) short.push(dim);
+  }
+  const spend = binders.find(b => b.cause === "spend-cap" && b.remaining < tokens);
+  if (short.length > 0 || spend !== undefined) {
+   refused.set(workId, { allowance: null, workItemId: workId, reason: short.length > 0 ? "group-budget-unavailable" : "spend-cap-reached",
+    ...(short.length === 0 ? {} : { dimensions: short }),
+    ...(spend === undefined ? {} : { cap: spend.cap!, minimumTokens: tokens, availableTokens: spend.remaining }) });
+   continue;
+  }
+  if (renewal !== null) for (const dim of NON_TOKEN_DIMENSIONS) nonTokenHeld[dim] += renewal[dim];
+  for (const b of binders) {
+   b.remaining += (b.cause === "group" ? groupCredit : 0) - tokens;
+   if (!fixed) b.candidates++;
+  }
+  ready.push({ groupId: id, candidate, binders });
+ }
+ return { required, refused, ready };
+}
+
+/** One ordered allocation across shared caps, followed by the residual-share pass. */
+export function jointFunding(store: ControlStore, at: number, options: FundedDecisionOptions = {}): JointFunding {
+ const parts = new Map<string, GroupFunding>(), evaluated = new Set<string>();
+ const prefixes = new Map<string, { group: FundingGroup; spend: Binder[] }>();
+ let hasParked = false;
+ const result = (fallback: string): JointFunding => ({
+  evaluated, fallback, hasParked,
+  of: id => parts.get(id) ?? { funded: new Map(), refused: new Map(), skipped: new Map(), requiredLimit: { ...zero(), tokens: null } },
+  dryGroupLimit: ({ groupId, limit }) => {
+   const prefix = prefixes.get(groupId);
+   if (prefix === undefined) return { funded: new Set(), refused: new Map() };
+   // A later group cannot affect an earlier group's admissions. Its residual share can affect grant size only.
+   const trial = admitFundingGroup(prefix.group, limit, prefix.spend.map(b => ({ ...b })));
+   return { funded: new Set(trial.ready.map(d => d.candidate.workId)), refused: trial.refused };
+  },
+ });
+ if (store.dispatchBlocked) return result("control-recovery-required");
+ const spendBinders = new Map<string, Binder>(), ready: Demand[] = [];
+ for (const group of fundingGroups(store, at, options)) {
+  const { id, skipped } = group;
+  hasParked ||= group.hasParked;
+  const limit = options.groupLimitOverride?.groupId === id ? options.groupLimitOverride.limit : group.limit;
+  evaluated.add(id);
+  const spend = group.caps.map(cap => {
+   const key = `${cap.scope}:${cap.period}`;
+   let binder = spendBinders.get(key);
+   if (binder === undefined) {
+    binder = { cause: "spend-cap", remaining: cap.headroom, candidates: 0, cap };
+    spendBinders.set(key, binder);
+   }
+   return binder;
+  });
+  if (options.includeParked === true || options.forRead && group.candidates.length > 0) {
+   prefixes.set(id, { group, spend: spend.map(b => ({ ...b })) });
+  }
+  const admitted = admitFundingGroup(group, limit, spend);
+  parts.set(id, { funded: new Map(), refused: admitted.refused, skipped, requiredLimit: admitted.required });
+  for (const demand of admitted.ready) ready.push(demand);
+ }
+ for (const { groupId, candidate, binders } of ready) {
+  const { allowance, minimum, fixed, workId } = candidate;
+  let tokens = allowance.grant.work.tokens;
+  if (!fixed) {
+   let extra = tokens === null ? null : Math.max(0, tokens - minimum);
+   for (const b of binders) {
+    const share = Math.floor(Math.max(0, b.remaining) / b.candidates);
+    extra = extra === null ? share : Math.min(extra, share);
+   }
+   tokens = extra === null ? null : minimum + extra;
+   for (const b of binders) { b.remaining -= extra!; b.candidates--; }
+  }
+  parts.get(groupId)!.funded.set(workId, { workItemId: workId, reason: "funded", allowance: {
+   ...allowance, bindingCauses: [...allowance.bindingCauses, ...new Set(binders.map(b => b.cause))],
+   grant: { ...allowance.grant, work: { ...allowance.grant.work, tokens } },
+  } });
+ }
  return result("task-budget-unavailable");
 }
 /** Display-only: what a claim would fund each task at the current group limit. */
@@ -254,7 +459,7 @@ export function fundingPreview(store:ControlStore,groupId:string,at:number):Fund
   // #291: an expectation-model task without a person's hard cap has no per-task token ceiling, including a
   // finite authored amount on a stripped/imported optional-policy task. Claim-time shares are display data.
   const model=expectationModelApplies(group),taskCapTokens=model?hardCapOf(work):null;
-  const expectation=model&&taskCapTokens===null;
+  const expectation=taskExpectationsApply(group)&&taskCapTokens===null;
   const cap=taskCapTokens===null?{}:{taskCapTokens};
   const named=taskReason(work);
   if(named!==null)return [{taskId:work.taskId,authoredTokens:authored.tokens,fundableTokens:null,reason:named,...(expectation?{expectation}:{}),...cap}];
@@ -287,18 +492,26 @@ export function authoredAllocationTokens(proposal:{allocations:ReadonlyArray<{ow
  }
  return {goalReviewTokens,handoffTokens,allocationTokens:goalReviewTokens+handoffTokens};
 }
-export interface LimitWarning { code:"limit-below-allocations"|"lane-below-expected"; message:string }
-export interface LimitCheck { limitTokens:number; goalReviewTokens:number; handoffTokens:number; allocationTokens:number; lanes:number; laneTokens:number|null; largestExpected:{taskId:string;tokens:number}|null; warnings:LimitWarning[] }
+export interface LimitWarning { code:"limit-below-allocations"|"lane-below-expected"|"limit-below-forecast"; message:string }
+export interface LimitCheck { limitTokens:number; goalReviewTokens:number; handoffTokens:number; allocationTokens:number; lanes:number; laneTokens:number|null; largestExpected:{taskId:string;tokens:number}|null;
+ /** Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: what the group's work is expected to cost (costForecast.ts); null when unknown. */
+ forecast:GroupForecast|null; warnings:LimitWarning[] }
 const thousands=(n:number):string=>n.toLocaleString("en-US");
 /**
  * Tester #479: the arithmetic `proposal show` and `group confirm` (CLI and Web) print beside the funding preview -- (a) the
  * authored allocations above the limit, (b) an expectation above that task's currently offered share. The largest share
  * and largest expectation are independent descriptive facts. Display only, like the preview (ruling #212).
+ * Spec 2026-12-21-retire-estimate-history-forecast-design.md D4 (review S4): before confirm the expectations and the
+ * forecast read the preview reference (what confirm would freeze now), so the check says something before it matters;
+ * (c) a finite limit below the group's forecast is `limit-below-forecast` -- still display only.
  */
 export function limitCheck(store:ControlStore,groupId:string,rows:readonly FundingPreviewRow[]):LimitCheck|null {
- const limitTokens=(readGroup(store,groupId).limit as {tokens:number|null}).tokens;
+ const group=readGroup(store,groupId);
+ const limitTokens=(group.limit as {tokens:number|null}).tokens;
  if(limitTokens===null||!store.db.prepare("SELECT group_id FROM budget_proposals WHERE group_id=?").get(groupId))return null;
- const sums=authoredAllocationTokens(readBudgetProposal(store,groupId));
+ const proposal=readBudgetProposal(store,groupId);
+ const sums=authoredAllocationTokens(proposal);
+ const preview=previewCostReference(store,groupId,group,proposal.state);
  const funded=new Map<string,number>();
  let laneTokens:number|null=null;
  for(const row of rows)if(row.reason===null&&row.fundableTokens!==null){
@@ -307,9 +520,11 @@ export function limitCheck(store:ControlStore,groupId:string,rows:readonly Fundi
  }
  let largestExpected:{taskId:string;tokens:number}|null=null;
  let underfunded:{taskId:string;tokens:number;offer:number}|null=null;
- for(const work of allWork(store,groupId)){
+ const works=allWork(store,groupId);
+ const expectations=taskExpectationsApply(group)?groupTaskExpectations(store,groupId,works,preview===undefined?undefined:{reference:preview,legacyDefault:false}):null;
+ for(const work of works){
   if(work.kind!=="task"||work.taskId===null||["done","completed"].includes(work.status))continue;
-  const expected=taskExpectation(store,groupId,work)?.tokens;
+  const expected=expectations?.get(work)?.tokens;
   if(expected===undefined)continue;
   if(largestExpected===null||expected>largestExpected.tokens)largestExpected={taskId:work.taskId,tokens:expected};
   const offer=funded.get(work.taskId);
@@ -320,16 +535,20 @@ export function limitCheck(store:ControlStore,groupId:string,rows:readonly Fundi
  const warnings:LimitWarning[]=[];
  if(sums.allocationTokens>limitTokens)warnings.push({code:"limit-below-allocations",message:`allocations ${thousands(sums.allocationTokens)} > limit ${thousands(limitTokens)}; ${first}; ${lane}`});
  if(underfunded!==null)warnings.push({code:"lane-below-expected",message:`task ${underfunded.taskId} expects ${thousands(underfunded.tokens)} tokens > the ${thousands(underfunded.offer)} a claim gets now; ${first}; ${lane}`});
- return {limitTokens,...sums,lanes:funded.size,laneTokens,largestExpected,warnings};
+ const forecast=groupForecast(store,groupId,preview===undefined?costReferenceOf(group):preview,{group:group as never,works:works as never});
+ if(forecast!==null&&limitTokens<forecast.tokens)warnings.push({code:"limit-below-forecast",message:`limit ${thousands(limitTokens)} < the ${thousands(forecast.tokens)} this group is expected to need (${forecastBasisText(forecast.basis)}); tasks will park at the cap before the work is done`});
+ return {limitTokens,...sums,lanes:funded.size,laneTokens,largestExpected,forecast,warnings};
 }
 
+/** What a forecast was priced from, in a warning's words. */
+export const forecastBasisText=(basis:GroupForecast["basis"]):string=>basis==="peers"?"the mean of this group's finished tasks":basis==="history"?"this repository's finished tasks":"the amounts persons set";
 /** #291 display-only: the reason a ready task's claim would still be skipped, named from the same facts the claim reads. */
 function previewSkipReason(store:ControlStore,groupId:string,work:{workItemId:string;status:string;dependsOn:string[];grant:{work:unknown};fundingReleased?:boolean}):string {
  if(groupUsageUnknown(store,groupId))return "usage-unknown";
  if(work.dependsOn.some((dep)=>!dependencyReady(store,groupId,dep)))return "dependencies-pending";
  if(!["ready","continuing","draft","pending"].includes(work.status))return "not-ready";
  const fixed=!hasOptionalTaskPolicy(store,groupId,work.workItemId),authored=budgetAmountSchema.parse(work.grant.work);
- const observed=inheritedWorkUsage(store,groupId,work.workItemId);
+ const observed=inheritedWorkUsage(store,groupId,work.workItemId,allowanceSourceId(work));
  if(observed===null)return "usage-unknown";
  const remaining=fixed?authored:remainingBudget(withTopUp(authored,topUpSum(store,groupId,work.workItemId,null)),observed);
  if(remaining.tokens===0||remaining.activeMs===0||remaining.attempts===0||remaining.sessions===0)return "no-remaining-grant";
@@ -337,8 +556,9 @@ function previewSkipReason(store:ControlStore,groupId:string,work:{workItemId:st
  return "task-budget-unavailable";
 }
 /** Null commitments have their own record; never encode them as a finite sentinel. */
-export function persistFundedAllowance(store:ControlStore,runId:string,groupId:string,workId:string,allowance:FundedAllowance):void {
- store.db.prepare("INSERT INTO funded_allowances VALUES (?,?,?,?)").run(runId,groupId,workId,JSON.stringify(allowance));
+export function persistFundedAllowance(store:ControlStore,runId:string,groupId:string,workId:string,allowance:ClaimAllowance):void {
+ const { runAccounting: _accounting, legacyNoStartHoldRunId: _oldHold, ...policy } = allowance;
+ store.db.prepare("INSERT INTO funded_allowances VALUES (?,?,?,?)").run(runId,groupId,workId,JSON.stringify(policy));
 }
 
 /**
@@ -346,7 +566,7 @@ export function persistFundedAllowance(store:ControlStore,runId:string,groupId:s
  * (rowid order) when the caller already holds them (the group view's read snapshot), so a view of N runs does no per-run
  * work_items or runs read; absent, they are read here. Same checks either way.
  */
-export function readFundedAllowance(store:ControlStore,run:{runId:string;groupId:string;workItemId:string;grant:unknown;tokenPolicy?:unknown;savedRecovery?:unknown;mode?:unknown;recoveryOf?:unknown;generation?:number;configHash?:string;commandId?:string;ownerToken?:string},preRead?:{work:{taskId:string|null;grant:{work:unknown}};earlierRuns:readonly unknown[]}):FundedAllowance|null {
+export function readFundedAllowance(store:ControlStore,run:{runId:string;groupId:string;workItemId:string;grant:unknown;tokenPolicy?:unknown;savedRecovery?:unknown;mode?:unknown;recoveryOf?:unknown;generation?:number;configHash?:string;commandId?:string;ownerToken?:string} & RunAttemptAccounting,preRead?:{work:{taskId:string|null;grant:{work:unknown}};earlierRuns:readonly unknown[]}):FundedAllowance|null {
  if(run.savedRecovery!==undefined){
   const record=savedRecoverySchema.parse(run.savedRecovery),admission=savedResultAdmissionSchema.parse(JSON.parse(settlementArtifact(store,record.admission).toString())),funding=record.funding;
   const policy=recoveryPolicyAuthoritySchema.parse(JSON.parse(settlementArtifact(store,funding.historicalPolicy.authority).toString()));
@@ -376,9 +596,16 @@ export function readFundedAllowance(store:ControlStore,run:{runId:string;groupId
   const source=previous as {unknown:{work:boolean;handoff:boolean};cumulative:{work:Amount};usageSettlement?:unknown};if(source.unknown.work||source.unknown.handoff)throw new ControlError("recovery-blocked","funded-unknown-lineage");
   inherited=add(inherited,amountSchema.parse(lineageWorkUsage(source)));
  }
- // #478 goal 2: the claim counted a resumed attempt once (inheritedWorkUsage); this run's own mark included.
- const resumed=resumedAttempts([...earlier,run]);
- if(resumed>0)inherited={...inherited,attempts:inherited.attempts-resumed};
+ if (run.attemptAccounting === PROJECTED_ATTEMPTS) {
+  const { usage, latest } = actualLineage(earlier as LineageRun[], inherited);
+  const predecessor = projectedPredecessor(run);
+  if (predecessor !== null && (latest === null || latest.runId !== predecessor || latest.groupId !== run.groupId
+    || latest.workItemId !== run.workItemId || !isOverlapSource(latest) || usage.attempts === 0))
+   throw new ControlError("recovery-blocked", "funded-resume-attempt-predecessor");
+  inherited = providerInheritance(usage, predecessor !== null);
+ } else {
+  inherited = { ...inherited, attempts: inherited.attempts - legacyResumedAttempts([...earlier, run]) };
+ }
  if(!canonicalBytes(inherited).equals(canonicalBytes(parsed.data.inheritedUsage)))throw new ControlError("recovery-blocked","funded-lineage");
  const remaining=remainingBudget(authored,inherited),actual=parsed.data.grant.work;
  // Tester #307 (follow-up J): an expectation-model group's task run has no work-token grant whatever its authored ceiling --
@@ -440,4 +667,85 @@ export function enableOptionalTokenPolicy(store:ControlStore,groupId:string):voi
  if(store.db.prepare("SELECT r.id FROM runs r JOIN work_items w ON w.group_id=r.group_id AND w.id=r.work_item_id WHERE r.group_id=? AND json_extract(w.body,'$.kind')='task' LIMIT 1").get(groupId))throw new ControlError("grant-amendment-unsupported","historical-task-policy-already-started");
  const group=readGroup(store,groupId);saveTokenPolicy(store,groupId,"",group.limit.tokens);
  for(const work of allWork(store,groupId))if(work.kind==="task")saveTokenPolicy(store,groupId,work.workItemId,work.grant.work.tokens);
+}
+
+// Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: costForecast.ts's store adapter (here, beside limitCheck,
+// because this module already reads the group, its work items and its proposal).
+/** A person's token amount on a task's stored body (forecast reads hard caps too); a body that does not validate gives none. */
+function intentTokensOf(work: unknown): number | null {
+  try {
+    const intent = tokenIntentOf(work);
+    return intent !== null && (intent.provenance === "human" || intent.provenance === "system") ? intent.tokens : null;
+  } catch { return null; }
+}
+
+/** What a caller already holds, so the adapter reads nothing twice (the views pass their read snapshot's facts). */
+export interface ForecastReads {
+  /** The group's stored body (used, reviewRemaining). */
+  group?: { used?: { tokens?: unknown }; reviewRemaining?: { tokens?: unknown } };
+  /** The group's task work bodies (kind, status, taskId, tokenIntent). */
+  works?: ReadonlyArray<{ kind?: unknown; status?: unknown; taskId?: unknown; workItemId?: unknown }>;
+  /** A task's known work tokens and whether any of its runs' usage is unknown. */
+  usedOf?: (workItemId: string) => TaskUse;
+  /** The group's budget proposal body, when the caller already read it (state, allocations). */
+  proposal?: { state?: unknown; allocations?: unknown };
+}
+
+/**
+ * The store adapter: the group's forecast under `reference` (its frozen one, or before confirm the preview). Reads the
+ * group, its work items, its proposal's allocations and its runs once each, unless the caller passes them. Null when a task
+ * is unpriced, or when the group has no proposal yet (a requirement still clarifying).
+ */
+export function groupForecast(store: ControlStore, groupId: string, reference: ForecastReference | null, reads: ForecastReads = {}): GroupForecast | null {
+  // One row, read leniently (no plan or contract reads: the polled card calls this): a proposal that does not parse prices
+  // nothing; its own reads name it.
+  // Review M3: a caller that already read the proposal passes it, so this reads no row.
+  let proposal: { state?: unknown; allocations?: Array<{ ownerKind?: unknown; ownerId?: unknown; bucket?: unknown; amount?: { tokens?: unknown } }> };
+  if (reads.proposal !== undefined) proposal = reads.proposal as typeof proposal;
+  else {
+    const row = store.db.prepare("SELECT body FROM budget_proposals WHERE group_id=?").get(groupId);
+    if (row === undefined) return null;
+    try { proposal = JSON.parse(String(row.body)); } catch { return null; }
+  }
+  if (!Array.isArray(proposal?.allocations)) return null;
+  const group = reads.group ?? readGroup(store, groupId) as unknown as NonNullable<ForecastReads["group"]>;
+  if (isCriteriaReviewGroup(group)) return null;
+  const works = reads.works ?? allWork(store, groupId) as unknown as NonNullable<ForecastReads["works"]>;
+  const usedOf = reads.usedOf ?? storedWorkUsed(store, groupId);
+  const handoff = new Map<string, number>();
+  let reviewAllocation = 0;
+  for (const a of proposal.allocations) {
+    const tokens = numberOr0(a.amount?.tokens);
+    if (a.ownerKind === "task" && a.bucket === "handoff" && typeof a.ownerId === "string") handoff.set(a.ownerId, tokens);
+    else if (a.ownerKind === "goal-review") reviewAllocation += tokens;
+  }
+  // Before confirm the allocation is what review will get; after, the group's own remainder (spent as review claims).
+  const reviewRemaining = proposal.state === "confirmed" ? numberOr0(group.reviewRemaining?.tokens) : reviewAllocation;
+  const tasks: ForecastTask[] = [];
+  for (const work of works) {
+    if (work.kind !== "task" || typeof work.taskId !== "string") continue;
+    const id = typeof work.workItemId === "string" ? work.workItemId : work.taskId;
+    const use = usedOf(id);
+    tasks.push({ finished: FORECAST_FINISHED.has(String(work.status)), intentTokens: intentTokensOf(work), workUsed: use.tokens, useUnknown: use.unknown, handoffTokens: handoff.get(work.taskId) ?? 0 });
+  }
+  return forecastNeed({ tasks, usedTokens: numberOr0(group.used?.tokens), reviewRemainingTokens: reviewRemaining, reference });
+}
+const numberOr0 = (value: unknown): number => typeof value === "number" && Number.isFinite(value) ? value : 0;
+
+/**
+ * Each work item's use from its stored runs, one query: the known runs' work tokens, and `unknown` when any run's usage is
+ * unknown, only approximate, or its body does not parse (review M2: the known part still counts, as a lower bound).
+ */
+function storedWorkUsed(store: ControlStore, groupId: string): (workItemId: string) => TaskUse {
+  const used = new Map<string, TaskUse>();
+  for (const row of store.db.prepare("SELECT work_item_id, body FROM runs WHERE group_id=?").all(groupId)) {
+    const id = String(row.work_item_id);
+    let run: { unknown?: { work?: boolean }; usageApproximate?: unknown; cumulative?: { work?: { tokens?: number } } } | null;
+    try { run = JSON.parse(String(row.body)); } catch { run = null; }
+    const prior = used.get(id) ?? NO_USE;
+    used.set(id, run === null || run.unknown?.work === true || run.usageApproximate !== undefined
+      ? { tokens: prior.tokens, unknown: true }
+      : { tokens: prior.tokens + (run.cumulative?.work?.tokens ?? 0), unknown: prior.unknown });
+  }
+  return (workItemId) => used.get(workItemId) ?? NO_USE;
 }

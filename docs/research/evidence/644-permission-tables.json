@@ -1,8 +1,8 @@
 {
   "schema": "orca-permission-tables-snapshot-v1",
-  "capturedFrom": "src/panel/humanOnly.ts VERB_ACCESS / SOCKET_TIER / HUMAN_ONLY_FIELDS / HUMAN_ONLY_VERBS, before S1 batch 2f",
+  "capturedFrom": "src/panel/humanOnly.ts VERB_ACCESS / SOCKET_TIER / HUMAN_ONLY_FIELDS / HUMAN_ONLY_VERBS, before S1 batch 2f | AMENDED 2026-12-21 (#718, spec 2026-12-21-retire-estimate-history-forecast-design.md D1): the retired estimate step's `estimate` verb removed (its access entry), by the slice that retired it",
   "counts": {
-    "verbs": 100,
+    "verbs": 99,
     "socketEntries": 60,
     "probes": 19,
     "humanOnlyFieldVerbs": 7,
@@ -121,7 +121,6 @@
     "correction-debug-open": "any",
     "correction-record": "human-only",
     "correction-withdraw": "human-only",
-    "estimate": "any",
     "flow-answer": "human-only",
     "flow-effect": "human-only",
     "flow-message": "any",

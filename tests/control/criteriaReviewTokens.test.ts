@@ -3,8 +3,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { orchestrationRevision, readOrchestrationSettings } from "../../src/control/orchestration.js";
 import { readBudgetProposal } from "../../src/control/queries.js";
-import { CRITERIA_REVIEW_TOKEN_BUDGET, criteriaReviewWorkTokens, systemDebugGroupId } from "../../src/control/systemDebug.js";
+import { CRITERIA_REVIEW_TOKEN_BUDGET, systemDebugGroupId } from "../../src/control/systemDebug.js";
 import { readGroupSummary } from "../../src/panel/controlViews.js";
+import { OPERATIONS } from "../../src/panel/operations.js";
 import { readWebGroup, WebControlService } from "../../src/control/webService.js";
 import { SOCKET_TIER } from "../../src/panel/humanOnly.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
@@ -47,8 +48,9 @@ describe("the criteria-review judge's grant is a setting (#174)", { timeout: 180
   it("never set: the judge gets the built-in 1000000, above a measured codex plan + execute (#419/#485)", async () => {
     // mutation: put the default back to 500000 -> below the 521k a codex judge measured, red
     expect(CRITERIA_REVIEW_TOKEN_BUDGET).toBe(1_000_000);
+    // Tester #772: the help names the same number. mutation: change either one alone -> red
+    expect(JSON.stringify(OPERATIONS)).toContain(`no token ceiling (default ${CRITERIA_REVIEW_TOKEN_BUDGET};`);
     expect(await judgeGrant(undefined)).toEqual({ grant: 1_000_000, budget: 1_000_000 });
-    expect(criteriaReviewWorkTokens(null, 237_600)).toBe(237_600);
   });
 
   it("set: the judge gets the setting, and group show can read it", async () => {

@@ -90,8 +90,8 @@ describe("the panel says when it has no execution port", () => {
   });
 });
 
-describe("the panel says when no estimator was configured", () => {
-  it("offers import without an estimate and says which flags enable estimates", () => {
+describe("the panel says when no default agent profile was configured", () => {
+  it("offers import and says which flags set the defaults", () => {
     renderDom(<ControlPanel config={config({ defaults: null })} summary={summary} recovery={recovery}
       groups={{}} selected={null} drafts={{}} uncertain={[]} refusal={null} refetchRequired={false}
       onSelect={vi.fn()} onCommand={vi.fn()} onDraft={vi.fn()} />);
@@ -99,7 +99,7 @@ describe("the panel says when no estimator was configured", () => {
     openImportMenu();
     // Ruling: 2026-11-09 independent review; verify the startup flags in the opened dialog.
     const dialog = screen.getByRole("dialog", { name: "Import plan" });
-    expect(dialog.textContent).toContain("No estimator profile is configured");
+    expect(dialog.textContent).toContain("No default agent profile is configured");
     expect(dialog.textContent).toContain("--estimator-profile");
     expect(dialog.textContent).toContain("--estimate-mode");
   });

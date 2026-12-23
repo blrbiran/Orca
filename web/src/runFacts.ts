@@ -91,14 +91,13 @@ const INACTIVE_RUN_STATES: ReadonlySet<RunViewV1["state"]> = new Set([
  * has no group view. An archived group is refused by the ledger gate instead; its view renders no Archive at all.
  */
 export function archiveOpen(view: GroupViewV1): boolean {
-  if (view.estimates.some((estimate) => estimate.state === "running" || estimate.state === "start-unknown")) return false;
   if (view.stop !== null && view.stop.mode !== "pause" && view.stop.state !== "handoff-complete" && view.stop.state !== "handoff-partial") return false;
   if (view.integration?.state === "resolving") return false;
   return view.runs.every((run) => INACTIVE_RUN_STATES.has(run.state));
 }
 
 /** Spec §4.2(2): a task's run number is the count of its lineage runs that reached the provider. */
-export function taskRunNumber(view: GroupViewV1, taskId: string): number {
+export function taskRunNumber(view: Pick<GroupViewV1, "workItems" | "runs">, taskId: string): number {
   return lineageRunNumber(view.workItems.find((item) => item.taskId === taskId)?.lineageRunIds ?? [], view.runs);
 }
 

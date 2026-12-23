@@ -24,7 +24,7 @@ how many groups run at once; the reviewer default; quota-wait installations; the
 - `--failover-off`: never switch a task's installation after a quota failure (an empty failover order)
 - `--agent-top-up-cap <agent-top-up-cap>`: the most agents may add to one group's tasks by `task retry --work`, summed per group, as JSON {tokens,activeMs,attempts,sessions}
 - `--agent-top-up-cap-off`: agents may not add work to a retry (the default)
-- `--criteria-review-tokens <n>`: the work tokens a criteria-review judge gets when the flagged task's contract has no token ceiling (default 200000; a person's setting)
+- `--criteria-review-tokens <n>`: the work tokens a criteria-review judge gets when the flagged task's contract has no token ceiling (default 1000000; a person's setting)
 - `--record-prune <record-prune>`: on|off (default off): when on, once a day the panel drops the prompt text of single calls (review, clarify, split, estimate) that ended over 30 days ago, keeping its digest and size; `orca gc --include-records` shows what it would drop
 - `--membership-index <membership-index>`: on|off (default on): when on, the panel maintains a derived group-membership index in one bounded turn per pass and the open-group route reads it when it is verified and clean, falling back to the live scan otherwise; `orca control get health` reports its state
 - `--orphan-reclaim <orphan-reclaim>`: <days>|off (default 30): once a day the panel deletes archived groups whose project is no longer registered, after they have been orphaned and idle that many days (exporting their rows first); off stops it. `orca gc --orphans` shows what it would delete

@@ -6,6 +6,7 @@ import { basename, join, relative, resolve, sep } from "node:path";
 import { ServiceRejection } from "./rejection.js";
 import { checkDist } from "./config.js";
 import { syncDirectory } from "../control/paths.js";
+import { estimateMigrationBlockers, estimateMigrationRefusal, type EstimateMigrationBlocker } from "../control/migrations.js";
 import { copyProductionClosure, copyRuntimeAssets } from "./runtimeAssets.js";
 import { appendReleaseHistory, newestRelease, withReleaseLock } from "./releaseRetention.js";
 
@@ -195,7 +196,7 @@ function packagedSchemaVersion(checkout: string): number {
  */
 export function verifyReleaseArtifact(dir: string): ArtifactManifest {
   const file = join(dir, "manifest.json");
-  if (!existsSync(file)) throw new ServiceRejection("release-manifest-missing", `${file} does not exist`);
+  if (!existsSync(file)) throw new ServiceRejection("release-manifest-missing", `${file} does not exist, so ${dir} is not a release artifact; orca release list names the releases, and --artifact takes one of those names, newest|current|previous, or a directory path`);
   const manifest = JSON.parse(readFileSync(file, "utf8")) as ArtifactManifest;
   if (manifest.schema !== ARTIFACT_SCHEMA) throw new ServiceRejection("release-manifest-invalid", `${file}: unknown schema`);
   for (const [rel, hash] of Object.entries(manifest.files)) {
@@ -260,6 +261,13 @@ export function switchCurrentRelease(releaseRoot: string, targetDir: string, opt
     if (live !== null && manifest.storeSchemaVersion < live) {
       throw new ServiceRejection("release-store-schema-incompatible", `${targetDir} migrates to schema ${manifest.storeSchemaVersion}; the live store is at ${live} and cannot be opened by it`);
     }
+    // Review S1: a target that would migrate the live store is refused here when that migration would be (migrations.ts
+    // estimateMigrationBlockers, the rule the store's own open applies) -- before the snapshot, the pointers and the
+    // restart, so the person finishes the work on the release that can, instead of a panel that refuses to boot.
+    if (live !== null && manifest.storeSchemaVersion > live) {
+      const blockers = liveStoreMigrationBlockers(options.liveStoreStateDir);
+      if (blockers.length > 0) throw new ServiceRejection("control-migration-refused", `nothing was switched: ${estimateMigrationRefusal(blockers).detail}`);
+    }
   }
   // Rev2 R1/R2: the store snapshot, after the checks and outside the lock (a large VACUUM INTO outlasts the lock's
   // wait); none when the target is already current (nothing is displaced).
@@ -317,6 +325,15 @@ function liveStoreSchema(stateDir: string): number | null {
     try { return Number(connection.prepare("SELECT value FROM meta WHERE key='schemaVersion'").get()?.value ?? 0) || null; }
     finally { connection.close(); }
   } catch { return null; }
+}
+
+/** What keeps the live store from migrating (the store's own rule), read-only; none when it cannot be opened. */
+function liveStoreMigrationBlockers(stateDir: string): EstimateMigrationBlocker[] {
+  const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
+  let connection: InstanceType<typeof DatabaseSync>;
+  try { connection = new DatabaseSync(join(stateDir, "control.sqlite"), { readOnly: true }); } catch { return []; }
+  try { return estimateMigrationBlockers(connection); }
+  finally { connection.close(); }
 }
 
 export const ACTIVATION_SCHEMA = "orca-release-activation-v1";
@@ -397,6 +414,18 @@ const pointAt = (releaseRoot: string, name: string, target: string): void => {
 // A plain pointer file rather than a symlink: a release root copied between machines or backed up by a tool that does
 // not preserve symlinks keeps working, and "which build is current" stays one file a person can read.
 
+
+/**
+ * Tester #769: the one reading of `--artifact`, for every release command. `newest` is the retention rule's own order
+ * (one-build spec 2026-12-20 D3), `current` and `previous` are the pointers, a bare name is a release under the root as
+ * `release list` prints it, and anything written as a path (`./name`, `/dir/name`) is that directory. Null when a word
+ * names nothing yet; a name or path that is no artifact is the verification's to refuse.
+ */
+export function resolveReleaseRef(releaseRoot: string, ref: string): string | null {
+  if (ref === "newest") return newestRelease(releaseRoot);
+  if (ref === "current" || ref === "previous") { const link = join(releaseRoot, ref); return existsSync(link) ? readTarget(link) : null; }
+  return ref !== "" && basename(ref) === ref && !ref.startsWith(".") ? join(releaseRoot, ref) : resolve(ref);
+}
 
 /** Every release artifact under the root, newest first by the `builtAt` in its directory name. */
 export function listReleases(releaseRoot: string): Array<{ dir: string; name: string; current: boolean }> {

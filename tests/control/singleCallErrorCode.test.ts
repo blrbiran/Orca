@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeSingleCallErrorCode } from "../../src/control/executionDriver.js";
 import { readDraft } from "../../src/control/requirementRecords.js";
-import { estimateHarness } from "./fixtures/estimateHarness.js";
 import { requirementHarness } from "./fixtures/requirementHarness.js";
 import { ROUND_ONE } from "./fixtures/requirementOutputs.js";
 
@@ -18,20 +17,15 @@ describe("the record's errorCode, normalised (spec A §4.5)", () => {
 });
 
 describe("where a failed call is stored (spec A §4.5)", () => {
-  it("estimate: a failed call's reason carries ccloop's code; a hostile one is stored as unknown", async () => {
-    for (const [errorCode, reasonCode] of [["omp-single-call-cap-exceeded", "estimate-call-failed:omp-single-call-cap-exceeded"], ["<b>x</b>:y\n", "estimate-call-failed:unknown"]]) {
-      const x = await estimateHarness({ outcome: "failed", tokens: 0, errorCode }); try {
-        await x.rounds(() => x.estimate().state !== "running");
-        expect(x.estimate()).toMatchObject({ state: "failed", reasonCode });
-      } finally { await x.h.dispose(); }
-    }
-  });
-
+  // Spec 2026-12-21 D1 (「这一轮批准改写所有必要的判据」): this drove an estimate call (estimate-usage-unknown:<code>); the
+  // reason is every single call's `<usageUnknownReason>:<code>`, so it now drives a requirement's split call.
   it("usage unknown: the block reason appends ccloop's code", async () => {
-    const x = await estimateHarness({ outcome: "failed", tokens: null, errorCode: "omp-single-call-unavailable" }); try {
-      await x.rounds(() => x.body().state === "blocked");
-      expect(x.body().drive).toMatchObject({ blockedAt: "C", blockedReason: "estimate-usage-unknown:omp-single-call-unavailable" });
-    } finally { await x.h.dispose(); }
+    const x = await requirementHarness({ answers: [{ purpose: "split", output: null, outcome: "failed", tokens: null, errorCode: "omp-single-call-unavailable" }], startAt: "split" });
+    try {
+      const call = () => JSON.parse(String(x.store.db.prepare("SELECT body FROM runs WHERE group_id='r' AND json_extract(body,'$.phase')='single-call'").get()!.body));
+      await x.until(() => x.store.db.prepare("SELECT body FROM runs WHERE group_id='r'").get() !== undefined && call().state === "blocked");
+      expect(call().drive).toMatchObject({ blockedAt: "C", blockedReason: "requirement-usage-unknown:omp-single-call-unavailable" });
+    } finally { await x.dispose(); }
   });
 
   it("clarify: a pre-spawn refusal fails the round at once, its one call recorded failed with the code, lastInvalidReason still no-output", async () => {

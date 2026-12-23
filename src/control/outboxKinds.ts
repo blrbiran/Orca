@@ -2,8 +2,9 @@
  * Issue #119 (tester round, triage A): the `outbox` table is two things. For a QUEUE kind, `delivered` is the pending
  * bit: a consumer reads `delivered=0` rows and sets 1 once done. For a RECORD kind the row is a durable record read by
  * id, and `delivered` means nothing -- older code writes such rows with 0, newer code with 1, and no reader looks at
- * it. Diagnosing by SQL: `delivered=0` means "pending" only for the QUEUE kinds. A leaf module (no imports), so any
- * module may read it; tests/control/outboxKinds.test.ts keeps both lists complete.
+ * it. Diagnosing by SQL: `delivered=0` means "pending" only for the QUEUE kinds. Health counts and record pruning use
+ * the shared predicates below; pruning also keeps unknown kinds conservative by checking the rows they name. A leaf
+ * module (no imports), so any module may read it; tests/control/outboxKinds.test.ts keeps both lists complete.
  */
 /**
  * Kinds whose `delivered=0` rows a consumer drains (projection.ts, cleanup.ts, recovery.ts, stopIntent.ts, service.ts, schedulerBridge.ts).
@@ -28,6 +29,16 @@ const RECORD_KINDS = [
 
 export const OUTBOX_QUEUE_KINDS: readonly string[] = QUEUE_KINDS;
 export const OUTBOX_RECORD_KINDS: readonly string[] = RECORD_KINDS;
+
+const placeholders = (kinds: readonly string[]): string => `(${kinds.map(() => "?").join(",")})`;
+
+/**
+ * Shared SQL predicates for the two outbox classification readers: health counts pending queue rows and record pruning
+ * keeps non-record rows. Bind `OUTBOX_QUEUE_KINDS` or `OUTBOX_RECORD_KINDS` to the matching placeholders; unknown kinds
+ * stay conservative blockers in record pruning without ever counting as pending work.
+ */
+export const OUTBOX_PENDING_QUEUE_PREDICATE = `kind IN ${placeholders(OUTBOX_QUEUE_KINDS)} AND delivered=0`;
+export const OUTBOX_PENDING_NON_RECORD_PREDICATE = `kind NOT IN ${placeholders(OUTBOX_RECORD_KINDS)} AND delivered=0`;
 
 /**
  * Every kind a writer may put in `outbox.kind`. Tester #509: typing the shared writers with this union makes a new

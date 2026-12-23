@@ -410,7 +410,7 @@ describe("a scheduled group's page (spec §13.3, C13)", () => {
     plan: { repoId: "repo", planId: "plan-1", planHash: "h".repeat(64), goal: "Nightly goal", successConditions: [] },
     proposal: { state: "editable", proposalVersion: 1, planHash: "h".repeat(64), budgetMode: null, contextPolicy: { handoffAtContextTokens: null }, profiles: null, executionSnapshotHash: null },
     ledger: { groupLimit: amount(9_000_000), used: amount(0), committedRemaining: amount(3_000_000), explicitUnallocatedReserve: amount(6_000_000), budgetDeficit: amount(0), usageUnknown: false, unmeteredRuns: 0 },
-    allocations: [], workItems: [], estimates: [], runs: [], checkpoints: [], handoffRequests: [], stop: null, recoveryBlockers: [], recentCommandIds: [],
+    allocations: [], workItems: [], runs: [], checkpoints: [], handoffRequests: [], stop: null, recoveryBlockers: [], recentCommandIds: [],
     ...over,
   });
   const send = (action: ControlAction): void => { void sendControlCommand(controlCommandPath(action), commandEnvelope(nextCommandId(), action)); };

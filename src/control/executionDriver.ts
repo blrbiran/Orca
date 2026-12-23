@@ -1,3 +1,4 @@
+import { projectedPredecessor } from "./runAttemptAccounting.js";
 import { hasValidUsageSettlement, settlementArtifact as settlementArtifactBytes } from "./usageSettlement.js";
 import { singleCallUsageLowerBoundSchema } from "./usageSettlementSchema.js";
 import { stackBaseOf } from "./groupEdges.js";
@@ -16,6 +17,7 @@ import { hasOptionalTaskPolicy, validateAllowanceCheckpoint, type CeilingContinu
 import { topUpSum } from "./workTopUp.js";
 import { minTokenCeiling } from "./tokenPolicy.js";
 import { boundingCeilingOf, liveCeilingOf, refreshCeilingReserves } from "./liveCeiling.js";
+import { isCriteriaReviewGroup } from "./systemDebugMark.js";
 import { abandonOf, abandonSettlementOf, lowerAbandonedCeiling, RUN_ABANDONED } from "./abandonRun.js";
 import { raiseCeilings } from "./liveCeilingRaise.js";
 import { classifyCeilingStop, reconcileParkedWork } from "./usagePause.js";
@@ -240,7 +242,7 @@ const contextUsageSchema = z.object({
  * plain work run's context is observed, or null. Every condition the observation handler checks is checked here first, on
  * the same declared view (contextControl.ts), plus ccloop's answer frozen on the run (`agentCapabilities`, the intersection):
  * a realtime declaration with a numeric window and the provider-reported tokenizer, and a frozen numeric threshold. Never
- * for an estimate, a single call or a saved-result recovery -- ccloop's contextObservation describes its loop phases only.
+ * for a single call or a saved-result recovery -- ccloop's contextObservation describes its loop phases only.
  * A2 sends `work.contextUsage: "v1"` exactly when this is not null, and collect feeds a reading under the same test.
  */
 export function contextObservedRun(deps: Pick<ExecutionDriverDeps, "store" | "router">, run: DriverRun): { profile: FrozenProfile; threshold: number } | null {
@@ -302,7 +304,7 @@ function feedContextUsage(deps: ExecutionDriverDeps, run: DriverRun, report: Exe
   });
 }
 
-/** A work run's workspace; only an estimate run has none (spec §6.2), and it never reaches the steps that need one. */
+/** A work run's workspace; a single call has none (spec §6.2), and it never reaches the steps that need one. */
 /** Change-sized runs spec 2026-11-19 §5.3 (P2): the check worktree's path (workspace.ts, where its cleanup is). */
 export { checkPathOf };
 
@@ -442,7 +444,7 @@ export function workspaceOf(drive: DriveRecord): string {
  * Only a `starting` run enters, so a restart that finds `start-pending` never reserves a second one.
  * A strict group is refused before any attempt (spec §1, §8). A continuation is no longer refused here
  * (handoff delivery spec §4 removes deviation D21); its budget is the task's remaining grant (A2, §13.2 I-5).
- * Single-call estimate spec §6.2: an estimate run enters the same way, with no workspace.
+ * Single-call estimate spec §6.2: a single call enters the same way, with no workspace.
  */
 export function stepA1(deps: ExecutionDriverDeps, runId: string): boolean {
   const { store } = deps;
@@ -463,9 +465,9 @@ export function stepA1(deps: ExecutionDriverDeps, runId: string): boolean {
       return true;
     };
     // N1 plan F16: a requirement call has no proposal; its ledger is the clarifying group's, checked at claim time.
-    if ((purpose === null || purpose === "estimate") && readBudgetProposal(store, run.groupId).budgetMode === "strict") return refuse("strict-proof-unimplemented");
+    if (purpose === null && readBudgetProposal(store, run.groupId).budgetMode === "strict") return refuse("strict-proof-unimplemented");
     if (store.dispatchBlocked || groupHeld(store, run.groupId)) return false;
-    const reservation = reserveProviderAttemptInTransaction(store, runId, purpose === null ? "work" : purpose === "estimate" ? "estimate" : "single-call");
+    const reservation = reserveProviderAttemptInTransaction(store, runId, purpose === null ? "work" : "single-call");
     if (reservation.kind === "suppressed") return refuse(`attempt-suppressed:${reservation.requestId ?? "unknown"}`);
     const reserved = readDriverRun(store, runId);
     reserved.state = "start-pending";
@@ -503,6 +505,7 @@ export async function stepA2(deps: ExecutionDriverDeps, runId: string): Promise<
     operatorNote = parsed.data;
   }
   const drive = run.drive;
+  const frozenPredecessor = projectedPredecessor(run);
   // Multi-directory projects spec §7.1/§7.4: a multi group has no single repository, and A2 reads its frozen list (never
   // the live registry). What a multi run cannot do (continuation, allowance resume, saved-result recovery) is named here,
   // before any workspace exists.
@@ -511,7 +514,7 @@ export async function stepA2(deps: ExecutionDriverDeps, runId: string): Promise<
     if (run.mode === "verify-saved-result" || run.recoveryOf !== undefined) { blockRun(deps, runId, "A2", "multi-dir-recovery-unsupported"); return true; }
     const allowancePredecessor = (allowanceWork(store, run.groupId, run.workItemId) as { allowancePredecessorRunId?: string }).allowancePredecessorRunId;
     const allowanceBase = allowancePredecessor === undefined ? null : readDriverRun(store, allowancePredecessor).drive?.base ?? null;
-    if (run.continuationIntentId || allowanceBase !== null) { blockRun(deps, runId, "A2", "multi-dir-continuation-unsupported"); return true; }
+    if (run.continuationIntentId || allowanceBase !== null || frozenPredecessor !== null) { blockRun(deps, runId, "A2", "multi-dir-continuation-unsupported"); return true; }
     // Task setup spec 2026-11-04 §5.3 (final-review fix wave, minor 3): setup is refused on a multi-directory task (the
     // split refuses it; a contract that reached here anyway is blocked by name, before any workspace exists).
     if (readConfirmedTaskExecution(store, run.groupId, run.taskId).contract.context.setupCommands !== undefined) { blockRun(deps, runId, "A2", "setup-unsupported-here"); return true; }
@@ -527,7 +530,8 @@ export async function stepA2(deps: ExecutionDriverDeps, runId: string): Promise<
   catch { blockRun(deps, runId, "A2", "repository-path"); return true; }
   if(run.mode==="verify-saved-result"||run.recoveryOf!==undefined)assertCurrentSavedRecovery(store,run,(deps.now?.()??new Date()).getTime());
   const savedAllowance=(allowanceWork(store,run.groupId,run.workItemId) as {allowancePredecessorRunId?:string}).allowancePredecessorRunId;
-  const savedSource=savedAllowance?readDriverRun(store,savedAllowance):null;
+  const sourceId = frozenPredecessor ?? savedAllowance;
+  const savedSource=sourceId?readDriverRun(store,sourceId):null;
   // Tester follow-up I (seat L; dogfood g-28d9b560): a stopped run is continued from only when exportResumeBundle can
   // continue from it -- its own precondition, `recoverable` (commitCandidate sets it for a complete checkpoint alone). A
   // run stopped mid-phase (a codex execute at its pause line: its attempt's execution and verify evidence missing) has
@@ -538,6 +542,11 @@ export async function stepA2(deps: ExecutionDriverDeps, runId: string): Promise<
   const skippedPredecessor=savedSource!==null&&allowanceSource===null&&run.continuationIntentId==null?savedSource.runId:null;
   const continued = run.continuationIntentId ? continuationOf(store, run) : allowanceSource?.drive?.base?{predecessorRunId:allowanceSource.runId,base:allowanceSource.drive.base}:null;
   if (run.continuationIntentId && continued === null) { blockRun(deps, runId, "A2", "continuation-registration"); return true; }
+  if (frozenPredecessor !== null && (continued?.predecessorRunId !== frozenPredecessor || allowanceSource?.groupId !== run.groupId
+    || allowanceSource.workItemId !== run.workItemId || allowanceSource.taskId !== run.taskId)) {
+    blockRun(deps, runId, "A2", "resume-attempt-predecessor");
+    return true;
+  }
   // Handoff delivery spec §4 (human ruling, plan X): a continuation keeps its predecessor's base and never reads
   // the current tip -- ccloop rebuilds the predecessor's tree on the snapshot HEAD, a descendant of that base
   // (spec §11 I6), so C's bounds check, D's findLanding and the other side of a conflict all count from it.
@@ -573,9 +582,13 @@ export async function stepA2(deps: ExecutionDriverDeps, runId: string): Promise<
   const confirmed = readConfirmedTaskExecution(store, run.groupId, run.taskId);
   // ccloop opens its attempt worktrees from repoPath's HEAD, not from `base` (spec §3.2), so the
   // contract points at this run's own workspace. The frozen derivedContractHash is unchanged.
+  const policy = dispatchedPolicy(store, run, confirmed.contract.executionPolicy, (run.grant as { work: { tokens: number|null; activeMs: number; attempts: number } }).work);
+  // #763: at the plan boundary ccloop checks a finite contract budget before the live ceiling. Give the judge
+  // one runtime token bound so its exhausted attempt keeps the reported ceiling stop and checkpoint.
+  const ceilingOnly = boundingCeilingOf(run) !== null && isCriteriaReviewGroup(readGroup(store, run.groupId));
   const runtime = {
     ...confirmed.contract, context: { ...confirmed.contract.context, repoPath: workspaceOf(drive) },
-    executionPolicy: dispatchedPolicy(store, run, confirmed.contract.executionPolicy, (run.grant as { work: { tokens: number|null; activeMs: number; attempts: number } }).work),
+    executionPolicy: ceilingOnly ? { ...policy, tokenBudget: null } : policy,
   };
   const prepared = await skillFilledRuntime(deps, run, targetRepo, runtime, confirmed);
   if ("blocked" in prepared) { blockRun(deps, runId, "A2", prepared.blocked); return true; }
@@ -1537,8 +1550,7 @@ export async function stepA2SingleCall(deps: ExecutionDriverDeps, runId: string)
     return true;
   });
 }
-/** DR2: the estimate plan's name for the same step; existing criteria call it. */
-export const stepA2Estimate = stepA2SingleCall;
+
 
 /** ccloop's record of one single call (contract: `ccloop-single-call-record-v1`). */
 const singleCallRecordSchema = z.object({
@@ -1566,9 +1578,9 @@ export function normalizeSingleCallErrorCode(errorCode: string | null): string |
 }
 
 /**
- * C of an estimate run (single-call estimate spec §6.3): collect as C does; once the stop is proved, check that the
+ * C of a single call (single-call estimate spec §6.3): collect as C does; once the stop is proved, check that the
  * call ccloop made is the one Orca sent (the prompt's hash against the stored envelope, controller ruling F10), then
- * settle the estimate and the run in one transaction. A call with no observed usage (aborted or failed) cannot settle
+ * settle the purpose and the run in one transaction. A call with no observed usage (aborted or failed) cannot settle
  * (run-stop-unconfirmed) and is blocked by name instead of retried every round. A stop that arrived while this step
  * was collecting wins (drafter finding F6): the settlement yields and step H closes the run next round.
  * N1 spec §5.1: written once for every purpose; the purpose's handler builds, classifies and completes.
@@ -1596,7 +1608,7 @@ export async function stepCSingleCall(deps: ExecutionDriverDeps, runId: string):
   const record = parsedRecord.data;
   // Controller ruling F10 (2026-09-28): only the prompt is compared. It is one string, byte-exact on both sides; the
   // schema's hash depends on key order, which ccloop re-sorts (localeCompare) when it stores the envelope, and a
-  // tampered schema cannot slip an invalid answer past classifyEstimateOutput's zod check anyway.
+  // tampered schema cannot slip an invalid answer past the purpose's own classifier anyway.
   if (record.promptSha256 !== createHash("sha256").update(envelope.work.prompt, "utf8").digest("hex")) {
     blockRun(deps, runId, "C", "single-call-prompt-mismatch");
     return true;
@@ -1655,8 +1667,6 @@ export async function stepCSingleCall(deps: ExecutionDriverDeps, runId: string):
   }
   return true;
 }
-/** DR2: the estimate plan's name for the same step; existing criteria call it. */
-export const stepCEstimate = stepCSingleCall;
 
 /** Issues #153/#127: the blocked reason a D14 settle records on its run (no landing, so no acceptance, so the task is blocked). */
 export const EMPTY_RESULT_REASON = "empty-result";

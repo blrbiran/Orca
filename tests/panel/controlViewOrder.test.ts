@@ -12,7 +12,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import express from "express";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { importControlPlan, prepareEstimatorSlot, type ImportCommand } from "../../src/control/planImport.js";
+import { importControlPlan, type ImportCommand } from "../../src/control/planImport.js";
 import { createExecutionProfileRouter, resolveProfile } from "../../src/control/profiles.js";
 import type { ExecutionPort } from "../../src/control/executionPort.js";
 import type { ExecutionProfileSnapshotV1 } from "../../src/control/webProtocol.js";
@@ -100,12 +100,9 @@ beforeEach(async () => {
     defaultEstimatorProfileId: "estimator", defaultEstimateMode: "strict",
   }, router);
   seedPreferences(h.store, "operator", { defaultAgent: FIXTURE_AGENT_ID, perAgent: {} });
-  const prepared = await prepareEstimatorSlot({ store: h.store, profileRouter: router }, command("B", "prepare"), router.resolve("budget-estimate", "estimator", frozen.profileHash));
   const deps = {
     store: h.store, trustedConfig, profileRouter: router,
     defaults: () => ({ estimatorProfileId: "estimator", estimatorProfileHash: frozen.profileHash, estimateMode: "strict" as const }),
-    estimatorObservation: (selected: typeof frozen) => ({ profile: selected, observed: selected.snapshot.profile.capabilities, probeFailureCode: null, resolution: { selection: { agent: "codex", model: "fixture-model", contextWindow: "agent-default" as const }, configHash: hash("d"), timeoutMs: 1, killGraceMs: 0, capabilities: selected.snapshot.profile.capabilities, singleCallExecution: "v1" as const } }),
-    estimatorSlot: prepared.outcome,
   };
   // `B` sorts after `a` under ICU and before it by code unit.
   for (const groupId of ["B", "a"]) importControlPlan(deps, command(groupId, `import-${groupId}`));

@@ -3,9 +3,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { withCommandContext } from "../../src/control/commandClient.js";
 import { acceptanceSetupDigest, failureIdentitiesOf } from "../../src/control/acceptanceFailureIdentity.js";
-import { listFlaggedDecisions, readFlaggedDecision } from "../../src/control/flaggedDecisions.js";
+import { listFlaggedDecisions } from "../../src/control/flaggedDecisions.js";
 import { readGroupSummary } from "../../src/panel/controlViews.js";
-import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import { reviewWorld } from "./fixtures/reviewWorld.js";
@@ -38,23 +37,8 @@ const groupBody = (t: Awaited<ReturnType<typeof driverHarness>>) =>
 const asOwner = <T>(commandId: string, action: () => T): T =>
   withCommandContext(commandId, { client: "web", principal: "user:owner" }, action);
 
-async function driveCriteriaReview(w: Awaited<ReturnType<typeof reviewWorld>>): Promise<void> {
-  const t = w.t;
-  const opened = await t.service.systemDebugPass();
-  expect(opened.opened).toHaveLength(1);
-  const judgeId = opened.opened[0]!;
-  const source = listFlaggedDecisions(t.h.store, "g")[0]!;
-  expect(source.state).toBe("flagged");
-  await t.service.autoStart();
-  const delivered = await deliverScheduledStart(t.dispatch, judgeId);
-  if (delivered.kind !== "claimed") throw new Error(`criteria-review claim refused: ${JSON.stringify(delivered)}`);
-  await t.until(w.driver, () => ["settled", "blocked"].includes(t.body(delivered.runId).state), 120);
-  const settled = await t.service.systemDebugPass();
-  expect(settled.settled).toEqual([judgeId]);
-}
-
 describe("acceptance test-change gate through the execution driver", { timeout: loadScaledMs(240_000) }, () => {
-  it("keeps a review-fix test edit pending after its criteria flag is auto-ratified, until a person dispositions it", async () => {
+  it("keeps a review-fix test edit and its landing flag open, with no judge, until a person dispositions both at once", async () => {
     let reviewCalls = 0;
     const answer = () => {
       reviewCalls += 1;
@@ -94,11 +78,10 @@ describe("acceptance test-change gate through the execution driver", { timeout: 
       await w.runAll();
       try { await w.t.until(w.driver, () => w.review()?.state === "fixing", 120); }
       catch (error) { throw new Error(`${String(error)}; reviewCalls=${reviewCalls}; calls=${JSON.stringify(w.calls.map((call) => ({ purpose: call.purpose, prompt: call.prompt.slice(0, 80) })))}; review=${JSON.stringify(w.review())}`); }
-      await driveCriteriaReview(w);
-      const acceptedDecision = listFlaggedDecisions(w.t.h.store, "g")[0]!;
-      expect(readFlaggedDecision(w.t.h.store, acceptedDecision.decisionId)).toMatchObject({
-        state: "ratified", ratifiedBy: "orca-auto",
-      });
+      // Spec 2026-12-23 (one reader): the group's requirement review reads its test changes, so its flag opens no judge.
+      const flags = () => listFlaggedDecisions(w.t.h.store, "g").map(({ source, state, ratifiedBy }) => ({ source, state, ratifiedBy }));
+      expect((await w.t.service.systemDebugPass()).opened).toEqual([]);
+      expect(flags()).toEqual([{ source: "test-change", state: "flagged", ratifiedBy: null }]);
 
       await w.runAll();
       await w.t.until(w.driver, () => w.review()?.state === "passed", 120);
@@ -111,11 +94,13 @@ describe("acceptance test-change gate through the execution driver", { timeout: 
       expect(git(w.t.repo, "show", "refs/heads/orca/g:tests/existing.test.ts") + "\n").toBe(REVIEW_FIX_TEST);
       expect(readGroupSummary(w.t.h.store, "g").acceptance).toMatchObject({ result: "test-change-pending" });
       expect(w.review()).toMatchObject({ state: "passed" });
+      expect(flags()).toEqual([{ source: "test-change", state: "flagged", ratifiedBy: null }]); // the review classified nothing
 
       const disposition = w.t.h.command("accept-test-changes", { note: "reviewed the review-fix test edit",
         tip: acceptance.tip, digest: acceptance.testChanges.digest });
       const answer = await asOwner(disposition.commandId, () => w.t.service.acceptTestChanges(disposition));
       expect(answer).toMatchObject({ result: { kind: "test-changes-accepted" } });
+      expect(flags()).toEqual([{ source: "test-change", state: "ratified", ratifiedBy: "user:owner" }]);
       await untilDeadline(w.driver, () => groupBody(w.t).status === "done");
     } finally { await w.t.h.dispose(); }
   });

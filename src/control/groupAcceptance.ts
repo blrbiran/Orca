@@ -5,7 +5,7 @@ import { checkPassed, intermittentOf, runCheckObserved, runCheckRecorded, type C
 import { testIdKey } from "ccloop/test-outcomes";
 import { acceptanceSetupDigest, readAcceptanceBaselineShape, readAcceptanceFailureIdentities, recordAcceptanceFailureIdentities, type AcceptanceFailureIdentity } from "./acceptanceFailureIdentity.js";
 import { existingTestChanges, type ExistingTestChanges } from "./acceptanceTestChanges.js";
-import { settleTestChanges } from "./testChangeApproval.js";
+import { openTestChangeFlags, settleTestChanges } from "./testChangeApproval.js";
 import { groupRepoId, isDirGroup } from "./dirGroup.js";
 import { readConfirmedTaskExecution } from "./executionSnapshot.js";
 import { isMultiGroup } from "./multiGroup.js";
@@ -284,6 +284,8 @@ async function acceptGroup(deps: GroupAcceptanceDeps, checks: Map<string, GroupA
   // #278: the branch was found missing and nothing landed since: nothing to check, and no git child to find that out again.
   if (workBranchKnownMissing(store, groupId, body)) return false;
   const repo = deps.resolveRepository(groupRepoId(store, groupId));
+  // Before the tip: a flag raised after this read is of a later landing, and the record will not answer it.
+  const landings = openTestChangeFlags(store, groupId);
   const tip = await workBranchTip(repo, groupId);
   const inFlight = checks.get(groupId);
   if (tip === null) {
@@ -321,15 +323,19 @@ async function acceptGroup(deps: GroupAcceptanceDeps, checks: Map<string, GroupA
     });
     return true;
   }
-  // Legacy records remain display-only; do not infer a test disposition for an acceptance written before this gate existed.
-  if (recorded !== null && recorded.tip === tip && recorded.testChanges === undefined) return false;
+  // Keep legacy records and exact dispositions on this tip. A scanner update cannot rewrite their accepted evidence.
+  if (recorded?.tip === tip) {
+    const changes = recorded.testChanges;
+    if (changes === undefined || (changes.disposition?.tip === tip && changes.disposition.digest === changes.digest)) return false;
+    if (changes.flags !== undefined && landings.length > 0 && landings.every((flag) => changes.flags!.includes(flag.decisionId))) return false;
+  }
   const base = groupBaseCommit(store, groupId);
   if (base === null) throw new Error(`acceptance-base-unavailable:${groupId}`);
   const { setup, checks: commands, timeoutMs } = acceptanceCommands(store, groupId);
   const suite = fullSuiteCommand(store, groupRepoId(store, groupId));
   let testChanges: ExistingTestChanges;
   try {
-    testChanges = await existingTestChanges(repo, base, tip, { checks: [...commands, ...(suite === null ? [] : [suite])], setupCommands: setup });
+    testChanges = await existingTestChanges(repo, base, tip, { checks: [...commands, ...(suite === null ? [] : [suite])], setupCommands: setup }, landings);
   } catch (error) {
     // Fail closed: a tree whose test changes cannot be read is not accepted, in any path including a single landing.
     const record = { tip, result: "failed" as const, commands: [], at: store.now(),

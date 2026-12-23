@@ -2,9 +2,9 @@ import { dependencyReady } from "./dependencyReady.js";
 import {hasSavedOrdinaryRetryAuthorization} from "./savedResultNoDispatch.js";
 import { groupRepoIdOf } from "./usageLedger.js";
 import { queueStartForSlot, readGroupOrchestration, recordStarted } from "./orchestration.js";
-import { allocateFundedAllowance, decideFundedAllowance, hasTokenPolicy, pendingResumedAttemptOf, persistFundedAllowance, type FundedAllowance } from "./fundedAllowance.js";
-import { finiteCommitment, tokenProofCovers } from "./tokenPolicy.js";
-import { add, releaseCommitment, syncWebBudget } from "./budget.js";
+import { allocateFundedAllowance, decideFundedAllowance, hasTokenPolicy, persistFundedAllowance, verifyAttemptPredecessor, readVerifiedLegacyNoStartHold, type ClaimAllowance, type FundedAllowance } from "./fundedAllowance.js";
+import { tokenProofCovers } from "./tokenPolicy.js";
+import { add, releaseCommitment, runGroupCommitment, setAllocationStates, subtract, syncWebBudget } from "./budget.js";
 import { validateRetryGrantSource } from "./retryGrant.js";
 import { createHash, randomUUID } from "node:crypto";
 import { applyWebCommand, preflightWebCommand, type WebCommandContext } from "./commandLedger.js";
@@ -13,6 +13,7 @@ import { readBudgetProposal, readGroup, saveGroup, allWork, readWork, saveWork }
 import { readCanonicalRecord, writeCanonicalRecord } from "./snapshot.js";
 import { ControlError } from "./errors.js";
 import { refuseUnnamedDebugChecks } from "./debugChecks.js";
+import { modelReviewAdmissionExpired, readSystemDebugMark } from "./systemDebugMark.js";
 import { zero } from "./commands.js";
 import { dispatchEnvelopeSchema, executionSnapshotSchema, type CapabilityViewV1, type CommandErrorBodyV1, type CommandSuccessV1, type DispatchEnvelopeV1, type ExecutionSnapshotV1, type NoProviderStartProofV1, type ProfileBindingV1, type ProviderStartMarkerV1, type ProofAcceptedRecordV1, type RawAuthorityCommandV1 } from "./webProtocol.js";
 import type { ExecutionProfileRouter, FrozenProfile, ObservedProfile } from "./profiles.js";
@@ -31,10 +32,11 @@ import { claimCapBlocking, gateClaim, clearSpendCapBlock, recordCapBlock, capSta
 import { noteRunWrite, recordActivity } from "./activity.js";
 import { groupExecutionPendingInStore } from "./executionPending.js";
 import type { OperatorNote } from "./schema.js";
+import type { Amount, Grant } from "./types.js";
 import { expectationModelApplies } from "./expectationModel.js";
-import { claimCeiling, syncCeilingReserve, WATCH_ONLY_CEILING_TOKENS, type LiveCeilingCause } from "./liveCeiling.js";
+import { claimCeiling, freshCeilingReserve, syncCeilingReserve, WATCH_ONLY_CEILING_TOKENS, type LiveCeilingCause } from "./liveCeiling.js";
 
-export type Phase = "estimate" | "work" | "handoff" | "single-call";
+export type Phase = "work" | "handoff" | "single-call";
 export type StartCommand = Extract<RawAuthorityCommandV1, { verb: "start" }>;
 /** `now` dates the spend caps' periods at a claim (accounts spec §6.3.1); the service's clock type, the wall clock unless given. */
 /**
@@ -48,8 +50,8 @@ export interface DispatchRun {
   runId: string; groupId: string; workItemId: string; taskId: string | null; generation: number;
   graphVersion: number; targetVersion: number; commandId: string; configHash: string; agent: AgentSelection;
   grant: { work: unknown; handoff: unknown }; ownerToken: string; state: string; phase: Phase;
-  claimOrdinal: number | null; providerAttemptOrdinal: number; remaining: { work: unknown; handoff: unknown };
-  cumulative: unknown; unknown: { work: boolean; handoff: boolean }; highWater: number; breaches: unknown[];
+  claimOrdinal: number | null; providerAttemptOrdinal: number; remaining: Grant;
+  cumulative: { work: Amount; handoff: Amount }; unknown: { work: boolean; handoff: boolean }; highWater: number; breaches: unknown[];
   executionProfile: unknown; handoffProfile: unknown;
   failureCode: string | null;
   /** Live transcript spec §10.5.2: the operator note a flow continuation carries into its start envelope (A2). */
@@ -192,14 +194,14 @@ export async function scheduleStart(deps: WebDispatchDeps, command: StartCommand
         if (group.graphVersion !== snapshot.graphVersion) throw new ControlError("plan-version-conflict");
         if (store.dispatchBlocked || (group as unknown as { ledger?: { usageUnknown?: boolean } }).ledger?.usageUnknown) throw new ControlError("recovery-blocked");
         if (store.db.prepare("SELECT group_id FROM stop_intents WHERE group_id=?").get(groupId)) throw new ControlError("stop-mode-conflict");
-        for (const row of store.db.prepare("SELECT state FROM estimates WHERE group_id=?").all(groupId)) {
-          if (["running", "start-unknown"].includes(String(row.state))) throw new ControlError("estimate-in-flight");
-        }
         resolveBindings(profileRouter, snapshot);
         if (degraded||observations.some(entry=>scopedProbeBlocks(store,groupId,entry,snapshot.budgetMode,(deps.now?.()??new Date()).getTime()))) throw new ControlError("control-capability-unsupported");
         // Review-exit spec 2026-11-05 §3.4 (D4): the running-group cap, last -- a group that cannot start is refused above,
         // never queued. Every actor, orca-auto included (a pass start that lost the slot is queued and not refused).
-        const ahead = queueStartForSlot(store, { groupId, revision: context.nextCommandRevision, actorId: command.actorId, commandId: command.commandId, now: (deps.now?.() ?? new Date()).getTime(), prerequisites: deps.waitingPrerequisites ?? (() => []) });
+        const now = (deps.now?.() ?? new Date()).getTime();
+        if (modelReviewAdmissionExpired(readSystemDebugMark(group), store.now()) && (readGroupOrchestration(store, groupId)?.startedRevision ?? null) === null)
+          throw new ControlError("group-state-invalid", "review-admission-expired");
+        const ahead = queueStartForSlot(store, { groupId, revision: context.nextCommandRevision, actorId: command.actorId, commandId: command.commandId, now, prerequisites: deps.waitingPrerequisites ?? (() => []) });
         if (ahead !== null) return success(context, { kind: "queued-for-slot", operation: "start", ahead }, 202);
         const queued = readGroupOrchestration(store, groupId)?.queued;
         if (queued !== undefined) activityFields = { queuedCommandId: queued.commandId, queuedBy: queued.actorId };
@@ -416,7 +418,7 @@ export function createStartingRun(
   snapshot: ExecutionSnapshotV1,
   startRevision: number,
   continuation?: RegisteredContinuation,
-  allowance?:FundedAllowance,
+  allowance?:ClaimAllowance,
   recovery?:{commandId:string;grant:import("./types.js").Grant;initialize(run:DispatchRun):void},
 ): DispatchRun {
   const work = readWork(store, groupId, target.workItemId);
@@ -427,7 +429,19 @@ export function createStartingRun(
     ? `${continuation.desiredIntentId}:attempt:${claimOrdinal}`
     : `task:${groupId}:${startRevision}:${work.taskId}:attempt:${claimOrdinal}`;
   const grant = structuredClone(recovery?.grant??allowance?.grant??work.grant);
-  const resumedOf = allowance !== undefined && !recovery ? pendingResumedAttemptOf(store, groupId, work.workItemId) : null;
+  const accounting = recovery === undefined ? allowance?.runAccounting : undefined;
+  const predecessor = accounting?.resumesAttemptOf;
+  const oldHoldRunId = allowance?.legacyNoStartHoldRunId;
+  const oldHold = oldHoldRunId !== undefined && predecessor !== undefined
+    ? readVerifiedLegacyNoStartHold(store, groupId, work.workItemId, oldHoldRunId, predecessor, work) : null;
+  if (oldHoldRunId !== undefined && oldHold === null) throw new ControlError("recovery-blocked", "resume-attempt-legacy-hold");
+  if (predecessor !== undefined) {
+    const source = work as { status: string; allowancePredecessorRunId?: string };
+    const expected = continuation?.predecessorRunId ?? source.allowancePredecessorRunId;
+    if (predecessor !== expected || (source.status === "continuing" && continuation === undefined))
+      throw new ControlError("recovery-blocked", "resume-attempt-registration");
+    verifyAttemptPredecessor(store, groupId, work.workItemId, predecessor);
+  }
   // Tester follow-up G spec §2.1 (plan Part B, O2): a task run of an expectation-model group has no token grant -- ccloop
   // neither parks it nor applies its 1.2 threshold -- and a live ceiling instead: the group slice the allowance computed,
   // the task's pause line or a person's hard cap, whichever binds. Its outstanding part is reserved below.
@@ -476,9 +490,7 @@ export function createStartingRun(
       : (work as { reopenNote?: OperatorNote }).reopenNote !== undefined ? { operatorNote: (work as { reopenNote?: OperatorNote }).reopenNote }
       : pendingNote !== undefined ? { operatorNote: pendingNote } : {}),
     continuationIntentId: continuation?.continuationIntentId ?? null,
-    // #478 goal 2: the stopped run whose attempt this claim resumes; its allowance inherited that attempt once
-    // (fundedAllowance.ts inheritedWorkUsage), and readFundedAllowance re-derives the same lineage from this mark.
-    ...(allowance !== undefined && !recovery && resumedOf !== null ? { resumesAttemptOf: resumedOf } : {}),
+    ...accounting,
     executionProfile: { workKind: "task", ...binding(snapshot.profiles.worker) }, handoffProfile: { workKind: "handoff", ...binding(snapshot.profiles.handoff) },
     ...(ceiling === null ? {} : { liveCeiling: { revision: 1, tokens: ceiling.tokens, cause: ceiling.cause, deliveredRevision: 0 } }),
     ...(watchOnly ? { liveCeiling: { revision: 1, tokens: WATCH_ONLY_CEILING_TOKENS, cause: "group" as const, deliveredRevision: 0, watchOnly: true as const } } : {}),
@@ -487,8 +499,13 @@ export function createStartingRun(
   store.db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES (?,?,?,1,1,?)").run(runId, groupId, work.workItemId, JSON.stringify(run));
   if(allowance){
     persistFundedAllowance(store,runId,groupId,work.workItemId,allowance);
-    const group=readGroup(store,groupId);const renewed=(work as {fundingReleased?:boolean}).fundingReleased===true;
-    group.reserved=add(group.reserved,renewed?add(finiteCommitment(grant.work),grant.handoff):{tokens:(grant.work.tokens??0)+grant.handoff.tokens,activeMs:0,attempts:0,sessions:0});
+    const group = readGroup(store, groupId);
+    const renewed = (work as { fundingReleased?: boolean }).fundingReleased === true || oldHold !== null;
+    const commitment = runGroupCommitment(run);
+    if (oldHold !== null) group.reserved = subtract(group.reserved, oldHold);
+    else if (predecessor !== undefined && !renewed) throw new ControlError("recovery-blocked", "resume-attempt-commitment");
+    if (renewed && continuation === undefined) setAllocationStates(store, groupId, work.workItemId, "confirmed");
+    group.reserved = add(group.reserved, renewed ? commitment : { tokens: commitment.tokens, activeMs: 0, attempts: 0, sessions: 0 });
     if(ceiling!==null)syncCeilingReserve(store,group);
     syncWebBudget(store,group,null);saveGroup(store,group);
   }
@@ -514,6 +531,13 @@ export function settleProviderAttempt(deps: WebDispatchDeps, input: { runId: str
   const { store } = deps;
   return store.transaction(() => {
     const run = readDispatchRun(store, input.runId);
+    const wakeIdFor = (ordinal: number) => run.continuationIntentId ? null : `scheduler-wake:${run.groupId}:no-start:${run.runId}:${ordinal}`;
+    if (run.phase !== input.phase) throw new ControlError("start-state-conflict", "no-start-phase");
+    if (run.state === "failed-before-provider" && run.failureCode === "request-bound-proof-invalid")
+      return { run, providerCalls: 0, wakeId: wakeIdFor(run.providerAttemptOrdinal) };
+    if (!["starting", "start-pending"].includes(run.state) || run.executionId !== null || run.highWater !== 0
+      || store.db.prepare("SELECT seq FROM usage_events WHERE run_id=?").get(run.runId))
+      throw new ControlError("start-state-conflict", "no-start-state");
     validateRetryGrantSource(store, run.groupId, readWork(store, run.groupId, run.workItemId));
     const ordinal = run.providerAttemptOrdinal + 1;
     run.providerAttemptOrdinal = ordinal;
@@ -528,8 +552,9 @@ export function settleProviderAttempt(deps: WebDispatchDeps, input: { runId: str
     // `currentRunId` names the most recent run for the work item, not an active one,
     // so the failed run keeps it until a re-armed claim replaces it.
     if(hasTokenPolicy(store,run.groupId)){
-      const remaining=run.remaining as {work:import("./tokenPolicy.js").BudgetAmount;handoff:import("./types.js").Amount};
-      releaseCommitment(store,run.groupId,add(finiteCommitment(remaining.work),remaining.handoff));Object.assign(work,{fundingReleased:true});
+      releaseCommitment(store, run.groupId, runGroupCommitment(run));
+      Object.assign(work, { fundingReleased: true });
+      freshCeilingReserve(store, run.groupId);
     }
     work.status = run.continuationIntentId ? "continuing" : "ready";
     saveWork(store, run.groupId, work as never);
@@ -538,7 +563,7 @@ export function settleProviderAttempt(deps: WebDispatchDeps, input: { runId: str
       // the same intent with a fresh claim ordinal.
       return { run, providerCalls: 0, wakeId: null };
     }
-    const wakeId = `scheduler-wake:${run.groupId}:no-start:${run.runId}:${ordinal}`;
+    const wakeId = wakeIdFor(ordinal)!;
     const startRevision = claimStartRevision(readWorkClaimEnvelope(store, run.groupId, run.runId).claimIdentity, run.groupId);
     store.db.prepare("INSERT INTO scheduler_wakes(id,group_id,kind,body,delivered) VALUES (?,?,'no-start',?,0) ON CONFLICT(id) DO NOTHING")
       .run(wakeId, run.groupId, canonicalBytes({ groupId: run.groupId, runId: run.runId, phase: input.phase, providerAttemptOrdinal: ordinal, startRevision }).toString("utf8"));
@@ -565,8 +590,8 @@ export function readWorkClaimEnvelope(store: ControlStore, groupId: string, runI
 /** N1 spec §5.1: the dispatch envelope the claim froze for this single-call run, whatever its purpose (DR4). */
 export function readSingleCallClaimEnvelope(store: ControlStore, groupId: string, runId: string): DispatchEnvelopeV1 {
   const run = readDispatchRun(store, runId);
-  if (run.phase !== "estimate" && run.phase !== "single-call") throw new ControlError("start-intent-missing");
-  const claimRow = singleCallClaimRowOf(run.phase, groupId, run.workItemId, runId);
+  if (run.phase !== "single-call") throw new ControlError("start-intent-missing");
+  const claimRow = singleCallClaimRowOf(groupId, run.workItemId, runId);
   const row = store.db.prepare("SELECT body FROM outbox WHERE id=? AND kind=?").get(claimRow.id, claimRow.kind);
   if (!row) throw new ControlError("start-intent-missing");
   const { runId: claimed, envelopeHash } = JSON.parse(String(row.body)) as { runId: string; envelopeHash: string };
@@ -585,8 +610,8 @@ export function isSingleCallRun(store: ControlStore, runId: string): boolean {
   const row = store.db.prepare("SELECT group_id,work_item_id,body FROM runs WHERE id=?").get(runId);
   if (!row) return false;
   const phase = (JSON.parse(String(row.body)) as { phase?: string }).phase;
-  if (phase !== "estimate" && phase !== "single-call") return false;
-  const claimRow = singleCallClaimRowOf(phase, String(row.group_id), String(row.work_item_id), runId);
+  if (phase !== "single-call") return false;
+  const claimRow = singleCallClaimRowOf(String(row.group_id), String(row.work_item_id), runId);
   const claim = store.db.prepare("SELECT body FROM outbox WHERE id=? AND kind=?").get(claimRow.id, claimRow.kind);
   return claim !== undefined && (JSON.parse(String(claim.body)) as { runId?: string }).runId === runId;
 }
@@ -614,7 +639,7 @@ export function reserveProviderAttemptInTransaction(store: ControlStore, runId: 
   if (run.startedAt === undefined) run.startedAt = store.now();
   saveDispatchRun(store, run);
   recordActivity(store, { groupId: run.groupId, taskId: run.taskId, runId, kind: "run-started", body: { providerAttemptOrdinal: run.providerAttemptOrdinal } });
-  return { kind: "reserved", providerAttemptOrdinal: run.providerAttemptOrdinal, envelope: phase === "estimate" || phase === "single-call" ? readSingleCallClaimEnvelope(store, run.groupId, runId) : readWorkClaimEnvelope(store, run.groupId, runId) };
+  return { kind: "reserved", providerAttemptOrdinal: run.providerAttemptOrdinal, envelope: phase === "single-call" ? readSingleCallClaimEnvelope(store, run.groupId, runId) : readWorkClaimEnvelope(store, run.groupId, runId) };
 }
 
 /**
@@ -668,7 +693,11 @@ export function recoverAttempt(deps: { store: ControlStore }, tuple: AttemptTupl
   const startMarker = kinds.has("provider-start");
   const noStart = kinds.has("no-start");
   if ((startMarker && noStart) || (!startMarker && !noStart && !kinds.has("proof-accepted"))) {
-    store.dispatchBlocked = true;
+    if (!store.dispatchObligations.some(reason => reason.runId === tuple.runId && reason.reason === "attempt-evidence-unresolved")) {
+      const groupId = store.db.prepare("SELECT group_id FROM runs WHERE id=?").get(tuple.runId)?.group_id;
+      store.dispatchObligations = [...store.dispatchObligations, { groupId: typeof groupId === "string" ? groupId : null,
+        runId: tuple.runId, reason: "attempt-evidence-unresolved" }];
+    }
     return { result: "unknown" };
   }
   if (startMarker) return { result: "started" };
@@ -680,8 +709,8 @@ export function recoverAttempt(deps: { store: ControlStore }, tuple: AttemptTupl
  * `routeBeforeClaim` (quota failover spec §3 Route, session 3cfc2e73): asked before every start delivery, so the task it
  * would claim can leave a resting installation first (webService.ts); it never throws.
  */
-export interface EstimateClaimAuthority { claimEstimate(groupId: string, estimateId: string): Promise<unknown>; routeBeforeClaim?(groupId: string): Promise<void> }
-export interface WebWakeDeps extends WebDispatchDeps { service: EstimateClaimAuthority }
+export interface StartRouteAuthority { routeBeforeClaim?(groupId: string): Promise<void> }
+export interface WebWakeDeps extends WebDispatchDeps { service: StartRouteAuthority }
 
 /** Bind each durable wake kind to the control authority that can settle it. */
 export function createWebWakeHandlers(deps: WebWakeDeps): WakeHandlers {
@@ -695,12 +724,6 @@ export function createWebWakeHandlers(deps: WebWakeDeps): WakeHandlers {
     start,
     "no-start": start,
     resume: start,
-    "budget-estimate": async (wake) => {
-      const estimateId = wake.body.estimateId;
-      if (typeof estimateId !== "string") throw new ControlError("recovery-blocked");
-      await deps.service.claimEstimate(wake.groupId, estimateId);
-      return store.db.prepare("SELECT state FROM estimates WHERE group_id=? AND id=?").get(wake.groupId, estimateId)?.state !== "queued";
-    },
     // N1 DR14: a requirement's call is claimed here; a held (stopped) group keeps its wake pending.
     "requirement-call": async (wake) => claimRequirementCall({ store, admissionGate: deps.admissionGate }, wake.groupId),
   };
@@ -720,15 +743,6 @@ export function isWebWorkRun(store: ControlStore, runId: string): boolean {
   const row = store.db.prepare("SELECT group_id FROM runs WHERE id=?").get(runId);
   if (!row) return false;
   return store.db.prepare("SELECT id FROM outbox WHERE id=? AND kind='work-claim'").get(`work:${String(row.group_id)}:${runId}`) !== undefined;
-}
-
-/**
- * Single-call estimate spec §6.1: a run claimEstimate made for an estimate -- phase `estimate`, and the
- * `estimate:<group>:<estimate>` claim row names this very run (a re-claim after a failure names another).
- */
-export function isEstimateRun(store: ControlStore, runId: string): boolean {
-  // DR2: kept by name; the single-call check restricted to phase `estimate` (N1 spec §5.1).
-  return isSingleCallRun(store, runId) && readDispatchRun(store, runId).phase === "estimate";
 }
 
 function needsTokenPolicy(allowance:FundedAllowance,work:object):boolean {

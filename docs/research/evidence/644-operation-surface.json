@@ -1,15 +1,15 @@
 {
   "schema": "orca-operation-surface-snapshot-v1",
-  "capturedFrom": "REGISTRY + VERB_ACCESS + controlCommandRoutes (the hand lists this slice retires)",
+  "capturedFrom": "REGISTRY + VERB_ACCESS + controlCommandRoutes (the hand lists this slice retires) | AMENDED 2026-12-21 (#718, spec 2026-12-21-retire-estimate-history-forecast-design.md D1): the retired estimate step's `estimate` verb removed (route, access entry and `group estimate` CLI row) with the `group apply-estimate` local row, by the slice that retired it",
   "counts": {
-    "registryRows": 207,
-    "registryVerbRows": 126,
-    "distinctCliVerbs": 97,
+    "registryRows": 205,
+    "registryVerbRows": 125,
+    "distinctCliVerbs": 96,
     "registryReadRows": 36,
-    "registryLocalRows": 45,
-    "routeVerbs": 97,
-    "routePaths": 100,
-    "verbsInAccessTable": 100
+    "registryLocalRows": 44,
+    "routeVerbs": 96,
+    "routePaths": 99,
+    "verbsInAccessTable": 99
   },
   "routes": [
     {
@@ -19,10 +19,6 @@
     {
       "verb": "proposal-edit",
       "path": "/api/control/groups/:groupId/proposal/edit"
-    },
-    {
-      "verb": "estimate",
-      "path": "/api/control/groups/:groupId/estimates"
     },
     {
       "verb": "confirm",
@@ -416,7 +412,6 @@
   "access": {
     "import-plan": "any",
     "proposal-edit": "any",
-    "estimate": "any",
     "confirm": "any",
     "start": "any",
     "pause-dispatch": "any",
@@ -641,14 +636,6 @@
         "domain": "group",
         "action": "import",
         "verb": "import-plan",
-        "access": "open",
-        "raw": false,
-        "hidden": false
-      },
-      {
-        "domain": "group",
-        "action": "estimate",
-        "verb": "estimate",
         "access": "open",
         "raw": false,
         "hidden": false
@@ -1752,10 +1739,6 @@
       {
         "domain": "group",
         "action": "orphans"
-      },
-      {
-        "domain": "group",
-        "action": "apply-estimate"
       },
       {
         "domain": "proposal",

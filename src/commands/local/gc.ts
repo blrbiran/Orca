@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { realpathSync } from "node:fs";
 import { EntryRejection } from "../../entry/envelope.js";
 import { resolveStateDirOrRefuse } from "../../entry/stateDir.js";
 import { gcControl, GcRefusal, type GcResult } from "../../control/gc.js";
@@ -9,7 +10,8 @@ import { DISPATCHED_RUN_ENV } from "../../control/commandClient.js";
 import { printResponse } from "../output.js";
 import { projectsFilePath, readProjectsFile } from "../../control/projectsFile.js";
 import type { CommandIo, ParsedArgs } from "../types.js";
-import type { OrphanGcResult } from "../../control/orphanGc.js";
+import type { OrphanGcOptions, OrphanGcResult } from "../../control/orphanGc.js";
+import { shellQuote } from "../../shared/sessionCleanupCommand.js";
 import { groupCommands } from "../groupCommands.js";
 import { isoTime } from "../domains/format.js";
 
@@ -173,10 +175,10 @@ async function applyArtifactsInPanel(args: ParsedArgs, io: CommandIo): Promise<A
 }
 
 /** #670 orphan GC: the text form (dry run or applied). Ids and paths as stored; `--json` carries every field. */
-export function formatOrphanGc(result: OrphanGcResult): string {
+export function formatOrphanGc(result: OrphanGcResult, preview?: { stateDir: string; options: OrphanGcOptions }): string {
   const lines: string[] = [];
   const verb = result.dryRun ? "would delete" : "deleted";
-  lines.push(result.dryRun ? "orca gc --orphans: dry run (nothing removed; pass --apply to delete)" : "orca gc --orphans: applied");
+  lines.push(result.dryRun ? "orca gc --orphans: dry run (nothing removed)" : "orca gc --orphans: applied");
   lines.push(`  registry: ${result.registry.mode} ${result.registry.path} (${result.registry.keys} registered keys)`);
   for (const group of result.groups.slice(0, 50)) lines.push(`  ${verb} group ${group.groupId} (${group.repoId}, archived ${isoTime(group.archivedAt)}, ${group.runs.length} run${group.runs.length === 1 ? "" : "s"})`);
   if (result.groups.length > 50) lines.push(`  ... and ${result.groups.length - 50} more (--json lists every id)`);
@@ -186,16 +188,29 @@ export function formatOrphanGc(result: OrphanGcResult): string {
   const retained = Object.entries(result.retained).map(([table, n]) => `${table} ${n}`).join(", ");
   if (retained !== "") lines.push(`  kept as history (they keep naming the group): ${retained}`);
   lines.push(`  files: ${result.files.items.length} run trees/workspaces (${formatBytes(result.files.bytes)}); artifacts: ${result.artifacts.items.length} (${formatBytes(result.artifacts.bytes)})`);
+  if (result.files.registrations !== undefined) lines.push(`  ${result.dryRun ? "would unregister" : "unregistered"} ${plural(result.files.registrations.length, "Git worktree", "Git worktrees")}`);
   if (result.notRepaired.length > 0) lines.push(`  foreign-key violations, not repaired: ${result.notRepaired.length} (orca doctor --storage names them)`);
   if (result.exportPath !== null) lines.push(`  export of the deleted rows: ${result.exportPath}`);
   if (result.lastPass !== null && result.dryRun) lines.push(`  last apply: ${isoTime(result.lastPass.at)}, ${result.lastPass.groups.length} groups`);
   if (result.auto !== undefined) {
     const auto = result.auto;
     const last = auto.lastPass === null ? "never" : `${isoTime(auto.lastPass.completedAt)}, ${auto.lastPass.deleted} deleted${auto.lastPass.note === null ? "" : ` (${auto.lastPass.note})`}`;
-    lines.push(`  automatic reclaim: ${auto.ttlDays === "off" ? "off (orca orchestration set --orphan-reclaim <days>)" : `on, ${auto.ttlDays} days`}; last pass: ${last}${auto.open ? "; a pass is open" : ""}${auto.failure === null ? "" : `; last failure: ${auto.failure.code}`}`);
+    lines.push(`  automatic reclaim: ${auto.ttlDays === "off" ? "off (orca orchestration set --orphan-reclaim <days>)" : `on, ${auto.ttlDays} days`}${auto.earliest == null ? "" : `; earliest: group ${auto.earliest.groupId} from ${isoTime(auto.earliest.at).slice(0, 10)}`}; last pass: ${last}${auto.open ? "; a pass is open" : ""}${auto.failure === null ? "" : `; last failure: ${auto.failure.code}`}`);
+  }
+  // Tester #670: a dry run that plans nothing says what would, as the artifacts section does (artifactNext).
+  if (result.dryRun && result.groups.length === 0 && result.skippedByReason.some((entry) => entry.reason === "too-recent")) {
+    lines.push("  next: the too-recent groups are newer than --older-than; a smaller --older-than plans them (--older-than 0 sets no age floor)");
   }
   if (result.holdMissing.length > 0) lines.push(`  holds naming no group: ${result.holdMissing.join(", ")}`);
-  if (result.dryRun && result.groups.length > 0) lines.push("  next: orca gc --orphans --apply (the panel deletes only the groups listed here, at the same revision)");
+  if (result.dryRun && result.groups.length > 0 && result.ifPlan !== undefined && preview !== undefined) {
+    const { stateDir, options } = preview;
+    const command = ["orca gc --orphans", "--control-state-dir", shellQuote(stateDir), "--older-than", String(options.olderThanDays),
+      ...(options.groupId === undefined ? [] : ["--group", shellQuote(options.groupId)]),
+      ...(options.includeUncleaned ? ["--include-uncleaned"] : [])];
+    lines.push(result.groups.length > 50
+      ? `  next: ${command.join(" ")} --json (inspect the complete group list before applying its ifPlan)`
+      : `  next: ${[...command, "--apply", "--if-plan", result.ifPlan].join(" ")}`);
+  }
   return `${lines.join("\n")}\n`;
 }
 
@@ -208,41 +223,41 @@ async function runOrphanGc(args: ParsedArgs, io: CommandIo, stateDir: string): P
     ...(args.flags["include-uncleaned"] === true ? { includeUncleaned: true } : {}),
     ...(typeof args.flags.group === "string" ? { groupId: args.flags.group } : {}),
   };
+  const ifPlan = args.flags["if-plan"];
+  const { ORPHAN_PLAN_TOKEN, dryRunOrphansAt } = await import("../../control/orphanGc.js");
+  let result: OrphanGcResult;
   if (args.flags.apply === true) {
     if ((io.client ?? "cli").startsWith("mcp")) throw new EntryRejection("gc-orphans-not-over-mcp", "orca gc --orphans --apply deletes groups and is not available over MCP; a person runs it in a terminal (the dry run is available)");
     if ((io.env[DISPATCHED_RUN_ENV] ?? "") !== "") throw new EntryRejection("control-dispatched-run-refused", "orca gc --orphans --apply is not done by a run Orca dispatched; a person runs it in a terminal they attend");
-  }
-  const { dryRunOrphansAt } = await import("../../control/orphanGc.js");
-  let dry: OrphanGcResult;
-  try { dry = await dryRunOrphansAt(stateDir, options, repoResolver(io)); }
-  catch (error) { if (error instanceof GcRefusal) throw new EntryRejection(error.code, error.message); throw error; }
-  let result: OrphanGcResult = dry;
-  if (args.flags.apply === true && dry.groups.length > 0) {
+    if (typeof ifPlan !== "string" || !ORPHAN_PLAN_TOKEN.test(ifPlan)) throw new EntryRejection("orphan-plan-required", "run `orca gc --orphans` with the same selection options, then use the preview's apply command");
     const { openSession } = await import("../panelCommand.js");
     const { requestOverSocket } = await import("../../entry/socketClient.js");
-    const session = openSession(args, io);
+    const session = openSession({ ...args, global: { ...args.global, controlStateDir: stateDir } }, io);
     let answer: { status: number; body: unknown };
     try {
       answer = await requestOverSocket({ socketPath: session.socketPath, method: "POST", path: "gc/orphans", client: session.client, headers: session.headers,
-        body: { ...options, expect: dry.groups.map((group) => ({ groupId: group.groupId, revision: group.revision })) }, timeoutMs: 3_600_000 });
+        body: { ...options, ifPlan }, timeoutMs: 3_600_000 });
     } catch (error) {
-      if (error instanceof EntryRejection && error.code === "panel-not-running") throw new EntryRejection("panel-not-running", `orca gc --orphans --apply asks the panel to delete, and no panel is listening at ${session.socketPath}; nothing was removed. Start the panel (orca panel start), or drop --apply for the dry run`, true);
+      if (error instanceof EntryRejection && error.code === "panel-not-running") throw new EntryRejection("panel-not-running", `no panel is listening at ${session.socketPath}; nothing was removed. Start the panel (orca panel start), or drop --apply and --if-plan for the dry run`, true);
       throw error;
     }
     if (answer.status < 200 || answer.status >= 300) return printResponse({ schema: "orca-cli-response-v1", status: answer.status, body: answer.body }, { json: args.global.json, quiet: args.global.quiet, format: () => "" }, io);
     const { schema: _schema, ...applied } = answer.body as OrphanGcResult & { schema?: string };
     result = applied;
-  } else if (args.flags.apply === true) {
-    result = { ...dry, dryRun: false };
+  } else {
+    if (ifPlan !== undefined) throw new EntryRejection("control-cli-argument-invalid", "--if-plan needs --orphans --apply");
+    try { result = await dryRunOrphansAt(stateDir, options, repoResolver(io)); }
+    catch (error) { if (error instanceof GcRefusal) throw new EntryRejection(error.code, error.message); throw error; }
   }
   if (args.global.json) io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-gc-orphans-v1", ...result } })}\n`);
-  else io.stdout(formatOrphanGc(result));
+  else io.stdout(formatOrphanGc(result, result.dryRun ? { stateDir: realpathSync(stateDir), options } : undefined));
   return 0;
 }
 
 export async function runGc(args: ParsedArgs, io: CommandIo): Promise<number> {
   const stateDir = resolveStateDirOrRefuse({ stateDirFlag: args.global.controlStateDir, env: io.env });
   if (args.flags.orphans === true) return runOrphanGc(args, io, stateDir);
+  if (args.flags["if-plan"] !== undefined) throw new EntryRejection("control-cli-argument-invalid", "--if-plan needs --orphans --apply");
   const includeArtifacts = args.flags["include-artifacts"] === true;
   let artifacts: ArtifactReclaimResult | undefined;
   if (includeArtifacts && args.flags.apply === true) {

@@ -1,8 +1,8 @@
 {
   "schema": "orca-web-paths-snapshot-v2",
-  "capturedFrom": "web/src/controlApi.ts controlCommandPath, before S1 batch 2e (v2: taskId and payload.correctionId supplied; v1 left them undefined and could not tell two task templates apart; `encoded` pins segment())",
+  "capturedFrom": "web/src/controlApi.ts controlCommandPath, before S1 batch 2e (v2: taskId and payload.correctionId supplied; v1 left them undefined and could not tell two task templates apart; `encoded` pins segment()) | AMENDED 2026-12-21 (#718, spec 2026-12-21-retire-estimate-history-forecast-design.md D1): the retired estimate step's `estimate` verb removed (plain and encoded paths), by the slice that retired it",
   "counts": {
-    "verbs": 64
+    "verbs": 63
   },
   "group": "g-probe",
   "task": "t-probe",
@@ -75,10 +75,6 @@
     {
       "verb": "correction-record",
       "path": "/api/control/corrections"
-    },
-    {
-      "verb": "estimate",
-      "path": "/api/control/groups/g-probe/estimates"
     },
     {
       "verb": "handoff-stop",
@@ -333,10 +329,6 @@
     {
       "verb": "correction-record",
       "path": "/api/control/corrections"
-    },
-    {
-      "verb": "estimate",
-      "path": "/api/control/groups/g%2Fprobe%20x/estimates"
     },
     {
       "verb": "handoff-stop",

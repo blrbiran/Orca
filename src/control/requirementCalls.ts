@@ -130,7 +130,7 @@ function claimOrWait(store: ControlStore, groupId: string, at: number): "claimed
     graphVersion: 1, targetVersion: attempt, commandId: target.workItemId, slot, agentCapabilities: slot.capabilities, workGrant: REQUIREMENT_CALL_GRANT, profile,
     claimIdentity: `single-call:${groupId}:${target.workItemId}:${attempt}`, derivedContractHash: contractHash,
   });
-  const claimRow = singleCallClaimRowOf("single-call", groupId, target.workItemId, runId);
+  const claimRow = singleCallClaimRowOf(groupId, target.workItemId, runId);
   store.db.prepare("INSERT INTO outbox(id,kind,body,delivered) VALUES (?,?,?,1)").run(claimRow.id, claimRow.kind, canonicalBytes({ groupId, workItemId: target.workItemId, runId, envelopeHash }).toString("utf8"));
   group.reserved = reserved;
   syncLedger(group);

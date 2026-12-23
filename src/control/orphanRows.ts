@@ -41,7 +41,6 @@ export const ORPHAN_DELETE_TABLES: readonly DeleteTable[] = [
   { table: "flagged_decisions", owners: [own("group", "group_id"), own("run", "run_id")], sql: "DELETE FROM flagged_decisions WHERE group_id IN (SELECT value FROM json_each(:groups)) OR run_id IN (SELECT value FROM json_each(:runs))" },
   { table: "activity", owners: [own("group", "group_id"), own("run", "run_id")], sql: "DELETE FROM activity WHERE group_id IN (SELECT value FROM json_each(:groups)) OR run_id IN (SELECT value FROM json_each(:runs))" },
   { table: "budget_proposals", owners: [own("group", "group_id")], sql: "DELETE FROM budget_proposals WHERE group_id IN (SELECT value FROM json_each(:groups))" },
-  { table: "estimates", owners: [own("group", "group_id")], sql: "DELETE FROM estimates WHERE group_id IN (SELECT value FROM json_each(:groups))" },
   { table: "execution_snapshots", owners: [own("group", "group_id")], sql: "DELETE FROM execution_snapshots WHERE group_id IN (SELECT value FROM json_each(:groups))" },
   { table: "group_edges", owners: [own("group", "from_group"), own("group", "to_group")], sql: "DELETE FROM group_edges WHERE from_group IN (SELECT value FROM json_each(:groups)) OR to_group IN (SELECT value FROM json_each(:groups))" },
   { table: "group_orchestration", owners: [own("group", "group_id")], sql: "DELETE FROM group_orchestration WHERE group_id IN (SELECT value FROM json_each(:groups))" },

@@ -1,24 +1,23 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { groupSelectionPartials, resolveGroupSelections } from "../../src/control/agentFreeze.js";
 import { canonicalBytes, sha256Canonical } from "../../src/control/canonicalJson.js";
 import { ControlError } from "../../src/control/errors.js";
 import type { ExecutionPort } from "../../src/control/executionPort.js";
-import { estimatorSlotFor, importControlPlan } from "../../src/control/planImport.js";
+import { estimatorSlotFor } from "../../src/control/planImport.js";
 import { createExecutionProfileRouter, resolveProfile } from "../../src/control/profiles.js";
-import { readArchivedPlan, readEstimateRecord } from "../../src/control/queries.js";
+import { readArchivedPlan } from "../../src/control/queries.js";
 import { controlPlanSchema } from "../../src/control/webProtocol.js";
 import { WebControlService } from "../../src/control/webService.js";
 import { loadPlan } from "../../src/scheduler/planFile.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
-import { FIXTURE_AGENT_ID, fixtureResolutionFor, seedPreferences } from "./fixtures/agents.js";
+import { FIXTURE_AGENT_ID, seedPreferences } from "./fixtures/agents.js";
 import { FIXTURE_AGENT, profileSnapshot, webFixture } from "./fixtures/web.js";
 
-// Agent selection spec §6.2 (plan layers), §6.4 (the estimator slot is frozen at import, and a failure degrades
-// the estimate rather than refusing the import), §12 C5 (the estimate run's configHash is the frozen estimator
-// selection's, never the profile hash), W6-20 (a panel write replaces a whole layer). Controller ruling R7
-// (W5-M16, a registered deviation from spec §6.3): plan files carry no estimatorAgent, and the import-time
-// estimator slot is resolved from the importing operator's two layers only; a group estimator layer comes from
-// the panel and takes effect on re-estimate.
+// Agent selection spec §6.2 (plan layers), §6.4 (the operator's estimator slot: the agent a requirement or flow call
+// runs with, resolved from the operator's layers, else the plan's primary), W6-20 (a panel write replaces a whole layer).
+// Controller ruling R7 (W5-M16, a registered deviation from spec §6.3): plan files carry no estimatorAgent. Spec
+// 2026-12-21-retire-estimate-history-forecast-design.md D2 (review S1): no import resolves or freezes a group estimator
+// slot any more (only the retired estimate read it); the fixture resolves the operator's slot as a call's caller does.
 
 type Fixture = Awaited<ReturnType<typeof webFixture>>;
 const group = (h: Fixture, id = "g") => JSON.parse(String(h.store.db.prepare("SELECT body FROM groups WHERE id=?").get(id)!.body));
@@ -64,42 +63,13 @@ describe("the plan file carries agent layers (spec §6.2, R7)", () => {
   });
 });
 
-describe("import freezes the estimator slot from the primary and role layers", () => {
-  it("records the local compatibility reason on a blocked re-estimate", async () => {
-    const h = await webFixture(); try {
-      const router = { ...h.deps.profileRouter, probe: async (...args: Parameters<typeof h.deps.profileRouter.probe>) => {
-        const observation = await h.deps.profileRouter.probe(...args);
-        return { ...observation, resolution: observation.resolution === null ? null : { ...observation.resolution, singleCallExecution: null as null } };
-      } };
-      const service = new WebControlService({ ...h.deps, profileRouter: router });
-      const created = await service.createEstimate(h.command("estimate", { proposalVersion: 1, estimatorProfileId: "all", estimatorProfileHash: h.frozen.profileHash, estimateMode: "soft" }));
-      expect(created).toMatchObject({ result: { kind: "estimate-created", estimateState: "blocked-capability" } });
-      if (!("result" in created) || created.result.kind !== "estimate-created") throw new Error("estimate refused");
-      expect(readEstimateRecord(h.store, "g", created.result.estimateId).compatibilityReasonCodes).toEqual(["single-call-unavailable"]);
-    } finally { await h.dispose(); }
-  });
-  it("refuses re-estimate when the operator role source changes during its probe even if the partial is identical", async () => {
-    const h = await webFixture(); try {
-      let release!: () => void;
-      const gate = new Promise<void>((resolve) => { release = resolve; });
-      const probe = vi.fn(async (...args: Parameters<typeof h.deps.profileRouter.probe>) => { await gate; return h.deps.profileRouter.probe(...args); });
-      const service = new WebControlService({ ...h.deps, profileRouter: { ...h.deps.profileRouter, probe } });
-      const pending = service.createEstimate(h.command("estimate", { proposalVersion: 1, estimatorProfileId: "all", estimatorProfileHash: h.frozen.profileHash, estimateMode: "soft" }));
-      expect(probe.mock.calls[0]?.[1]).toEqual({ agent: FIXTURE_AGENT_ID });
-      seedPreferences(h.store, "human", { defaultAgent: FIXTURE_AGENT_ID, perAgent: {}, estimator: { agent: FIXTURE_AGENT_ID } }, 1);
-      release();
-      expect(await pending).toMatchObject({ error: { code: "agent-selection-changed" } });
-      expect(h.store.db.prepare("SELECT COUNT(*) AS n FROM estimates WHERE group_id='g'").get()?.n).toBe(1);
-    } finally { await h.dispose(); }
-  });
+describe("the operator's estimator slot resolves from the primary and role layers", () => {
   it("confirms and starts a draft imported without an estimator profile", async () => {
     const h = await webFixture(); try {
       const service = new WebControlService({ ...h.deps, defaults: () => null });
       const imported = await service.importPlan(importG2(h));
-      // Ruling (session 3cfc2e73 R3): 「这次批准改写所有必要的判据。」 A planId import has no token limit, so it queues no
-      // estimate at all (spec 2026-11-05 §3.3) -- with or without an estimator profile; the confirm below needs none.
-      expect(imported).toMatchObject({ result: { kind: "imported", estimateId: null, estimateState: "none" } });
-      expect(readControlGroup(h.store, "epoch", "g2").estimates).toEqual([]);
+      // Spec 2026-12-21 D1: no import queues an estimate, with or without an estimator profile; the confirm below needs none.
+      expect(imported).toMatchObject({ result: { kind: "imported", groupId: "g2" } });
       const preview = await resolveGroupSelections({ store: h.store, port: h.deps.port }, "g2", "human");
       expect(preview.selectionsHash).not.toBeNull();
       const hash = h.frozen.profileHash;
@@ -123,8 +93,9 @@ describe("import freezes the estimator slot from the primary and role layers", (
       const partial = { agent: FIXTURE_AGENT_ID, model: "per-agent-model", contextWindow: 1_000_000 };
       expect(h.asked).toEqual([partial]);
       const expected = { ...answered(partial), partial, provenance: { agent: "operator", model: "operator-agent", contextWindow: "operator-estimator" } };
-      expect(group(h).estimatorSlot).toEqual(expected);
-      expect(readEstimateRecord(h.store, "g", h.estimateId)).toMatchObject({ state: "queued", estimatorSlot: expected });
+      expect(h.deps.estimatorSlot).toEqual({ kind: "frozen", partial, slot: expected });
+      // Spec 2026-12-21 D2 (review S1): the import froze no group estimator slot.
+      expect(group(h)).not.toHaveProperty("estimatorSlot");
       // Rewritten for ruling review R7 (human ruling 2026-09-27; was W6-20 "the plan's layers become the group's and the
       // task's override layers, verbatim"): those layers are now the panel's own and start empty; the plan's layers stay
       // in the archived plan and reach resolution from there, verbatim.
@@ -140,23 +111,17 @@ describe("import freezes the estimator slot from the primary and role layers", (
 
   it("uses the plan primary when no operator role or default names an agent", async () => {
     const h = await webFixture(profileSnapshot(), [{ taskId: "a" }], { preferences: null, planAgents: { agent: { agent: FIXTURE_AGENT_ID } } }); try {
-      expect(h.imported.result).toMatchObject({ kind: "imported", estimateState: "queued", estimateReasonCode: null });
+      expect(h.imported.result).toMatchObject({ kind: "imported" });
       expect(h.asked).toEqual([{ agent: FIXTURE_AGENT_ID }]);
-      expect(group(h).estimatorSlot).toMatchObject({ selection: FIXTURE_AGENT, provenance: { agent: "group-primary", model: "descriptor" } });
-      expect(readEstimateRecord(h.store, "g", h.estimateId)).toMatchObject({ state: "queued", estimatorSlot: { selection: FIXTURE_AGENT } });
+      expect(h.deps.estimatorSlot).toMatchObject({ kind: "frozen", slot: { selection: FIXTURE_AGENT, provenance: { agent: "group-primary", model: "descriptor" } } });
     } finally { await h.dispose(); }
   });
 
-  it("degrades the estimate with ccloop's own refusal code", async () => {
+  it("names ccloop's own refusal code", async () => {
     const h = await webFixture(); try {
       const refusing = createExecutionProfileRouter([resolveProfile(profileSnapshot(), portWith(async () => { throw new ControlError("agent-installation-missing"); }))]);
       const prepared = await estimatorSlotFor({ store: h.store, profileRouter: refusing }, "human", {}, refusing.list()[0]!);
       expect(prepared.outcome).toEqual({ kind: "rejected", partial: { agent: FIXTURE_AGENT_ID }, code: "agent-installation-missing" });
-      // Ruling (session 3cfc2e73 R3): 「这次批准改写所有必要的判据。」 A planId import queues no estimate (spec 2026-11-05
-      // §3.3); this criterion pins the import-time estimate a limited group gets, asked in-process with `estimate: "preflight"`.
-      const second = importControlPlan({ ...h.deps, estimatorSlot: prepared.outcome, estimatorObservation: () => prepared.observation }, importG2(h), { estimate: "preflight" });
-      expect(second).toMatchObject({ result: { estimateState: "blocked-capability", estimateReasonCode: "agent-selection-rejected:estimator:agent-installation-missing" } });
-      expect(group(h, "g2").estimatorSlot).toBeNull();
     } finally { await h.dispose(); }
   });
 
@@ -171,83 +136,6 @@ describe("import freezes the estimator slot from the primary and role layers", (
     } finally { await h.dispose(); }
   });
 
-  it("refuses an import whose operator layers changed after the estimator slot was resolved", async () => {
-    const h = await webFixture(); try {
-      seedPreferences(h.store, "human", { defaultAgent: "other", perAgent: {} }, 1);
-      // Single-call estimate spec §4.4: the injected observation carries ccloop's resolution, which answers singleCallExecution "v1", so this estimate queues exactly as before the single-call gate.
-      // Ruling (session 3cfc2e73 R3): as above -- the frozen estimator slot is checked on the import that queues an estimate.
-      const stale = importControlPlan({ ...h.deps, estimatorObservation: () => ({ profile: h.frozen, observed: h.frozen.snapshot.profile.capabilities, probeFailureCode: null, resolution: fixtureResolutionFor(h.frozen.snapshot.profile.capabilities) }) }, importG2(h), { estimate: "preflight" });
-      expect(stale).toMatchObject({ error: { code: "plan-version-conflict" } });
-      expect(h.store.db.prepare("SELECT id FROM groups WHERE id='g2'").get()).toBeUndefined();
-    } finally { await h.dispose(); }
-  });
-
-  it("gives the estimate run the frozen estimator configHash and selection, never the profile hash (spec §12 C5)", async () => {
-    const h = await webFixture(); try {
-      const slot = group(h).estimatorSlot;
-      const run = await new WebControlService(h.deps).claimEstimate("g", h.estimateId);
-      expect(run).toMatchObject({ configHash: slot.configHash, agent: slot.selection, agentProvenance: slot.provenance, killGraceMs: slot.killGraceMs, timeoutMs: slot.timeoutMs });
-      expect(run!.configHash).not.toBe(h.frozen.profileHash);
-      // Spec §6.4 last paragraph: the claim's capability probe is of the frozen selection itself.
-      expect(h.asked.at(-1)).toEqual(slot.selection);
-    } finally { await h.dispose(); }
-  });
-
-  it("never claims an estimate that froze no estimator selection (spec §12 C5)", async () => {
-    const h = await webFixture(); try {
-      const row = h.store.db.prepare("SELECT body FROM estimates WHERE group_id='g' AND id=?").get(h.estimateId)!;
-      h.store.db.prepare("UPDATE estimates SET body=? WHERE group_id='g' AND id=?")
-        .run(canonicalBytes({ ...JSON.parse(String(row.body)), estimatorSlot: null }).toString("utf8"), h.estimateId);
-      await expect(new WebControlService(h.deps).claimEstimate("g", h.estimateId)).rejects.toThrow("recovery-blocked:estimator-slot-missing");
-      expect(h.store.db.prepare("SELECT id FROM runs WHERE group_id='g'").get()).toBeUndefined();
-    } finally { await h.dispose(); }
-  });
-
-  it("reads a selection-refused estimate only when it froze neither a slot nor a request", async () => {
-    const h = await webFixture(); try {
-      const queued = JSON.parse(String(h.store.db.prepare("SELECT body FROM estimates WHERE group_id='g' AND id=?").get(h.estimateId)!.body));
-      const store = (body: object) => h.store.db.prepare("UPDATE estimates SET state='blocked-capability',body=? WHERE group_id='g' AND id=?")
-        .run(canonicalBytes({ ...queued, state: "blocked-capability", reasonCode: "agent-selection-rejected:estimator:agent-installation-missing", ...body }).toString("utf8"), h.estimateId);
-      store({ request: null, requestHash: null, estimatorSlot: null });
-      expect(readEstimateRecord(h.store, "g", h.estimateId)).toMatchObject({ state: "blocked-capability", estimatorSlot: null });
-      store({ request: null, requestHash: null });
-      expect(() => readEstimateRecord(h.store, "g", h.estimateId)).toThrow("recovery-blocked");
-      store({ estimatorSlot: null });
-      expect(() => readEstimateRecord(h.store, "g", h.estimateId)).toThrow("recovery-blocked");
-    } finally { await h.dispose(); }
-  });
-
-  it("shows an estimate run only while it carries its estimate's frozen selection (spec §12 C5)", async () => {
-    const h = await webFixture(); try {
-      const run = await new WebControlService(h.deps).claimEstimate("g", h.estimateId);
-      expect(readControlGroup(h.store, "epoch", "g").runs.map((view) => view.runId)).toEqual([run!.runId]);
-      const tamper = (patch: object) => h.store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify({ ...run, ...patch }), run!.runId);
-      // Read-degrade spec 2026-12-19 (human-approved rule, criterion changed): the run is refused on its own -- left out of runs and named in unreadableRuns with the same reason -- not the group view.
-      const named = () => readControlGroup(h.store, "epoch", "g").unreadableRuns;
-      tamper({ agent: { ...FIXTURE_AGENT, model: "another-model" } });
-      expect(named()).toEqual([expect.objectContaining({ runId: run!.runId, reason: `run-estimate-agent:${run!.runId}` })]);
-      tamper({ configHash: h.frozen.profileHash });
-      expect(named()).toEqual([expect.objectContaining({ runId: run!.runId, reason: `run-estimate-agent:${run!.runId}` })]);
-    } finally { await h.dispose(); }
-  });
-
-  it("re-estimates with the group's estimator layer as it is now, set from the panel (spec §6.4, R7)", async () => {
-    const h = await webFixture(profileSnapshot(), [{ taskId: "a" }], { preferences: null }); try {
-      const service = new WebControlService(h.deps);
-      seedPreferences(h.store, "human", { defaultAgent: FIXTURE_AGENT_ID, perAgent: {} });
-      const set = await service.proposalSetAgent(h.command("proposal-set-agent", { baseProposalVersion: 1, scope: { kind: "group", slot: "estimator" }, partial: { model: "panel-estimator" } }));
-      expect(set).toMatchObject({ result: { kind: "proposal-edited", proposalVersion: 2 } });
-      const created = await service.createEstimate(h.command("estimate", { proposalVersion: 2, estimatorProfileId: "all", estimatorProfileHash: h.frozen.profileHash, estimateMode: "soft" }));
-      if ("error" in created || created.result.kind !== "estimate-created") throw new Error(JSON.stringify(created));
-      expect(created.result.estimateState).toBe("queued");
-      expect(readEstimateRecord(h.store, "g", created.result.estimateId).estimatorSlot).toMatchObject({
-        selection: { agent: FIXTURE_AGENT_ID, model: "panel-estimator", contextWindow: "agent-default" },
-        provenance: { agent: "group-primary", model: "group-estimator", contextWindow: "descriptor" },
-      });
-      // The group's import-time slot records that import only.
-      expect(group(h).estimatorSlot).toBeNull();
-    } finally { await h.dispose(); }
-  });
 });
 
 describe("proposal-set-agent (spec §6.2, W6-20)", () => {
@@ -296,9 +184,10 @@ describe("proposal-set-agent (spec §6.2, W6-20)", () => {
 describe("a model the operator names is opaque to Orca (spec §3 I2)", () => {
   it("passes an operator estimator agent through and labels what ccloop filled as the descriptor's", async () => {
     const h = await webFixture(profileSnapshot(), [{ taskId: "a" }], { preferences: { perAgent: {}, estimator: { agent: FIXTURE_AGENT_ID } } }); try {
-      expect(group(h).estimatorSlot.selection).toEqual(FIXTURE_AGENT);
-      expect(group(h).estimatorSlot.partial).toEqual({ agent: FIXTURE_AGENT_ID });
-      expect(group(h).estimatorSlot.provenance).toEqual({ agent: "operator-estimator", model: "descriptor", contextWindow: "descriptor" });
+      const slot = (h.deps.estimatorSlot as { slot: { selection: unknown; partial: unknown; provenance: unknown } }).slot;
+      expect(slot.selection).toEqual(FIXTURE_AGENT);
+      expect(slot.partial).toEqual({ agent: FIXTURE_AGENT_ID });
+      expect(slot.provenance).toEqual({ agent: "operator-estimator", model: "descriptor", contextWindow: "descriptor" });
     } finally { await h.dispose(); }
   });
 });

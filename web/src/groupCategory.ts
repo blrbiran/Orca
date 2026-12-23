@@ -34,7 +34,7 @@ export function needsAttention(summary: GroupSummaryV1): boolean {
 export function groupCategory(summary: GroupSummaryV1): GroupCategory {
   if (summary.archived === true) return summary.archiveKind === "closed" ? "closed" : "archived";
   if (needsAttention(summary)) return "attention";
-  if (summary.completion !== undefined && summary.completion.total > 0 && summary.completion.done === summary.completion.total) return "done";
+  if (summary.state === "done" || (summary.completion !== undefined && summary.completion.total > 0 && summary.completion.done === summary.completion.total)) return "done";
   // Tester #376: a settling task (landed, waiting for its settle) is still under way.
   // #370 review 2 (M-d1): so is a group with a claim queued (executionPending: a start, re-arm or resume wake) and no task
   // moving yet -- it was started; boardColumn puts it on Running, and the server's autoStartState counts it started.
@@ -111,7 +111,7 @@ export function boardColumn(summary: GroupSummaryV1): BoardColumn {
   if (summary.state === "done" || (summary.completion !== undefined && summary.completion.total > 0 && summary.completion.done === summary.completion.total)) return "done";
   // Issue #218: a paused group waits to be resumed, like a queued one; dropping it on Running resumes it (boardDrop).
   if (summary.stopState === "paused") return "queued";
-  if (summary.state === "draft") return "awaiting-confirmation";
+  if (summary.state === "draft") return summary.systemDebug === undefined ? "awaiting-confirmation" : "queued";
   if (summary.state === "ready" && summary.executionPending !== true) {
     const orchestration = summary.orchestration;
     if (orchestration !== undefined ? orchestration.state !== "started" && orchestration.state !== "stopped"

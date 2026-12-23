@@ -7,6 +7,13 @@ import { periodBounds, readUsageCalendar } from "./usageCalendar.js";
 import { groupRepoIdOf } from "./usageLedger.js";
 import { usedTokens, type UsageScope } from "./usageQuery.js";
 import { compareText } from "./webProtocol.js";
+import { inactiveCommitmentCandidate, unknownUsageOf } from "./migrations.js";
+
+const rowsSql = "SELECT r.group_id,r.body,g.body AS gbody FROM runs r JOIN groups g ON g.id=r.group_id";
+const spendCommitmentRowsSql = `${rowsSql} WHERE r.active=1
+  UNION ALL ${rowsSql} WHERE r.active=0 AND (${inactiveCommitmentCandidate("r.body")})
+    AND CASE WHEN ${unknownUsageOf("r.body")} THEN EXISTS(SELECT 1 FROM funded_allowances f WHERE f.run_id=r.id)
+      ELSE 0 END`;
 
 export type SpendPeriod = "total" | "week" | "month";
 /** Accounts spec §6.1: one row of spend_caps. */
@@ -26,29 +33,64 @@ export function readCaps(store: ControlStore): SpendCap[] {
  * in scope. `excludeGroupId` leaves one group's own runs out (the agent ceiling judges a group against the others).
  */
 export function committedTokens(store: ControlStore, scope: UsageScope, excludeGroupId: string | null): number {
-  const repo = scope === "all" ? null : scope.slice(5);
-  let total = 0;
-  for (const row of store.db.prepare("SELECT r.group_id AS group_id, r.body AS body, g.body AS gbody FROM runs r JOIN groups g ON g.id=r.group_id WHERE r.active=1 OR (EXISTS(SELECT 1 FROM funded_allowances f WHERE f.run_id=r.id) AND (json_extract(r.body,'$.unknown.work')=1 OR json_extract(r.body,'$.unknown.handoff')=1))").all()) {
-    if (excludeGroupId !== null && row.group_id === excludeGroupId) continue;
-    if (repo !== null && groupRepoIdOf(JSON.parse(String(row.gbody)) as Record<string, unknown>) !== repo) continue;
-    const run = JSON.parse(String(row.body)) as { remaining?: { work?: { tokens?: unknown }; handoff?: { tokens?: unknown } }; liveCeiling?: unknown; cumulative?: { work: { tokens: number } } };
-    const remaining = run.remaining;
-    // Tester follow-up H: an expectation-model run has no work grant; what it is promised is its live ceiling's unused part.
-    // Stuck-runs spec S2: a watch-only ceiling promises nothing, so such a run reads as an unbounded one did before it.
-    const work = remaining?.work?.tokens === null && boundingCeilingOf(run) !== null && run.cumulative !== undefined
-      ? ceilingOutstanding(run as Parameters<typeof ceilingOutstanding>[0]) : remaining?.work?.tokens;
-    const handoff = remaining?.handoff?.tokens;
-    // A NaN here would open every gate it reaches, so an unreadable run stops the reading instead.
-    if (!Number.isSafeInteger(work) || !Number.isSafeInteger(handoff)) throw new ControlError("recovery-blocked", "run-remaining-invalid");
-    total += (work as number) + (handoff as number);
-  }
-  return total;
+  return commitmentReader(store, excludeGroupId)(scope);
+}
+
+function commitmentRows(store: ControlStore) {
+  return store.db.prepare(spendCommitmentRowsSql).all();
+}
+
+type CommitmentRow = ReturnType<typeof commitmentRows>[number];
+
+function remainingTokens(row: CommitmentRow): number {
+  const run = JSON.parse(String(row.body)) as { remaining?: { work?: { tokens?: unknown }; handoff?: { tokens?: unknown } }; liveCeiling?: unknown; cumulative?: { work: { tokens: number } } };
+  const remaining = run.remaining;
+  // Tester follow-up H: an expectation-model run has no work grant; what it is promised is its live ceiling's unused part.
+  // Stuck-runs spec S2: a watch-only ceiling promises nothing, so such a run reads as an unbounded one did before it.
+  const work = remaining?.work?.tokens === null && boundingCeilingOf(run) !== null && run.cumulative !== undefined
+    ? ceilingOutstanding(run as Parameters<typeof ceilingOutstanding>[0]) : remaining?.work?.tokens;
+  const handoff = remaining?.handoff?.tokens;
+  // A NaN here would open every gate it reaches, so an unreadable run stops the reading instead.
+  if (!Number.isSafeInteger(work) || !Number.isSafeInteger(handoff)) throw new ControlError("recovery-blocked", "run-remaining-invalid");
+  return (work as number) + (handoff as number);
+}
+
+function commitmentReader(store: ControlStore, excludeGroupId: string | null): (scope: UsageScope) => number {
+  let rows: CommitmentRow[] | undefined;
+  let byRepo: Map<string | null, CommitmentRow[]> | undefined;
+  const remaining = new Map<CommitmentRow, number>();
+  return (scope) => {
+    rows ??= commitmentRows(store).filter(row => row.group_id !== excludeGroupId);
+    if (scope !== "all" && byRepo === undefined) {
+      const scoped = new Map<string | null, CommitmentRow[]>(), repos = new Map<unknown, string | null>();
+      for (const row of rows) {
+        let repo = repos.get(row.group_id);
+        if (repo === undefined) {
+          repo = groupRepoIdOf(JSON.parse(String(row.gbody)) as Record<string, unknown>);
+          repos.set(row.group_id, repo);
+        }
+        const group = scoped.get(repo);
+        if (group === undefined) scoped.set(repo, [row]);
+        else group.push(row);
+      }
+      byRepo = scoped;
+    }
+    const selected = scope === "all" ? rows : byRepo!.get(scope.slice(5)) ?? [];
+    let total = 0;
+    for (const row of selected) {
+      let tokens = remaining.get(row);
+      if (tokens === undefined) { tokens = remainingTokens(row); remaining.set(row, tokens); }
+      total += tokens;
+    }
+    return total;
+  };
 }
 
 /** A single synchronous, read-only evaluation. Recreate after each decision, even inside the same write transaction. */
 export function capStatusReader(store: ControlStore, at: number, excludeGroupId: string | null = null): (repoId: string | null) => CapStatus[] {
   let definitions: { calendar: ReturnType<typeof readUsageCalendar>; byScope: Map<UsageScope, SpendCap[]> } | undefined;
   const statuses = new Map<UsageScope, CapStatus[]>();
+  const readCommitments = commitmentReader(store, excludeGroupId);
   const readScope = (scope: UsageScope): CapStatus[] => {
     const observed = statuses.get(scope);
     if (observed !== undefined) return observed;
@@ -66,7 +108,7 @@ export function capStatusReader(store: ControlStore, at: number, excludeGroupId:
     const result = (byScope.get(scope) ?? []).map(cap => {
       const { from, to } = cap.period === "total" ? { from: null, to: null } : periodBounds(cap.period, at, calendar);
       const used = usedTokens(store, scope, from, to);
-      held ??= committedTokens(store, scope, excludeGroupId);
+      held ??= readCommitments(scope);
       return { ...cap, used, committed: held, headroom: cap.tokens - used - held, from, to };
     });
     statuses.set(scope, result);
@@ -90,8 +132,11 @@ export function spendCapBlocking(store: ControlStore, repoId: string | null, gra
   return binding !== undefined && grantTokens > binding.headroom ? binding : null;
 }
 
-/** Which claim a block belongs to: one group can wait on an estimate claim and on a start claim at different times. */
-export type SpendClaim = "start" | "estimate" | "requirement-call";
+/**
+ * Which claim a block belongs to: one group can wait on different claims at different times. (A retired estimate's
+ * `estimate` block is deleted by migration 29, spec 2026-12-21 D3.)
+ */
+export type SpendClaim = "start" | "requirement-call";
 
 /** Spec §6.3: the binding cap a group's claim of `grantTokens` does not fit into, or null. Read-only; 0 always fits. */
 export function claimCapBlocking(store: ControlStore, groupId: string, grantTokens: number, at: number): CapStatus | null {
@@ -127,7 +172,7 @@ export function recordCapBlock(store:ControlStore,groupId:string,blocking:CapSta
 
 /**
  * Drop a group's block: of one claim kind (that claim fits, or left the queue another way), or of any kind (`null`: the
- * group was stopped). Another kind's block stays -- an idle start delivery says nothing about a waiting estimate.
+ * group was stopped). Another kind's block stays -- an idle start delivery says nothing about another kind's claim.
  */
 export function clearSpendCapBlock(store: ControlStore, groupId: string, claim: SpendClaim | null): void {
   const prior = store.db.prepare("SELECT body FROM spend_cap_blocks WHERE group_id=?").get(groupId);
@@ -157,7 +202,7 @@ export class AgentCeilingRefusal extends Error {
 
 /** A finite ceiling cannot constrain a provider that already received an unbounded grant. */
 export function assertNoActiveUnbounded(store:ControlStore,scope:string,groupId:string|null=null):void {
- for(const row of store.db.prepare("SELECT r.group_id,r.body,g.body AS gbody FROM runs r JOIN groups g ON g.id=r.group_id WHERE r.active=1 OR (EXISTS(SELECT 1 FROM funded_allowances f WHERE f.run_id=r.id) AND (json_extract(r.body,'$.unknown.work')=1 OR json_extract(r.body,'$.unknown.handoff')=1))").all()) {
+ for(const row of commitmentRows(store)) {
   if(groupId!==null&&row.group_id!==groupId)continue;
   if(scope!=="all"&&groupRepoIdOf(JSON.parse(String(row.gbody)))!==scope.slice(5))continue;
   const run=JSON.parse(String(row.body));

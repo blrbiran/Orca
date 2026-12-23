@@ -19,13 +19,14 @@ orca status --json
 orca status --disk
 ```
 
-## `orca gc [--apply] [--older-than <older-than>] [--keep-last <keep-last>] [--include-uncleaned] [--include-artifacts] [--include-records] [--group <group>] [--orphans]`
+## `orca gc [--apply] [--if-plan <if-plan>] [--older-than <older-than>] [--keep-last <keep-last>] [--include-uncleaned] [--include-artifacts] [--include-records] [--group <group>] [--orphans]`
 
 reclaim disk from settled runs in archived groups: <stateDir>.runs/<runId> and <stateDir>.workspaces/<runId>, and with --include-artifacts the stored artifacts only they name; dry run by default
 
 - What it does: runs locally.
 - Who may: anyone; runs here, needs no panel.
-- `--apply`: actually delete (default: print what would be removed and how much it would free)
+- `--apply`: actually delete (default: print what would be removed and how much it would free). With --orphans, reuse the dry run's --if-plan token
+- `--if-plan <if-plan>`: with --orphans --apply only: require the exact plan shown by a previous preview with the same options and control store
 - `--older-than <n>`: keep runs, and groups whose last run ended, within this many days (default 30; 0 = no age floor)
 - `--keep-last <n>`: keep the newest N runs regardless of age
 - `--include-uncleaned`: also reclaim runs whose driver never finished its cleanup (marked in the plan; every other guard still holds). Run trees only: it does not touch artifacts
@@ -44,7 +45,7 @@ orca gc --include-artifacts
 orca gc --include-records
 orca gc --include-artifacts --apply
 orca gc --orphans
-orca gc --orphans --apply
+orca gc --orphans --apply --if-plan <preview-token>
 orca gc --json
 ```
 

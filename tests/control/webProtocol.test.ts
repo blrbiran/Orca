@@ -3,7 +3,6 @@ import { canonicalTimestampSchema, commandEnvelopeSchema } from "../../src/contr
 import * as protocol from "../../src/control/webProtocol.js";
 import {
   authorityCommandSchema,
-  budgetEstimateSchema,
   commandSuccessSchema,
   controlPlanSchema,
   controlSummarySchema,
@@ -111,7 +110,7 @@ describe("Web control protocol", () => {
     const effective = {
       ...common,
       schema: "orca-authority-command-v1",
-      payload: { baseProposalVersion: 1, operations: [{ ...operation, estimateId: null }], proposedGroupLimit: null },
+      payload: { baseProposalVersion: 1, operations: [operation], proposedGroupLimit: null },
     } as const;
 
     expect(rawAuthorityCommandSchema.parse(raw)).toEqual(raw);
@@ -431,7 +430,6 @@ describe("Web control protocol", () => {
       // Rewritten for agent selection (2026-09-26, human ruling: "同意修改几个仓库的现有test"): plan T14 fix round 1 (wave 3 M-5): a group
       // view names its frozen reconcile slot, null on a draft; the criterion's refusals are unchanged.
       agents: { reconcile: null },
-      estimates: [],
       runs: [],
       checkpoints: [],
       handoffRequests: [],
@@ -477,24 +475,5 @@ describe("Web control protocol", () => {
     expect(commandSuccessSchema.safeParse({ ...shutdownSuccess, commandRevision: 1, projectionSeq: 1 }).success).toBe(false);
     expect(commandSuccessSchema.safeParse({ ...shutdownSuccess, commandRevision: 1 }).success).toBe(false);
     expect(commandSuccessSchema.safeParse({ ...shutdownSuccess, projectionSeq: 1 }).success).toBe(false);
-  });
-
-  it("requires sorted estimate tasks and duplicate-free assumptions", () => {
-    const estimate = {
-      schema: "budget-estimate-v1",
-      planHash: hash,
-      tasks: [
-        { taskId: "a", complexity: "S", confidence: "high", work: amount, handoff: amount, rationale: "r", assumptions: ["x"] },
-        { taskId: "b", complexity: "M", confidence: "medium", work: amount, handoff: amount, rationale: "r", assumptions: ["y"] },
-      ],
-      goalReviewReserve: amount,
-      groupRationale: "r",
-    };
-    expect(budgetEstimateSchema.parse(estimate)).toEqual(estimate);
-    expect(budgetEstimateSchema.safeParse({ ...estimate, tasks: [...estimate.tasks].reverse() }).success).toBe(false);
-    expect(
-      budgetEstimateSchema.safeParse({ ...estimate, tasks: [{ ...estimate.tasks[0], assumptions: ["x", "x"] }, estimate.tasks[1]] })
-        .success,
-    ).toBe(false);
   });
 });

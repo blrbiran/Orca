@@ -1,15 +1,14 @@
-import { NEWEST_ESTIMATE_INSTRUCTION } from "./estimateInstructionAge.js";
 import type { AgentResolution } from "./agentSelection.js";
 import type { ExecutionPort } from "./executionPort.js";
 import { intersectCapabilities, type FrozenProfile, type ObservedProfile } from "./profiles.js";
-import type { EstimateExecutionContractV1 } from "./webProtocol.js";
+import type { TokenizerV1 } from "./webProtocol.js";
 
 /**
- * #381 (session 3ba26002, human ruling 3): what an estimate or requirement call uses when the profile's preflight leaves a
+ * #381 (session 3ba26002, human ruling 3): what a single call (requirement, flow, group call) uses when the profile's preflight leaves a
  * field out -- maxOutputTokens and tokenizer are the README sample's and every acceptance script's
  * (scripts/live-*-acceptance.ts); framingTokenOverhead is the human-ruled measured 12000.
  */
-export const ESTIMATOR_DEFAULTS: Readonly<{ maxOutputTokens: number; framingTokenOverhead: number; tokenizer: EstimateExecutionContractV1["tokenizer"] }> = Object.freeze({
+export const ESTIMATOR_DEFAULTS: Readonly<{ maxOutputTokens: number; framingTokenOverhead: number; tokenizer: TokenizerV1 }> = Object.freeze({
   maxOutputTokens: 64_000,
   // #381 review (controller ruling on the human's 「先按你的建议执行」): the human-ruled measured framing of the live profile.
   framingTokenOverhead: 12_000,
@@ -17,17 +16,15 @@ export const ESTIMATOR_DEFAULTS: Readonly<{ maxOutputTokens: number; framingToke
 });
 
 export interface EstimatorSettings {
-  instructionVersion: string;
-  schemaVersion: "budget-estimate-v1";
   maxOutputTokens: number;
   framingTokenOverhead: number;
-  tokenizer: EstimateExecutionContractV1["tokenizer"];
+  tokenizer: TokenizerV1;
 }
 
 /**
  * #381 (session 3ba26002, human rulings 1-3): the estimator settings a call reads at launch and freezes in its own
- * contract. The instruction is always the newest Orca holds (the profile's instructionVersion and schemaVersion are read
- * by nothing); the rest is the profile's when present, else ESTIMATOR_DEFAULTS. Null when the profile opts out with
+ * contract: the profile's when present, else ESTIMATOR_DEFAULTS (the profile's instructionVersion and schemaVersion are
+ * read by nothing since the estimate step was retired, spec 2026-12-21-retire-estimate-history-forecast-design.md D1). Null when the profile opts out with
  * `estimatorPreflight: null`, as before; an absent key is all defaults.
  */
 export function estimatorSettings(profile: Pick<FrozenProfile, "snapshot">): EstimatorSettings | null {
@@ -35,8 +32,6 @@ export function estimatorSettings(profile: Pick<FrozenProfile, "snapshot">): Est
   if (declared === null) return null;
   const preflight = declared ?? {};
   return {
-    instructionVersion: String(NEWEST_ESTIMATE_INSTRUCTION),
-    schemaVersion: "budget-estimate-v1",
     maxOutputTokens: preflight.maxOutputTokens ?? ESTIMATOR_DEFAULTS.maxOutputTokens,
     framingTokenOverhead: preflight.framingTokenOverhead ?? ESTIMATOR_DEFAULTS.framingTokenOverhead,
     tokenizer: preflight.tokenizer ?? ESTIMATOR_DEFAULTS.tokenizer,

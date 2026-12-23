@@ -38,7 +38,7 @@ export interface PanelFlowInput {
   router: ExecutionProfileRouter;
   port: ExecutionPort;
   admissionGate: AdmissionGate;
-  importDeps: Omit<ImportDeps, "estimatorObservation" | "estimatorSlot">;
+  importDeps: ImportDeps;
   confirm(command: unknown): Promise<unknown>;
   /** The driver's kick: a claimed call or a confirmed child is the driver's to start. */
   kick(): void;

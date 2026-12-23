@@ -112,7 +112,7 @@
     }
   },
   "finiteLegacy": {
-    "limitTokens": 6360000,
+    "limitTokens": 5160000,
     "first": {
       "grant": {
         "work": {

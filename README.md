@@ -130,7 +130,7 @@ the checks, the usage and any failures. Successful work is on `orca/<groupId>`; 
 merge it into the target branch or push it. Review that diff before merging it yourself. This workflow requires an
 installed, logged-in agent and is separate from the no-model check above.
 
-> Cost: a real task spends money on your agent account — planning, estimating, and every run. `soft` budgets are settled
+> Cost: a real task spends money on your agent account — planning and every run. `soft` budgets are settled
 > after the fact, not prevented. See [Cost](#cost).
 
 ## What happens to your work
@@ -241,7 +241,7 @@ adds isolation arguments to `command` that these minimal examples leave out):
 ```
 
 What each kind can do in Orca today: loop work runs on all three. Frozen task skills work on all three (see
-[Optional integrations](#6-optional-integrations)). Clarifying and splitting a requirement, and estimating, run as one
+[Optional integrations](#6-optional-integrations)). Clarifying and splitting a requirement run as one
 **single call** with tools off, on all three kinds. `claude`, and `omp` for a model whose catalog row carries an output
 cap, run it in either estimate mode. `codex` cannot cap a call's output, so its single call runs in soft estimate mode
 only (`--estimate-mode soft`): the output is checked after the call, and any overrun is booked and shown on the run.
@@ -274,7 +274,9 @@ Two flags go together, both or neither:
 ```
 
 plus one or more `--profile <snapshot.json>` files that define that profile. Without them the panel starts, but
-cannot import a plan or turn a requirement into tasks.
+cannot import a plan or turn a requirement into tasks. The names are older than what they do now: the profile is the
+panel's default single-call profile (clarify, split, the requirement review) and the default binding at confirm, and the
+mode is the default budget mode. No model call prices a group any more (see [Task control](#task-control)).
 
 A profile snapshot is a JSON file of schema `orca-execution-profile-snapshot-v2`. **No Orca command generates it
 today**; you write it by hand. A minimal one, the shape the live acceptance script
@@ -314,10 +316,8 @@ today**; you write it by hand. A minimal one, the shape the live acceptance scri
 ```
 
 With `"contextWindowTokens": null` the profile declares no window, and Orca uses the window ccloop reports for the
-selected agent (claude, omp and codex report one), so the budget estimate calls the model. Only when ccloop reports no
-window either does the estimate end in state **`blocked-capability`**: no model is called to estimate, and each task
-starts from default budget allocations that you edit by hand in Task control. Use it with
-`--estimator-profile all --estimate-mode soft`. In `soft` mode an overrun is settled after the fact, not prevented.
+selected agent (claude, omp and codex report one). Use it with `--estimator-profile all --estimate-mode soft`. In
+`soft` mode an overrun is settled after the fact, not prevented.
 
 #### A worker profile that hands off on context (#644 round eight)
 
@@ -334,17 +334,15 @@ beside your existing one: changing an existing file's capabilities refuses every
 
 #### What a profile binds, and what you may edit
 
-Every field of `estimatorPreflight` is optional, the block itself may be left out, and none of it binds anything. Orca
-always estimates with the newest estimate instruction it holds; `instructionVersion` and `schemaVersion` are read by
-nothing (a group view still says when a group's newest estimate request used an older instruction). `maxOutputTokens`,
+Every field of `estimatorPreflight` is optional, the block itself may be left out, and none of it binds anything.
+`instructionVersion` and `schemaVersion` are read by nothing. `maxOutputTokens`,
 `framingTokenOverhead` and `tokenizer` are taken from the file when present, else Orca's defaults: 64000, **12000** (the
 measured framing of a real profile; the sample above sets 17) and the utf8 upper bound 2/3 with `proofRef` `"proof"`.
-Leaving the block out means all defaults; `"estimatorPreflight": null` turns estimating off for the profile (every
-estimate ends `blocked-capability`, `preflight-unavailable`). Each estimate reads these when it is made and records what
-it used, so an estimate already queued settles as it was made. The secret value hashes do not bind either; a panel start
+Leaving the block out means all defaults; `"estimatorPreflight": null` turns single calls off for the profile (a
+requirement is refused `agent-selection-rejected`, reason `preflight-unavailable`). The secret value hashes do not bind either; a panel start
 notes once on stderr when they changed since the last start.
 
-What groups, runs and estimate requests are bound to is the rest: `profileId`, `allowedWorkKinds`, `capabilities`,
+What groups and runs are bound to is the rest: `profileId`, `allowedWorkKinds`, `capabilities`,
 `contextTokenizer` (and its `context` tokenizer artifact hash), `workMaxOutputTokens` and the proof document hashes.
 Change any of those and every group bound to the file is refused `profile-changed` after the next panel start; edit
 the estimator preflight or a secret freely.
@@ -574,15 +572,14 @@ the sidebar.
 
 ### Requirements
 
-Clarification, splitting and estimation each run as one **single call** with tools off. Claude, and OMP for a model
-whose catalog row carries an output cap, run them in either estimate mode. Codex cannot cap a call's output, so it runs
-them only when the panel uses `--estimate-mode soft`: each call's output is checked after the call, and an overrun is
+Clarification and splitting each run as one **single call** with tools off. Claude, and OMP for a model
+whose catalog row carries an output cap, run them in either mode (`--estimate-mode`). Codex cannot cap a call's
+output, so it runs them only when the panel uses `--estimate-mode soft`: each call's output is checked after the call, and an overrun is
 booked at the observed usage and shown on the call's run row. With `--estimate-mode strict` the server refuses a Codex
 selection (`agent-selection-rejected`, reason `single-call-unavailable`), and it refuses an OMP model without an output
 cap in its catalog, or an OpenRouter one, in either mode. Then pick another agent, or write a plan using the
-[Plans for Task control](#5-plans-for-task-control-optional) example and import it in **Task control**, and set task
-budgets manually if no usable estimator is available. A default selection is also resolved by the server, so ensure
-your default can run single calls in the panel's estimate mode.
+[Plans for Task control](#5-plans-for-task-control-optional) example and import it in **Task control**. A default
+selection is also resolved by the server, so ensure your default can run single calls in the panel's mode.
 
 1. Pick a project (a repository, a folder project, or a multi-directory project), type the idea, set a token limit, the
    content language and the agent, and press **Start clarifying**. This creates a group in state `clarifying`.
@@ -609,10 +606,13 @@ You do not need to start each task separately. Watch the dependency graph and op
 Groups come from an accepted requirement or from an imported plan (**Import plan**); a folder or multi-directory
 project only from a requirement. For each group you can:
 
-- **Budget:** see the proposal (per task and a group reserve), apply the estimator's suggestions or set the numbers
-  yourself, set a group limit and optional explicit token policy, then **Confirm task plan**. A token ceiling is not
+- **Budget:** see the proposal (per task and a group reserve) and the forecast: what a task of this repository usually
+  costs (median and mean of its finished tasks) and what this group is expected to need; no model call prices a group.
+  Set the numbers yourself, set a group limit (a limit below the forecast is warned about, never refused) and optional
+  explicit token policy, then **Confirm task plan**. When tasks park at the group limit, the raise the panel names
+  covers the larger of the parked tasks and the group's forecast, and says which. A token ceiling is not
   implied by a spend cap or an unknown usage reading.
-- **Agents and profiles:** choose Agent role overrides for worker, estimator and reconcile, with per-task worker
+- **Agents and profiles:** choose Agent role overrides for worker and reconcile, with per-task worker
   overrides. Choose profile bindings for worker, handoff and goal review. Global settings holds Agent preferences;
   Project settings holds project defaults. Review the effective Agent selection and profile bindings before confirmation.
   Installation changes have separate observe, preview and owner apply steps.
@@ -626,7 +626,7 @@ project only from a requirement. For each group you can:
   **Stopped** is shown only after authoritative stop facts, and does not mean every task is complete or recoverable.
   Continuable, retryable and unresolved work are shown separately.
 - **Watch:** a dependency graph, each task's status and progress, each run's phase, state, usage and evidence (which
-  you can list and download), handoff requests, estimates, and — for a run whose ccloop records one — a live
+  you can list and download), handoff requests, and — for a run whose ccloop records one — a live
   **Transcript** of each agent call as it streams, with its size and whether it is still live or finished. A ccloop
   that records no transcript says so instead. Recording stops at 128 MiB per call; an oversized or unterminated line
   is kept as a single marker line.
@@ -885,8 +885,7 @@ Point these variables at a scratch directory when you are trying Orca out.
 
 ## Cost
 
-Real agent runs spend money on your agent accounts: clarifying a requirement, splitting it, estimating (unless neither the
-profile nor ccloop reports a context window for the selected agent), and every task run. A flow spends model usage on
+Real agent runs spend money on your agent accounts: clarifying a requirement, splitting it, and every task run. A flow spends model usage on
 its steps, bounded by the run's token pool. Budgets in `soft` mode are settled after the fact, not
 prevented. Verifying saved results skips execution but may still spend model usage on validation and verification.
 Chains have a soft cost limit checked after each session.

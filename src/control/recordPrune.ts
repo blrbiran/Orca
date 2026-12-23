@@ -4,6 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { keysIn, readUniverse } from "./artifactReclaim.js";
 import { canonicalBytes } from "./canonicalJson.js";
 import { databaseReadout, type DatabaseReadout } from "./databaseReadout.js";
+import { OUTBOX_PENDING_NON_RECORD_PREDICATE, OUTBOX_RECORD_KINDS } from "./outboxKinds.js";
 import { readOrchestrationSettings } from "./orchestration.js";
 import { PRUNED_RECORD_SCHEMA } from "./snapshot.js";
 import type { ControlStore } from "./store.js";
@@ -45,7 +46,6 @@ export const RECORD_READ_SITES: Readonly<Record<string, ReadSite>> = {
   "src/control/checks/settings.ts": { readCanonicalRecord: 0, readStartEnvelope: 0, table: 1, classes: ["raw-sql"], why: "scans a review group's rows for the model-review record kind only" },
   "src/control/debugClosing.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "debug input record" },
   "src/control/driverHandoff.ts": { readCanonicalRecord: 0, readStartEnvelope: 4, table: 0, classes: ["envelope-live"], why: "handoff and inspect of a live run" },
-  "src/control/estimator.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "estimate contract record" },
   // Ruling (#273, 2026-12-05): 「这次批准改写所有必要的判据。」 The 21st start-envelope read is the B' re-inspect of
   // the same live run after a dead saved-recovery settles; it is a live-run driver path, not a pruned-prompt reader.
   // #644 round nine: the 22nd is round eight's feedContextUsage ("feat(control): activate context observation ..."), which
@@ -78,7 +78,7 @@ export const RECORD_READ_SITES: Readonly<Record<string, ReadSite>> = {
   "src/control/taskAmendments.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "task amendment record" },
   "src/control/taskResultStore.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["loop-only"], why: "identity of a run with task results (loop runs only)" },
   "src/control/webDispatch.ts": { readCanonicalRecord: 3, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "execution snapshot and dispatch envelope records" },
-  "src/control/webService.ts": { readCanonicalRecord: 4, readStartEnvelope: 1, table: 0, classes: ["other-kind", "envelope-live"], why: "snapshot, estimate contract records; lost-worker settle of a live blocked run" },
+  "src/control/webService.ts": { readCanonicalRecord: 3, readStartEnvelope: 1, table: 0, classes: ["other-kind", "envelope-live"], why: "snapshot records and lost-worker settle of a live blocked run (3 reads: 9c314f011 retired the estimate-contract path)" },
   "src/flow/calls.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "flow call contract record (spec Q3: its prompt is not pruned)" },
   // #644 R9-6: the two reads moved byte for byte with recordOfExecution/writeRecord into kernelBase.ts.
   "src/flow/kernelBase.ts": { readCanonicalRecord: 2, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "flow template and output records" },
@@ -122,7 +122,7 @@ export function planRecordPrune(db: Db, input: { now: number; limit?: number }):
     list.push({ id: String(row.id), active: Number(row.active) === 1, body });
     byEnvelope.set(hash, list);
   }
-  const pending = (db.prepare("SELECT id, kind, body FROM outbox WHERE delivered=0").all() as Array<{ id: unknown; kind: unknown; body: unknown }>)
+  const pending = (db.prepare(`SELECT id, kind, body FROM outbox WHERE ${OUTBOX_PENDING_NON_RECORD_PREDICATE}`).all(...OUTBOX_RECORD_KINDS) as Array<{ id: unknown; kind: unknown; body: unknown }>)
     .map((row) => ({ kind: String(row.kind), text: `${String(row.id)}\n${String(row.body)}` }));
   const skips = new Map<string, PruneSkip>();
   const sizeOf = db.prepare("SELECT length(CAST(body AS BLOB)) AS n, substr(body,1,90) AS head FROM execution_snapshots WHERE hash=?");

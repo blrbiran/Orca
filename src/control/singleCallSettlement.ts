@@ -13,7 +13,7 @@ import { chargeRunRemainder } from "./settleUnknownUsage.js";
 import { bookCallFloor } from "./approximateUsage.js";
 import { settleableSingleCallBlock } from "./singleCall.js";
 import { singleCallHandler, type SingleCallRunRow } from "./singleCallPurposes.js";
-import { interruptEstimate, readStopIntent } from "./stopIntent.js";
+import { readStopIntent } from "./stopIntent.js";
 import { isFlowCallRun } from "../flow/calls.js";
 import { singleCallSettlementSchema, type SingleCallSettlement } from "./usageSettlementSchema.js";
 import type { ControlStore } from "./store.js";
@@ -23,8 +23,9 @@ import type { ControlStore } from "./store.js";
  * usage is unknown (stepCSingleCall, `<usageUnknownReason>[:<failure>]`) is settled by the person through the run-scoped
  * recovery-retry with `acknowledge: "charge-remaining-grant"`: the call's remaining grant is charged (D2, never a silent
  * zero, D1), the group's usage-unknown flag is recomputed (R3), and the call is completed as failed by its purpose's own
- * core -- so its purpose's retry rule applies -- or interrupted when its round, draft or estimate moved on (R2).
- * Requirement clarify/split and estimate only; flow calls are out of scope (R1).
+ * core -- so its purpose's retry rule applies -- or interrupted when its round or draft moved on (R2).
+ * Requirement clarify/split only; flow calls are out of scope (R1). (The estimate's settlement left with the estimate,
+ * spec 2026-12-21 D1.)
  * ERRATUM (session 43913afc, flow call settlement spec 2026-11-01 §3, human ruling 「同意顺序」): flow calls are now in scope.
  * Their target is the execution (or plan, or feedback intake) that asked: the flow handler's own core drops a result the
  * target no longer waits on, so a flow call is never "moved" here; one a stop closed is charged only, with no wake.
@@ -39,12 +40,6 @@ type SingleCallRun = RunRecord & SingleCallRunRow & { purpose?: string; drive?: 
  * observed floor when ccloop reported one.
  */
 export const LARGE_SETTLEMENT_TOKENS = 250_000;
-
-/** The estimate's twin of requirementCallTargetMoved: its settlement records only a running (or start-unknown) estimate. */
-function estimateMoved(store: ControlStore, groupId: string, estimateId: string): boolean {
-  const row = store.db.prepare("SELECT state FROM estimates WHERE group_id=? AND id=?").get(groupId, estimateId);
-  return row === undefined || !["running", "start-unknown"].includes(String(row.state));
-}
 
 /**
  * The settlement, inside recovery-retry's transaction (stopIntent.ts retryRun). `evaluation` is what the purpose's
@@ -82,13 +77,12 @@ export function settleSingleCallUsageInTransaction(
     if (run.remaining.work.tokens === null) throw new ControlError("run-usage-not-settleable", "unlimited-remainder");
     if (run.singleCallUsageLowerBound === undefined) throw new ControlError("run-usage-not-settleable", "observed-floor-unknown");
   }
-  if (block.closed && !flow && handler.purpose !== "estimate" && (group as { status?: string }).status !== "clarifying") throw new ControlError("run-usage-not-settleable", "group-not-clarifying");
+  if (block.closed && !flow && (group as { status?: string }).status !== "clarifying") throw new ControlError("run-usage-not-settleable", "group-not-clarifying");
   if (!block.closed && handler.evaluate !== undefined && input.evaluation === undefined) throw new ControlError("run-usage-not-settleable", "evaluation-missing");
-  const estimate = handler.purpose === "estimate";
-  const moved = !block.closed && !flow && (estimate ? estimateMoved(store, run.groupId, String(run.estimateId)) : requirementCallTargetMoved(store, run));
+  const moved = !block.closed && !flow && requirementCallTargetMoved(store, run);
   // A single call's grant is work-only (verifyStoppedSingleCall), so its whole remainder is the work bucket's.
   let charged = amountSchema.parse(run.remaining.work);
-  // C-1: a requirement or estimate call's charge is bounded; anything larger is a person's decision, and the refusal names
+  // C-1: a requirement call's charge is bounded; anything larger is a person's decision, and the refusal names
   // the amount. Flow calls keep their own pool and the prior settlement rule (tester follow-up E §8).
   if (!observed && !flow && principal.startsWith("agent:") && charged.tokens > LARGE_SETTLEMENT_TOKENS) {
     throw new ControlError("run-usage-not-settleable", `large-charge-needs-person:${charged.tokens}`);
@@ -115,7 +109,7 @@ export function settleSingleCallUsageInTransaction(
     // Its round or draft was interrupted by the stop; a round or draft re-queued since and parked on the flag is woken
     // (a stopped group keeps the wake pending until the stop is lifted, claimOrWait "held").
     // A flow call a stop closed has told its execution already (interruptFlowCall); a stopped flow run takes no wake.
-    if (!estimate && !flow) queueRequirementCall(store, run.groupId, `usage-settled-${run.runId}`);
+    if (!flow) queueRequirementCall(store, run.groupId, `usage-settled-${run.runId}`);
   } else {
     // Back to `accepted`, the state stepCSingleCall left the run in before it blocked it; then its Ce, as the driver runs it.
     resumeBlockedDriverRun(store, run.runId);
@@ -123,8 +117,7 @@ export function settleSingleCallUsageInTransaction(
     if (moved) {
       commitTerminal();
       const settled = readRun(store, run.runId) as SingleCallRun;
-      if (estimate) interruptEstimate(store, run.groupId, String(run.estimateId));
-      else interruptRequirementCall(store, run.groupId, settled as never);
+      interruptRequirementCall(store, run.groupId, settled as never);
       store.db.prepare("UPDATE runs SET active=0 WHERE id=?").run(run.runId);
     } else {
       // Review I1 (session 3ba26002): the record's facts as the blocked run kept them (a requirement call's blockedRunFields),

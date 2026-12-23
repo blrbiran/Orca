@@ -25,7 +25,7 @@ const revisionOf = (h: H, id = "g") => Number(h.store.db.prepare("SELECT revisio
 const dispatch = (h: H) => ({ store: h.store, profileRouter: h.deps.profileRouter, admissionGate: h.deps.admissionGate });
 const lastSeq = (h: H) => Number(h.store.db.prepare("SELECT COALESCE(MAX(seq),0) AS n FROM activity").get()!.n);
 
-/** A confirmed group "g": ready, no run, its import estimate still queued (queued is not in flight). */
+/** A confirmed group "g": ready, no run. */
 async function confirmed(tasks: readonly WebFixtureTask[] = [{ taskId: "a" }]) {
   const h = await webFixture(profileSnapshot(), tasks);
   const service = new WebControlService(h.deps);
@@ -56,12 +56,11 @@ describe("archive-group and unarchive-group (issue-fixes spec §6.3)", () => {
     } finally { await h.dispose(); }
   });
 
-  it("a never-estimated draft archives", async () => {
+  it("a draft archives", async () => {
     const h = await webFixture();
     try {
       h.importDeferred("d");
       const service = new WebControlService(h.deps);
-      expect(h.store.db.prepare("SELECT COUNT(*) AS n FROM estimates WHERE group_id='d'").get()!.n).toBe(0);
       const result = service.archiveGroup(h.rawCommand("archive-d", 1, "archive-group", { kind: "group", groupId: "d" }, {}) as never);
       if ("error" in result || result.result.kind !== "archived") throw new Error(JSON.stringify(result));
       expect(result.result.groupId).toBe("d");
@@ -171,14 +170,6 @@ describe("archive-group and unarchive-group (issue-fixes spec §6.3)", () => {
     } finally { await h.dispose(); }
   });
 
-  it("refuses while an estimate is in flight: archive-call-in-flight", async () => {
-    const { h, service } = await confirmed();
-    try {
-      h.store.db.prepare("UPDATE estimates SET state='running' WHERE group_id='g'").run();
-      expect(service.archiveGroup(h.command("archive-group", {}))).toMatchObject({ error: { code: "archive-call-in-flight", message: "archive-call-in-flight:estimate" } });
-    } finally { await h.dispose(); }
-  });
-
   it("refuses while a requirement call is waiting: archive-call-in-flight", async () => {
     const { h, service } = await confirmed();
     try {
@@ -227,7 +218,6 @@ const CALLS: Record<string, { call: Call; target: "group" | "task"; payload: unk
   "import-plan": { call: (s, c) => s.importPlan(c), target: "group", payload: { groupId: "g", repoId: "repo", planId: "plan" } },
   "proposal-edit": { call: (s, c) => s.editProposal(c), target: "group", payload: { baseProposalVersion: 1, operations: [] } },
   "proposal-set-agent": { call: (s, c) => s.proposalSetAgent(c), target: "group", payload: { baseProposalVersion: 1, scope: { kind: "group", slot: "worker" }, partial: null } },
-  estimate: { call: (s, c) => s.createEstimate(c), target: "group", payload: { proposalVersion: 1, estimatorProfileId: "all", estimatorProfileHash: "b".repeat(64), estimateMode: "soft" } },
   confirm: { call: (s, c) => s.confirm(c), target: "group", payload: CONFIRM_PAYLOAD },
   start: { call: (s, c) => s.start(c), target: "group", payload: {} },
   "pause-dispatch": { call: (s, c) => s.pauseDispatch(c), target: "group", payload: {} },
@@ -477,27 +467,6 @@ describe("no claim and no wake for an archived group (spec §6.3)", () => {
       expect(await service.resumeDispatch(h.command("resume-dispatch", {}))).toMatchObject({ result: { kind: "scheduled" } });
     } finally { await h.dispose(); }
   });
-
-  it("leaves a queued estimate queued and its wake pending: no estimate run is claimed until it is unarchived", async () => {
-    // Spec correction 2026-10-20: an unconfirmed group (a confirmed one's queued estimate is withdrawn, not claimed).
-    const h = await webFixture(profileSnapshot()), service = new WebControlService(h.deps);
-    try {
-      const wakeId = `scheduler-wake:g:estimate:${h.estimateId}`;
-      const wake = () => h.store.db.prepare("SELECT delivered FROM scheduler_wakes WHERE id=?").get(wakeId);
-      const estimateState = () => String(h.store.db.prepare("SELECT state FROM estimates WHERE group_id='g' AND id=?").get(h.estimateId)!.state);
-      const estimateRun = () => h.store.db.prepare("SELECT id FROM runs WHERE group_id='g' AND work_item_id=?").get(h.estimateId);
-      service.archiveGroup(h.command("archive-group", {}));
-      const handlers = createWebWakeHandlers({ ...h.deps, service });
-      expect((await deliverSchedulerWakes(h.store, handlers)).delivered).not.toContain(wakeId);
-      expect(wake()).toEqual({ delivered: 0 });
-      expect(estimateState()).toBe("queued");
-      expect(estimateRun()).toBeUndefined();
-      service.unarchiveGroup(h.command("unarchive-group", {}));
-      expect((await deliverSchedulerWakes(h.store, handlers)).delivered).toContain(wakeId);
-      expect(estimateState()).toBe("running");
-      expect(estimateRun()).toBeDefined();
-    } finally { await h.dispose(); }
-  });
 });
 
 describe("the archive gate also sits ahead of command preparation (spec §6.3, E4 review minors 1 and 3)", () => {
@@ -574,7 +543,6 @@ describe("the archive gate also sits ahead of command preparation (spec §6.3, E
 
 describe("an archived group costs no agent probe per pump pass (spec §6.3, E5 review fix round 1)", () => {
   const pendingStart = (h: H) => h.store.db.prepare("SELECT id FROM scheduler_wakes WHERE group_id='g' AND kind='start' AND delivered=0").all().map((row) => String(row.id));
-  const estimateState = (h: H) => String(h.store.db.prepare("SELECT state FROM estimates WHERE group_id='g' AND id=?").get(h.estimateId)!.state);
   /** The fixture's router with probe counted; `during` runs inside the first probe (a group archived while it ran). */
   const countingRouter = (h: H, during?: () => void) => {
     const router = h.deps.profileRouter;
@@ -610,29 +578,6 @@ describe("an archived group costs no agent probe per pump pass (spec §6.3, E5 r
       expect(counted.calls()).toBeGreaterThan(0);
       expect(pendingStart(h)).toEqual([]);
       expect(Number(h.store.db.prepare("SELECT COUNT(*) AS n FROM runs WHERE group_id='g' AND active=1").get()!.n)).toBe(0);
-    } finally { await h.dispose(); }
-  });
-
-  it("delivers a queued estimate's wake of an archived group without probing the estimator", async () => {
-    const { h, service } = await confirmed();
-    try {
-      service.archiveGroup(h.command("archive-group", {}));
-      const counted = countingRouter(h);
-      const deps = { ...h.deps, profileRouter: counted.router };
-      await deliverSchedulerWakes(h.store, createWebWakeHandlers({ ...deps, service: new WebControlService(deps) }));
-      expect(counted.calls()).toBe(0);
-      expect(estimateState(h)).toBe("queued");
-    } finally { await h.dispose(); }
-  });
-
-  it("leaves a queued estimate queued when its group is archived while the estimator probe ran", async () => {
-    const { h, service } = await confirmed();
-    try {
-      const counted = countingRouter(h, () => service.archiveGroup(h.command("archive-group", {})));
-      expect(await new WebControlService({ ...h.deps, profileRouter: counted.router }).claimEstimate("g", h.estimateId)).toBeNull();
-      expect(counted.calls()).toBe(1);
-      expect(estimateState(h)).toBe("queued");
-      expect(h.store.db.prepare("SELECT id FROM runs WHERE group_id='g' AND work_item_id=?").get(h.estimateId)).toBeUndefined();
     } finally { await h.dispose(); }
   });
 });

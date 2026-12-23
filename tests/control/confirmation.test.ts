@@ -65,18 +65,6 @@ describe("atomic confirmation", () => {
       expect(resolved.derivedContractHash).toMatch(/^[a-f0-9]{64}$/);
     } finally { await h.dispose(); }
   });
-  it("confirms against remaining active estimate commitment after accounted usage", async () => {
-    const h = await webFixture(); try {
-      const service = new WebControlService(h.deps), run = await service.claimEstimate("g", h.estimateId);
-      recordUsage(h.store, { runId: run!.runId, generation: 1, eventSeq: 1, bucket: "work", cumulative: { tokens: 1000, activeMs: 100, attempts: 0, sessions: 0 }, source: { artifactId: "observed", hash: "a".repeat(64) } });
-      // Rewritten for agent selection (2026-09-26, human ruling: "同意修改几个仓库的现有test"): awaited, with the previewed selectionsHash; it still
-      // confirms against the remaining estimate commitment and conserves the ledger.
-      expect(await service.confirm(h.command("confirm", await h.confirmPayload()))).toMatchObject({ result: { kind: "confirmed" } });
-      const view = readControlGroup(h.store, "epoch", "g");
-      expect(view.ledger.used.tokens).toBe(1000);
-      expect(view.ledger.used.tokens + view.ledger.committedRemaining.tokens + view.ledger.explicitUnallocatedReserve.tokens!).toBe(view.ledger.groupLimit.tokens);
-    } finally { await h.dispose(); }
-  });
   it("blocks ordinary claims while a Web proposal is draft", async () => {
     const h = await webFixture(); try {
       expect(() => claimWork(h.store, { groupId: "g", workItemId: "a", commandId: "legacy-claim", expectedRevision: 1, by: "service", graphVersion: 1, targetVersion: 1, capabilities: caps })).toThrow("group-state-invalid");

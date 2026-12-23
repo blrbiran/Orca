@@ -4,6 +4,7 @@ import { REQUIREMENT_LIMIT_DEFAULT } from "../../src/control/requirementSchemas.
 import { readRequirementView } from "../../src/panel/controlViews.js";
 import { requirementHarness } from "./fixtures/requirementHarness.js";
 import { VALID_SPLIT } from "./fixtures/requirementOutputs.js";
+import { newGroupIntegration } from "../../src/control/integrationScheme.js";
 
 // Tester #379 (spec 2026-11-19 resplit-as-new-group; human 「同意」, session 3ba26002): an accepted split found wrong before
 // confirm cannot be edited (accept froze the document, queued its export, imported the tasks and queued their estimate),
@@ -155,13 +156,15 @@ describe("requirement-resplit refuses, changing nothing (#379)", () => {
     } finally { await x.dispose(); }
   });
 
-  it("an old group archive refuses (an estimate running): archive's own code", async () => {
+  // Spec 2026-12-21 D1 (「这一轮批准改写所有必要的判据」): the archive refusal this used (an estimate running) left with
+  // the estimate step; an integration still resolving is another of the archive's own refusals.
+  it("an old group archive refuses (an integration resolving): archive's own code", async () => {
     const x = await accepted();
     try {
-      expect(x.store.db.prepare("UPDATE estimates SET state='running' WHERE group_id='r'").run().changes).toBe(1);
+      setBody(x, "r", (body) => { body.integration = { ...newGroupIntegration({ delivery: "local", target: "main", method: "merge", trigger: "group" })!, state: "resolving" }; });
       const before = { drafts: readDrafts(x.store, "r"), body: bodyOf(x, "r") };
       // mutation: drop the archive refusals -> resplit succeeds, red
-      expect(await resplit(x)).toMatchObject({ error: { code: "archive-call-in-flight", message: "archive-call-in-flight:estimate" } });
+      expect(await resplit(x)).toMatchObject({ error: { code: "archive-integration-resolving" } });
       unchanged(x, before);
     } finally { await x.dispose(); }
   });

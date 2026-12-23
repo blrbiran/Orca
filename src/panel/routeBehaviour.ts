@@ -151,7 +151,6 @@ export const VERB_HANDLERS: Readonly<Record<string, { method: string; awaited: b
   "correction-debug-open": { method: "openCorrectionDebugGroup", awaited: true },
   "correction-record": { method: "recordCorrection", awaited: true },
   "correction-withdraw": { method: "withdrawCorrection", awaited: true },
-  "estimate": { method: "createEstimate", awaited: true },
   "flow-answer": { method: "flowCommand", awaited: true },
   "flow-effect": { method: "flowCommand", awaited: true },
   "flow-message": { method: "flowCommand", awaited: true },

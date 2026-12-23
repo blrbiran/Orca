@@ -5,7 +5,7 @@ import { chmodSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempS
 import { runStoreBackup, runStoreRemove } from "../../src/commands/local/store.js";
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { buildReleaseArtifact, currentRelease, entryOfCurrentRelease, listReleases, readActivation, shareUnchangedFiles, switchCurrentRelease, verifyReleaseArtifact } from "../../src/service/release.js";
 import { newestRelease } from "../../src/service/releaseRetention.js";
 import { openControlStore } from "../../src/control/store.js";
@@ -336,6 +336,61 @@ describe("release use resolves the live store like the restore path (#644)", () 
         .rejects.toMatchObject({ code: "release-store-schema-incompatible" });
     } finally { store.close(); }
   });
+
+  it("does not select an actual schema-29 artifact after the projected writer opened the live store", async () => {
+    const { checkout, releases } = fixture();
+    rewrite(join(checkout, "dist", "control", "migrations.js"), 'export const schemaVersion = "29";\n');
+    const old = buildReleaseArtifact(checkout, releases);
+    switchCurrentRelease(releases, old.dir);
+    rewrite(join(checkout, "dist", "control", "migrations.js"), `export const schemaVersion = "${schemaVersion}";\n`);
+    const current = buildSecondArtifact(checkout, releases);
+    switchCurrentRelease(releases, current.dir);
+    const stateDir = join(checkout, "..", "live-state");
+    (await openControlStore({ stateDir })).close();
+    const before = readdirSync(stateDir).sort();
+    let snapshots = 0;
+    expect(() => switchCurrentRelease(releases, old.dir, { liveStoreStateDir: stateDir, snapshot: () => { snapshots++; return null; } }))
+      .toThrow(expect.objectContaining({ code: "release-store-schema-incompatible", message: expect.stringContaining("the live store is at 30") }));
+    expect(currentRelease(releases)).toBe(current.dir);
+    expect(snapshots).toBe(0);
+    expect(readdirSync(stateDir).sort()).toEqual(before);
+  });
+});
+
+/**
+ * Spec 2026-12-21-retire-estimate-history-forecast-design.md D3 (review S1): a target that would migrate the live store 28 ->
+ * 29 while an estimate is still in progress is refused at the switch, by the rule the store's own open applies
+ * (migrations.ts estimateMigrationBlockers): nothing is switched, snapshotted or restarted, and the refusal names the run.
+ */
+describe("release use refuses a switch whose migration the store would refuse (review S1)", () => {
+  it("names the blocked estimate run and leaves the selection, the snapshots and the panel alone", async () => {
+    const { checkout, releases } = fixture();
+    const first = buildReleaseArtifact(checkout, releases);
+    switchCurrentRelease(releases, first.dir);
+    const target = buildSecondArtifact(checkout, releases);
+    const stateDir = join(checkout, "..", "live-state");
+    (await openControlStore({ stateDir })).close();
+    const { DatabaseSync } = await import("node:sqlite");
+    const db = new DatabaseSync(join(stateDir, "control.sqlite"));
+    try {
+      db.exec("PRAGMA foreign_keys=OFF");
+      db.exec("CREATE TABLE estimates(group_id TEXT NOT NULL REFERENCES groups(id), id TEXT NOT NULL, estimate_version INTEGER NOT NULL, state TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY(group_id,id), UNIQUE(group_id,estimate_version)) STRICT");
+      db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES ('run-est','g','estimate-1',1,1,?)")
+        .run(JSON.stringify({ runId: "run-est", phase: "estimate", state: "blocked", drive: { blockedAt: "C", blockedReason: "estimate-usage-unknown:omp-stalled" } }));
+      db.prepare("UPDATE meta SET value='28' WHERE key='schemaVersion'").run();
+    } finally { db.close(); }
+    const before = readdirSync(stateDir).sort();
+    const { runReleaseUse } = await import("../../src/commands/local/release.js");
+    const io = { stdout: () => {}, stderr: () => {}, env: { HOME: join(checkout, ".."), ORCA_PANEL_DIR: join(checkout, "..") }, cwd: checkout, stdinIsTTY: false };
+    let restarts = 0;
+    // mutation: drop the preflight in switchCurrentRelease -> the switch succeeds (current moves, a snapshot is taken), red
+    await expect(runReleaseUse({ global: { controlStateDir: stateDir, json: true }, flags: { artifact: target.dir } } as never, io as never,
+      { restart: async () => { restarts++; return 0; } }))
+      .rejects.toMatchObject({ code: "control-migration-refused", message: expect.stringMatching(/^nothing was switched: 28 -> 29: .*group g: estimate run run-est \(blocked: estimate-usage-unknown:omp-stalled\)/) });
+    expect(currentRelease(releases)).toBe(first.dir);
+    expect(readdirSync(stateDir).sort()).toEqual(before);
+    expect(restarts).toBe(0);
+  });
 });
 
 /**
@@ -441,6 +496,28 @@ describe("release use takes the store snapshot a rollback needs (#725)", () => {
     expect((await w.run("newest")).body.current).toBe(w.b.dir);
   });
 
+  // Tester #769: what `release list` prints is what `--artifact` takes, in use and verify alike.
+  it("--artifact takes a listed name, a word or a path; an unknown name says where names come from", async () => {
+    const w = await world();
+    const { runReleaseList, runReleaseVerify } = await import("../../src/commands/local/release.js");
+    const call = async (fn: typeof runReleaseVerify, json: boolean, flags: Record<string, unknown>) => {
+      const out: string[] = [];
+      await fn({ global: { json }, flags, positionals: {} } as never, { stdout: (text: string) => out.push(text), stderr: () => {}, env: w.env, cwd: w.checkout } as never);
+      return out.join("");
+    };
+    const names = (await call(runReleaseList, false, {})).split("\n").filter((line) => line !== "").map((line) => line.replace(/^\* /, "").trim());
+    expect(names.sort()).toEqual([basename(w.a.dir), basename(w.b.dir)].sort());
+    const verified = async (artifact: string) => JSON.parse(await call(runReleaseVerify, true, { artifact })).body.artifact;
+    // mutation: read a bare name against the working directory -> release-manifest-missing, red
+    expect(await verified(basename(w.a.dir))).toBe(w.a.dir);
+    expect(await verified(w.a.dir)).toBe(w.a.dir);
+    expect(await verified("newest")).toBe(w.b.dir);
+    expect((await w.run(basename(w.a.dir))).body.current).toBe(w.a.dir);
+    expect(await verified("current")).toBe(w.a.dir);
+    await expect(verified("no-such-release")).rejects.toMatchObject({ code: "release-manifest-missing", message: expect.stringContaining("orca release list") });
+    await expect(verified("previous")).rejects.toMatchObject({ code: "release-none-current" });
+  });
+
   it("a snapshot that fails refuses the switch and leaves current as it was", async () => {
     const w = await world();
     await w.run(w.a.dir);
@@ -470,9 +547,9 @@ describe("release use takes the store snapshot a rollback needs (#725)", () => {
     expect(w.autos()).toHaveLength(5);
   });
 
-  // R6/C6 protect half: a snapshot the activation records but whose manifest has no reason (written before 2026-12-20)
-  // is kept only because the activation names it. Mutation: drop the protect argument in runStoreBackup -> removed, red.
-  it("store backup keeps the snapshot the current activation records even without a reason", async () => {
+  // R6/C6: the marker still makes this copy automatic after its reason is removed, so it uses no release-switch slot.
+  // Mutation: drop the protect argument in runStoreBackup -> the aged pair is removed, red.
+  it("store backup keeps the current activation's automatic pair outside the release-switch slots", async () => {
     const w = await world();
     const last = await w.run(w.b.dir);
     const recorded = last.body.storeSnapshot!;
@@ -487,6 +564,7 @@ describe("release use takes the store snapshot a rollback needs (#725)", () => {
       expect(await runStoreBackup({ global: { controlStateDir: w.stateDir, json: true }, flags: {}, positionals: {} } as never, io as never)).toBe(0);
     }
     expect(existsSync(recorded)).toBe(true);
+    expect(existsSync(manifest)).toBe(true);
   });
 
   // C10 (rev2 review B1): after a rollback the activation records only the rollback's snapshot. The hint's snapshot S_B

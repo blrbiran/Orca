@@ -7,7 +7,7 @@ import { ratifyFlag } from "./flaggedDecisions.js";
 import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { ORCHESTRATION_ACTOR } from "./orchestration.js";
 import { inProjectionTransaction } from "./projectionJournal.js";
-import { anyTaskFailed } from "./systemDebug.js";
+import { anyTaskFailed, criteriaReviewBudgetExhausted } from "./systemDebug.js";
 import { readSystemDebugMark } from "./systemDebugMark.js";
 import { readStopIntent, saveStopIntent } from "./stopIntent.js";
 import type { ControlStore } from "./store.js";
@@ -88,7 +88,7 @@ function derivedJudges(store: ControlStore, parentGroupId: string | undefined): 
  * records why; a flag a verdict already cleared (or a person ratified) is left as it is.
  */
 function convergeFlag(store: ControlStore, row: GroupRow & { parentId: string; sourceRunId: string | null }, options: DerivedConvergenceOptions): string | null {
-  if (row.sourceRunId === null) return null;
+  if (row.sourceRunId === null || readSystemDebugMark(row.body)?.settled?.state === "unfinished") return null;
   const decisionId = criteriaDecisionIdOf({ kind: "criteria-review", groupId: row.parentId, taskId: null, runId: row.sourceRunId });
   try {
     ratifyFlag(store, row.parentId, decisionId, {
@@ -168,7 +168,7 @@ export function convergeDerivedCriteriaReviewGroups(
       }
       // A judge whose verdict (or failure) the settle pass has not recorded yet is the settle pass's: archiving it first
       // would hide it (`systemDebugPass` skips archived groups) and lose the verdict the flagged decision needs.
-      if (!row.settled && (criteriaReviewVerdict(store, row.id) !== null || anyTaskFailed(store, row.id))) continue;
+      if (!row.settled && (criteriaReviewVerdict(store, row.id) !== null || anyTaskFailed(store, row.id) || criteriaReviewBudgetExhausted(store, row.id))) continue;
       const runs = activeRuns(store, row.id);
       if (runs.length > 0) {
         // Only an accepted attempt is paused (it keeps running); a claimed one must start first.

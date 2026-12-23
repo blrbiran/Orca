@@ -64,15 +64,15 @@ it("a project switch during the archive GET cancels the POST for the old scope",
   expect(panel.posts).toHaveLength(0);
 });
 
-it.each(["estimate", "integration"] as const)("an enabled Archive with a fresh %s guard receives the server refusal", async (guard) => {
+// Spec 2026-12-21 D1 (ruling: the estimate guard left with the estimate step): the integration guard is the one left here.
+it("an enabled Archive with a fresh integration guard receives the server refusal", async () => {
   // Ruling: R1 (plan 2026-11-10-tester-followup-b T8, #219) -- the group cards are Task control's; the page opens there.
   const summary = groupSummary("g", ALPHA, { state: "ready", commandRevision: 7 });
   panel.summary = { ...panel.summary, groups: [summary] };
   const fresh = planGroupView(summary);
-  if (guard === "estimate") fresh.estimates = [{ estimateId: "est-1", estimateVersion: 1, state: "start-unknown", profile: { profileId: "all", profileHash: "b".repeat(64) }, mode: "soft", requestHash: null, outputHash: null, output: null, reasonCode: null }];
-  else fresh.integration = { scheme: { delivery: "push-branch", trigger: "task", target: "main", remote: "origin" }, schemeHash: "h", frozen: true, state: "resolving", reason: null, lastIntegrated: null, integratedCommit: null, pr: null };
+  fresh.integration = { scheme: { delivery: "push-branch", trigger: "task", target: "main", remote: "origin" }, schemeHash: "h", frozen: true, state: "resolving", reason: null, lastIntegrated: null, integratedCommit: null, pr: null };
   panel.groupViews.g = fresh;
-  const code = guard === "estimate" ? "archive-call-in-flight" : "archive-integration-resolving";
+  const code = "archive-integration-resolving";
   panel.onPost = async () => new Response(JSON.stringify({ error: { code, message: "not eligible", commandRevision: 7 } }),
     { status: 409, headers: { "content-type": "application/json" } });
   window.location.hash = "#tasks";

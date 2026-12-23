@@ -1,7 +1,7 @@
 import { acceptedIdeaShapesSchema, ideaShapeFindingSchema } from "./ideaCodeShapes.js";
 import { MEMORY_NONE_REASONS } from "../memory/memoryState.js";
 import { recoveryOfSchema, savedResultSourceEligibilitySchema } from "./savedResultProtocol.js";
-import { budgetAmountSchema, operatorNoteSchema } from "./schema.js";
+import { budgetAmountSchema, dispatchObligationSchema, operatorNoteSchema } from "./schema.js";
 import { z } from "zod";
 import { OPERATIONS, type OperationVerbName } from "../panel/operations.js";
 import { usageSettlementSchema } from "./usageSettlementSchema.js";
@@ -19,7 +19,7 @@ import { pathPolicyMissesSchema } from "./pathPolicyMisses.js";
 import { historyExpectationSchema } from "./historyExpectation.js";
 export { historyExpectationSchema } from "./historyExpectation.js";
 import { DECISION_IMPORTANCES } from "../ledger/types.js";
-import { systemDebugSourceSchema } from "./systemDebugMark.js";
+import { modelReviewAdmissionSchema, systemDebugSourceSchema } from "./systemDebugMark.js";
 export { SYSTEM_DEBUG_SOURCE_KINDS, systemDebugSourceSchema } from "./systemDebugMark.js";
 // Agent selection spec §12 I10 (plan-review P18): the selection/context/partial schemas are T7's, defined once
 // in schema.ts; webProtocol.ts re-exports them so every downstream import can come from one wire module.
@@ -31,6 +31,10 @@ export const RECOVERY_WAITING_ON = ["answer", "consensus", "review", "call", "pe
 const nonemptyString = z.string().min(1);
 const hashSchema = z.string().regex(/^[a-f0-9]{64}$/);
 const positiveSafeInteger = safeInteger.positive();
+/** Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: a group's forecast (control/costForecast.ts GroupForecast). */
+export const groupForecastSchema = z.object({ tokens: safeInteger.nonnegative(), basis: z.enum(["peers", "history", "intent-only"]) }).strict();
+/** A group's cost reference (control/estimateHistory.ts CostReference): `meanTokens` only from five tasks (spec D4). */
+export const costReferenceSchema = z.object({ tokens: positiveSafeInteger, activeMs: safeInteger.nonnegative().nullable(), n: positiveSafeInteger.nullable(), meanTokens: positiveSafeInteger.optional() }).strict();
 const amountDimensionSchema = z.enum(["tokens", "activeMs", "attempts", "sessions"]);
 
 function issue(ctx: z.RefinementCtx, path: PropertyKey[], message: string): void {
@@ -422,32 +426,6 @@ export const dispatchEnvelopeSchema = z
     }
   });
 
-const effectiveEstimatorCapabilitiesSchema = z
-  .object({
-    contextWindowTokens: positiveSafeInteger,
-    usageObservation: z.enum(["realtime", "phase-end", "unavailable"]),
-    budgetEnforcement: z.enum(["bounded", "soft", "unavailable"]),
-    contextObservation: z.enum(["realtime", "phase-end", "unavailable"]),
-  })
-  .strict();
-
-export const estimateExecutionContractSchema = z
-  .object({
-    schema: z.literal("orca-estimate-execution-contract-v1"),
-    requestHash: hashSchema,
-    grant: amountSchema,
-    profile: profileBindingSchema,
-    estimatorCapabilities: effectiveEstimatorCapabilitiesSchema,
-    instructionVersion: nonemptyString,
-    responseSchemaVersion: z.literal("budget-estimate-v1"),
-    tokenizer: tokenizerSchema,
-    framingTokenOverhead: safeInteger,
-    maxOutputTokens: positiveSafeInteger,
-    // Estimate-usable-answer spec §4.3: present only on an automatic retry's contract.
-    retryProblems: z.array(nonemptyString.max(200)).min(1).max(20).optional(),
-  })
-  .strict();
-
 export const controlPlanSchema = z
   .object({
     schema: z.literal("orca-control-plan-v1"),
@@ -602,45 +580,9 @@ export const executionSnapshotSchema = z
     if (reserves !== 1) issue(ctx, ["allocations"], "reserve-allocation-count");
   });
 
-export const budgetEstimateRequestSchema = z
-  .object({
-    schema: z.literal("budget-estimate-request-v1"),
-    planHash: hashSchema,
-    planSnapshotCanonicalJson: nonemptyString,
-    estimatorProfile: profileBindingSchema,
-    estimatorCapabilities: effectiveEstimatorCapabilitiesSchema,
-    responseSchemaVersion: z.literal("budget-estimate-v1"),
-    instructionVersion: nonemptyString,
-  })
-  .strict();
-
-/** One task entry of a budget estimate; estimateRepair judges entries one by one with it. */
-export const budgetEstimateTaskSchema = z
-  .object({
-    taskId: idSchema,
-    complexity: z.enum(["S", "M", "L", "XL"]),
-    confidence: z.enum(["low", "medium", "high"]),
-    work: amountSchema,
-    handoff: amountSchema,
-    rationale: nonemptyString,
-    assumptions: orderedUniqueNonemptyStringsSchema,
-  })
-  .strict();
-
-export const budgetEstimateSchema = z
-  .object({
-    schema: z.literal("budget-estimate-v1"),
-    planHash: hashSchema,
-    tasks: z.array(budgetEstimateTaskSchema),
-    goalReviewReserve: amountSchema,
-    groupRationale: nonemptyString,
-  })
-  .strict()
-  .superRefine((value, ctx) => requireSortedUnique(value.tasks, (task) => task.taskId, ctx, ["tasks"]));
-
 // S1 batch 2d (#644): the verb enum is derived from the operation descriptor rather than hand-listed here.
 //
-// `OPERATIONS` carries the 97 route-bearing verbs; the three escape-hatch verbs have an access tier and no route, so they
+// `OPERATIONS` carries the 96 route-bearing verbs; the three escape-hatch verbs have an access tier and no route, so they
 // are named once, beside the other escape-hatch bookkeeping (registry.ts's ESCAPE_HATCH_ONLY). The old hand list was 100
 // lines beside a 100-line hand union in this same file. `commandVerbSchema` must stay a value whose `options` is the full
 // list -- the raw/effective unions and the panel's dispatch both read it.
@@ -855,15 +797,16 @@ const proposalOperationSchema = z
   .object({
     target: proposalTargetSchema,
     value: safeInteger.nullable(),
-    provenance: z.enum(["complex-1m-default", "model", "human"]),
-    estimateId: idSchema.optional(),
+    // Spec 2026-12-21-retire-estimate-history-forecast-design.md D1: no estimate's suggestion is applied any more, so a
+    // `model` value (and the estimateId naming its estimate) is refused by this schema; stored `model` provenance on an
+    // older proposal stays readable (fieldProvenanceSchema).
+    provenance: z.enum(["complex-1m-default", "human"]),
     // Tester follow-up G spec §10.3: the separate hard-cap switch for a task's work tokens; absent adds no byte.
     hard: z.boolean().optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
-    if(value.value===null&&(value.target.scope!=="task"||value.target.allocation!=="work"||value.target.dimension!=="tokens"||value.provenance==="model"))issue(ctx,["value"],"nullable-task-token-ceiling-only");
-    if ((value.provenance === "model") !== (value.estimateId !== undefined)) issue(ctx, ["estimateId"], "estimate-provenance-mismatch");
+    if(value.value===null&&(value.target.scope!=="task"||value.target.allocation!=="work"||value.target.dimension!=="tokens"))issue(ctx,["value"],"nullable-task-token-ceiling-only");
   });
 
 export const proposalEditPayloadSchema = z
@@ -883,9 +826,6 @@ export const proposalSetAgentPayloadSchema = z
   })
   .strict();
 
-export const reestimatePayloadSchema = z
-  .object({ proposalVersion: positiveSafeInteger, estimatorProfileId: idSchema, estimatorProfileHash: hashSchema, estimateMode: z.enum(["strict", "soft"]) })
-  .strict();
 export const confirmPayloadSchema = z
   .object({
     planHash: hashSchema,
@@ -931,14 +871,12 @@ const effectiveProposalOperationSchema = z
   .object({
     target: proposalTargetSchema,
     value: safeInteger.nullable(),
-    provenance: z.enum(["complex-1m-default", "model", "human"]),
-    estimateId: idSchema.nullable(),
+    provenance: z.enum(["complex-1m-default", "human"]),
     hard: z.boolean().optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
-    if(value.value===null&&(value.target.scope!=="task"||value.target.allocation!=="work"||value.target.dimension!=="tokens"||value.provenance==="model"))issue(ctx,["value"],"nullable-task-token-ceiling-only");
-    if ((value.provenance === "model") !== (value.estimateId !== null)) issue(ctx, ["estimateId"], "estimate-provenance-mismatch");
+    if(value.value===null&&(value.target.scope!=="task"||value.target.allocation!=="work"||value.target.dimension!=="tokens"))issue(ctx,["value"],"nullable-task-token-ceiling-only");
   });
 export const effectiveProposalEditPayloadSchema = z
   .object({
@@ -1026,6 +964,13 @@ export const applyAgentUpdatePayloadSchema = z.object({
 export const spendTokensSchema = safeInteger.positive();
 export const spendScopeSchema = z.string().refine((scope) => scope === "all" || (scope.startsWith("repo:") && idSchema.safeParse(scope.slice(5)).success), "spend-scope-invalid");
 export const spendPeriodSchema = z.enum(["total", "week", "month"]);
+/** Current blockers for a ready continuation. Historical stop records and spend-cap blocks are independent. */
+const continuationFundingWaitSchema = z.object({
+  dimensions: z.array(z.enum(["tokens", "activeMs", "attempts", "sessions"])),
+  cap: z.object({ scope: spendScopeSchema, period: spendPeriodSchema, availableTokens: safeInteger,
+    minimumTokens: positiveSafeInteger, resetsAt: safeInteger.nullable() }).strict().optional(),
+}).strict();
+export type ContinuationFundingWaitV1 = z.infer<typeof continuationFundingWaitSchema>;
 /** Accounts spec §6.3.1, D9: why a group's claim waits (spend_cap_blocks); projected on views, never a command outcome. */
 export const spendCapBlockSchema = z.object({ code: z.literal("spend-cap-reached"), scope: spendScopeSchema, period: spendPeriodSchema, capTokens: spendTokensSchema, grantTokens: safeInteger.positive() }).strict();
 export const setSpendCapPayloadSchema = z.object({ scope: spendScopeSchema, period: spendPeriodSchema, tokens: spendTokensSchema }).strict();
@@ -1040,8 +985,6 @@ export const setUsageCalendarPayloadSchema = z
 export const setTaskLabelsPayloadSchema = z
   .object({ labels: z.array(z.string()).max(64).nullable(), baseLabelsVersion: safeInteger })
   .strict();
-// W5: one work dimension of set-task-loop taken from an estimate (the estimate names where it came from).
-const modelProvenanceSchema = z.object({ provenance: z.literal("model"), estimateId: idSchema }).strict();
 // Loop plans spec §5.2 (Drafter finding F3): the task is the target; sessions is not here -- it is never mapped into the
 // contract and is carried over unchanged (R10). Shape only: the plan id and the path shapes are judged in apply, so a
 // refusal is ledgered and named (loop-plan-invalid).
@@ -1050,10 +993,9 @@ export const setTaskLoopPayloadSchema = z
     baseLoopVersion: safeInteger,
     plan: nonemptyString,
     inputs: loopInputsSchema,
+    // Spec 2026-12-21 D1: every changed dimension is the person's own (the estimate's `workProvenance` is gone; a payload
+    // naming it is refused by this schema).
     work: z.object({ tokens: safeInteger.nullable(), activeMs: positiveSafeInteger, attempts: positiveSafeInteger }).strict(),
-    // W5: the work dimensions taken from an estimate's suggestion for this task, checked like proposal-edit's model
-    // fields; a dimension absent here that changes is the person's own.
-    workProvenance: z.object({ tokens: modelProvenanceSchema.optional(), activeMs: modelProvenanceSchema.optional(), attempts: modelProvenanceSchema.optional() }).strict().optional(),
     // Syncskill integration spec §10.4: the task's skill set, the full desired state like `inputs` -- absent removes it.
     skills: loopSkillsSchema.optional(),
   })
@@ -1216,8 +1158,8 @@ export const setOrchestrationSettingsPayloadSchema = z.object({ maxRunningGroups
   // Retry work top-up spec 2026-11-06 §2 "The cap": what an agent may add to one group's tasks by retry-task `work`, summed
   // per group; null = agents may not top up (the default); omitted keeps the stored value.
   agentTopUpCap: amountSchema.nullable().optional(),
-  // Tester #174: a criteria-review judge's work-token grant over a contract with no token ceiling (default 200000, never
-  // set); omitted keeps the stored value. A spend amount: a person token on the socket (humanOnly.ts SOCKET_TIER).
+  // Tester #174: a criteria-review judge's work-token grant over a contract with no token ceiling (never set:
+  // CRITERIA_REVIEW_TOKEN_BUDGET, systemDebug.ts); omitted keeps the stored value. A spend amount: a person token on the socket (humanOnly.ts SOCKET_TIER).
   criteriaReviewTokens: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),
   // Tester #560: the daily record prune (absent: unchanged; never set: on).
   recordPrune: z.boolean().optional(),
@@ -1252,6 +1194,8 @@ export const systemDebugOpenPayloadSchema = z.object({
   review: z.object({
     inputDir: z.string().min(1).max(4096), inputSha256: hashSchema, groups: z.array(idSchema).min(1).max(50),
     budgetTokens: safeInteger.positive(), denylistPaths: z.array(z.string().min(1).max(4096)).max(256),
+    // Optional on stored commands from before #760.
+    admission: modelReviewAdmissionSchema.optional(),
   }).strict().optional(),
 }).strict();
 // Debug task plan Task 11 (design §12.4): the panel form's record, the UI's manual close (`orca dev correct --close`'s
@@ -1274,7 +1218,6 @@ const rawAuthorityCommandVariants = z.discriminatedUnion("verb", [
   z.object({ ...rawCommandFields, verb: z.literal("import-plan"), target: groupCommandTargetSchema, payload: importPlanPayloadSchema }).strict(),
   z.object({ ...rawCommandFields, verb: z.literal("proposal-edit"), target: groupCommandTargetSchema, payload: proposalEditPayloadSchema }).strict(),
   z.object({ ...rawCommandFields, verb: z.literal("proposal-set-agent"), target: groupCommandTargetSchema, payload: proposalSetAgentPayloadSchema }).strict(),
-  z.object({ ...rawCommandFields, verb: z.literal("estimate"), target: groupCommandTargetSchema, payload: reestimatePayloadSchema }).strict(),
   z.object({ ...rawCommandFields, verb: z.literal("confirm"), target: groupCommandTargetSchema, payload: confirmPayloadSchema }).strict(),
   z.object({ ...rawCommandFields, verb: z.literal("start"), target: groupCommandTargetSchema, payload: emptyPayloadSchema }).strict(),
   z.object({ ...rawCommandFields, verb: z.literal("pause-dispatch"), target: groupCommandTargetSchema, payload: emptyPayloadSchema }).strict(),
@@ -1387,7 +1330,6 @@ const effectiveAuthorityCommandVariants = z.discriminatedUnion("verb", [
     .object({ ...effectiveCommandFields, verb: z.literal("proposal-edit"), target: groupCommandTargetSchema, payload: effectiveProposalEditPayloadSchema })
     .strict(),
   z.object({ ...effectiveCommandFields, verb: z.literal("proposal-set-agent"), target: groupCommandTargetSchema, payload: proposalSetAgentPayloadSchema }).strict(),
-  z.object({ ...effectiveCommandFields, verb: z.literal("estimate"), target: groupCommandTargetSchema, payload: reestimatePayloadSchema }).strict(),
   z.object({ ...effectiveCommandFields, verb: z.literal("confirm"), target: groupCommandTargetSchema, payload: confirmPayloadSchema }).strict(),
   z.object({ ...effectiveCommandFields, verb: z.literal("start"), target: groupCommandTargetSchema, payload: emptyPayloadSchema }).strict(),
   z.object({ ...effectiveCommandFields, verb: z.literal("pause-dispatch"), target: groupCommandTargetSchema, payload: emptyPayloadSchema }).strict(),
@@ -1642,6 +1584,7 @@ const acceptanceTestChangesSchema = z.object({
   // #668: a scan that could not finish records no digest ("", groupAcceptance.ts / deliveredAcceptance.ts) beside its
   // `error`; refusing it here made the whole group summary unreadable exactly when the person had to act.
   base: commitShaSchema.optional(), paths: z.array(nonemptyString), weakeningSignals: z.array(nonemptyString), digest: hashSchema.or(z.literal("")),
+  flags: z.array(nonemptyString).optional(), since: z.record(nonemptyString, commitShaSchema).optional(),
   error: z.string().max(2048).optional(),
   pendingResult: z.enum(["passed", "failed", "passed-relative", "not-needed", "not-run", "waived"]).optional(),
   disposition: z.object({ tip: commitShaSchema, digest: hashSchema, by: nonemptyString, note: nonemptyString, at: safeInteger,
@@ -1740,13 +1683,17 @@ export const groupSummarySchema = z
       // only when it is blocked at a step other than C. Tester #605: a settled required-check failure adds the owner's other
       // exit (`alternatives`, accept-attempt), present only where that command would be taken; absent for every other cause.
       firstFailure: z.object({ taskId: idSchema, cause: nonemptyString, next: nonemptyString.optional(), note: nonemptyString.optional(),
-        alternatives: z.array(nonemptyString).min(1).optional(), failingCommand: nonemptyString.optional() }).strict().nullable(),
+        alternatives: z.array(nonemptyString).min(1).optional(), failingCommand: nonemptyString.optional(), fundingWait: continuationFundingWaitSchema.optional() }).strict().nullable(),
       // Checks spec 2026-10-22 §6.6, §7: model-review findings waiting on this group (not dismissed) that another group
       // -- the review -- owns and names this one among its involved groups; present only when there is one.
       reviewFindings: z.object({ major: safeInteger, minor: safeInteger }).strict().optional(),
-      // Budget defaults spec 2026-11-11 §7 item 4: in a group with no token limit and a ready estimate for its plan, the
-      // tasks' summed expectation and summed use (null when any task's usage is unknown); absent otherwise.
+      // Budget defaults spec 2026-11-11 §7 item 4, follow-up G: in an expectation-model group, the tasks' summed expectation
+      // and summed use (null when any task's usage is unknown); absent otherwise (spec 2026-12-21 D1: no estimate's).
       expectation: z.object({ expectedTokens: safeInteger.nonnegative(), usedTokens: safeInteger.nonnegative().nullable() }).strict().optional(),
+      // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4 (review S7): an expectation-model group's forecast --
+      // what its work is expected to cost in total (costForecast.ts, from the frozen reference); absent when a task is
+      // unpriced and for other groups.
+      forecast: groupForecastSchema.optional(),
       // Tester follow-up G spec §2.4/§2.5: absent unless a task is over its expectation or waits on a person.
       budgetAlerts: z.object({ overExpectation: safeInteger.nonnegative(), waitingDecision: safeInteger.nonnegative(), groupCapReached: safeInteger.nonnegative() }).strict().optional(),
       // Tester #328 residual: pending decisions refused to tier 0 (a person approves or rejects them), by the task whose run
@@ -1763,7 +1710,7 @@ export const groupSummarySchema = z
     systemDebug: z.object({
       source: systemDebugSourceSchema, stackOn: idSchema.nullable(),
       settled: z.object({ state: nonemptyString, at: safeInteger, detail: z.string().nullable() }).strict().nullable(),
-      // Tester #419/#485: the criteria-review judge's code-defined work cap, when its source task had no token ceiling.
+      // The judge's token budget frozen at open.
       criteriaReviewBudget: positiveSafeInteger.optional(),
     }).strict().optional(),
     // §3.5: a task of this group escalated by the ladder; `exhausted` is level 3 (needs you), the others are Orca's work.
@@ -1773,9 +1720,9 @@ export const groupSummarySchema = z
     // Tester #174: the criteria-review judges opened for this group's flagged tasks; a failed judge stays visible here,
     // on the parent, instead of only on the judge's own group. Optional so a group without one parses unchanged.
     criteriaReviews: z.array(z.object({
-      taskId: idSchema, debugGroupId: idSchema, state: z.enum(["debugging", "justified", "restored", "failed"]), reason: z.string().nullable(),
-      // Tester #485: on `group-cap-reached`, the debug group's limit that funds its stopped run again (limit + observed).
-      raiseLimitTo: positiveSafeInteger.optional(),
+      taskId: idSchema, debugGroupId: idSchema, state: z.enum(["debugging", "justified", "restored", "unfinished", "failed"]), reason: z.string().nullable(),
+      // A verified action from the debug group's parked funding decision, when available.
+      next: nonemptyString.optional(),
     }).strict()).min(1).optional(),
     // Tester follow-up E §5 (#241): the group's acceptance on its final tip (groupAcceptanceRecord.ts); `problem` is
     // `group-acceptance-failed:<command>` when it failed. Optional so a group without a record parses unchanged.
@@ -1854,7 +1801,7 @@ export const groupSummarySchema = z
         // Tester #377: optional so a round recorded before it parses unchanged.
         relativePass: z.array(z.object({ criterionId: nonemptyString, command: nonemptyString, tipExits: z.array(nonemptyString), baseExits: z.array(nonemptyString) }).strict()).optional(),
         // #721: the changed pre-existing tests the round was shown; optional so a round recorded before it parses unchanged.
-        testChanges: z.object({ tip: nonemptyString, digest: z.string(), blockers: z.array(nonemptyString),
+        testChanges: z.object({ runId: nonemptyString.optional(), tip: nonemptyString, digest: z.string(), blockers: z.array(nonemptyString),
           answers: z.array(z.object({ path: nonemptyString, verdict: z.enum(["follows-requirement", "unexplained"]), criteria: z.array(z.string()), because: z.string() }).strict()) }).strict().optional(),
       }).strict()),
       autoFixRounds: safeInteger,
@@ -1954,6 +1901,7 @@ export const overviewStepSchema = z.object({
   key: nonemptyString, groupId: idSchema.nullable(), repoId: idSchema.nullable(), taskId: idSchema.nullable(), runId: idSchema.nullable(),
   kind: z.enum(OVERVIEW_STEP_KINDS),
   reason: nonemptyString, ownerRequired: z.boolean(), destination: overviewDestinationSchema,
+  fundingWait: continuationFundingWaitSchema.optional(),
 }).strict();
 export const overviewIssueSchema = z.object({ groupId: idSchema.nullable(), repoId: idSchema.nullable(), reason: nonemptyString }).strict();
 export const overviewSchema = z.object({
@@ -2128,7 +2076,7 @@ export function groupListCurrentFromSummary(summary: ControlSummaryV1) {
 
 export const allocationViewSchema = z
   .object({
-    ownerKind: z.enum(["estimate", "task", "goal-review", "reserve"]),
+    ownerKind: z.enum(["task", "goal-review", "reserve"]),
     ownerId: nonemptyString,
     bucket: z.enum(["work", "handoff", "review", "reserve"]),
     state: z.enum(["draft-encumbered", "confirmed", "active", "held", "continuing", "retrying", "terminal", "unknown"]),
@@ -2138,7 +2086,7 @@ export const allocationViewSchema = z
   .strict()
   .superRefine((value, ctx) => {
     const provenanceValues = Object.values(value.fieldProvenance).map((field) => field.provenance);
-    const systemOwned = value.ownerKind === "estimate" || value.ownerKind === "reserve";
+    const systemOwned = value.ownerKind === "reserve";
     if (systemOwned && provenanceValues.some((provenance) => provenance !== "system")) {
       issue(ctx, ["fieldProvenance"], "invalid-system-provenance");
     }
@@ -2219,14 +2167,12 @@ export const workItemViewSchema = z
     // Retry work top-up spec 2026-11-06 §2 "The board": every top-up of the task, oldest first, so a run's grant above the
     // confirmed allocation is never unexplained. Absent when the task has none.
     topUps: z.array(z.object({ amount: amountSchema, by: nonemptyString, at: safeInteger, fromRunId: idSchema }).strict()).min(1).optional(),
-    // Budget defaults spec 2026-11-11 §7 items 2 and 4: in a group with no token limit, the task's work tokens from the newest
-    // ready estimate for the current plan -- its expectation, never a ceiling -- and the work tokens its runs used so far
-    // (null when any run's usage is unknown). Derived when the view is read, never stored; absent otherwise.
-    // Tester follow-up G spec §2.2: in an expectation-model group too (finite or not), where a person's amount is the
-    // expectation (estimateId null) and an estimate's is floored at 1M.
-    // Spec 2026-12-21-task-cost-reference-design.md D4: where the expectation came from -- a person's amount, the group's
-    // frozen history reference (expectation-model groups), or the newest ready estimate (a legacy unlimited group only).
-    expected: z.object({ tokens: safeInteger.nonnegative(), source: z.enum(["intent", "history", "default", "estimate"]), estimateId: idSchema.nullable(), stale: z.boolean(), usedTokens: safeInteger.nonnegative().nullable() }).strict().optional(),
+    // Tester follow-up G spec §2.2: in an expectation-model group (finite or not), the task's expectation -- never a ceiling
+    // -- and the work tokens its runs used so far (null when any run's usage is unknown). Derived when the view is read,
+    // never stored; absent otherwise. Spec 2026-12-21-task-cost-reference-design.md D4: where it came from -- a person's
+    // amount or the group's frozen history reference. Spec 2026-12-21-retire-estimate-history-forecast-design.md D1: an
+    // estimate is never the source any more, so `estimateId` is null and `stale` false (kept for the wire's readers).
+    expected: z.object({ tokens: safeInteger.nonnegative(), source: z.enum(["intent", "history", "default"]), estimateId: idSchema.nullable(), stale: z.boolean(), usedTokens: safeInteger.nonnegative().nullable() }).strict().optional(),
     // Tester follow-up G spec §2.3-§2.5: the task's budget state in an expectation-model group -- a person's hard cap, its
     // first booking over the expectation, a pause waiting for a decision, a stop decided on it, a wait at the group cap.
     // Absent when the task has none of them.
@@ -2236,14 +2182,20 @@ export const workItemViewSchema = z
       usagePause: z.object({ line: safeInteger, multiple: positiveSafeInteger, usedTokens: safeInteger, expectationTokens: safeInteger.nullable(), runId: idSchema, at: safeInteger, restartsFresh: z.literal(true).optional() }).strict().nullable(),
       usageStopped: z.object({ at: safeInteger, principal: nonemptyString, note: z.string().optional() }).strict().nullable(),
       groupCapStop: z.object({ runId: idSchema, at: safeInteger, observedTokens: safeInteger }).strict().nullable(),
+      budgetWaitDetail: nonemptyString.optional(),
+      fundingWait: continuationFundingWaitSchema.optional(),
       // Tester #432: beside a stop only, whether any task of the group is claimable now; absent otherwise.
       groupHasClaimableTask: z.boolean().optional(),
       // #478 §5.4: beside a wait after a live-ceiling stop, the stopped run and every way on -- the wait's own command, then
       // `task accept-attempt` on that run (usagePause.ts ceilingStopExits). Absent otherwise.
-      ceilingStop: z.object({ runId: idSchema, next: z.array(nonemptyString).min(1) }).strict().optional(),
+      ceilingStop: z.object({ runId: idSchema, next: z.array(nonemptyString) }).strict().optional(),
       // #668: the commands that answer a blocked task's budget wait, first one first -- the card's firstFailure next and
       // alternatives come from the same derivation (controlViews.ts budgetWaitOf). Absent with no wait.
       next: z.array(nonemptyString).min(1).optional(),
+      // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: beside a group-cap raise in `next`, what it pays for --
+      // `group-forecast` (at least the group's forecast: expected to finish the group) or `parked-tasks` (only the parked
+      // tasks continue). Absent otherwise.
+      raiseScope: z.enum(["parked-tasks", "group-forecast"]).optional(),
     }).strict().optional(),
     // Tester #348: this task's runs whose stored body the run read schema does not decode, and why (the group's other
     // tasks read and act as before). Absent when every run of the task reads.
@@ -2505,33 +2457,6 @@ export const runViewSchema = z
   })
   .strict();
 
-export const estimateViewSchema = z
-  .object({
-    estimateId: idSchema,
-    estimateVersion: positiveSafeInteger,
-    state: z.enum(["queued", "running", "start-unknown", "ready", "failed", "interrupted", "blocked-capability", "input-too-large", "withdrawn"]),
-    profile: profileBindingSchema.nullable(),
-    mode: z.enum(["strict", "soft"]),
-    requestHash: hashSchema.nullable(),
-    outputHash: hashSchema.nullable(),
-    output: budgetEstimateSchema.nullable(),
-    reasonCode: nonemptyString.nullable(),
-    compatibilityReasonCodes: z.array(nonemptyString).min(1).optional(),
-    proposalVersion: positiveSafeInteger.optional(),
-    repairs: z.array(nonemptyString).optional(),
-    origin: z.object({ kind: z.literal("auto-retry"), of: idSchema, problems: z.array(nonemptyString).min(1).max(20) }).strict().optional(),
-    retriedAs: idSchema.optional(),
-    retrySkipped: nonemptyString.optional(),
-    // W6: built from contracts a set-task-loop change has since replaced; its suggestions are no longer applied. Always
-    // set by the projection; optional only so the Web mirror's literal fixtures need no edit (webParity.test.ts).
-    stale: z.boolean().optional(),
-  })
-  .strict()
-  .superRefine((value, ctx) => {
-    const ready = value.state === "ready";
-    if (ready !== (value.outputHash !== null && value.output !== null)) issue(ctx, ["output"], "estimate-output-state-mismatch");
-  });
-
 export const checkpointViewSchema = z
   .object({
     checkpointId: idSchema,
@@ -2604,7 +2529,7 @@ export const groupBriefV1Schema = groupSummarySchema.extend({
   preexistingFailuresWaiting: z.array(z.object({ command: nonemptyString, answerable: z.boolean(), onlyRerunUsesIt: z.boolean().optional(), reportedBy: safeInteger, verificationNote: z.string().optional(),
     // #616: what each reporting agent said (preexistingFailureWaiting); absent when none said anything.
     explanations: z.array(z.object({ taskId: idSchema, runId: idSchema, said: z.string() }).strict()).optional() }).strict()).optional(),
-  delivery: nonemptyString.optional(), estimatorInstruction: z.object({ used: positiveSafeInteger, newest: positiveSafeInteger }).strict().optional(),
+  delivery: nonemptyString.optional(),
   integration: groupIntegrationViewSchema.optional(), projectDeliveryChosen: z.literal(false).optional(), checkoutPath: nonemptyString.optional(),
 }).strict();
 export const suiteCountEvidenceWithBriefSchema = suiteCountEvidenceViewSchema.extend({
@@ -2687,7 +2612,6 @@ export const groupViewSchema = z
     // Wave 3 M-5 (agent selection spec §6.1, §6.4 step 4): the group's frozen reconcile selection, from the confirmed
     // snapshot; null until confirmation.
     agents: z.object({ reconcile: frozenSlotSchema.nullable() }).strict(),
-    estimates: z.array(estimateViewSchema),
     runs: z.array(runViewSchema),
     checkpoints: z.array(checkpointViewSchema),
     handoffRequests: z.array(handoffRequestViewSchema),
@@ -2727,22 +2651,15 @@ export const groupViewSchema = z
     // Spec 2026-12-21-task-cost-reference-design.md D1/D4: the median work tokens (and active time, when known) of this
     // repository's finished tasks, frozen at confirm; the cost rule's comparison before three of the group's own tasks
     // have finished. Absent when the group has none.
-    costReference: z.object({ tokens: positiveSafeInteger, activeMs: safeInteger.nonnegative().nullable(), n: positiveSafeInteger.nullable() }).strict().optional(),
-    // Tester #173/#224/#266 (follow-up L, estimateHistory.ts): while the proposal is editable, the median work tokens of
-    // this repository's finished tasks (null below `minimumSample`) and each task's ready estimate as a multiple of it.
-    // Absent on a confirmed proposal, so every other view is what it was.
-    estimateHistory: z.object({
-      medianTokens: safeInteger.nonnegative().nullable(),
-      sampleCount: safeInteger.nonnegative(),
-      minimumSample: positiveSafeInteger,
-      tasks: z.array(z.object({ taskId: idSchema, estimateTokens: safeInteger.nonnegative().nullable(), ratio: z.number().nonnegative().finite().nullable() }).strict()),
-    }).strict().optional(),
+    // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: `meanTokens` (from five tasks) prices the forecast; while
+    // the proposal is editable this is the preview -- what confirm would freeze now (review S4).
+    costReference: costReferenceSchema.optional(),
+    // Spec D4 (review S7): an expectation-model group's forecast (costForecast.ts), null when a task is unpriced; absent for
+    // other groups. `summary.card.expectation.expectedTokens` keeps its meaning (the sum of the tasks' expectations).
+    forecast: groupForecastSchema.nullable().optional(),
     // Tester #348: the group's runs the run read schema does not decode, in id order -- left out of `runs` and
     // `checkpoints` -- with the work item each is on, its task (null when that item is no task) and why. Absent when none.
     unreadableRuns: z.array(z.object({ runId: idSchema, workItemId: idSchema, taskId: idSchema.nullable(), reason: nonemptyString }).strict()).min(1).optional(),
-    // Tester #381: the estimate instruction the group's newest estimate request used, when older than the newest this Orca
-    // holds (controlViews.ts estimatorInstructionOf); absent otherwise, so every other view is what it was.
-    estimatorInstruction: z.object({ used: positiveSafeInteger, newest: positiveSafeInteger }).strict().optional(),
     // Pre-existing failures spec L2 (#341): one row per command found already failing before a task changed anything --
     // reported by agents (each reporting run listed) and/or found red at the group's base (L3) -- with the person's answer.
     // Absent when none, so every other group's view is what it was.
@@ -2768,21 +2685,15 @@ export const groupViewSchema = z
   .superRefine((value, ctx) => {
     requireSortedUnique(value.allocations, (entry) => `${entry.ownerKind}\0${entry.ownerId}\0${entry.bucket}`, ctx, ["allocations"]);
     requireSortedUnique(value.workItems, (entry) => entry.taskId, ctx, ["workItems"]);
-    requireSortedUnique(value.estimates, (entry) => entry.estimateId, ctx, ["estimates"]);
     requireSortedUnique(value.runs, (entry) => entry.runId, ctx, ["runs"]);
     requireSortedUnique(value.checkpoints, (entry) => entry.checkpointId, ctx, ["checkpoints"]);
     requireSortedUnique(value.handoffRequests, (entry) => entry.requestId, ctx, ["handoffRequests"]);
     requireSortedUnique(value.recoveryBlockers, (entry) => `${entry.scope}\0${entry.runId ?? ""}\0${entry.code}`, ctx, ["recoveryBlockers"]);
     const taskIds = new Set(value.workItems.map((entry) => entry.taskId));
-    const estimateIds = new Set(value.estimates.map((entry) => entry.estimateId));
     value.allocations.forEach((allocation, index) => {
       if (allocation.ownerKind === "task") {
         if (!taskIds.has(allocation.ownerId) || !["work", "handoff"].includes(allocation.bucket)) {
           issue(ctx, ["allocations", index], "invalid-task-allocation");
-        }
-      } else if (allocation.ownerKind === "estimate") {
-        if (!estimateIds.has(allocation.ownerId) || allocation.bucket !== "work") {
-          issue(ctx, ["allocations", index], "invalid-estimate-allocation");
         }
       } else if (allocation.ownerKind === "goal-review") {
         if (allocation.ownerId !== `${value.summary.groupId}:goal-review` || allocation.bucket !== "review") {
@@ -2805,6 +2716,7 @@ export const recoveryViewSchema = z
     epoch: nonemptyString,
     dispatchBlocked: z.boolean(),
     blockers: z.array(recoveryViewBlockerSchema),
+    dispatchObligations: z.array(dispatchObligationSchema).min(1).optional(),
     // Terminal run closure #169: current terminal failures and the one step that ends their accounting.
     // D5 (salvage narrow fix): a run Orca's own bound stopped carries its out-of-bounds paths and, for a parallel sibling's
     // claim, the sibling to retry after (orca task retry --after).
@@ -2829,7 +2741,8 @@ export const recoveryViewSchema = z
     // Stuck-runs spec 2026-11-17 S4: a task held behind a run a handoff stopped, outside any stop, with the commands that move it. Absent when none.
     heldTasks: z.array(z.object({ groupId: idSchema, taskId: idSchema, runId: idSchema, continuable: z.boolean(), next: z.array(nonemptyString).min(1) }).strict()).optional(),
     // #478 §5.4: a task waiting after a live-ceiling stop (group cap or pause line), with every way on. Absent when none.
-    ceilingStops: z.array(z.object({ groupId: idSchema, taskId: idSchema, runId: idSchema, cause: z.enum(["group", "pause-line"]), next: z.array(nonemptyString).min(1) }).strict()).optional(),
+    ceilingStops: z.array(z.object({ groupId: idSchema, taskId: idSchema, runId: idSchema, cause: z.enum(["group", "pause-line"]), next: z.array(nonemptyString), detail: nonemptyString.optional(),
+      fundingWait: continuationFundingWaitSchema.optional() }).strict()).optional(),
     // Stuck-runs spec 2026-11-17 S4 (third bullet): a run a stop could not end -- its handoff request's outcome is unknown
     // (handoff-unresolved) or ccloop did not stop it within the grace after an abandon (abandon-unresolved) -- still active.
     unresolvedRuns: z.array(z.object({ groupId: idSchema, taskId: idSchema, runId: idSchema, code: z.enum(["handoff-unresolved", "abandon-unresolved"]), next: z.array(nonemptyString).min(1) }).strict()).optional(),
@@ -2891,23 +2804,18 @@ const commandResultSchema = z.discriminatedUnion("kind", [
     .object({
       kind: z.literal("imported"),
       groupId: idSchema,
-      // Session 3cfc2e73 D3: a group with no token limit is imported with no estimate (null, "none").
-      estimateId: idSchema.nullable(),
-      estimateState: z.enum(["queued", "blocked-capability", "input-too-large", "none"]),
-      estimateReasonCode: nonemptyString.nullable(),
+      // Spec 2026-12-21-retire-estimate-history-forecast-design.md D1: no import queues an estimate, so none is named; a
+      // result retained before the retirement carries these three (read by nothing, kept so its replay still parses).
+      estimateId: idSchema.nullable().optional(),
+      estimateState: z.enum(["queued", "blocked-capability", "input-too-large", "none"]).optional(),
+      estimateReasonCode: nonemptyString.nullable().optional(),
+      // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4 (review S8): for an expectation-model group, this
+      // repository's reference (null: too little history) and the plan's forecast at the imported allocations (null when a
+      // task is unpriced), so the limit can be chosen against them. Absent for other groups.
+      forecast: z.object({ reference: costReferenceSchema.nullable(), need: groupForecastSchema.nullable() }).strict().optional(),
     })
     .strict(),
   z.object({ kind: z.literal("proposal-edited"), proposalVersion: positiveSafeInteger }).strict(),
-  z
-    .object({
-      kind: z.literal("estimate-created"),
-      estimateId: idSchema,
-      estimateVersion: positiveSafeInteger,
-      estimateState: z.enum(["queued", "blocked-capability", "input-too-large"]),
-      reasonCode: nonemptyString.nullable(),
-      wakeId: nonemptyString.nullable(),
-    })
-    .strict(),
   z.object({ kind: z.literal("confirmed"), executionSnapshotHash: hashSchema }).strict(),
   z.object({ kind: z.literal("scheduled"), operation: z.enum(["start", "resume-dispatch"]), wakeId: nonemptyString }).strict(),
   // Review-exit spec 2026-11-05 §3.4 (D4): the cap was full, so the start waits for a slot; `ahead` groups go first.
@@ -3092,8 +3000,9 @@ const commandResultSchema = z.discriminatedUnion("kind", [
     .object({
       kind: z.literal("requirement-draft-accepted"),
       draftNo: positiveSafeInteger,
-      estimateId: idSchema.nullable(),
-      estimateState: z.enum(["queued", "blocked-capability", "input-too-large", "none"]),
+      // Spec 2026-12-21 D1: as `imported` -- only a result retained before the estimate's retirement carries these.
+      estimateId: idSchema.nullable().optional(),
+      estimateState: z.enum(["queued", "blocked-capability", "input-too-large", "none"]).optional(),
       documentSha256: hashSchema,
       exportWakeId: nonemptyString,
       // Paid acceptance (session f2558b8e): the requirement's limit accept replaced (§9.1) and the one it set; absent on
@@ -3193,11 +3102,9 @@ export type WebWorkKindV1 = z.infer<typeof webWorkKindSchema>;
 export type ExecutionProfileSnapshotV1 = z.infer<typeof executionProfileSnapshotSchema>;
 export type ProfileBindingV1 = z.infer<typeof profileBindingSchema>;
 export type DispatchEnvelopeV1 = z.infer<typeof dispatchEnvelopeSchema>;
-export type EstimateExecutionContractV1 = z.infer<typeof estimateExecutionContractSchema>;
+export type TokenizerV1 = z.infer<typeof tokenizerSchema>;
 export type ControlPlanV1 = z.infer<typeof controlPlanSchema>;
 export type ExecutionSnapshotV1 = z.infer<typeof executionSnapshotSchema>;
-export type BudgetEstimateRequestV1 = z.infer<typeof budgetEstimateRequestSchema>;
-export type BudgetEstimateV1 = z.infer<typeof budgetEstimateSchema>;
 export type CommandVerbV1 = z.infer<typeof commandVerbSchema>;
 export type CommandTargetV1 = z.infer<typeof commandTargetSchema>;
 export type RawAuthorityCommandV1 = z.infer<typeof rawAuthorityCommandSchema>;
@@ -3211,7 +3118,6 @@ export type RecoveryRetryPayload = z.infer<typeof recoveryRetryPayloadSchema>;
 export type RetryTaskPayload = z.infer<typeof retryTaskPayloadSchema>;
 export type ProposalEditPayload = z.infer<typeof proposalEditPayloadSchema>;
 export type EffectiveProposalEditPayload = z.infer<typeof effectiveProposalEditPayloadSchema>;
-export type ReestimatePayload = z.infer<typeof reestimatePayloadSchema>;
 export type ConfirmPayload = z.infer<typeof confirmPayloadSchema>;
 export type SetLimitPayload = z.infer<typeof setLimitPayloadSchema>;
 export type CapabilityViewV1 = z.infer<typeof capabilityViewSchema>;
@@ -3225,7 +3131,6 @@ export type WorkItemViewV1 = z.infer<typeof workItemViewSchema>;
 export type WorkItemProgressV1 = z.infer<typeof workItemProgressSchema>;
 export type RunViewV1 = z.infer<typeof runViewSchema>;
 export type SessionCleanupEntryV1 = NonNullable<RunViewV1["sessionCleanup"]>[number];
-export type EstimateViewV1 = z.infer<typeof estimateViewSchema>;
 export type CheckpointViewV1 = z.infer<typeof checkpointViewSchema>;
 export type HandoffRequestViewV1 = z.infer<typeof handoffRequestViewSchema>;
 export type GroupViewV1 = z.infer<typeof groupViewSchema>;
@@ -3537,8 +3442,8 @@ export type PostMergeCheckV1 = NonNullable<RunViewV1["postMergeCheck"]>;
 export type NoChangeCompletionV1 = NonNullable<WorkItemViewV1["noChangeCompletion"]>;
 export type PreexistingFailureV1 = NonNullable<GroupViewV1["preexistingFailures"]>[number];
 // #644 R8-3 (spend and usage): the spend-cap commands (no default, no transform), the views' spend-cap block, the usage
-// view's parts (GET /api/control/usage parses usageViewSchema), the run view's unknown-usage acknowledgement and the group
-// view's estimate history, named for the Web.
+// view's parts (GET /api/control/usage parses usageViewSchema) and the run view's unknown-usage acknowledgement, named for
+// the Web.
 export type SpendPeriodV1 = z.infer<typeof spendPeriodSchema>;
 export type SpendCapBlockV1 = z.infer<typeof spendCapBlockSchema>;
 export type SetSpendCapPayloadV1 = z.infer<typeof setSpendCapPayloadSchema>;
@@ -3547,7 +3452,6 @@ export type SetUsageCalendarPayloadV1 = z.infer<typeof setUsageCalendarPayloadSc
 export type CapStatusV1 = z.infer<typeof capStatusSchema>;
 export type UsageModelEntryV1 = z.infer<typeof usageModelEntrySchema>;
 export type SettleAcknowledgeV1 = NonNullable<RunViewV1["unknownUsageSettlement"]>["acknowledge"];
-export type EstimateHistoryV1 = NonNullable<GroupViewV1["estimateHistory"]>;
 // #644 R8-3 (agents): the agent selection shapes the agents, preferences, preview and run views carry (each route parses
 // with its schema), the installation row of GET /api/control/agents and the version refresh, named for the Web.
 export type ContextWindowV1 = z.infer<typeof contextWindowSchema>;

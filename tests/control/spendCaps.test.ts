@@ -4,7 +4,8 @@ import { claimWork } from "../../src/control/budget.js";
 import { withCommandContext } from "../../src/control/commandClient.js";
 import { lookupCommandResult, spendRevision } from "../../src/control/commandLedger.js";
 import { readProjectionState } from "../../src/control/projectionJournal.js";
-import { AgentCeilingRefusal, capStatuses, committedTokens, readCaps, spendCapBlocking } from "../../src/control/spendCaps.js";
+import { AgentCeilingRefusal, assertNoActiveUnbounded, capStatusReader, capStatuses, committedTokens, readCaps, spendCapBlocking } from "../../src/control/spendCaps.js";
+import { installControlReadCounters } from "./fixtures/controlReadCounters.js";
 import { applySpendCommand, type SpendCommand } from "../../src/control/spendCommands.js";
 import { readUsageCalendar } from "../../src/control/usageCalendar.js";
 import { readUsageView } from "../../src/control/usageQuery.js";
@@ -67,6 +68,49 @@ describe("headroom (spec §6.2, D4)", () => {
       seedHeadroomCase(h.store);
       h.store.db.prepare("UPDATE runs SET body=json_set(body,'$.remaining.work.tokens','x') WHERE active=1").run();
       expect(() => committedTokens(h.store, "all", null)).toThrow("run-remaining-invalid");
+    } finally { await h.dispose(); }
+  });
+
+  it("keeps unsettled commitments without re-reading settled history for each capped scope", async () => {
+    const h = await openTestStore(); try {
+      const { R, groupId } = seedHeadroomCase(h.store);
+      const db = h.store.db;
+      const addRun = db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES (?,?,?,0,?,?)");
+      const fund = db.prepare("INSERT INTO funded_allowances(run_id,group_id,work_item_id,body) VALUES (?,?,?,'{}')");
+      const body = (work: number, unknown: boolean) => JSON.stringify({ remaining: { work: { tokens: work }, handoff: { tokens: 0 } }, unknown: { work: unknown } });
+      for (let i = 0; i < 200; i++) {
+        const id = `settled-${i}`;
+        addRun.run(id, groupId, id, 0, body(1000, false));
+        fund.run(id, groupId, id);
+      }
+      addRun.run("held", groupId, "held", 0, body(17, true));
+      fund.run("held", groupId, "held");
+      addRun.run("unfunded", groupId, "unfunded", 0, body(500, true));
+      addRun.run("new-active", groupId, "new-active", 1, body(23, true));
+      fund.run("new-active", groupId, "new-active");
+      db.prepare("INSERT INTO spend_caps(scope,period,tokens,updated_at,updated_by) VALUES ('repo:r2','total',1000,1,'user:u1')").run();
+      const observed = installControlReadCounters(h.store);
+      let reads: readonly { sql: string }[];
+      try {
+        const caps = capStatusReader(h.store, t0);
+        expect(caps(r1).map((cap) => cap.committed)).toEqual([R + 40, R + 40]);
+        expect(caps("r2").map((cap) => [cap.scope, cap.committed])).toEqual([["all", R + 40], ["repo:r2", 0]]);
+        reads = observed.snapshot().executions.filter(({ sql }) => /\bFROM runs\b/i.test(sql) && /\bfunded_allowances\b/i.test(sql));
+      } finally { observed.restore(); }
+      const scans = reads.flatMap(({ sql }) => db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map(row => String(row.detail)));
+      expect.soft(reads).toHaveLength(1);
+      expect(scans.some(line => /\bSCAN r\b/.test(line))).toBe(false);
+
+      addRun.run("json5-unfunded", groupId, "json5-unfunded", 0, "{unknown:{handoff:true}}");
+      expect(committedTokens(h.store, "all", null)).toBe(R + 40);
+      expect(() => assertNoActiveUnbounded(h.store, "all")).not.toThrow();
+      addRun.run("bad-unfunded", groupId, "bad-unfunded", 0, "{");
+      expect(() => committedTokens(h.store, "all", null)).toThrow("malformed JSON");
+      expect(() => assertNoActiveUnbounded(h.store, "all")).toThrow("malformed JSON");
+      fund.run("bad-unfunded", groupId, "bad-unfunded");
+      expect(() => committedTokens(h.store, `repo:${r1}`, null)).toThrow("malformed JSON");
+      db.prepare("UPDATE runs SET active=1 WHERE id='bad-unfunded'").run();
+      expect(() => committedTokens(h.store, "all", null)).toThrow();
     } finally { await h.dispose(); }
   });
 

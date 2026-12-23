@@ -1,5 +1,5 @@
 import { recordActivity } from "./activity.js";
-import { add, hasObservedUsage, releaseCommitment, setAllocationStates } from "./budget.js";
+import { hasObservedUsage, releaseCommitment, runGroupCommitment, setAllocationStates } from "./budget.js";
 import { applyWebCommand } from "./commandLedger.js";
 import { isBoundStoppedRun, isTerminallyFailedRun, recoveryRetryCommand, resumableBlockedRun, terminalClosureSchema, type DriveRecord } from "./driveRecord.js";
 import { ControlError } from "./errors.js";
@@ -7,7 +7,6 @@ import { readWork, saveWork } from "./queries.js";
 import { ADOPTABLE_STATES, commandSuccess, groupCommandTarget, readRunBody, saveRunBody, type RunBody } from "./stopIntent.js";
 import { latestRequestForRun } from "./handoffRequest.js";
 import type { ControlStore } from "./store.js";
-import { finiteCommitment } from "./tokenPolicy.js";
 import { hasValidUsageSettlement, runEvidenceMissing, settlementArtifact, settlementProof, settlementSame, type SettlementRun } from "./usageSettlement.js";
 import { isWebWorkRun } from "./webDispatch.js";
 import type { AdmissionGate } from "./admissionGate.js";
@@ -114,7 +113,7 @@ export function applyCloseRun(deps: CloseRunDeps, command: CloseRunCommand): Com
         run.state = "settled-failed";
         (run as unknown as { recoverable: boolean }).recoverable = false;
         saveRunBody(deps.store, run, false);
-        releaseCommitment(deps.store, groupId, add(finiteCommitment(run.remaining.work), run.remaining.handoff));
+        releaseCommitment(deps.store, groupId, runGroupCommitment(run));
         setAllocationStates(deps.store, groupId, run.workItemId, "terminal");
         work.status = "blocked";
         saveWork(deps.store, groupId, work as never);

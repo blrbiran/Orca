@@ -1,9 +1,9 @@
 import { amountSchema } from "./schema.js";
 import { boundingCeilingOf, ceilingOutstanding, syncCeilingReserve } from "./liveCeiling.js";
-import { add, budgetBalance, readRun, reserveCommitment, saveRun, setAllocationStates, subtract, syncWebBudget } from "./budget.js";
+import { add, budgetBalance, readRun, reserveCommitment, runGroupCommitment, saveRun, setAllocationStates, subtract, syncWebBudget } from "./budget.js";
 import { dimensions } from "./commands.js";
 import { hasTokenPolicy } from "./fundedAllowance.js";
-import { finiteCommitment } from "./tokenPolicy.js";
+import { groupWorkAttemptDelta, projectedPredecessor } from "./runAttemptAccounting.js";
 import { isGroupArchived } from "./archivedMark.js";
 import { recordActivity } from "./activity.js";
 import { applyWebCommand } from "./commandLedger.js";
@@ -108,10 +108,10 @@ export function settlementAdmission(store: ControlStore, run: SettlementRun, con
     if (stop?.mode === "pause" || (group.stopped && !stop)) throw new ControlError("stop-mode-conflict");
     if (!hasTokenPolicy(store, run.groupId)) {
       // §3.2 finite-legacy: the charge and the commitment parked again for the continuation must both fit the group limit.
-      const parked = add(run.remaining.work as never, run.remaining.handoff), available = budgetBalance(group.limit, group.used, group.reserved).reserve;
+      const parked = runGroupCommitment(run), available = budgetBalance(group.limit, group.used, group.reserved).reserve;
       // Tester follow-up F §2: an observed floor charges its tokens only and parks the remainder after it (bookObservedFloor).
       const floor = acknowledge === "charge-observed-floor" ? workerLostFloor(run)! : null;
-      const after = floor === null ? null : add({ ...run.remaining.work, tokens: remainderAfterFloor(run, floor) ?? 0 } as never, run.remaining.handoff);
+      const after = floor === null ? null : { ...parked, tokens: (remainderAfterFloor(run, floor) ?? 0) + run.remaining.handoff.tokens };
       for (const d of dimensions) {
         const needed = after === null ? 2 * parked[d] : after[d] + (d === "tokens" ? floor! : 0);
         const shortfall = available[d] === null ? 0 : needed - available[d]!;
@@ -139,13 +139,16 @@ export function settlementAdmission(store: ControlStore, run: SettlementRun, con
 export function chargeRunRemainder(
   store: ControlStore, run: Pick<SettlementRun, "runId" | "groupId" | "remaining" | "cumulative" | "unknown"> & { phase?: string; purpose?: string },
   group: Pick<GroupRecord, "used" | "reserved">, charged: { work: Omit<Amount, "tokens"> & { tokens: number | null }; handoff: Amount },
-  options: { unmetered: boolean; releaseReserved: boolean; releaseReservedAmount?: Amount; at: number; keepUncharged?: boolean; basis: "remaining-grant" | "known-zero" },
+  options: { unmetered: boolean; releaseReserved: boolean; releaseReservedAmount?: Amount; giveBackRemainder?: boolean; at: number; keepUncharged?: boolean; basis: "remaining-grant" | "known-zero" },
 ): void {
   // Unmetered work tokens book nothing: the run keeps its observed cumulative and its unlimited (null) remainder.
-  const work = { ...charged.work, tokens: charged.work.tokens ?? 0 }, delta = add(work, charged.handoff);
+  const work = { ...charged.work, tokens: charged.work.tokens ?? 0 }, rawDelta = add(work, charged.handoff);
+  const overlaps = projectedPredecessor(run) !== null;
+  const held = overlaps ? runGroupCommitment(run) : null;
+  const before = run.cumulative.work.attempts;
+  const delta = overlaps ? { ...rawDelta, attempts: charged.handoff.attempts
+    + groupWorkAttemptDelta(before, before + work.attempts, overlaps) } : rawDelta;
   group.used = add(group.used, delta);
-  // A known-zero settlement charges nothing but gives back the whole reservation the run held.
-  if (options.releaseReserved) group.reserved = subtract(group.reserved, options.releaseReservedAmount ?? delta);
   for (const b of ["work", "handoff"] as const) {
     const amount = b === "work" ? work : charged.handoff, tokens = charged[b].tokens;
     // Tester follow-up I (seat K, the dogfood run's 423): a dimension with no grant has no remainder (null), as every read
@@ -157,6 +160,13 @@ export function chargeRunRemainder(
       (b === "work" && d === "tokens" && options.unmetered) || before[d] === null ? null : options.keepUncharged ? Math.max(before[d]! - amount[d], 0) : 0])) as never;
     run.unknown[b] = false;
     if (tokens !== null) bookSettledUsage(store, { run, groupBody: group as unknown as Record<string, unknown>, bucket: b, tokens, appliedAt: options.at, basis: options.basis });
+  }
+  if (options.releaseReserved) {
+    // The ledger gives back its old hold. A zero charge can still release the whole hold, while a partial charge can leave it parked.
+    const rawRelease = options.releaseReservedAmount ?? rawDelta;
+    const released = held === null ? rawRelease : options.giveBackRemainder ? held
+      : { ...rawRelease, attempts: held.attempts - runGroupCommitment(run).attempts };
+    group.reserved = subtract(group.reserved, released);
   }
 }
 /**
@@ -171,7 +181,7 @@ export function bookObservedFloor(store: ControlStore, run: SettlementRun, group
 ): { charged: { work: Amount; handoff: Amount }; parked: { work: unknown; handoff: Amount } } {
   const { disposition, legacy, at } = input, floor = input.floorTokens ?? 0;
   if (!Number.isSafeInteger(floor) || floor < 0) throw new ControlError("recovery-blocked", `approximate-floor:${floor}`);
-  const before = { work: structuredClone(run.remaining.work), handoff: structuredClone(run.remaining.handoff) }, held = before.work.tokens ?? 0;
+  const commitment = runGroupCommitment(run), held = run.remaining.work.tokens ?? 0;
   run.cumulative.work = { ...run.cumulative.work, tokens: run.cumulative.work.tokens + floor };
   run.remaining.work = { ...run.remaining.work, tokens: run.grant.work.tokens === null ? null : Math.max(run.grant.work.tokens - run.cumulative.work.tokens, 0) } as never;
   run.unknown = { work: false, handoff: false };
@@ -182,8 +192,7 @@ export function bookObservedFloor(store: ControlStore, run: SettlementRun, group
   // released, as a known-usage recoverable stop's (stopIntent.ts terminaliseRun); finite-legacy -- re-parked by the caller.
   if (disposition === "committed") group.reserved = { ...group.reserved, tokens: Math.max(group.reserved.tokens - Math.min(floor, held), 0) };
   if (disposition === "recovered" && !legacy) {
-    const release = add(finiteCommitment(before.work), before.handoff);
-    group.reserved = Object.fromEntries((["tokens", "activeMs", "attempts", "sessions"] as const).map(d => [d, Math.max(group.reserved[d] - release[d], 0)])) as unknown as Amount;
+    group.reserved = Object.fromEntries(dimensions.map(d => [d, Math.max(group.reserved[d] - commitment[d], 0)])) as unknown as Amount;
   }
   bookSettledUsage(store, { run, groupBody: group as unknown as Record<string, unknown>, bucket: "work", tokens: floor, appliedAt: at, basis: input.basis });
   const zero = { tokens: 0, activeMs: 0, attempts: 0, sessions: 0 };
@@ -309,7 +318,8 @@ export async function applySettleUnknownUsage(deps: SettleUnknownUsageDeps, comm
         // §3.2: an optional-v1 stop kept its reservation (allocations `unknown`); a finite-legacy stop already released it.
         const legacy = disposition === "recovered" && !hasTokenPolicy(store, groupId), parked = { work: structuredClone(run.remaining.work), handoff: structuredClone(run.remaining.handoff) };
         chargeRunRemainder(store, run, group, charged, { unmetered, keepUncharged: lostWorker, releaseReserved: disposition === "committed" || (disposition === "recovered" && !legacy),
-          ...(knownZero ? { releaseReservedAmount: add(finiteCommitment(run.remaining.work), run.remaining.handoff) }
+          giveBackRemainder: disposition === "recovered" && !legacy,
+          ...(knownZero ? { releaseReservedAmount: runGroupCommitment(run) }
             : ceilingHeld > 0 ? { releaseReservedAmount: subtract(add(charged.work as Amount, charged.handoff), { tokens: ceilingHeld, activeMs: 0, attempts: 0, sessions: 0 }) } : {}), at,
           basis: knownZero ? "known-zero" : "remaining-grant" });
         if (boundingCeilingOf(run) !== null) syncCeilingReserve(store, group, run as never);

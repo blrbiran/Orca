@@ -12,7 +12,7 @@ import { newRound, writeRound } from "../../src/control/requirementRecords.js";
 
 const h = createHarness();
 afterAll(() => h.dispose());
-const {panelFixture,confirm,overview,seedZeroQuestion,finishEstimate} = createOverviewFixtures(h);
+const {panelFixture,confirm,overview,seedZeroQuestion} = createOverviewFixtures(h);
 // Tester #393(a): the overview answers what moved since a changeSeq, as the summary does. An unchanged since is the
 // same tiny shape the summary returns; a reset (a since ahead of the store) is a complete answer.
 describe("summary needs-you reuses the overview pass (tester #393b)", () => {
@@ -69,8 +69,7 @@ describe("summary awaitingConfirm (tester #552)", () => {
       .groups.find((group) => group.groupId === GROUP)!;
     const confirmStep = async () => (await overview(panel)).steps.find((step) => step.groupId === GROUP && step.kind === "confirm-review");
     const budgetRows = async () => (await overview(panel)).steps.filter((step) => step.groupId === GROUP && step.kind === "budget-review");
-    // The queued estimate holds the budget row back; once it is in, the draft has its plain budget row.
-    await finishEstimate(panel);
+    // The draft has its plain budget row.
     expect((await summaryOf("/api/control/summary")).needsYou).toBe(false);
     expect(await confirmStep()).toBeUndefined();
     expect(await budgetRows()).toHaveLength(1);
@@ -185,13 +184,9 @@ describe("authenticated overview read", () => {
     expect(body.groups.some(g=>g.groupId==="healthy")).toBe(true);
   });
 
-  it("excludes active-ready independently of estimates or pending wakes while another task is claimable", async () => {
+  it("excludes active-ready independently of pending wakes while another task is claimable", async () => {
     const {panel} = await panelFixture(true);
     await panel.drainWakes();
-    const estimate = (await view(panel)).estimates[0]!;
-    const estimateRun = panel.store.db.prepare("SELECT id FROM runs WHERE group_id=? AND work_item_id=?").get(GROUP,estimate.estimateId)!;
-    settleRun(panel.store,String(estimateRun.id),"settled-restartable");
-    panel.service.completeEstimate(GROUP,estimate.estimateId,null);
     await confirm(panel);
     expect((await overview(panel)).steps.some(s=>s.kind==="start-review")).toBe(true);
     await command(panel,`/api/control/groups/${GROUP}/start`,{commandId:"start",expectedRevision:await revision(panel),payload:{}});
@@ -199,21 +194,26 @@ describe("authenticated overview read", () => {
     const body = await overview(panel), activeReadyId = GROUP;
     // Ruling (2026-11-18 tester batch D): #361 -- a stored-ready group with a task running shows `running`, stored `ready`.
     expect(body.groups.find(g=>g.groupId===GROUP)).toMatchObject({state:"running",storedState:"ready",counts:{idle:1,running:1,waiting:0,blocked:0,done:0}});
-    expect(panel.store.db.prepare("SELECT state FROM estimates WHERE group_id=?").all(GROUP)).toEqual([{state:"failed"}]);
     expect(panel.store.db.prepare("SELECT id FROM scheduler_wakes WHERE group_id=? AND delivered=0").all(GROUP)).toEqual([]);
     expect(panel.store.db.prepare("SELECT id FROM runs WHERE group_id=? AND active=1").all(GROUP)).toHaveLength(1);
-    expect(panel.store.db.prepare("SELECT active FROM runs WHERE id=?").get(estimateRun.id)?.active).toBe(0);
     expect(body.steps.some(s => s.kind === 'start-review' && s.groupId === activeReadyId)).toBe(false);
   });
 
-  it("keeps an active blocked auxiliary run visible with its own reason and run identity", async () => {
-    const {panel} = await panelFixture(); await panel.drainWakes();
+  // Spec 2026-12-21 D1 (「这一轮批准改写所有必要的判据」): the blocked active run here and below was the import's queued
+  // estimate's, claimed by the drain (an auxiliary run: a recovery-review row with no task); no estimate is queued any
+  // more, so it is the started task's run, whose blocked state is that task's attention row.
+  const blockedWorkRun = async () => {
+    const {panel} = await panelFixture(); await confirm(panel);
+    await command(panel,`/api/control/groups/${GROUP}/start`,{commandId:"start",expectedRevision:await revision(panel),payload:{}}); await panel.drainWakes();
     const row = panel.store.db.prepare("SELECT id,body FROM runs WHERE group_id=? AND active=1").get(GROUP)!;
-    const run = JSON.parse(String(row.body));
-    expect(run.phase).toBe("estimate");
-    panel.store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify({...run,state:"blocked",failureCode:"estimator-interrupted"}),row.id);
+    return { panel, row, run: JSON.parse(String(row.body)) };
+  };
+  it("keeps an active blocked run visible with its own reason and run identity", async () => {
+    const { panel, row, run } = await blockedWorkRun();
+    expect(run.phase).toBe("work");
+    panel.store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify({...run,state:"blocked",failureCode:"provider-interrupted"}),row.id);
     const body = await overview(panel);
-    expect(body.steps.find(s=>s.runId===row.id)).toMatchObject({kind:"recovery-review",groupId:GROUP,taskId:null,reason:"estimator-interrupted",destination:{kind:"group",groupId:GROUP,region:"problem",runId:row.id,taskId:null}});
+    expect(body.steps.find(s=>s.runId===row.id)).toMatchObject({kind:"task-attention",groupId:GROUP,taskId:"a",reason:"provider-interrupted",destination:{kind:"group",groupId:GROUP,region:"problem",runId:row.id}});
   });
   it("deduplicates a run blocker and the same unknown-usage fact without losing the stronger owner explanation", async () => {
     const {panel} = await panelFixture(); await confirm(panel);
@@ -228,9 +228,7 @@ describe("authenticated overview read", () => {
     expect(matching[0]).toMatchObject({taskId:"a",ownerRequired:true});
   });
   it("does not overwrite owner-required usage recovery with a weaker blocked-run observation", async () => {
-    const {panel} = await panelFixture(); await panel.drainWakes();
-    const row = panel.store.db.prepare("SELECT id,body FROM runs WHERE group_id=? AND active=1").get(GROUP)!;
-    const run = JSON.parse(String(row.body));
+    const { panel, row, run } = await blockedWorkRun();
     panel.store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify({...run,state:"blocked",failureCode:"usage-unknown",unknown:{work:true,handoff:false}}),row.id);
     const matching = (await overview(panel)).steps.filter(s=>s.kind==="recovery-review" && s.runId===row.id && s.reason==="usage-unknown");
     expect(matching).toHaveLength(1);
@@ -241,15 +239,6 @@ describe("authenticated overview read", () => {
 
 
 describe("overview stored authority review regressions", () => {
-  it("isolates an estimate whose row state disagrees with its canonical body", async () => {
-    const {panel} = await panelFixture(); seedZeroQuestion(panel,"healthy");
-    panel.store.db.prepare("UPDATE estimates SET state='ready' WHERE group_id=?").run(GROUP);
-    const body = await overview(panel);
-    expect(body.issues.find(i=>i.groupId===GROUP)).toMatchObject({reason:"recovery-blocked"});
-    expect(body.groups.some(g=>g.groupId===GROUP)).toBe(false);
-    expect(body.groups.some(g=>g.groupId==="healthy")).toBe(true);
-    expect(body.steps.some(s=>s.groupId===GROUP)).toBe(false);
-  });
   it.each([
     ["malformed body", "ledger-corrupt", null, "broken"],
     ["empty code", "", null, '{"evidenceIds":[]}'],
@@ -268,19 +257,3 @@ describe("overview stored authority review regressions", () => {
 });
 
 
-describe("overview canonical estimate proofs", () => {
-  it.each(["estimateId","estimateVersion","requestHash","canonicalBytes"])("refuses altered %s without hiding another group", async field => {
-    const {panel} = await panelFixture(); seedZeroQuestion(panel,"healthy");
-    const row = panel.store.db.prepare("SELECT id,body FROM estimates WHERE group_id=?").get(GROUP)!;
-    const record = JSON.parse(String(row.body));
-    if (field === "estimateId") record.estimateId = "wrong-estimate";
-    if (field === "estimateVersion") record.estimateVersion++;
-    if (field === "requestHash") record.requestHash = "9".repeat(64);
-    const bodyBytes = field === "canonicalBytes" ? JSON.stringify(record,null,2) : canonicalBytes(record).toString();
-    panel.store.db.prepare("UPDATE estimates SET body=? WHERE group_id=? AND id=?").run(bodyBytes,GROUP,row.id);
-    const body = await overview(panel);
-    expect(body.issues.find(i=>i.groupId===GROUP)).toMatchObject({reason:"recovery-blocked"});
-    expect(body.groups.some(g=>g.groupId==="healthy")).toBe(true);
-    expect(body.groups.some(g=>g.groupId===GROUP)).toBe(false);
-  });
-});

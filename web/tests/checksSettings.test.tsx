@@ -408,9 +408,9 @@ describe("the review detail (spec §7)", () => {
 
   // Spec §7: the review group shows as a system card, and the card opens the group's view -- which is where the review's
   // detail must be, or a person who follows the card never reaches the findings. A finding's fix group is not a review.
-  const systemGroup = (source: NonNullable<GroupSummaryV1["systemDebug"]>["source"]) => {
+  const systemGroup = (source: NonNullable<GroupSummaryV1["systemDebug"]>["source"], settled: NonNullable<GroupSummaryV1["systemDebug"]>["settled"] = null) => {
     const base = view([]);
-    return { ...base, summary: { ...base.summary, systemDebug: { source, stackOn: null, settled: null } } };
+    return { ...base, summary: { ...base.summary, systemDebug: { source, stackOn: null, settled } } };
   };
   const showView = (v: ReturnType<typeof view>) => render(<ControlGroupView focus={{ kind: "group", groupId: "g", region: "progress", taskId: null, runId: null }}
     view={v} config={config} uncertain={[]} drafts={{}} onDraft={vi.fn()} onCommand={vi.fn()} />);
@@ -418,7 +418,7 @@ describe("the review detail (spec §7)", () => {
   it("a review group's own view shows its review's detail", async () => {
     serve((url) => (url === "/api/control/checks/reviews/g" ? { ...RECORD, reviewGroupId: "g" } : null));
     // mutation: drop the review detail from the review group's view -> no region, red
-    showView(systemGroup({ kind: "model-review", repoId: "orca", target: "main", from: "a".repeat(40), to: "b".repeat(40), runSeq: 1 }));
+    showView(systemGroup({ kind: "model-review", repoId: "orca", target: "main", from: "a".repeat(40), to: "b".repeat(40), runSeq: 1 }, { state: "completed", at: 1, detail: null }));
     const region = await screen.findByRole("region", { name: "Model review g" });
     await waitFor(() => expect(within(region).getByTestId("review-finding-f1").textContent).toContain("two error shapes"));
   });

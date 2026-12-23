@@ -13,6 +13,7 @@ import { dryRunArtifactReclaim } from "../../src/control/artifactReclaim.js";
 import { ControlError } from "../../src/control/errors.js";
 import { readStartEnvelope, taskResultOwnerOf } from "../../src/control/executionDriver.js";
 import { openControlStore, type ControlStore } from "../../src/control/store.js";
+import { OUTBOX_QUEUE_KINDS, OUTBOX_RECORD_KINDS } from "../../src/control/outboxKinds.js";
 import { readCanonicalRecord, writeCanonicalRecord } from "../../src/control/snapshot.js";
 import {
   DAY_MS, dryRunRecordPruneAt, planRecordPrune, pruneRecordBatch, readRecordPrunePass, recordPruneStep, RECORD_PRUNE_PASS_LIMIT,
@@ -70,7 +71,7 @@ describe("the prune rule takes only a sealed single call's envelope (§2.1)", ()
       seedCall(s, "r-active", { active: true });
       seedCall(s, "r-unknown", { run: { unknown: { work: true, handoff: false } } });
       seedCall(s, "r-outbox");
-      s.db.prepare("INSERT INTO outbox(id,kind,body,delivered) VALUES (?,?,?,0)").run("estimate-claim:x", "estimate-claim", JSON.stringify({ runId: "r-outbox" }));
+      s.db.prepare("INSERT INTO outbox(id,kind,body,delivered) VALUES (?,?,?,0)").run("projection:x", "projection", JSON.stringify({ runId: "r-outbox" }));
       const shared = seedCall(s, "r-shared");
       s.db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES (?,?,?,?,?,?)").run("r-shared-2", "g", "w", 1, 0,
         JSON.stringify({ state: "settled-failed", endedAt: OLD, drive: { envelopeHash: shared } }));
@@ -86,9 +87,66 @@ describe("the prune rule takes only a sealed single call's envelope (§2.1)", ()
       const plan = planRecordPrune(s.db, { now: NOW });
       expect(plan.prunable.map((c) => c.hash)).toEqual([ok]);
       expect(Object.fromEntries(plan.skipped.map((e) => [e.reason, e.count]))).toEqual({
-        "too-recent": 1, "no-ended-at": 1, "run-live": 2, "usage-unsettled": 1, "named-by-undelivered:estimate-claim": 1,
+        "too-recent": 1, "no-ended-at": 1, "run-live": 2, "usage-unsettled": 1, "named-by-undelivered:projection": 1,
         "envelope-shared": 1, "envelope-unowned": 1, "record-unverifiable": 1,
       });
+    } finally { await h.dispose(); }
+  });
+
+  it("prunes a snapshot named by a legacy undelivered record and preserves the outbox row", async () => {
+    const h = await world();
+    try {
+      const s = h.store;
+      seedCall(s, "r-record");
+      const body = '{ "runId": "r-record", "note": "历史" }';
+      s.db.prepare("INSERT INTO outbox(id,kind,body,delivered) VALUES (?,?,?,0)").run("estimate-claim:x", "estimate-claim", body);
+
+      expect(s.transaction(() => pruneRecordBatch(s, { now: NOW, max: 10 })).pruned).toBe(1);
+      expect(s.db.prepare("SELECT kind, body, delivered FROM outbox WHERE id=?").get("estimate-claim:x")).toEqual({
+        kind: "estimate-claim", body, delivered: 0,
+      });
+    } finally { await h.dispose(); }
+  });
+
+  it("protects only snapshots named by undelivered unknown kinds, even in malformed bodies", async () => {
+    const h = await world();
+    try {
+      const s = h.store;
+      seedCall(s, "r-future-id");
+      const namedHash = seedCall(s, "r-future-body");
+      const eligible = seedCall(s, "r-future-delivered");
+      const insert = s.db.prepare("INSERT INTO outbox(id,kind,body,delivered) VALUES (?,?,?,?)");
+      insert.run("future:r-future-id", "future-kind", "{}", 0);
+      insert.run("future:malformed", "future-kind", `invalid JSON naming ${namedHash}`, 0);
+      insert.run("future:r-future-delivered", "future-kind", "{}", 1);
+
+      const plan = planRecordPrune(s.db, { now: NOW });
+      expect(plan.prunable.map((c) => c.hash)).toEqual([eligible]);
+      expect(plan.skipped).toMatchObject([{ reason: "named-by-undelivered:future-kind", count: 2 }]);
+    } finally { await h.dispose(); }
+  });
+
+  it("derives the record-prune exclusion from the shared kind lists for every known kind", async () => {
+    const h = await world();
+    try {
+      const s = h.store;
+      const insert = s.db.prepare("INSERT INTO outbox(id,kind,body,delivered) VALUES (?,?,?,0)");
+      const records = OUTBOX_RECORD_KINDS.map((kind) => {
+        const runId = `r-record-${kind}`;
+        const hash = seedCall(s, runId);
+        insert.run(`record:${kind}`, kind, JSON.stringify({ runId }));
+        return hash;
+      });
+      for (const kind of OUTBOX_QUEUE_KINDS) {
+        const runId = `r-queue-${kind}`;
+        seedCall(s, runId);
+        insert.run(`queue:${kind}`, kind, JSON.stringify({ runId }));
+      }
+      const plan = planRecordPrune(s.db, { now: NOW });
+      expect(plan.prunable.map((c) => c.hash).sort()).toEqual([...records].sort());
+      expect(Object.fromEntries(plan.skipped.map((entry) => [entry.reason, entry.count]))).toEqual(
+        Object.fromEntries(OUTBOX_QUEUE_KINDS.map((kind) => [`named-by-undelivered:${kind}`, 1])),
+      );
     } finally { await h.dispose(); }
   });
 });
@@ -185,7 +243,7 @@ describe("the daily pass (§2.6)", () => {
       expect(readRecordPrunePass(s.db)).toMatchObject({ startedAt: NOW, pruned: 100, remaining: 150 });
       expect(readRecordPrunePass(s.db)!.completedAt).toBeUndefined();
       // A record that becomes ineligible while the pass is open is not pruned by a later step of the same pass.
-      s.db.prepare("INSERT INTO outbox(id,kind,body,delivered) VALUES (?,?,?,0)").run("late", "estimate-claim", JSON.stringify({ runId: "r00249" }));
+      s.db.prepare("INSERT INTO outbox(id,kind,body,delivered) VALUES (?,?,?,0)").run("late", "projection", JSON.stringify({ runId: "r00249" }));
       expect(recordPruneStep(s, NOW + 1)).toMatchObject({ pruned: 100, completed: false });
       expect(recordPruneStep(s, NOW + 2)).toMatchObject({ pruned: 49, remaining: 0, completed: true });
       expect(prunedCount(s)).toBe(249);

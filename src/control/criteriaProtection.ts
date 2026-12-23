@@ -1,6 +1,7 @@
 import type { DecisionEvent } from "../ledger/schema.js";
 import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, posix } from "node:path";
+import { parseShell, type Word } from "../gate/shell.js";
 import { git } from "../scheduler/gitExec.js";
 import type { DispatchedAs } from "./commandClient.js";
 import { exitsZero, restoreWorkspace, runSetup, snapshotWorkspace, withRestoreFailure, type WorkspaceSnapshot } from "./debugRepro.js";
@@ -39,45 +40,47 @@ const SHELLS = new Set(["bash", "sh", "zsh", "fish"]);
 const CONFIG_FLAGS = new Set(["--config", "--config-file", "--project", "-p"]);
 const INLINE_CODE = new Set(["-e", "--eval", "-p", "--print", "-c", "-lc", "-m"]);
 const VALUE_OPTIONS = new Set(["-r", "--require", "--import", "--loader", "--experimental-loader"]);
+const NODE_INPUT_OPTIONS = new Set([...VALUE_OPTIONS, "--env-file", "--env-file-if-exists", "--experimental-config-file", "--test-global-setup"]);
+const NODE_PASSIVE_OPTIONS = new Set(["--no-warnings", "--trace-warnings", "--enable-source-maps", "--experimental-strip-types", "--experimental-transform-types"]);
+const SHELL_PREFIXES = new Set(["if", "then", "elif", "else", "while", "until", "do", "!", "time"]);
+const SHELL_CONTEXT = new Set(["cd", "pushd", "popd", "eval", "source", ".", "exec", "alias", "unalias", "set", "export", "unset", "trap", "command", "case", "for"]);
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
-const sourceToken = (word: string): string => word.replace(/^['"]+|['"]+$/g, "").replace(/^\.\//, "");
+const sourceToken = (word: string): string => word.replace(/^\.\//, "");
 const pathLike = (word: string): boolean => (word.includes("/") || /\.[A-Za-z0-9]+$/.test(word)) && !word.startsWith("-") && !word.includes("://");
+const rootPath = (word: string): string | null => {
+  const path = sourceToken(word);
+  return path.split("/").every((part) => part !== "" && part !== "." && part !== "..") && !path.startsWith("~") && !/[\\\0]/.test(path) ? path : null;
+};
 
-/** Split only literal shell words and operators; never execute or expand a command. */
-function commandSegments(command: string): string[][] {
-  const segments: string[][] = [[]];
-  let word = "", quote: "'" | '"' | null = null, escaped = false;
-  const push = (): void => { if (word !== "") segments.at(-1)!.push(word); word = ""; };
-  for (let i = 0; i < command.length; i += 1) {
-    const char = command[i]!;
-    if (escaped) { word += char; escaped = false; continue; }
-    if (char === "\\" && quote !== "'") { escaped = true; continue; }
-    if (quote !== null) { if (char === quote) quote = null; else word += char; continue; }
-    if (char === "'" || char === '"') { quote = char; continue; }
-    if (/\s/.test(char)) { push(); continue; }
-    if (char === ";" || char === "|" || char === "&") {
-      push();
-      if (command[i + 1] === char) i += 1;
-      if (segments.at(-1)!.length > 0) segments.push([]);
-      continue;
-    }
-    word += char;
-  }
-  push();
-  return segments.filter((segment) => segment.length > 0);
-}
+/** `inputs`: the defining paths a check reads as its configuration (a config flag, a preload, an env file), not as a program it runs. */
+interface CheckPathRoles { defining: Set<string>; inputs: Set<string>; observed: Set<string>; nodeEntries: Set<string>; npmScripts: Set<string> }
 
-function scanCheckCommand(command: string, out: Set<string>, depth = 0): void {
+const emptyRoles = (): CheckPathRoles => ({ defining: new Set(), inputs: new Set(), observed: new Set(), nodeEntries: new Set(), npmScripts: new Set() });
+
+function scanCheckCommand(command: string, roles: CheckPathRoles, canBindBin: boolean, depth = 0): void {
   if (depth > 2) return;
-  for (const words of commandSegments(command)) {
+  const shell = parseShell(command);
+  // A manifest ties a path to this root. Grouping or a shell command that can change resolution voids that evidence.
+  const rooted = canBindBin && shell.problem === null && !shell.grouping && !shell.commands.some(({ words }) => {
+    const program = words.find((word) => !ASSIGNMENT.test(word.text));
+    return program !== undefined && ((program.dynamic && program.text !== "[") || SHELL_PREFIXES.has(program.text) || SHELL_CONTEXT.has(program.text));
+  });
+  const out = roles.defining;
+  for (const { words: tokens } of shell.commands) {
+    const words = tokens.map((token) => token.text);
     let i = 0;
-    while (ASSIGNMENT.test(words[i] ?? "")) i += 1;
+    while (ASSIGNMENT.test(words[i] ?? "") || SHELL_PREFIXES.has(words[i] ?? "")) i += 1;
     if (words[i] === "env") {
       i += 1;
       while (words[i]?.startsWith("-")) i += words[i] === "-u" || words[i] === "--unset" ? 2 : 1;
       while (ASSIGNMENT.test(words[i] ?? "")) i += 1;
     }
     let program = sourceToken(words[i] ?? "");
+    if (words[i] === "npm") {
+      const verb = words[i + 1];
+      const name = verb === "test" || verb === "t" ? "test" : verb === "run" || verb === "run-script" ? words[i + 2] : undefined;
+      if (name !== undefined && !name.startsWith("-")) roles.npmScripts.add(name);
+    }
     if (WRAPPERS.has(program) || ((program === "npm" || program === "pnpm") && words[i + 1] === "exec")) {
       i += program === "npm" || program === "pnpm" ? 2 : 1;
       while (words[i]?.startsWith("-")) i += words[i] === "-p" || words[i] === "--package" ? 2 : 1;
@@ -88,42 +91,149 @@ function scanCheckCommand(command: string, out: Set<string>, depth = 0): void {
       const script = sourceToken(words[i + 1] ?? "");
       if (pathLike(script)) out.add(script);
     } else if (INTERPRETERS.has(basename)) {
-      let j = i + 1;
-      if ((basename === "bun" || basename === "deno") && words[j] === "run") j += 1;
-      while (j < words.length) {
-        const option = words[j]!;
-        if (SHELLS.has(basename) && (option === "-c" || option === "-lc")) {
-          scanCheckCommand(words[j + 1] ?? "", out, depth + 1);
+      if (basename === "node" || basename === "nodejs") {
+        const literalNode = i === 0 && !tokens[i]!.dynamic && words[i] === basename;
+        scanNodeCommand(tokens.slice(i + 1), roles, literalNode, rooted);
+      } else {
+        let j = i + 1;
+        if ((basename === "bun" || basename === "deno") && words[j] === "run") j += 1;
+        for (; j < words.length; j += 1) {
+          const option = words[j]!;
+          if (SHELLS.has(basename) && (option === "-c" || option === "-lc")) {
+            scanCheckCommand(words[j + 1] ?? "", roles, false, depth + 1);
+            break;
+          }
+          if (INLINE_CODE.has(option)) break;
+          if (VALUE_OPTIONS.has(option)) {
+            const preload = sourceToken(words[++j] ?? "");
+            if (pathLike(preload)) { out.add(preload); roles.inputs.add(preload); }
+            continue;
+          }
+          if (option.startsWith("-")) continue;
+          const script = sourceToken(option);
+          if (pathLike(script)) out.add(script);
           break;
         }
-        if (INLINE_CODE.has(option)) break;
-        if (VALUE_OPTIONS.has(option)) {
-          const preload = sourceToken(words[j + 1] ?? "");
-          if (pathLike(preload)) out.add(preload);
-          j += 2;
-          continue;
-        }
-        if (option === "--") { j += 1; continue; }
-        if (option.startsWith("-")) { j += 1; continue; }
-        const script = sourceToken(option);
-        if (pathLike(script)) out.add(script);
-        break;
       }
     } else if (pathLike(program)) out.add(program);
     for (let j = i + 1; j < words.length; j += 1) {
       if (!CONFIG_FLAGS.has(words[j - 1]!)) continue;
       if (words[j - 1] === "-p" && basename !== "tsc") continue;
       const config = sourceToken(words[j]!);
-      if (pathLike(config)) out.add(config);
+      if (pathLike(config)) { out.add(config); roles.inputs.add(config); }
     }
+  }
+  for (const substitution of shell.substitutions) scanCheckCommand(substitution, roles, rooted, depth + 1);
+}
+
+function scanNodeCommand(words: readonly Word[], roles: CheckPathRoles, literalNode: boolean, rooted: boolean): void {
+  let exact = literalNode, options = true, syntax = false, testRunner = false;
+  for (let i = 0; i < words.length; i += 1) {
+    const word = words[i]!;
+    if (options && word.text.startsWith("-")) {
+      const [option, value] = word.text.split(/=(.*)/s, 2) as [string, string?];
+      if (INLINE_CODE.has(option) && option !== "-c") return;
+      if (NODE_INPUT_OPTIONS.has(option)) {
+        const path = sourceToken(value ?? words[++i]?.text ?? "");
+        if (pathLike(path)) { roles.defining.add(path); roles.inputs.add(path); }
+      } else if (word.text === "--") options = false;
+      else if (word.text === "--check" || word.text === "-c") syntax = true;
+      else if (word.text === "--test") testRunner = true;
+      else if (!NODE_PASSIVE_OPTIONS.has(word.text)) exact = false;
+      if (word.dynamic) exact = false;
+      if (word.text === "-") return; // stdin is an entry point too
+      continue;
+    }
+    const path = sourceToken(word.text);
+    if (testRunner) {
+      if (pathLike(path)) roles.defining.add(path);
+      options = false;
+      continue;
+    }
+    if (exact && !word.dynamic && syntax) {
+      const observed = rootPath(word.text);
+      if (observed !== null) roles.observed.add(observed);
+      return;
+    }
+    if (!pathLike(path)) return;
+    if (exact && !word.dynamic && rooted && rootPath(word.text) !== null) roles.nodeEntries.add(path);
+    else roles.defining.add(path);
+    return;
   }
 }
 
-/** Task setup commands count too: their own script can change the meaning of the checks. */
+function checkPathRoles(requiredChecks: readonly string[], setupCommands: readonly string[]): CheckPathRoles {
+  const roles = emptyRoles();
+  for (const command of requiredChecks) scanCheckCommand(command, roles, true);
+  // Running a program as setup changes the environment for the checks, even if that program is also a product bin.
+  for (const command of setupCommands) scanCheckCommand(command, roles, false);
+  normalizeDefiningPaths(roles.defining);
+  normalizeDefiningPaths(roles.inputs);
+  return roles;
+}
+
+function normalizeDefiningPaths(defining: Set<string>): void {
+  // A protected input can have an equivalent spelling. Keep both identities conservatively around symlinks.
+  for (const path of defining) {
+    const normalized = posix.normalize(path);
+    if (rootPath(normalized) !== null) defining.add(normalized);
+  }
+}
+
+/** Without a frozen manifest, a directly executed Node path retains its conservative check role. */
 export function checkPaths(requiredChecks: readonly string[], setupCommands: readonly string[] = []): Set<string> {
-  const out = new Set<string>();
-  for (const command of [...requiredChecks, ...setupCommands]) scanCheckCommand(command, out);
-  return out;
+  const { defining, nodeEntries } = checkPathRoles(requiredChecks, setupCommands);
+  return new Set([...defining, ...nodeEntries]);
+}
+
+export async function frozenCheckPaths(
+  repo: string, base: string, tip: string, requiredChecks: readonly string[], setupCommands: readonly string[], changedPaths: ReadonlySet<string>,
+): Promise<{ defining: Set<string>; inputs: Set<string> }> {
+  const { defining, inputs, nodeEntries, observed, npmScripts } = checkPathRoles(requiredChecks, setupCommands);
+  const candidates: string[] = [];
+  for (const path of nodeEntries) {
+    if (!changedPaths.has(path)) continue;
+    if (definesChecks(path, defining)) defining.add(path);
+    else candidates.push(path);
+  }
+  const hasOverlap = npmScripts.size > 0 && (candidates.length > 0 || [...observed].some((path) => changedPaths.has(path) && !definesChecks(path, defining)));
+  if (candidates.length === 0 && !hasOverlap) return { defining, inputs };
+  // Read only the frozen root manifest for bin authority. An npm script can supply a separate positive role at either tree.
+  const baseManifest = await show(repo, base, "package.json").catch(() => "");
+  const entries = manifestBinPaths(baseManifest);
+  for (const path of candidates) if (!entries.has(path)) defining.add(path);
+  if (hasOverlap) {
+    const manifests = [baseManifest];
+    if (changedPaths.has("package.json")) manifests.push(await show(repo, tip, "package.json").catch(() => ""));
+    for (const text of manifests) {
+      const scripts = scriptsOf(text);
+      const roles = emptyRoles();
+      roles.npmScripts = new Set(npmScripts);
+      // New names inserted by a script are visited once, even when scripts call one another.
+      for (const name of roles.npmScripts) {
+        for (const script of [`pre${name}`, name, `post${name}`]) {
+          if (Object.hasOwn(scripts, script)) scanCheckCommand(scripts[script]!, roles, false);
+        }
+      }
+      normalizeDefiningPaths(roles.defining);
+      normalizeDefiningPaths(roles.inputs);
+      for (const path of roles.defining) if (nodeEntries.has(path) || observed.has(path)) { defining.add(path); if (roles.inputs.has(path)) inputs.add(path); }
+    }
+  }
+  return { defining, inputs };
+}
+
+function manifestBinPaths(text: string): Set<string> {
+  let bin: unknown;
+  try { bin = (JSON.parse(text) as { bin?: unknown } | null)?.bin; } catch { return new Set(); }
+  const values = typeof bin === "string" ? [bin] : typeof bin === "object" && bin !== null && !Array.isArray(bin) ? Object.values(bin) : [];
+  const paths = new Set<string>();
+  for (const value of values) {
+    if (typeof value !== "string") continue;
+    const path = rootPath(value);
+    if (path !== null) paths.add(path);
+  }
+  return paths;
 }
 
 export function isTestFilePath(path: string): boolean { return TEST_PATH.test(path); }
@@ -183,22 +293,37 @@ function scriptsOf(text: string): Record<string, string> {
  * script removed or made a no-op; otherwise `modified`. A `package.json` whose `scripts` did not change does not count.
  */
 export async function classifyCriteriaChange(repo: string, base: string, attempt: string, requiredChecks: readonly string[], setupCommands: readonly string[] = []): Promise<CriteriaChange> {
-  const fromChecks = checkPaths(requiredChecks, setupCommands);
+  const { lost: _lost, ...change } = await classifyCriteriaFiles(repo, base, attempt, requiredChecks, setupCommands);
+  return change;
+}
+
+/** As classifyCriteriaChange, with `lost`: the files that were not merely added to, each with its own weakening signals. */
+export async function classifyCriteriaFiles(repo: string, base: string, attempt: string, requiredChecks: readonly string[], setupCommands: readonly string[] = []): Promise<CriteriaChange & { lost: Map<string, string[]> }> {
   const listed = (await git(repo, [...QUIET_GIT, "diff", "--no-renames", "--name-status", "-z", base, attempt])).split("\0").filter((part) => part !== "");
-  const files: string[] = [], signals: string[] = [];
-  let modified = false, additive = false;
+  const { defining: fromChecks } = await frozenCheckPaths(repo, base, attempt, requiredChecks, setupCommands, new Set(listed.filter((_, index) => index % 2 === 1)));
+  const files: string[] = [], signals: string[] = [], lost = new Map<string, string[]>();
+  let anyModified = false, anyAdditive = false;
   for (let i = 0; i + 1 < listed.length; i += 2) {
-    const status = listed[i]!, path = listed[i + 1]!;
-    if (!definesChecks(path, fromChecks)) continue;
+    const before = { files: files.length, signals: signals.length };
+    const { modified, additive } = await classifyFile(listed[i]!, listed[i + 1]!);
+    anyModified ||= modified; anyAdditive ||= additive;
+    if (files.length > before.files && (modified || signals.length > before.signals)) lost.set(listed[i + 1]!, signals.slice(before.signals));
+  }
+  const kind: CriteriaChangeKind = signals.length > 0 ? "weakening" : anyModified ? "modified" : anyAdditive ? "additive" : "none";
+  return { kind, files, signals, lost };
+
+  async function classifyFile(status: string, path: string): Promise<{ modified: boolean; additive: boolean }> {
+    let modified = false, additive = false;
+    if (!definesChecks(path, fromChecks)) return { modified, additive };
     if (path === "package.json" || path.endsWith("/package.json")) {
-      if (status === "A") continue; // a new package's scripts are new, not changed checks
+      if (status === "A") return { modified, additive }; // a new package's scripts are new, not changed checks
       const baseText = await show(repo, base, path), attemptText = status === "D" ? "{}" : await show(repo, attempt, path);
       const before = scriptsOf(baseText), after = scriptsOf(attemptText);
       const names = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort().filter((name) => before[name] !== after[name]);
       // #562: the runner's own configuration in package.json (`jest`, `vitest`) defines the checks as its scripts do.
       const fieldsBefore = packageTestFields(baseText) ?? {}, fieldsAfter = packageTestFields(attemptText) ?? {};
       const fields = [...new Set([...Object.keys(fieldsBefore), ...Object.keys(fieldsAfter)])].filter((field) => fieldsBefore[field] !== fieldsAfter[field]);
-      if (names.length === 0 && fields.length === 0) continue;
+      if (names.length === 0 && fields.length === 0) return { modified, additive };
       files.push(path);
       for (const field of fields) { if (fieldsBefore[field] !== undefined) modified = true; else additive = true; }
       for (const name of names) {
@@ -207,28 +332,27 @@ export async function classifyCriteriaChange(repo: string, base: string, attempt
         else if (before[name] !== undefined) modified = true;
         else additive = true;
       }
-      continue;
+      return { modified, additive };
     }
     if (isSectionedTestConfigurationPath(path) && !fromChecks.has(path)) {
       const before = status === "A" ? "" : testConfigurationPart(path, await show(repo, base, path));
       const after = status === "D" ? "" : testConfigurationPart(path, await show(repo, attempt, path));
-      if (before === after) continue; // a change outside its test configuration (a version, a dependency)
+      if (before === after) return { modified, additive }; // a change outside its test configuration (a version, a dependency)
       files.push(path);
       if (before === "") additive = true; else modified = true;
-      continue;
+      return { modified, additive };
     }
     files.push(path);
-    if (status === "A") { additive = true; continue; }
-    if (status === "D") { signals.push(`deleted:${path}`); continue; }
+    if (status === "A") return { modified, additive: true };
+    if (status === "D") { signals.push(`deleted:${path}`); return { modified, additive }; }
     const [before, after] = [await show(repo, base, path), await show(repo, attempt, path)];
     const assertions = [count(before, ASSERTION), count(after, ASSERTION)] as const;
     if (assertions[1] < assertions[0]) signals.push(`fewer-assertions:${path}:${assertions[0]}->${assertions[1]}`);
     if (count(after, SKIP) > count(before, SKIP)) signals.push(`skip-added:${path}`);
     const numstat = (await git(repo, [...QUIET_GIT, "diff", "--no-renames", "--numstat", base, attempt, "--", path])).trim().split("\t");
     if (Number(numstat[1] ?? 0) > 0 || numstat[1] === "-") modified = true; else additive = true;
+    return { modified, additive };
   }
-  const kind: CriteriaChangeKind = signals.length > 0 ? "weakening" : modified ? "modified" : additive ? "additive" : "none";
-  return { kind, files, signals };
 }
 
 /** §4.3: what is flagged -- a weakening or a modification; additions and untouched checks give no notice. */

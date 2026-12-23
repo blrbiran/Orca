@@ -36,8 +36,8 @@ export const requirementBlockSchema = z.object({
   contentLanguage: z.enum(["en", "zh"]), createdOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), idea: z.string().min(1),
   profile: profileBindingSchema, agentSlot: frozenSlotSchema,
   /**
-   * Tester #604: the slots `requirement set-agent` replaced, oldest first, so a call that ran on an earlier slot reads as
-   * that slot's history rather than a mismatch. Absent until the first set-agent (and on records written before it).
+   * Read only: groups whose agent was changed between #604 and #766 carry the slots set-agent replaced. Nothing reads or
+   * writes it now (a call that ended is read by its own frozen agent); the strict record still has to parse.
    */
   priorAgentSlots: z.array(frozenSlotSchema).min(1).optional(),
   /** DR8: the profile's estimatorPreflight.maxOutputTokens, frozen at open; every call of this requirement asks for it.
@@ -130,7 +130,7 @@ export function insertClarifyingGroup(store: ControlStore, input: ClarifyingGrou
     reviewReserve: zero(), deadlineAt: null, revision: 0, commandRevision: 0, graphVersion: 1, stopped: false, status: "clarifying",
     used: zero(), reserved: zero(), reviewRemaining: zero(), budgetVersion: 1,
     ledger: clarifyingLedger(input.limit),
-    agentOverrides: input.agentOverrides, estimatorSlot: null, reconcileSlot: null, requirement,
+    agentOverrides: input.agentOverrides, reconcileSlot: null, requirement,
     // Dir-requirements spec §5.1: top level, beside (never inside) the strict requirement block.
     ...(input.dirWorkspace === undefined ? {} : { dirWorkspace: input.dirWorkspace }),
     // Multi-directory projects spec §5.3: likewise top level, and never beside the single-folder `dirWorkspace`.

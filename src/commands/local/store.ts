@@ -40,7 +40,7 @@ export async function runStoreBackup(args: ParsedArgs, io: CommandIo): Promise<n
   // Store-copies spec 2026-12-20 R6 (#725): an unnamed backup in the state directory is an automatic copy and runs the one
   // retention rule; a named one, or one written elsewhere, is the person's copy and prunes nothing. Never the snapshot
   // the current release switch recorded (release-snapshot spec 2026-12-19 R8).
-  const pruned = name === undefined && resolve(outputDir) === resolve(stateDir) ? pruneStoreCopies(stateDir, { protect: [recordedSnapshot(io.env)] }) : { removed: [], failed: [] };
+  const pruned = result.manifest.retention === "automatic" ? pruneStoreCopies(stateDir, { protect: [recordedSnapshot(io.env)] }) : { removed: [], failed: [] };
   if (args.global.json) {
     io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-store-backup-v1", ...result, pruned } })}\n`);
     return 0;

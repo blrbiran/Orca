@@ -23,7 +23,7 @@ import { explainBesideCode } from "./ccloopCodes.js";
 import { hasFailureOutcome, reasonCode, retryRunOpen, savedResultSourceRunId, taskRunNumber } from "./runFacts.js";
 import i18n, { enumText } from "./i18n.js";
 import { shortTokens } from "./TokenInput.js";
-import { usedRatio } from "../../src/shared/budgetSuggestions.js";
+import { usedRatio } from "../../src/shared/taskCost.js";
 import { UsageSettlement } from "./UsageSettlement.js";
 import { AcceptAttempt } from "./AcceptAttempt.js";
 import { NoChangeRecord } from "./NoChange.js";
@@ -76,13 +76,16 @@ export function progressText(progress: WorkItemProgressV1 | null | undefined): s
 }
 
 /**
- * Budget defaults spec 2026-11-11 §7 item 4: an estimate's work tokens as an expectation (a group with no token limit), and
- * once there is usage, how far it went: "expected 1.5M · used 4.8M (×3.2)", or "used unknown". Shown, never enforced.
+ * Budget defaults spec 2026-11-11 §7 item 4: a task's expectation (a group with no token limit, or an expectation-model
+ * group), and once there is usage, how far it went: "expected 1.5M · used 4.8M (×3.2)", or "used unknown". Shown, never
+ * enforced.
  */
-export function expectedText(expected: { tokens: number; usedTokens: number | null; stale?: boolean; source?: "intent" | "history" | "default" | "estimate" }): string {
+export function expectedText(expected: { tokens: number; usedTokens: number | null; source?: "intent" | "history" | "default" }): string {
   // Spec 2026-12-21-task-cost-reference-design.md D4: an expectation-model group's expectation says where it came from.
-  const from = expected.source === "history" ? i18n.t("control.progress.expectedHistory") : expected.source === "intent" ? i18n.t("control.progress.expectedIntent") : "";
-  const base = i18n.t("control.progress.expected", { expected: shortTokens(expected.tokens) }) + from + (expected.stale === true ? i18n.t("control.progress.expectedStale") : "");
+  const from = expected.source === "history" ? i18n.t("control.progress.expectedHistory")
+    : expected.source === "intent" ? i18n.t("control.progress.expectedIntent")
+      : expected.source === "default" ? i18n.t("control.progress.expectedDefault") : "";
+  const base = i18n.t("control.progress.expected", { expected: shortTokens(expected.tokens) }) + from;
   if (expected.usedTokens === 0) return base;
   const ratio = usedRatio({ tokens: expected.tokens, usedTokens: expected.usedTokens });
   return expected.usedTokens === null || ratio === null

@@ -2,7 +2,7 @@ import express from "express";
 import { createServer } from "node:http";
 import { describe, expect, it } from "vitest";
 import { withCommandContext } from "../../src/control/commandClient.js";
-import { importControlPlan, prepareEstimatorSlot, type ImportCommand } from "../../src/control/planImport.js";
+import { importControlPlan, type ImportCommand } from "../../src/control/planImport.js";
 import { readDraft } from "../../src/control/requirementRecords.js";
 import { AgentCeilingRefusal, readSpendCapBlock } from "../../src/control/spendCaps.js";
 import type { ControlStore } from "../../src/control/store.js";
@@ -21,39 +21,23 @@ const AGENT = { client: "cli", principal: "agent:cli" };
 async function importer(h: Awaited<ReturnType<typeof webFixture>>) {
   return async (commandId: string, groupId: string) => {
     const command: ImportCommand = { schema: "orca-raw-command-v1", commandId, expectedRevision: 0, actorId: "human", verb: "import-plan", target: { kind: "group", groupId }, payload: { groupId, repoId: "repo", planId: "plan" } };
-    const prepared = await prepareEstimatorSlot({ store: h.store, profileRouter: h.deps.profileRouter }, command, h.frozen);
-    return () => importControlPlan({ ...h.deps, estimatorSlot: prepared.outcome, estimatorObservation: () => prepared.observation }, command);
+    return () => importControlPlan(h.deps, command);
   };
 }
 const groupLimitTokens = (store: ControlStore, groupId: string): number =>
   (JSON.parse(String(store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId)!.body)) as { ledger: { groupLimit: { tokens: number } } }).ledger.groupLimit.tokens;
 
 describe("the agent ceiling (spec §6.3.2, D4, D10)", () => {
-  it("an agent's new unlimited import is admitted while its finite estimate claim remains capped",async()=>{
+  // Spec 2026-12-21-retire-estimate-history-forecast-design.md D1 (「这一轮批准改写所有必要的判据」): these criteria also
+  // held the group's finite estimate claim under the cap; no estimate is claimed any more, and a start claim under an
+  // all-scope or repository cap is pinned in tests/control/spendGate.test.ts. What is left here is the admission.
+  it.each(["all","repo:repo"])("an agent's new unlimited import is admitted under a spent %s cap, and claims nothing",async(scope)=>{
     const h=await webFixture();try{
-      const prepare=await importer(h);setCap(h.store,1);
+      const prepare=await importer(h);setCap(h.store,1,scope);
       const receipt=withCommandContext("agent-import",AGENT,await prepare("agent-import","g2"));
       expect(receipt).toMatchObject({result:{kind:"imported",groupId:"g2"}});expect(groupLimitTokens(h.store,"g2")).toBeNull();
-      // Ruling (session 3cfc2e73 R3): 「这次批准改写所有必要的判据。」 An unlimited import queues no estimate (spec
-      // 2026-11-05 §3.3); the finite estimate claim is the one `orca group estimate` asks for.
-      expect((receipt as {result:{estimateId:string|null}}).result.estimateId).toBeNull();
-      const service=new WebControlService(h.deps),estimateId=await h.requestEstimate(service,"g2");
-      expect(await service.claimEstimate("g2",estimateId)).toBeNull();
-      expect(readSpendCapBlock(h.store,"g2")).toMatchObject({code:"spend-cap-reached",scope:"all",period:"total",capTokens:1});
       expect(h.store.db.prepare("SELECT id FROM runs WHERE group_id='g2'").all()).toEqual([]);
       expect(withCommandContext("user-import",{client:"web",principal:"user:u1"},await prepare("user-import","g3"))).toMatchObject({result:{kind:"imported",groupId:"g3"}});
-    }finally{await h.dispose();}
-  });
-  it("an agent's new unlimited import still cannot claim beyond its repository cap",async()=>{
-    const h=await webFixture();try{
-      const prepare=await importer(h);setCap(h.store,1,"repo:repo");
-      const receipt=withCommandContext("agent-import",AGENT,await prepare("agent-import","g2"));
-      expect(receipt).toMatchObject({result:{kind:"imported",groupId:"g2"}});
-      // Ruling (session 3cfc2e73 R3): as above, the estimate is the explicit one.
-      const service=new WebControlService(h.deps);
-      expect(await service.claimEstimate("g2",await h.requestEstimate(service,"g2"))).toBeNull();
-      expect(readSpendCapBlock(h.store,"g2")).toMatchObject({code:"spend-cap-reached",scope:"repo:repo",period:"total",capTokens:1});
-      expect(h.store.db.prepare("SELECT id FROM runs WHERE group_id='g2'").all()).toEqual([]);
     }finally{await h.dispose();}
   });
 

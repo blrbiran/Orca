@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ControlError } from "./errors.js";
-import { idSchema, safeInteger } from "./schema.js";
+import { idSchema, partialSelectionSchema, safeInteger } from "./schema.js";
 import type { DatabaseSync } from "node:sqlite";
 
 // System debug task spec 2026-10-21 §2: a debug group Orca opens itself (ladder level 2, a red integration check, a
@@ -20,15 +20,47 @@ export const systemDebugSourceSchema = z.discriminatedUnion("kind", [
 ]);
 export type SystemDebugSource = z.infer<typeof systemDebugSourceSchema>;
 
+const hash = z.string().regex(/^[a-f0-9]{64}$/);
+const profile = z.object({ profileId: idSchema, profileHash: hash }).strict();
+const workerChoice = z.object({ kind: z.literal("worker"), taskId: idSchema, partial: partialSelectionSchema }).strict();
+export const modelReviewAdmissionSchema = z.object({
+  profileGroupId: idSchema,
+  operatorId: z.string().min(1).nullable(),
+  profiles: z.object({ estimator: profile.nullable(), worker: profile, handoff: profile, goalReview: profile }).strict(),
+  budgetMode: z.enum(["strict", "soft"]),
+  contextPolicy: z.object({ handoffAtContextTokens: safeInteger.positive().nullable() }).strict(),
+  choice: z.union([
+    z.object({ kind: z.enum(["review", "default", "reconcile"]), partial: partialSelectionSchema }).strict(),
+    workerChoice,
+  ]).nullable(),
+  workerFallback: workerChoice.optional(),
+  reconcileRefusal: z.string().min(1).max(500).optional(),
+}).strict();
+export type ModelReviewAdmission = z.infer<typeof modelReviewAdmissionSchema>;
+
 const settledSchema = z.object({ state: z.string().min(1), at: z.number().int(), detail: z.string().nullable() }).strict();
 const systemDebugMarkSchema = z.object({
   source: systemDebugSourceSchema, stackOn: z.string().min(1).nullable(), inputHash: z.string().regex(/^[a-f0-9]{64}$/),
   settled: settledSchema.nullable(),
   // Checks spec 2026-10-22 §6.1: when Orca opened it (a review's 24 h admission rule), and a review's inputs.
   openedAt: z.number().int().optional(),
-  review: z.object({ inputDir: z.string().min(1), inputSha256: z.string().regex(/^[a-f0-9]{64}$/), groups: z.array(z.string().min(1)).min(1), budgetTokens: z.number().int().positive() }).strict().optional(),
+  review: z.object({
+    inputDir: z.string().min(1), inputSha256: hash, groups: z.array(z.string().min(1)).min(1), budgetTokens: z.number().int().positive(),
+    admission: modelReviewAdmissionSchema.optional(),
+  }).strict().optional(),
 }).strict();
 export type SystemDebugMark = z.infer<typeof systemDebugMarkSchema>;
+
+export const MODEL_REVIEW_ADMIT_MS = 24 * 60 * 60 * 1000;
+
+export function modelReviewAdmissionExpired(mark: SystemDebugMark | null, at: number): boolean {
+  return mark?.source.kind === "model-review" && mark.openedAt !== undefined && at - mark.openedAt >= MODEL_REVIEW_ADMIT_MS;
+}
+
+/** Model reviews produce an Orca findings record and keep their own branch. */
+export function refuseModelReviewDelivery(mark: SystemDebugMark | null, delivery: string): void {
+  if (mark?.source.kind === "model-review" && delivery !== "keep") throw new ControlError("integration-invalid", "model-review-read-only");
+}
 
 // Only these two inventories are looked up by parent. Keep the pump's complete inventory independent.
 export const DEBUG_PARENT_INDEX = "groups_debug_parent";
@@ -59,6 +91,28 @@ export function readSystemDebugMark(group: unknown): SystemDebugMark | null {
   const parsed = systemDebugMarkSchema.safeParse((group as { systemDebug: unknown }).systemDebug);
   if (!parsed.success) throw new ControlError("recovery-blocked", "system-debug-mark-invalid");
   return parsed.data;
+}
+
+export const CRITERIA_REVIEW_BUDGET_EXHAUSTED = "budget-exhausted";
+
+type CriteriaJudgeMark = Pick<SystemDebugMark, "source" | "settled">;
+
+/** A completed execution may leave the parent flag without a verdict. */
+export function criteriaJudgeSettlement(mark: CriteriaJudgeMark | null | undefined): "verdict" | "no-verdict" | null {
+  if (mark?.source.kind !== "criteria-review") return null;
+  switch (mark.settled?.state) {
+    case "justified": case "restored": return "verdict";
+    case "unfinished": case "debug-failed": case "confirm-refused": case "superseded": case "fold-refused": case "verdict-unknown": return "no-verdict";
+    default: return null;
+  }
+}
+
+export function closedJudgeWithoutVerdict(status: unknown, mark: CriteriaJudgeMark | null | undefined, hasActiveRun: () => boolean): boolean {
+  return status === "done" && criteriaJudgeSettlement(mark) === "no-verdict" && !hasActiveRun();
+}
+
+export function isCriteriaReviewGroup(group: unknown): boolean {
+  return (group as { systemDebug?: { source?: { kind?: unknown } } } | null)?.systemDebug?.source?.kind === "criteria-review";
 }
 
 /** An unsettled judge's terminal state determines its source group's criteria-review summary. */

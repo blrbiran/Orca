@@ -23,11 +23,13 @@ import { assertServiceLock } from "../service/serviceLock.js";
 
 const SNAPSHOT_SUFFIX = ".snapshot";
 const MANIFEST_SUFFIX = ".manifest.json";
+const AUTOMATIC_BASE = /^control-(\d{4}-\d{2}-\d{2}T\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/;
+export const SNAPSHOT_MANIFEST_SCHEMA = "orca-store-snapshot-v1";
 /** One copy chunk. Large enough that syscall overhead is negligible, small enough that peak memory does not follow store size. */
 const COPY_CHUNK = 1 << 20;
 
 export interface SnapshotManifest {
-  schema: "orca-store-snapshot-v1";
+  schema: typeof SNAPSHOT_MANIFEST_SCHEMA;
   source: string;
   takenAt: string;
   sha256: string;
@@ -45,11 +47,10 @@ export interface SnapshotManifest {
   sourceFileSha256?: string;
   /** The store's `meta.identity`: host and canonical path it belongs to. A restore refuses another store's image. */
   identity: string | null;
-  /**
-   * Store-copies spec 2026-12-20 R2: why Orca took it. Absent in a manifest written before that change. Retention reads it
-   * (ownedStorage.ts): a control-layer prune may remove only `migration` and `carry-over` copies.
-   */
+  /** Store-copies spec 2026-12-20 R2: why Orca took it. Absent in older manifests. */
   reason?: SnapshotReason;
+  /** Orca rotates unnamed copies beside the live store. Named or external copies belong to the user. */
+  retention?: "automatic" | "named";
 }
 
 export type SnapshotReason = "migration" | "carry-over" | "release-switch" | "manual";
@@ -151,9 +152,15 @@ export function snapshotStore(stateDir: string, outputDir: string, options: { na
   const source = join(stateDir, "control.sqlite");
   if (!existsSync(source)) throw new ControlError("store-snapshot-source-missing", `${source} does not exist`);
   const clock = options.now ?? (() => new Date());
-  // Tester #737: a name is one path segment (the id grammar), so the snapshot and its manifest stay in outputDir.
-  if (options.name !== undefined && !idSchema.safeParse(options.name).success) throw new ControlError("store-snapshot-name-invalid", `${JSON.stringify(options.name)} is not one name: letters, digits, '.', '_' and '-', starting with a letter or digit`);
-  const snapshot = reserveSnapshotPath(outputDir, options.name, clock());
+  const name = options.name;
+  if (name !== undefined) {
+    // Tester #737: a name is one path segment (the id grammar), so both files stay in outputDir.
+    if (!idSchema.safeParse(name).success) throw new ControlError("store-snapshot-name-invalid", `${JSON.stringify(name)} is not one name: letters, digits, '.', '_' and '-', starting with a letter or digit`);
+    // Older CLIs rotate by name alone. Keep new explicit names out of their automatic namespace as well.
+    if (AUTOMATIC_BASE.test(name)) throw new ControlError("store-snapshot-name-invalid", `${JSON.stringify(name)} is reserved for automatic backups; choose a name such as ${JSON.stringify(`backup-${name}`)}`);
+  }
+  const retention = name === undefined && sameOutputDirectory(stateDir, outputDir) ? "automatic" : "named";
+  const snapshot = reserveSnapshotPath(outputDir, name, clock());
   let manifest: SnapshotManifest;
   try {
     const capture = captureStableSource(source, snapshot);
@@ -161,7 +168,7 @@ export function snapshotStore(stateDir: string, outputDir: string, options: { na
     if (!integrity.ok) throw new ControlError("store-snapshot-integrity", `${integrity.reason ?? "integrity_check failed"} -- the copy of ${source} fails SQLite's integrity check, so nothing that needed it ran; earlier copies: orca store list, and orca store restore --from <file> puts one back`);
     const markers = markersOf(snapshot);
     manifest = {
-      schema: "orca-store-snapshot-v1", source, takenAt: clock().toISOString(),
+      schema: SNAPSHOT_MANIFEST_SCHEMA, source, takenAt: clock().toISOString(), retention,
       sha256: copyDigestOf(snapshot), bytes: statSync(snapshot).size, ...markers,
       ...(capture.sourceFileSha256 === null ? {} : { sourceFileSha256: capture.sourceFileSha256 }),
       sourceChangeCounter: capture.sourceChangeCounter,
@@ -175,8 +182,26 @@ export function snapshotStore(stateDir: string, outputDir: string, options: { na
   return { path: snapshot, manifest };
 }
 
+/** Follow directory aliases, including case variants on volumes where realpath may return the caller's spelling. */
+function sameOutputDirectory(stateDir: string, outputDir: string): boolean {
+  if (stateDir === outputDir) return true;
+  const state = statSync(stateDir, { bigint: true });
+  const output = statSync(outputDir, { bigint: true });
+  return state.dev === output.dev && state.ino === output.ino;
+}
+
 /** The automatic name for a moment: `control-<ISO with '-' for ':' and '.'>`. */
 const automaticBase = (at: Date): string => `control-${at.toISOString().replace(/[:.]/g, "-")}`;
+
+/** Recover the time key from a generated filename, including any collision offset. */
+export function automaticSnapshotTime(fileName: string): number | null {
+  if (!fileName.endsWith(SNAPSHOT_SUFFIX)) return null;
+  const base = fileName.slice(0, -SNAPSHOT_SUFFIX.length);
+  const match = AUTOMATIC_BASE.exec(base);
+  if (match === null) return null;
+  const at = Date.parse(`${match[1]}:${match[2]}:${match[3]}.${match[4]}Z`);
+  return Number.isFinite(at) && automaticBase(new Date(at)) === base ? at : null;
+}
 
 /** R3: create the snapshot file exclusively (0600, empty) under a free name; see snapshotStore. */
 function reserveSnapshotPath(outputDir: string, name: string | undefined, at: Date): string {
@@ -303,7 +328,7 @@ function readSnapshotManifest(snapshotFile: string): SnapshotManifest {
   let manifest: SnapshotManifest;
   try { manifest = JSON.parse(readFileSync(path, "utf8")) as SnapshotManifest; }
   catch (error) { throw new ControlError("store-restore-manifest-mismatch", `${path}: ${(error as Error).message}`); }
-  if (manifest.schema !== "orca-store-snapshot-v1" || typeof manifest.sha256 !== "string" || !Number.isSafeInteger(manifest.bytes)) {
+  if (manifest.schema !== SNAPSHOT_MANIFEST_SCHEMA || typeof manifest.sha256 !== "string" || !Number.isSafeInteger(manifest.bytes)) {
     throw new ControlError("store-restore-manifest-mismatch", `${path}: not an orca-store-snapshot-v1 manifest`);
   }
   // The optional key is either absent (legacy) or a canonical lowercase sha256. A present but different value is a

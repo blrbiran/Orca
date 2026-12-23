@@ -134,7 +134,6 @@ export function taskCosts(runs: readonly CostRun[], now: number, reference: Cost
       .map(([, entry]) => ({ tokens: entry.tokens!, ms: entry.ms }));
     const peers = others.length >= COST_MIN_COMPARABLE_TASKS;
     const basis = peers ? "peers" as const : reference !== null ? "history" as const : null;
-    const enough = basis !== null;
     const medianTokens = peers ? median(others.map((entry) => entry.tokens)) : reference?.tokens ?? null;
     const medianMs = peers ? median(others.map((entry) => entry.ms)) : reference?.activeMs ?? null;
     // A peer's tokens are > 0, so a token median is never 0; a time median can be (peers with no time booked or known).
@@ -143,7 +142,7 @@ export function taskCosts(runs: readonly CostRun[], now: number, reference: Cost
     const reasons: CostReason[] = [
       ...(tokensMultiple !== null && tokensMultiple >= COST_OUTLIER_MULTIPLE ? ["tokens-multiple" as const] : []),
       ...(timeMultiple !== null && timeMultiple >= COST_OUTLIER_MULTIPLE ? ["time-multiple" as const] : []),
-      ...(!enough && total.ms >= COST_LONG_RUNNING_MS ? ["long-running" as const] : []),
+      ...(timeMultiple === null && total.ms >= COST_LONG_RUNNING_MS ? ["long-running" as const] : []),
     ];
     return { taskId, ...total, comparable: others.length, basis, medianTokens, medianMs, tokensMultiple, timeMultiple, reasons };
   });
@@ -175,4 +174,14 @@ export function sumCheckRetries(results: ReadonlyArray<{ attempts?: ReadonlyArra
     sums.set(key, seen === undefined ? { ...retry } : { ...seen, count: seen.count + retry.count });
   }
   return [...sums.values()];
+}
+
+/**
+ * Budget defaults spec 2026-11-11 §7 item 4: how far a task's known usage is from its expectation, as a multiple to one
+ * decimal (3.2 = used 3.2x its expectation); null when the usage is unknown or the expectation is 0. Moved here from
+ * budgetSuggestions.ts when the estimate step was retired (spec 2026-12-21 D1): the panel's task detail and `group show`.
+ */
+export function usedRatio(expected: { tokens: number; usedTokens: number | null }): number | null {
+  if (expected.usedTokens === null || expected.tokens <= 0) return null;
+  return Math.round((expected.usedTokens / expected.tokens) * 10) / 10;
 }

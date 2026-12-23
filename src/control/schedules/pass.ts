@@ -143,9 +143,6 @@ type GroupFireWrite =
   | { outcome: "started"; confirm: Record<string, unknown> }
   | { outcome: "waiting"; reason: string; confirm?: Record<string, unknown> };
 
-/** The estimate states §9.2 rule 8 calls a failure; every other state is transient. */
-const FAILED_ESTIMATE_STATES = new Set(["failed", "interrupted", "blocked-capability", "input-too-large"]);
-
 /**
  * Rule 1: the fired group's body, or null when there is no group row, the body is not a plain object, it was not fired by
  * a schedule, or it has no limit object. A body that does not parse throws: step 9's caller records the crash.
@@ -219,19 +216,10 @@ function groupFireWrite(store: ControlStore, fire: ScheduleFire, now: number, de
   // Rule 7: any delivery scheme keeps the owner's click (C-2).
   const integration = readGroupIntegration(group);
   if (integration !== null) return { outcome: "waiting", reason: `delivery-needs-person:${integration.scheme.delivery}` };
-  // Rule 8: R2 cannot try now, and an estimate that ended in a failure will not run by waiting either.
-  const estimate = store.db.prepare("SELECT state, body FROM estimates WHERE group_id=? ORDER BY estimate_version DESC LIMIT 1").get(groupId) as
-    { state: unknown; body: unknown } | undefined;
-  if (estimate !== undefined && FAILED_ESTIMATE_STATES.has(String(estimate.state))) {
-    const reasonCode = (JSON.parse(String(estimate.body)) as { reasonCode?: unknown }).reasonCode;
-    return {
-      outcome: "waiting",
-      reason: `estimate-failed:${String(estimate.state)}${typeof reasonCode === "string" && reasonCode !== "" ? `:${reasonCode}` : ""}`,
-    };
-  }
+  // Rule 8 (`estimate-failed:*`) left with the estimate (spec 2026-12-21-retire-estimate-history-forecast-design.md D1).
   // A stop, an archive or a debug group never becomes auto-confirmable again: settle the fire with R2's own reason.
   if (FINAL_BLOCKERS.has(blocker.condition)) return settledWithoutAutoConfirm(now, `auto-confirm-blocked:${blocker.code}`);
-  // Rule 9: transient -- an estimate is still running or queued (any other blocker R2 names).
+  // Rule 9: transient -- any other blocker R2 names.
   return null;
 }
 

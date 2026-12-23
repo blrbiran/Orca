@@ -1,4 +1,5 @@
-import { finiteCommitment } from "./tokenPolicy.js";
+import { projectedPredecessor } from "./runAttemptAccounting.js";
+import { freshCeilingReserve } from "./liveCeiling.js";
 import { writeGroupBody } from "./groupWrites.js";
 import { interruptFlowCall, isFlowCallRun } from "../flow/calls.js";
 import { refuseFlowChild } from "../flow/groups.js";
@@ -8,11 +9,10 @@ import type { UsageSettlement } from "./usageSettlementSchema.js";
 import { createHash } from "node:crypto";
 import { readCommittedCheckpointSync } from "./checkpoints.js";
 import { z } from "zod";
-import { rearmParkedEstimates } from "./estimateParking.js";
 import { ceilingStopWait } from "./usagePause.js";
 import { applyWebCommand, updateRevision, type WebCommandContext } from "./commandLedger.js";
 import { canonicalBytes, sha256Canonical } from "./canonicalJson.js";
-import { add, blocked, hasObservedUsage, readGroupBody, readRun, releaseCommitment, same, setAllocationStates, type GroupBody } from "./budget.js";
+import { blocked, hasObservedUsage, readGroupBody, readRun, releaseCommitment, runGroupCommitment, same, setAllocationStates, type GroupBody } from "./budget.js";
 import { latestRequestForRun, parseStored, readHandoffRequest, readRunBody, SETTLED_STATES, type HandoffRequestBody, type RunBody } from "./handoffRequest.js";
 export { latestRequestForRun, readHandoffRequest, readRunBody, type HandoffRequestBody, type RunBody } from "./handoffRequest.js";
 import { ControlError } from "./errors.js";
@@ -254,7 +254,7 @@ export function flowHandoffDeadline(acceptedAt: string, perAttemptTimeoutMs: num
   return candidate > Date.parse(MAX_STOP_INSTANT) ? MAX_STOP_INSTANT : new Date(candidate).toISOString();
 }
 
-/** Every run still open in the group, plus any estimate the ledger still treats as in flight. */
+/** Every run still open in the group. */
 export function frozenRunIds(store: ControlStore, groupId: string): string[] {
   const ids = new Set(store.db.prepare("SELECT id FROM runs WHERE group_id=? AND active=1").all(groupId).map(row => String(row.id)));
   return [...ids].sort((left, right) => left.localeCompare(right));
@@ -446,9 +446,8 @@ export function applyResumeDispatch(deps: StopDeps, command: ResumeDispatchComma
         store.db.prepare("DELETE FROM stop_intents WHERE group_id=?").run(groupId);
         group.stopped = false;
         saveGroupBody(store, group);
-        rearmParkedEstimates(store, groupId);
         // Estimate parking spec 2026-10-21 §3.4: a pre-start group paused before confirm has nothing to start; the
-        // pause is lifted (its parked estimates re-armed above) instead of being refused with group-state-invalid.
+        // pause is lifted instead of being refused with group-state-invalid.
         if (readBudgetProposal(store, groupId).state !== "confirmed") {
           deps.beforeCommit?.();
           return commandSuccess(context, { kind: "resumed", operation: "resume-dispatch" });
@@ -843,11 +842,8 @@ function derivedContractHash(store: ControlStore, groupId: string, run: RunBody)
     if (!row) throw new ControlError("recovery-blocked");
     return String((JSON.parse(String(row.body)) as { contractHash: string }).contractHash);
   }
-  if (run.phase === "estimate" || run.taskId === null) {
-    const row = store.db.prepare("SELECT body FROM outbox WHERE id=? AND kind='estimate-contract'").get(`estimate-contract:${groupId}:${run.workItemId}`);
-    if (!row) throw new ControlError("recovery-blocked");
-    return String((JSON.parse(String(row.body)) as { contractHash: string }).contractHash);
-  }
+  // Spec 2026-12-21 D1: a retired estimate's run (phase `estimate`) is never stopped, so only a task's run is left.
+  if (run.taskId === null) throw new ControlError("recovery-blocked", `derived-contract-missing:${run.runId}`);
   const work = readWork(store, groupId, run.workItemId) as unknown as { derivedContractHash: string | null };
   if (work.derivedContractHash === null) throw new ControlError("recovery-blocked");
   return work.derivedContractHash;
@@ -947,23 +943,18 @@ export function settleAbandonedRunInTransaction(store: ControlStore, groupId: st
 function terminaliseRun(store: ControlStore, groupId: string, run: RunBody, outcome: HandoffDisposition, reasonCode: string | null, settledAs: string = outcome): void {
   const settled: RunBody = { ...run, state: settledAs, failureCode: reasonCode };
   saveRunBody(store, settled, false);
-  const released = add(finiteCommitment(settled.remaining.work), settled.remaining.handoff);
+  const released = runGroupCommitment(settled);
   // N1 spec §5.1: a single call's stop is settled by its purpose.
   const purpose = singleCallPurposeOf(run);
-  if (purpose === "estimate" && run.estimateId !== null) {
-    interruptEstimate(store, groupId, run.estimateId);
-    releaseCommitment(store, groupId, settled.remaining.work);
-    return;
-  }
   // N1 spec §5.2: a requirement call's round or draft is interrupted and its unused grant goes back to the clarifying
   // ledger (never releaseCommitment, which needs a proposal; survey S28).
   // Flow engine spec §6.2: a flow run's call gives its grant back to the parent and the pool, and its execution learns it.
-  if (purpose !== null && purpose !== "estimate" && isFlowCallRun(run)) { interruptFlowCall(store, settled as never); return; }
+  if (purpose !== null && isFlowCallRun(run)) { interruptFlowCall(store, settled as never); return; }
   // Quota rest probe spec 2026-11-06 §2: a stopped probe gives its grant back to its group; aborted is not an outcome.
   if (purpose === "quota-probe") { interruptQuotaProbe(store, settled as never); return; }
   // Tester follow-up G: a stopped goal judge or requirement review gives its unused grant back to its group (groupSingleCall.ts).
   if (isGroupCallPurpose(purpose)) { interruptGroupSingleCall(store, settled as never); return; }
-  if (purpose !== null && purpose !== "estimate") { interruptRequirementCall(store, groupId, settled as never); return; }
+  if (purpose !== null) { interruptRequirementCall(store, groupId, settled as never); return; }
   const work = readWork(store, groupId, run.workItemId) as unknown as { status: string; grant: { work: Amount; handoff: Amount } };
   if(hasTokenPolicy(store,groupId)&&purpose===null&&outcome!=="settled-restartable") {
     const unknown=settled.unknown.work||settled.unknown.handoff;
@@ -977,7 +968,12 @@ function terminaliseRun(store: ControlStore, groupId: string, run: RunBody, outc
     // Optional claims add tokens at claim time, but retain draft non-token promises.
     // A proved no-start releases only those funded tokens; the next claim adds them once.
     if (hasOptionalTaskPolicy(store, groupId, run.workItemId) && !settled.unknown.work && !settled.unknown.handoff) {
-      releaseCommitment(store, groupId, { tokens: released.tokens, activeMs: 0, attempts: 0, sessions: 0 });
+      const projected = projectedPredecessor(settled) !== null;
+      releaseCommitment(store, groupId, projected ? released : { tokens: released.tokens, activeMs: 0, attempts: 0, sessions: 0 });
+      if (projected) {
+        Object.assign(work, { fundingReleased: true });
+        freshCeilingReserve(store, groupId);
+      }
     }
     // Handoff delivery spec §11 I9, §13.2 C-6, Minor a (controller decisions, 2026-09-25): a run proved never to
     // have started keeps its non-token promises (and all fixed legacy commitments). A plain run's task is claimable again and
@@ -1013,19 +1009,6 @@ function terminaliseRun(store: ControlStore, groupId: string, run: RunBody, outc
   work.grant = settled.remaining;
   saveWork(store, groupId, work as never);
 }
-
-export function interruptEstimate(store: ControlStore, groupId: string, estimateId: string): void {
-  const row = store.db.prepare("SELECT state,body FROM estimates WHERE group_id=? AND id=?").get(groupId, estimateId);
-  if (!row) return;
-  const estimate = JSON.parse(String(row.body)) as { estimateId: string; state: string; reasonCode: string | null };
-  if (estimate.state === "interrupted") return;
-  if (!["queued", "running", "start-unknown"].includes(estimate.state)) return;
-  estimate.state = "interrupted";
-  store.db.prepare("UPDATE estimates SET state=?,body=? WHERE group_id=? AND id=?")
-    .run(estimate.state, canonicalBytes(estimate).toString("utf8"), groupId, estimateId);
-  recordProjectionChange(store, [groupId]);
-}
-
 
 /**
  * Handoff delivery spec §11 C1 (with §13.2 I-1): a frozen run the driver settled through its own E step already
