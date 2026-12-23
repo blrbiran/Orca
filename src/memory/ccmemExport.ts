@@ -38,14 +38,10 @@ const runExportSchema = exportSchema.extend({
 /**
  * Issue #418: the supported read query. A new contract (version 1) rather than an export change, so the
  * panel runs one process per request instead of two full exports. `score` is null on a plain list and
- * present whenever retrieval ran.
+ * present whenever retrieval ran. The panel orders by `fused` alone; what that number is made of is ccmem's to
+ * change, so the parts are neither required nor kept.
  */
-const scoreSchema = z.object({
-  fused: z.number(),
-  fts: z.number(),
-  jaccard: z.number(),
-  semantic: z.number(),
-}).strict();
+const scoreSchema = z.object({ fused: z.number() });
 
 const readRowSchema = z.object({
   ...rowSchema.shape,

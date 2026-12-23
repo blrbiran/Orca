@@ -44,7 +44,7 @@ function listAnswer() {
       .filter((row) => String(row.content).toLowerCase().includes(needle))
       .map((row) => {
         const hits = String(row.content).toLowerCase().split(needle).length - 1;
-        return { ...row, score: { fused: hits, fts: hits, jaccard: hits / (hits + 1), semantic: 0 } };
+        return { ...row, score: { fused: hits, semantic: 0, lexical: 0 } };
       })
       .sort(byScore);
   } else {
