@@ -96,7 +96,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
   - **刻意没做**：有 token 上限的组里，冻结的 run 若同时「用量未知」又「快照不完整」，仍只能归档该组（提示会写明）；要做得先定义新的结算处置。
   - 清理：103 个旧工作树先归档再不带 force 移除，153 支已合入分支用 `-d` 删除。归档与分支提交号清单在 `/Users/biran/code/skills/orca/orca_archived_files/worktrees-20261223/`（未提交的改动另存成各分支上的 `wip(archive): …` 提交）。磁盘没有明显腾出（APFS 共享块）。
 - **本会话犯过的错**：ccmem 有一次把红测试快进了 main（随即修好）；Orca 小项第一次门其实 exit 1，被误报为通过（oracle 快照没跟上帮助文字，已改并整门重跑）。都是没看退出码。
-- **现场**：本机面板已换到本轮构建的制品，`orca status` 读回运行版本与所选制品一致、**control schema 已是 30**。旧的 schema 29 制品不能直接打开这个库；要退回必须先还原切换时自动做的快照（`~/.orca/control/panel/control-2026-12-23T03-26-47-694Z.snapshot`，这份是升级前的）。第二批又换装一次，仍是 schema 30，切换前的快照是 `control-2026-12-23T07-11-48-481Z.snapshot`，可直接 `orca release use --artifact previous`。第一次构建自动裁掉 11 个旧制品（#725 的裁剪已在真机触发）。#766 点名的两个 run 不在本机库里，只能由测试者复测。没有 repin ccloop，测试者台账未写。推送结果以 `git ls-remote` 为准。
+- **现场**：本机面板已换到本轮构建的制品，`orca status` 读回运行版本与所选制品一致、**control schema 已是 30**。旧的 schema 29 制品不能直接打开这个库；要退回必须先还原切换时自动做的快照（`~/.orca/control/panel/control-2026-12-23T03-26-47-694Z.snapshot`，这份是升级前的）。第二批又换装一次，仍是 schema 30，切换前的快照是 `control-2026-12-23T07-11-48-481Z.snapshot`，可直接 `orca release use --artifact previous`。第三批再换装一次（制品名以 `orca status` 为准，仍是 schema 30，切换前快照 `control-2026-12-23T12-38-20-001Z.snapshot`），`previous` 是第二批的制品。第一次构建自动裁掉 11 个旧制品（#725 的裁剪已在真机触发）。#766 点名的两个 run 不在本机库里，只能由测试者复测。没有 repin ccloop，测试者台账未写。推送结果以 `git ls-remote` 为准。
 
 ### 3.前一轮（2026-12-23，会话 `36606d77`）—— #768／#771／#777 与 ccmem 输入、提示、分类收尾
 
