@@ -123,7 +123,9 @@ export async function commitCandidate(store:ControlStore,c:Candidate,deps:Commit
   // The two were one boolean, which made §6.3's continuation unreachable by construction: only a
   // finished task could be `recoverable`, and a finished task is never the predecessor to continue.
   const continuable=settled && c.missing.length===0 && !!c.snapshot;
-  const completed=continuable && c.result==="complete";
+  // Group dead ends spec 2026-12-23 D9: evidence the snapshot could not hold (a submodule, an unresolved LFS pointer) makes
+  // it uncontinuable, not unfinished: `accepted` below is the proof that this run's checks passed and its change landed.
+  const completed=settled && (continuable ? c.result==="complete" : c.missing.length>0 && c.terminalOutcome==="succeeded");
   run.recoverable=continuable;saveRun(store,run);
   const work=readWork(store,c.groupId,c.workItemId);work.status=completed && accepted ? "done":"blocked";
   saveWork(store,c.groupId,work);

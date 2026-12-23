@@ -134,10 +134,10 @@ describe.each(MODES)("a partial handoff stop is lifted and its task starts again
       }
       expect(() => validateRetryGrantSource(t.h.store, "g", work(t, "a"))).not.toThrow();
       expect(() => readControlGroup(t.h.store, "epoch-test", "g")).not.toThrow();
-      // Its change lands. (The task itself is not asserted done: a checkpoint of a repository with a submodule is always
-      // partial, stopped or not, executionDriver.ts step E.)
+      // Its change lands and the task is done, though a checkpoint of a repository with a submodule is always partial (D9).
       await t.until(driver, () => t.body(next).state === "settled");
       expect(t.body(next).drive.landedCommit).toEqual(expect.any(String));
+      expect(work(t, "a").status).toBe("done");
     } finally { await t.h.dispose(); }
   });
 

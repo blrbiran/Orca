@@ -192,3 +192,20 @@ in the protocol enum for stored receipts.
 before it.
 
 **D8.** Covers the block before start and `reconcile-refused:control-config-hash-mismatch`.
+
+## D9. A landed task is done even when its snapshot is incomplete (added 2026-12-23)
+
+**Today.** A task becomes `done` only when its checkpoint is `complete`, and step E calls it `partial` whenever the archive
+names missing evidence. A repository with a submodule, or with an unresolved LFS pointer, always names some. So in such a
+repository every task lands its change, passes its checks and stays `blocked`; the group never finishes.
+
+**Rule.** Two questions stay separate, as the ruling of 2026-09-22 says. *Can this checkpoint be continued from* needs the
+whole snapshot and does not change: `recoverable` stays false, `missing` stays recorded, and the working folder is kept.
+*Did the task finish* needs a settled run, a verified acceptance (`acceptanceEvidence`: checks passed and a landing or a
+measured no-change), and a checkpoint that is `complete`, **or** whose run ended `succeeded` and which is partial only because
+`missing` is not empty. A partial checkpoint that names nothing missing was stopped short and still never finishes a task.
+A person's or a judge's no-change decision likewise accepts a settled run that ended `succeeded`.
+
+Not changed: `repairAcceptedWork`, which serves only runs from before the driver; tasks an older version left blocked.
+
+**Red observation.** Repository with a submodule, one task, no stop: the change lands and the task is `done`.

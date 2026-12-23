@@ -78,6 +78,37 @@ describe("checkpoint recoverability is not task completion", { timeout: 30_000 }
     }
   });
 
+  // Group dead ends spec 2026-12-23 D9.
+  for (const [name, change, status] of [
+    ["finishes a succeeded, landed task whose snapshot misses evidence", { missing: ["submodule:vendor"] }, "done"],
+    ["does not finish one that did not succeed", { missing: ["submodule:vendor"], terminalOutcome: "exhausted" }, "blocked"],
+    ["does not finish one whose checkpoint names nothing missing", { missing: [], snapshot: null }, "blocked"],
+    ["does not finish one that has not settled", { missing: ["submodule:vendor"], unresolvedRequestIds: ["r1"] }, "blocked"],
+  ] as const) it(name, async () => {
+    const h = await candidateCase();
+    try {
+      const acceptance = await writeArtifact(h.store, "acceptance-missing-evidence",
+        Buffer.from(JSON.stringify({ runId: h.claim.runId, checksPassed: true, landing: "landed" })));
+      h.store.db.prepare("INSERT INTO outbox VALUES (?, 'acceptance', ?, 1)")
+        .run(`acceptance:${h.claim.runId}`, JSON.stringify({ runId: h.claim.runId, accepted: true, source: acceptance }));
+      await commitCandidate(h.store, { ...h.candidate, result: "partial", ...change } as unknown as typeof h.candidate);
+      expect(readWork(h.store, "g1", "T1").status).toBe(status);
+      expect(getRun(h.store, h.claim.runId).recoverable).toBe(false);
+    } finally {
+      await h.dispose();
+    }
+  });
+
+  it("does not finish a task whose snapshot misses evidence without an acceptance", async () => {
+    const h = await candidateCase();
+    try {
+      await commitCandidate(h.store, { ...h.candidate, result: "partial", missing: ["submodule:vendor"] });
+      expect(readWork(h.store, "g1", "T1").status).toBe("blocked");
+    } finally {
+      await h.dispose();
+    }
+  });
+
   it("does not let late acceptance finish a task that stopped short of its outcome", async () => {
     const h = await candidateCase();
     try {
