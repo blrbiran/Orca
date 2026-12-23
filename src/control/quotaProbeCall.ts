@@ -7,7 +7,7 @@ import { dimensions, zero } from "./commands.js";
 import type { DriveRecord } from "./driveRecord.js";
 import { ControlError } from "./errors.js";
 import { readGroup, readWork, saveGroup } from "./queries.js";
-import { singleCallClaimRowOf } from "./singleCall.js";
+import { singleCallClaimRowOf, USAGE_UNKNOWN_REASONS } from "./singleCall.js";
 import { assertCallUsageBooked, closeSingleCall, insertSingleCallRun, verifyStoppedSingleCall, type StoppedSingleCallRun } from "./singleCallLedger.js";
 import type { SingleCallHandler } from "./singleCallPurposes.js";
 import { claimCapBlocking } from "./spendCaps.js";
@@ -30,7 +30,7 @@ export const QUOTA_PROBE_PROMPT = "Orca quota probe. Answer with the JSON object
 export const QUOTA_PROBE_SCHEMA: Readonly<Record<string, unknown>> = Object.freeze({
   type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"], additionalProperties: false,
 });
-export const QUOTA_PROBE_USAGE_UNKNOWN = "quota-probe-usage-unknown";
+export const QUOTA_PROBE_USAGE_UNKNOWN = USAGE_UNKNOWN_REASONS["quota-probe"];
 
 /** §2 Run identity: the probe's own work item, keyed by the installation and the last quota run of its streak. */
 export function quotaProbeWorkItemId(installation: string, restRunId: string): string {
@@ -81,7 +81,9 @@ export const QUOTA_PROBE_HANDLER: SingleCallHandler = {
   async prepare() {
     return { prompt: QUOTA_PROBE_PROMPT, responseSchema: { ...QUOTA_PROBE_SCHEMA }, maxOutputTokens: QUOTA_PROBE_MAX_OUTPUT_TOKENS };
   },
-  async evaluate(_deps, _run, _rawOutput, failure = null, facts) {
+  async evaluate(_deps, run, _rawOutput, failure = null, facts) {
+    // Spec 2026-12-23 D3: a person's settlement reads no record; the verdict is the one the blocked run already stores.
+    if (facts === undefined && isProbeVerdict(run.probeVerdict)) return run.probeVerdict;
     return probeVerdictOf(facts ?? { outcome: failure === null ? "complete" : "failed", failureCause: null }, failure ?? null);
   },
   classify: () => null,
@@ -100,7 +102,9 @@ export const QUOTA_PROBE_HANDLER: SingleCallHandler = {
     assertCallUsageBooked(readGroup(store, run.groupId) as unknown as Parameters<typeof assertCallUsageBooked>[0], run, QUOTA_PROBE_USAGE_UNKNOWN);
     interruptQuotaProbe(store, run);
     const verdict = isProbeVerdict(settled) ? settled : probeVerdictOf({ outcome: failure === null ? "complete" : "failed", failureCause: null }, failure);
-    const kept = verdictFields(verdict, store.now());
+    // A verdict stored when the run blocked ended then, not when its usage was settled: a rest is counted from it.
+    const endedAt = isProbeVerdict(run.probeVerdict) && typeof run.endedAt === "number" ? run.endedAt : store.now();
+    const kept = verdictFields(verdict, endedAt);
     const body = { ...run, ...kept.run, drive: { ...(run as { drive?: DriveRecord }).drive, ...kept.drive } };
     store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify(body), run.runId);
     closeSingleCall(store, run.runId, { id: receiptId, kind: "single-call-result", body: { groupId: run.groupId, runId: run.runId } });

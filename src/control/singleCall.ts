@@ -1,3 +1,4 @@
+import { recoveryRetryCommand } from "./driveRecord.js";
 import { ControlError } from "./errors.js";
 import type { OutboxKind } from "./outboxKinds.js";
 
@@ -62,41 +63,47 @@ export function singleCallClaimRowOf(groupId: string, workItemId: string, runId:
 }
 
 /**
- * Spec 2026-10-27 single-call unknown usage (tester #62) §9 R1: the purposes a person can settle and the block reason each
- * one's driver step writes (its handler's usageUnknownReason, singleCallPurposes.ts -- a criterion keeps the two equal).
- * Flow calls are out of scope. Kept here, free of the purposes' modules, so the read model and recovery-retry can ask.
- */
-export const SETTLEABLE_USAGE_UNKNOWN_REASONS: Readonly<Partial<Record<SingleCallPurpose, string>>> = Object.freeze({
-  clarify: "requirement-usage-unknown", split: "requirement-usage-unknown",
-});
-/**
  * Flow call settlement spec 2026-11-01 (human ruling, session 43913afc): a flow call's block reason, whatever its purpose
  * (FLOW_CALL_HANDLER.usageUnknownReason; a flow `clarify` call names it too, its run carrying `flowCall`).
  */
 export const FLOW_CALL_USAGE_UNKNOWN = "flow-call-usage-unknown";
+/**
+ * The block reason each purpose's driver step writes for unknown usage. Total over the purposes (spec 2026-12-23 group dead
+ * ends D3), so a new purpose cannot be left without a settlement; the handlers name their reason from here. Kept free of
+ * the purposes' modules, so the read model and recovery-retry can ask.
+ */
+export const USAGE_UNKNOWN_REASONS: Readonly<Record<SingleCallPurpose, string>> = Object.freeze({
+  clarify: "requirement-usage-unknown", split: "requirement-usage-unknown",
+  "flow-draft": FLOW_CALL_USAGE_UNKNOWN, "flow-review": FLOW_CALL_USAGE_UNKNOWN, "flow-ask": FLOW_CALL_USAGE_UNKNOWN,
+  "rerun-proposal": FLOW_CALL_USAGE_UNKNOWN, "feedback-triage": FLOW_CALL_USAGE_UNKNOWN,
+  "quota-probe": "quota-probe-usage-unknown", "no-change-judge": "no-change-judge-usage-unknown", "requirement-review": "requirement-review-usage-unknown",
+});
 export const SINGLE_CALL_SETTLE_ACKNOWLEDGE = "charge-remaining-grant";
 
+type SettleableRun = { phase?: unknown; purpose?: unknown; state?: unknown; flowCall?: unknown; unknown?: { work?: boolean; handoff?: boolean }; drive?: { blockedAt?: string | null; blockedReason?: string | null } };
+
 /**
- * The block a person can settle: a requirement single call (never a flow call, whose run names `flowCall`)
- * blocked at C with a reason that is its purpose's usage-unknown reason, alone or followed by `:` and ccloop's failure
- * code. `failure` is that code; a reason without one (the call completed but its usage is unknown) is recorded as
- * `usage-unknown` (review S2).
- * Code review S1 (2026-10-28): `closed` -- a stop reached the blocked call first. terminaliseRun closed it (a `settled-*`
- * state, its block reason left on the drive record), interrupted its round or draft and released its grant, but
- * its usage stays unknown, so the group's flag stays set; it is settled by the same acknowledged retry, without `complete`.
- * ERRATUM (session 43913afc, flow call settlement spec 2026-11-01, human ruling 「同意顺序」): "never a flow call" above no
- * longer holds. A flow call (its run names `flowCall`, whatever its purpose) is settleable when its reason is
- * `flow-call-usage-unknown[:<failure>]`; a bare reason's failure is `flow-call-usage-unknown`, the name its kind is told.
+ * The one rule for which unknown usage a settlement may charge (spec 2026-12-23 group dead ends D3), from the run's facts:
+ * a single call whose usage is unknown, and which is either
+ * - blocked at C with its own purpose's usage-unknown reason, alone or followed by `:` and ccloop's failure code
+ *   (`failure`; without one -- the call completed -- `usage-unknown`, or the flow reason itself for a flow call, the name
+ *   its kind is told); or
+ * - `closed` (code review S1, 2026-10-28): a stop settled it (`settled-*`), wherever it was. Its record is ended and its
+ *   grant released, but its usage still holds the group's flag; it is charged only, never completed.
+ * `reason` is the block reason it carries, or its purpose's own when a stop closed it before any block.
  */
-export function settleableSingleCallBlock(run: { phase?: unknown; purpose?: unknown; state?: unknown; flowCall?: unknown; unknown?: { work?: boolean; handoff?: boolean }; drive?: { blockedAt?: string | null; blockedReason?: string | null } }): { purpose: SingleCallPurpose; failure: string; closed: boolean } | null {
+export function settleableSingleCallBlock(run: SettleableRun): { purpose: SingleCallPurpose; failure: string; closed: boolean; reason: string } | null {
   const purpose = singleCallPurposeOf(run);
-  if (purpose === null || run.drive?.blockedAt !== "C") return null;
-  const closed = run.state !== "blocked";
-  if (closed && !(typeof run.state === "string" && run.state.startsWith("settled-") && (run.unknown?.work === true || run.unknown?.handoff === true))) return null;
-  const prefix = run.flowCall !== undefined ? FLOW_CALL_USAGE_UNKNOWN : SETTLEABLE_USAGE_UNKNOWN_REASONS[purpose];
-  if (prefix === undefined) return null;
-  const reason = run.drive.blockedReason ?? "";
-  if (reason !== prefix && !reason.startsWith(`${prefix}:`)) return null;
+  if (purpose === null || (run.unknown?.work !== true && run.unknown?.handoff !== true)) return null;
+  const prefix = run.flowCall !== undefined ? FLOW_CALL_USAGE_UNKNOWN : USAGE_UNKNOWN_REASONS[purpose];
   const bare = run.flowCall !== undefined ? FLOW_CALL_USAGE_UNKNOWN : "usage-unknown";
-  return { purpose, failure: reason === prefix ? bare : reason.slice(prefix.length + 1), closed };
+  const reason = run.drive?.blockedReason ?? null;
+  if (typeof run.state === "string" && run.state.startsWith("settled-")) return { purpose, failure: bare, closed: true, reason: reason ?? prefix };
+  if (run.state !== "blocked" || run.drive?.blockedAt !== "C" || reason === null || (reason !== prefix && !reason.startsWith(`${prefix}:`))) return null;
+  return { purpose, failure: reason === prefix ? bare : reason.slice(prefix.length + 1), closed: false, reason };
+}
+
+/** The command that moves a blocked or closed run on: with the acknowledgement when only a settlement can. */
+export function runRetryCommand(run: SettleableRun, runId: string): string {
+  return settleableSingleCallBlock(run) === null ? recoveryRetryCommand(runId) : `${recoveryRetryCommand(runId)} --acknowledge ${SINGLE_CALL_SETTLE_ACKNOWLEDGE}`;
 }

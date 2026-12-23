@@ -40,7 +40,7 @@ export function explainRefusal(refusal: ControlRefusal): { text: string; items: 
 
 /** ccloop error codes spec (2026-10-15) §4.6: prefixes whose detail is a peer exit, and the usage-unknown blocks that may carry a code. */
 const PEER_PREFIXES = new Set(["control-peer-exit", "accept-refused"]);
-const USAGE_UNKNOWN = new Set(["estimate-usage-unknown", "requirement-usage-unknown"]);
+const USAGE_UNKNOWN = new Set(["estimate-usage-unknown", "requirement-usage-unknown", "requirement-review-usage-unknown", "no-change-judge-usage-unknown", "quota-probe-usage-unknown"]);
 /** A blocked run's reason explained by its prefix up to the first ':' (the rest is its detail); null when there are no words for it. */
 export function explainRunReason(reason: string): string | null {
   const cut = reason.indexOf(":");

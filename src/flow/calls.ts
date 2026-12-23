@@ -21,7 +21,7 @@ import { zero } from "../control/commands.js";
 import { ControlError } from "../control/errors.js";
 import { readGroup, saveGroup } from "../control/queries.js";
 import { REQUIREMENT_CALL_GRANT } from "../control/requirementSchemas.js";
-import { singleCallClaimRowOf, type SingleCallPurpose } from "../control/singleCall.js";
+import { FLOW_CALL_USAGE_UNKNOWN, singleCallClaimRowOf, type SingleCallPurpose } from "../control/singleCall.js";
 import { assertCallUsageBooked, closeSingleCall, insertSingleCallRun, verifyStoppedSingleCall, type StoppedSingleCallRun } from "../control/singleCallLedger.js";
 import type { SingleCallHandler, SingleCallRunRow } from "../control/singleCallPurposes.js";
 import { readCanonicalRecord, writeCanonicalRecord } from "../control/snapshot.js";
@@ -252,14 +252,14 @@ export const FLOW_CALL_HANDLER: Omit<SingleCallHandler, "purpose"> = {
     const identity = flowCallOf(runRow);
     const grant = (JSON.parse(String(row.body)) as { grant: { work: StoppedSingleCallRun["grant"]["work"] } }).grant.work;
     const run = verifyStoppedSingleCall(store, row, { groupId: runRow.groupId, workItemId: runRow.workItemId, workGrant: grant }, "flow-call-ledger");
-    assertCallUsageBooked(readGroup(store, run.groupId) as unknown as Parameters<typeof assertCallUsageBooked>[0], run, "flow-call-usage-unknown");
+    assertCallUsageBooked(readGroup(store, run.groupId) as unknown as Parameters<typeof assertCallUsageBooked>[0], run, FLOW_CALL_USAGE_UNKNOWN);
     giveBack(store, run, identity);
     // Tester follow-up E §7 (#125): a failed call keeps ccloop's words for why, as a requirement call's record does.
     const detail = failure === null ? null : failureDetailOf(facts);
     storeResult(store, identity, { runId: run.runId, rawOutput, failure, ...(detail === null ? {} : { detail }) });
     closeSingleCall(store, run.runId, { id: receiptId, kind: "single-call-result", body: { groupId: run.groupId, runId: run.runId } });
   },
-  usageUnknownReason: "flow-call-usage-unknown",
+  usageUnknownReason: FLOW_CALL_USAGE_UNKNOWN,
 };
 
 /** Stop (stopIntent.ts terminaliseRun): the call ended under a stop; its grant goes back and the execution learns it failed. */

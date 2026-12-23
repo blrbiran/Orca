@@ -80,6 +80,8 @@ const VIEW_REASONS = [
   "empty-result",
   // Tester follow-up G spec §10.1: a provable no change that waits for a person (noChangeJudge.ts, reopenTask.ts).
   "no-change-twice", "no-change-judge-failed", "no-change-judge-unfunded", "no-change-judge-usage-unknown", "no-change-judge-base-missing", "no-change-not-met",
+  // Spec 2026-12-23 group dead ends D3: the other group calls a settlement answers (src/control/singleCall.ts USAGE_UNKNOWN_REASONS).
+  "requirement-review-usage-unknown", "quota-probe-usage-unknown",
   // Worker-lost recovery spec 2026-11-12 §5.2-§5.5 (#273): a blocked run's reason, and the run recovery blockers Problems shows.
   "worker-undetermined", "worker-lost-repeated", "worker-lost-usage-unknown",
 ];

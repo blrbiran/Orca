@@ -5,7 +5,8 @@ import { applyWebCommand, type WebCommandContext } from "./commandLedger.js";
 import { convergeDerivedCriteriaReviewGroups, parentGroupTerminal } from "./criteriaReviewLifecycle.js";
 import { rearmContinuingContinuations } from "./continuation.js";
 import { ArchiveRunActiveError, ControlError, type ActiveRunRef } from "./errors.js";
-import { recoveryRetryCommand, resumableBlockedRun } from "./driveRecord.js";
+import { resumableBlockedRun } from "./driveRecord.js";
+import { runRetryCommand } from "./singleCall.js";
 import { dirWorkspaceOf } from "./dirGroup.js";
 import { acceptanceOf, landedTaskCount } from "./groupAcceptanceRecord.js";
 import { multiDirOf } from "./multiGroup.js";
@@ -92,7 +93,7 @@ function activeRunRef(groupId: string, runId: string, body: string): ActiveRunRe
   // Tester follow-up K (#272 rest): a run still active once settled-* named nothing; it is read, its unknown usage settled first.
   const next = terminalFailure
     ? unknownUsage ? settle : `orca group close-run ${groupId} --run ${runId}`
-    : resumableBlockedRun(run) ? recoveryRetryCommand(runId)
+    : resumableBlockedRun(run) ? runRetryCommand(run as never, runId)
       : state.startsWith("settled-") ? unknownUsage ? settle : `orca run show ${runId}`
         // Tester #332: a landed run whose settle is still running (archive, checkpoint, publish) leaves on its own; the next
         // step is this archive again once it has (a settle that fails blocks the run, and the line above names its retry).
