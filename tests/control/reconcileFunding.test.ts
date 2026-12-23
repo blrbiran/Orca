@@ -95,12 +95,14 @@ describe("a reconciliation in an expectation-model group is funded under the har
     // its own file with its third; d waits for a and e for b. The reconciliation (3M) cannot be paid from what a and b
     // left, but could from c's ceiling.
     const usage = new Map<string, number>();
+    let probes = 0;
     const tasks = [...conflicting, { taskId: "c" }, { taskId: "d", dependsOn: ["a"] }, { taskId: "e", dependsOn: ["b"] }];
     const t = await driverHarness(tasks, {
       tokenPolicy: "optional-v1", modelVersion: "followup-g",
       files: (id) => id === "a" || id === "b" ? files(id) : { [`${id}.txt`]: `${id}\n` },
       behaviour: (id) => id === "c" ? "stoppable" : "succeed",
       workTokens: (id) => usage.get(id) ?? 10,
+      wrapPort: (port) => ({ ...port, resolveAgent: (selection) => { probes += 1; return port.resolveAgent(selection); } }),
     });
     try {
       await writeFile(t.deps.agentsTablePath, JSON.stringify({ status: "succeeded", spent: 7, holdMs: 0, files: { "shared.txt": "A\nB\n" } }));
@@ -118,6 +120,10 @@ describe("a reconciliation in an expectation-model group is funded under the har
       expect(t.body(run!).state).toBe("reconciling");
       expect(t.body(run!).drive.reconcile.fundingWait).toBe(3 * M);
       expect(spawns()).toHaveLength(0);
+      // Group dead ends spec 2026-12-23 D5: a wait asks ccloop nothing. mutation: probe whatever the funding -> +3, red
+      const asked = probes;
+      for (let i = 0; i < 3; i += 1) await driver.round();
+      expect(probes).toBe(asked);
       // The landed task's dependent is ready, and its claim does not take what the waiting reconciliation needs.
       const dependent = t.body(run!).taskId === "a" ? "e" : "d";
       expect(decideFundedAllowance(t.h.store, "g", dependent, Date.now()).reason).toBe("group-budget-unavailable");

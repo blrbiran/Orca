@@ -33,8 +33,9 @@ async function twoConflicting(
   planAgents?: HarnessOptions["planAgents"],
   /** Add-only (session 9ec98639): commits made on main before the first claim. */
   before?: (repo: string) => void,
+  wrapPort?: HarnessOptions["wrapPort"],
 ) {
-  const t = await driverHarness(conflicting, { files, planAgents });
+  const t = await driverHarness(conflicting, { files, planAgents, ...(wrapPort === undefined ? {} : { wrapPort }) });
   before?.(t.repo);
   // Rewritten for agent selection (2026-09-26, human ruling: "同意修改几个仓库的现有test"): adapted to the agent selection wire -- the ExecutionPort surface is resolveAgent/listAgents, claims and work items carry a frozen `agent`, envelopes are protocol 2, the reconcile table is `agentsTablePath`; what the criterion encodes is unchanged.
   await writeFile(t.deps.agentsTablePath, JSON.stringify({ status: "succeeded", spent: 7, holdMs: 0, ...reconcile }));
@@ -492,5 +493,49 @@ describe("what the driver does with a reconciliation already collected and refus
     [{ loopStatus: "failed", spawning: false, pid: null, alive: false, collected: false }, "collect"],
   ] as const)("%o ⇒ %s", (input, action) => {
     expect(reconcileNextAction(input)).toBe(action);
+  });
+});
+
+// Group dead ends spec 2026-12-23 D5: the port, not `ccloop run`, answers an agent CLI that updated itself, so it is asked
+// about the reconcile slot before the spawn. The real drift is tests/control/agentUpgradeE2E.test.ts; here is when it asks.
+describe("the frozen agent is resolved before a reconciliation is spawned (group dead ends spec D5)", { timeout: loadScaledMs(30_000) }, () => {
+  it("asks once, before the spawn is marked; a failed answer decides nothing and the reconciliation runs", async () => {
+    const asked: Array<{ selection: unknown; marked: boolean }> = [];
+    let reconciling: () => { spawning: boolean } | undefined = () => undefined;
+    const t = await twoConflicting({ files: { "shared.txt": "A\nB\n" } }, true, undefined, undefined, (port) => ({ ...port, resolveAgent: async (selection) => {
+      const record = reconciling();
+      if (record === undefined) return port.resolveAgent(selection);
+      asked.push({ selection, marked: record.spawning });
+      throw new Error("the probe itself failed");
+    } })); try {
+      reconciling = () => t.ids.map((id) => t.body(id)).find((run) => run.state === "reconciling")?.drive.reconcile;
+      await untilDeadline(t.driver(), () => t.ids.every((id) => [...LANDED, "blocked"].includes(t.body(id).state)));
+      // mutation: drop the resolveFrozenAgent call in step R -> [], red; its catch -> the round throws, red
+      expect(asked).toEqual([{ selection: readConfirmedReconcileSlot(t.h.store, "g").selection, marked: false }]);
+      expect(t.ids.every((id) => LANDED.includes(t.body(id).state))).toBe(true);
+      expect(t.spawns()).toHaveLength(1);
+    } finally { await t.h.dispose(); }
+  });
+
+  it("a driver stopped while it asks spawns nothing and leaves no spawn marked; the next driver runs it", async () => {
+    let stop: (() => void) | null = null;
+    const t = await twoConflicting({ files: { "shared.txt": "A\nB\n" } }, true, undefined, undefined, (port) => ({ ...port, resolveAgent: async (selection) => {
+      stop?.();
+      return port.resolveAgent(selection);
+    } })); try {
+      const first = t.driver();
+      const reconciling = () => t.ids.find((id) => t.body(id).state === "reconciling");
+      let stopped: Promise<void> | null = null;
+      stop = () => { if (reconciling() !== undefined) stopped ??= first.stop(); };
+      await untilDeadline(first, () => stopped !== null);
+      await stopped;
+      // mutation: drop the stop check after the await -> one spawn, red
+      expect(t.spawns()).toEqual([]);
+      expect(t.body(reconciling()!).drive.reconcile).toMatchObject({ spawning: false, pid: null });
+      stop = null;
+      await untilDeadline(createExecutionDriver(t.deps), () => t.ids.every((id) => [...LANDED, "blocked"].includes(t.body(id).state)));
+      expect(t.ids.every((id) => LANDED.includes(t.body(id).state))).toBe(true);
+      expect(t.spawns()).toHaveLength(1);
+    } finally { await t.h.dispose(); }
   });
 });

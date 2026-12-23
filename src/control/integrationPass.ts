@@ -30,6 +30,7 @@ import { ORCA_IDENTITY } from "../scheduler/gitExec.js";
 import type { AdmissionGate } from "./admissionGate.js";
 import type { ControlStore } from "./store.js";
 import type { runTask } from "../scheduler/ccloopRunner.js";
+import type { AgentSelection } from "./agentSelection.js";
 import { integrateWorkingTree, type WorkingTreeHooks } from "./workingTreeDelivery.js";
 import type { IntegrationCrashPoint } from "./driverCore.js";
 // #644 R8-2: declared in driverCore.ts (outside the driver's import cycle); re-exported for existing importers.
@@ -54,7 +55,9 @@ export interface IntegrationDeps {
    * spec §7: what a conflict's resolution run is spawned with (the driver's ccloop, agents table and its map of
    * background runs, shared with the landing reconciliations). Absent: `resolving` groups are not advanced.
    */
-  resolution?: { ccloopBin: string; agentsTablePath: string; dispatchedPersonDir?: string; reconciling: Map<string, Promise<void>>; runTask: typeof runTask };
+  resolution?: { ccloopBin: string; agentsTablePath: string; dispatchedPersonDir?: string; reconciling: Map<string, Promise<void>>; runTask: typeof runTask;
+    /** Group dead ends spec 2026-12-23 D5: driverLanding.ts resolveFrozenAgent, asked before the spawn is marked. */
+    resolveAgent: (groupId: string, selection: AgentSelection) => Promise<void> };
   /** Test seams of the working-tree delivery (workingTreeDelivery.ts): a path's device, and the staged file's rename. */
   workingTree?: Pick<WorkingTreeHooks, "devOf" | "rename">;
 }

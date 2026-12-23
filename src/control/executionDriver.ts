@@ -71,7 +71,7 @@ import { readWorkspaceSetting, type WorkspaceMode } from "./repositorySettingsRe
 import { checkPathOf, cleanupExtraWorkspace, cleanupRunWorkspace, commitAttempt, ensureWorkBranch, ensureWorkspace, extraWorkspacePathOf, makeReadOnly, removeOwnPath, removeSkillsSnapshot, revParse, skillsPathOf, workBranchRef, QUIET_GIT } from "./workspace.js";
 import { git } from "../scheduler/gitExec.js";
 import { injectSkills, SyncskillError } from "../skills/syncskill.js";
-import { abortPostMergeChecks, recordEmptyResultDecisions, stepD, stepR } from "./driverLanding.js";
+import { abortPostMergeChecks, recordEmptyResultDecisions, resolveFrozenAgent, stepD, stepR } from "./driverLanding.js";
 import { acceptPending, stepAcceptAttempt } from "./acceptAttemptDriver.js";
 import { observeHistorySource } from "./historySource.js";
 import { readDebugMark } from "./debugChecks.js";
@@ -193,7 +193,8 @@ export function integrationDepsOf(deps: ExecutionDriverDeps, context: DriverCont
     store: deps.store, roots: deps.roots, admissionGate: deps.admissionGate, repoPathOf: (repoId) => deps.resolveRepository(repoId),
     now: () => (deps.now?.() ?? new Date()).getTime(), ghBin: process.env.ORCA_GH_BIN || "gh", stopped: () => context.stopped,
     // spec §7: a conflict's resolution run, spawned as the landing reconciliations are and tracked in the same map.
-    resolution: { ccloopBin: deps.ccloopBin, agentsTablePath: deps.agentsTablePath, dispatchedPersonDir: deps.dispatchedPersonDir, reconciling: context.reconciling, runTask },
+    resolution: { ccloopBin: deps.ccloopBin, agentsTablePath: deps.agentsTablePath, dispatchedPersonDir: deps.dispatchedPersonDir, reconciling: context.reconciling, runTask,
+      resolveAgent: (groupId, selection) => resolveFrozenAgent(deps, groupId, selection) },
     ...(deps.crash === undefined ? {} : { crash: deps.crash }),
   };
 }
