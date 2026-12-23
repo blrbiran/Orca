@@ -90,6 +90,18 @@ describe("crash recovery with real SIGKILL",()=>{
  },30000);
 });
 
+// Group dead-ends spec 2026-12-23 D1 (review I4): a legacy run is settled by recovery itself, which publishes on the way.
+it("an unrelated row that cannot be published leaves a recovered run settled and dispatch open",async()=>{
+ const sample=await crashCase("after-accept");try{
+  sample.store.db.prepare("INSERT INTO outbox(id,kind,body,delivered) VALUES ('broken','group-handoff','{',0)").run();
+  const result=await sample.recover();
+  expect(result.blockedRunIds).toEqual([]);
+  expect(readRun(sample.store,sample.info.runId).state).toBe("settled");
+  expect(sample.store.dispatchObligations.map(item=>item.reason)).toEqual(["publication-unresolved"]);
+  expect(sample.store.dispatchBlocked).toBe(false);
+ }finally{await sample.dispose();}
+},30000);
+
 // Tester #393 residual: a recovery that blocks dispatch changes what the overview reports (the global
 // `dispatch-blocked` row), but it never moved the projection cursor, so an incremental poll answered the tiny empty
 // shape and the row stayed invisible until some unrelated group moved.
