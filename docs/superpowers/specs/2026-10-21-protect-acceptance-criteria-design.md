@@ -177,3 +177,9 @@ This section corrects §8's "Not built yet" list: all three are built now (§8's
     stored on the repository settings body); global default `criteriaReview` on `set-orchestration-settings` (a payload
     without it keeps the stored value); neither set ⇒ on. The panel has no control for either yet (control API /
     `orca control send` only) — registered.
+
+## Correction (2026-12-23, session `e9fcad69`)
+
+`2026-12-23-one-reader-for-test-changes-design.md` supersedes §5 for a group with a requirement review: its flagged test changes open
+no judge; the review classifies them and the answer to the acceptance record closes the flags. §5 stands for every other
+group.

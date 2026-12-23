@@ -43,7 +43,7 @@ where the project's finished work goes by default
 
 ## `orca project set-criteria-review [--on] [--off]`
 
-whether Orca's reviewer judges a flagged test change before a person sees it
+whether Orca's reviewer judges a flagged test change before a person sees it, in a group without a requirement review (a requirement review reads its group's test changes itself)
 
 - What it does: sends control verb `set-criteria-review`.
 - Who may: open over the socket (a flag marked human-only still needs a person token).

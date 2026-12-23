@@ -4388,7 +4388,7 @@ export const OPERATIONS: OperationSurface = {
               "summary": "switch it off"
             }
           ],
-          "summary": "whether Orca's reviewer judges a flagged test change before a person sees it",
+          "summary": "whether Orca's reviewer judges a flagged test change before a person sees it, in a group without a requirement review (a requirement review reads its group's test changes itself)",
           "examples": []
         }
       ]
