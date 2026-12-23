@@ -103,12 +103,15 @@ describe("the stop banner (issue-fixes spec §3.2 (4))", () => {
     expect(screen.getByRole("tab", { selected: true }).textContent, "dispatch region").toBe("Problems");
   });
 
-  // Final review M2: a handoff-partial stop has no recovery blocker, so Retry recovery never appears there; archive is
-  // accepted at handoff-partial (archiveGroup.ts), so Archive group is the way out the banner names, and it is offered.
-  it("names Archive group as the way out of handoff-partial, offers it, and no longer points at Retry recovery", async () => {
+  // Final review M2: a handoff-partial stop has no recovery blocker, so Retry recovery never appears there. Rewritten
+  // 2026-12-23 (group dead ends spec D4): archiving was the only way out; the banner now names the resume and the task's
+  // retry, keeps Archive group for the run whose usage cannot be settled, and both buttons are offered.
+  it("names the resume and the retry as the way out of handoff-partial, archiving as the last one, and no longer points at Retry recovery", async () => {
     mount(view("running", shutdownStop("handoff-partial")));
     const text = screen.getByTestId("stop-banner").textContent ?? "";
-    expect(text).toContain("Way out: press Archive group under Execution controls.");
+    expect(text).toContain("Way out: use a resume button under Execution controls, then Retry task on that task");
+    expect(text).toContain("If its usage is unknown, settle the usage first; where that is refused, Archive group is the only way out.");
+    expect(screen.getByRole("button", { name: "Resume (no continuation)" })).toBeTruthy();
     expect(text).not.toContain("Retry recovery");
     expect(screen.getByRole("button", { name: "Archive group" })).toBeTruthy();
     cleanup();
@@ -116,7 +119,8 @@ describe("the stop banner (issue-fixes spec §3.2 (4))", () => {
     try {
       mount(view("running", shutdownStop("handoff-partial")));
       const zh = screen.getByTestId("stop-banner").textContent ?? "";
-      expect(zh).toContain("出路：点「执行控制」下的「归档这个组」。");
+      expect(zh).toContain("出路：先用「执行控制」下的恢复按钮，再在那个任务上点「重试任务」");
+      expect(zh).toContain("结算被拒绝时，只能「归档这个组」。");
       expect(zh).not.toContain("重试恢复");
       expect(screen.getByRole("button", { name: "归档这个组" })).toBeTruthy();
     } finally {

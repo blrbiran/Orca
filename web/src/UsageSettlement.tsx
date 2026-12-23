@@ -52,7 +52,10 @@ export function UsageSettlement({ run, roles, archived, groupId, revision, onCom
   const offered = !archived && owner && preview.allowed && run.taskId !== null;
   const settle: ControlAction = { verb: "settle-unknown-usage", groupId, expectedRevision: revision, payload: { taskId: run.taskId!, runId: run.runId, generation: preview.generation, acknowledge: preview.acknowledge } };
   const zeroClose = preview.acknowledge === "release-known-zero" && onCommands !== undefined;
-  const refusal = preview.refusalReason ? <p role="status" data-tone="warn">{refusalText({ code: preview.refusalReason.split(":")[0]!, message: preview.refusalReason, status: null })}</p> : null;
+  // Group dead ends spec 2026-12-23 D4: a stopped run whose checkpoint is incomplete too can be neither settled nor retried.
+  const archiveOnly = run.state === "settled-unrecoverable" && (preview.refusalReason === "run-usage-not-settleable" || preview.refusalReason === "run-usage-pending");
+  const refusal = preview.refusalReason ? <><p role="status" data-tone="warn">{refusalText({ code: preview.refusalReason.split(":")[0]!, message: preview.refusalReason, status: null })}</p>
+    {archiveOnly && <p data-testid="settle-archive-only">{t("control.settlement.archiveOnly")}</p>}</> : null;
   const automatic = preview.approximateRefusal ? <p role="status" data-tone="warn" data-testid="approximate-refused">{t("control.settlement.approximateRefused", { code: preview.approximateRefusal })}</p> : null;
   // Tester follow-up F §2 (#116): the observed-floor form beside it, with the server's own admission answer and floor.
   const floor = preview.observedFloor;

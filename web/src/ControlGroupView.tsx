@@ -44,7 +44,7 @@ import { UsagePause } from "./UsagePause.js";
 export const budgetWaiting = (view: { workItems: readonly WorkItemViewV1[] }): WorkItemViewV1[] =>
   view.workItems.filter(item => item.budgetState !== undefined && (item.budgetState.usagePause !== null
     || item.budgetState.groupCapStop !== null || item.budgetState.budgetWaitDetail !== undefined));
-import { archiveOpen, hasFailureOutcome, retryRunOpen, runNumberOf, shownWorkStatus } from "./runFacts.js";
+import { archiveOpen, hasFailureOutcome, retryRunOpen, runNumberOf, shownWorkStatus, stoppedUnrecoverable } from "./runFacts.js";
 import { UsageSettlement } from "./UsageSettlement.js";
 import { SkillsGiven } from "./SkillsGiven.js";
 import { NeedsHumanBadge, runNeedsHuman, type GroupDecisionsRead } from "./RunDecisions.js";
@@ -163,7 +163,7 @@ function runningNow(view: GroupViewV1): Array<{ taskId: string; run: RunViewV1 }
 
 /** The runs the Problems region lists (a focused run is shown there too, but is not a problem the tab counts). */
 // Stuck-runs spec 2026-11-17 S2: an abandoned run ccloop has not stopped within the grace is a problem too (abandon-unresolved).
-const isProblemRun = (run: RunViewV1): boolean => hasFailureOutcome(run) || run.state === "blocked" || run.unknownUsageSettlement !== undefined || abandonUnresolved(run);
+const isProblemRun = (run: RunViewV1): boolean => hasFailureOutcome(run) || run.state === "blocked" || run.state === "settled-unrecoverable" || run.unknownUsageSettlement !== undefined || abandonUnresolved(run);
 
 /**
  * #226 (i): the group's Live region -- each work item running now with its run's phase, attempt, tokens and elapsed time
@@ -251,7 +251,7 @@ function RunRetry({ view, run, archived, onCommand, active = true }: { view: Gro
   // failure (run-terminal-failed). Any other blocked run keeps recovery-retry.
   // The budget-reservation hint travels with the retry wherever it is offered (Runs table, Problems row, work item row);
   // a row in a hidden pane (`active` false) does not repeat it, as it does not repeat the settlement's reason.
-  const button = hasFailureOutcome(run) ? (retryRunOpen(view, run) ? (
+  const button = hasFailureOutcome(run) || stoppedUnrecoverable(view, run) ? (retryRunOpen(view, run) ? (
     <button
       type="button"
       onClick={() => onCommand(retryTaskAction(view, run))}
@@ -518,6 +518,9 @@ export function ControlGroupView(props: ControlGroupViewProps): JSX.Element {
   // Issue-fixes spec §3.2 (3): a panel shutdown that froze runs is left the same way as a human handoff-stop, through the
   // resume dialog once its stop state is handoff-complete.
   const handoffActive = stopMode === "handoff" || stopMode === "shutdown";
+  // Group dead ends spec 2026-12-23 D4: or handoff-partial -- the stop is finished, and a run it left with nothing to
+  // continue from is retried once the group is resumed.
+  const resumable = handoffActive && (view.summary.stopState === "handoff-complete" || view.summary.stopState === "handoff-partial");
   // Issue-fixes spec §6.3: the server refuses every command of an archived group but the unarchive (group-archived).
   const archived = view.summary.archived === true;
   // Tester round 2 §4.2.3: the server refuses every prestart command of a blocked group, so its editors are read-only.
@@ -640,11 +643,11 @@ export function ControlGroupView(props: ControlGroupViewProps): JSX.Element {
         </ul>
       )}
       {continuable.length > 0 && <p>{t("control.group.continueFromCheckpoint")}</p>}
-      {handoffActive && view.summary.stopState === "handoff-complete" && <p>{t("control.group.resumeForRetry")}</p>}
+      {resumable && <p>{t("control.group.resumeForRetry")}</p>}
       {!archived && view.summary.state === "ready" && view.summary.executionPending !== true && props.startQueued !== undefined && (
         <p role="status" data-testid="start-queued">{t("control.group.startQueued", { ahead: props.startQueued })}</p>
       )}
-      {!archived && continuable.length > 0 && (stopMode === null || (handoffActive && view.summary.stopState === "handoff-complete")) && (
+      {!archived && continuable.length > 0 && (stopMode === null || (resumable)) && (
         <div className="continue-note grid max-w-2xl gap-2" role="group" aria-label={t("control.group.continueNote.title")}>
           <textarea aria-label={t("control.group.continueNote.text")} placeholder={t("control.group.continueNote.placeholder")} value={noteText}
             onChange={(event) => setNoteText(event.currentTarget.value)} />
@@ -672,7 +675,7 @@ export function ControlGroupView(props: ControlGroupViewProps): JSX.Element {
           {stopMode === "pause" && (
             <button type="button" onClick={() => onCommand({ verb: "resume-dispatch", groupId, expectedRevision: revision, payload: {} })}>{t("control.group.resume")}</button>
           )}
-          {handoffActive && view.summary.stopState === "handoff-complete" && continuable.length > 0 && (
+          {resumable && continuable.length > 0 && (
             <button
               type="button"
               disabled={noteTooLarge}
@@ -703,9 +706,9 @@ export function ControlGroupView(props: ControlGroupViewProps): JSX.Element {
             </button>
           ))}
           {/* Handoff delivery spec §13.1 I-4: when every frozen run finished or restarted, nothing is continuable,
-              and the group's only way out of handoff-complete is a resume with no selections. Issue-fixes ruling (C3
+              and the group's way out of a finished stop is a resume with no selections. Issue-fixes ruling (C3
               follow-up): it is offered beside the batch continuation too, so held tasks can then be continued one by one. */}
-          {handoffActive && view.summary.stopState === "handoff-complete" && (
+          {resumable && (
             <button
               type="button"
               onClick={() => onCommand({ verb: "resume-from-handoff", groupId, expectedRevision: revision, payload: { selections: [] } })}

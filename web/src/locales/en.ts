@@ -67,7 +67,7 @@ const stopBannerHow = {
 const stopBannerExit = {
   paused: "Way out: press Continue execution under Execution controls.",
   "handoff-pending": "Stopping: the frozen runs are still settling. Nothing to press yet; the way out appears here when they finish.",
-  "handoff-partial": "A frozen run could not hand off, so the group cannot resume from this stop. Way out: press Archive group under Execution controls.",
+  "handoff-partial": "The stop is finished, but a stopped run left nothing to continue from. Way out: use a resume button under Execution controls, then Retry task on that task: it starts again from the group branch, without that run's uncommitted work. If its usage is unknown, settle the usage first; where that is refused, Archive group is the only way out.",
   "handoff-unresolved": "A frozen run's outcome is not known yet. The group stays stopped; press Retry recovery under Execution controls when it is offered.",
   "handoff-complete": "Ready to resume: use the resume button under Execution controls.",
 } as const satisfies Record<NonNullable<GroupSummaryV1["stopState"]>, string>;
@@ -857,6 +857,7 @@ export const en = {
       groupFlagged_other: "{{count}} landed decisions flagged for review",
     },
     settlement: {
+      archiveOnly: "This run also left nothing to continue from, so its usage cannot be settled and its task cannot be retried. Archive group is the only way out.",
       activityCharge: "{{bucket}}: {{tokens}} tokens, {{activeMs}} ms, {{attempts}} attempts, {{sessions}} sessions",
       bucket: "Bucket",
       tokens: "Tokens",

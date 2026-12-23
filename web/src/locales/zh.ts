@@ -487,7 +487,7 @@ export const zh: Translation<typeof en> = {
         exit: {
           paused: "出路：点「执行控制」下的「继续执行」。",
           "handoff-pending": "正在停止：冻结的运行还在收尾。现在不用操作，收尾完成后出路会显示在这里。",
-          "handoff-partial": "有冻结的运行没能完成交接，这个组无法从这次停止中恢复。出路：点「执行控制」下的「归档这个组」。",
+          "handoff-partial": "停止已完成，但有一次被停下的运行没有留下可续跑的内容。出路：先用「执行控制」下的恢复按钮，再在那个任务上点「重试任务」：它会从组分支重新开始，不带上那次运行未提交的改动。如果它的用量未知，先结算用量；结算被拒绝时，只能「归档这个组」。",
           "handoff-unresolved": "有冻结的运行结果还不清楚。组保持停止；「执行控制」下出现「重试恢复」时点它。",
           "handoff-complete": "可以恢复了：用「执行控制」下的恢复按钮。",
         },
@@ -714,6 +714,7 @@ export const zh: Translation<typeof en> = {
       groupFlagged_other: "{{count}} 条已落地的决定标红待审",
     },
     settlement: {
+      archiveOnly: "这次运行也没有留下可续跑的内容，所以既不能结算用量，也不能重试任务。只能归档这个组。",
       activityCharge: "{{bucket}}：{{tokens}} token，{{activeMs}} 毫秒，{{attempts}} 次尝试，{{sessions}} 个会话",
       bucket: "费用桶",
       tokens: "Token",

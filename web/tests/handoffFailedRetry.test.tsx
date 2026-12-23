@@ -48,8 +48,40 @@ describe("failed handoff recovery", () => {
     if (mode === "open") v.handoffRequests[0]!.state = "collecting";
     show(v); expect(screen.queryByRole("button", { name: /^Retry task/ })).toBeNull();
   });
+  // Rewritten 2026-12-23 (group dead ends spec D4): run-b still blocks the handoff, which is handoff-pending. It used to say
+  // handoff-partial, a finished stop that can now be resumed.
   it("does not imply the whole group recovered while another run still blocks handoff", () => {
-    const v = recovery(); v.summary = { ...v.summary, stopMode: "handoff", stopState: "handoff-partial" }; v.stop = { mode: "handoff", state: "handoff-partial", frozenRunIds: ["run-a", "run-b"], acceptedAt: "now", deadlineAt: null }; v.runs.push(run({ runId: "run-b", taskId: "b", state: "unknown", blockedReason: "usage-unsettled" }));
+    const v = recovery(); v.summary = { ...v.summary, stopMode: "handoff", stopState: "handoff-pending" }; v.stop = { mode: "handoff", state: "handoff-pending", frozenRunIds: ["run-a", "run-b"], acceptedAt: "now", deadlineAt: null }; v.runs.push(run({ runId: "run-b", taskId: "b", state: "unknown", blockedReason: "usage-unsettled" }));
     show(v); expect(screen.queryByRole("button", { name: "Resume (no continuation)" })).toBeNull(); expect(screen.queryByRole("button", { name: /^Retry task/ })).toBeNull();
+  });
+  // Group dead ends spec 2026-12-23 D4: a run a handoff stop left with nothing to continue from is retried whatever its
+  // outcome, once the stop is lifted; another run's unknown usage does not hide the retry, its own does.
+  const lost = (outcome: RunViewV1["outcome"], over: Partial<RunViewV1> = {}): GroupViewV1 => {
+    const v = recovery(run({ state: "settled-unrecoverable", outcome, continuable: false, failureCode: "missing:submodule:vendor", ...over }));
+    v.workItems[0]!.status = "blocked";
+    for (const allocation of v.allocations) allocation.state = "terminal";
+    v.handoffRequests[0]!.state = "settled-unrecoverable"; v.handoffRequests[0]!.failureCode = "missing:submodule:vendor";
+    return v;
+  };
+  it.each([null, "succeeded", "failed"] as const)("offers Retry for an unrecoverable stopped run (outcome %s), in the runs, Problems and task detail", outcome => {
+    const v = lost(outcome); v.ledger.usageUnknown = true;
+    const onCommand = show(v);
+    fireEvent.click(screen.getByRole("button", { name: "Retry task a" }));
+    expect(onCommand).toHaveBeenCalledWith({ verb: "retry-task", groupId: "g", expectedRevision: 6, payload: { taskId: "a", runId: "run-a" } });
+    fireEvent.click(screen.getByRole("tab", { name: /^Problems/ }));
+    expect(document.querySelector('[data-problem-run-id="run-a"]')).not.toBeNull();
+    cleanup(); render(<TaskDetail view={v} item={v.workItems[0]!} drafts={{}} onDraft={vi.fn()} onCommand={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Retry task a" })).toBeTruthy();
+  });
+  it.each(["stop", "abandoned", "allocation", "task", "usage"])("does not offer it for %s", mode => {
+    const v = lost(null);
+    if (mode === "stop") { v.summary = { ...v.summary, stopMode: "handoff", stopState: "handoff-partial" }; v.stop = { mode: "handoff", state: "handoff-partial", frozenRunIds: ["run-a"], acceptedAt: "now", deadlineAt: null }; }
+    if (mode === "abandoned") v.handoffRequests[0]!.failureCode = "run-abandoned";
+    if (mode === "allocation") v.allocations[0]!.state = "unknown";
+    if (mode === "task") v.workItems[0]!.status = "held";
+    if (mode === "usage") v.runs[0]!.unknownUsageSettlement = { generation: 1, highWater: 1, remaining: { work: v.runs[0]!.remaining, handoff: { ...v.runs[0]!.remaining, tokens: 1 } }, allowed: false, refusalReason: "run-usage-not-settleable", acknowledge: "charge-remaining-grant" };
+    show(v); expect(screen.queryByRole("button", { name: /^Retry task/ })).toBeNull();
+    // Unknown usage beside an incomplete checkpoint: the panel says what is left, archiving, and only there.
+    expect(screen.queryAllByTestId("settle-archive-only").length > 0).toBe(mode === "usage");
   });
 });
