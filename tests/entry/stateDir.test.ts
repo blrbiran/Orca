@@ -7,6 +7,7 @@ import { resolveStateDir, resolveStateDirOrRefuse } from "../../src/entry/stateD
 import { runStoreList } from "../../src/commands/local/store.js";
 import { runGc } from "../../src/commands/local/gc.js";
 import type { CommandIo, ParsedArgs } from "../../src/commands/types.js";
+import { printed } from "../helpers/printed.js";
 
 /**
  * `ORCA_CONTROL_DIR` is the control ROOT; a state directory is one level below it. The three local commands that act on
@@ -75,13 +76,13 @@ describe("a control state directory is resolved the way the panel resolves it (#
     await mkdir(join(r, "flag"), { recursive: true });
     await writeFile(join(r, "flag", "probe.snapshot"), "x");
     const listing = io(e);
-    expect(await runStoreList(args(join(r, "flag")), listing)).toBe(0);
+    expect(await printed(runStoreList, args(join(r, "flag")), listing)).toBe(0);
     const listed = (JSON.parse(listing.out.join("")) as { body: { snapshots: Array<{ file: string }> } }).body.snapshots;
     expect(listed.map((row) => row.file)).toEqual([join(r, "flag", "probe.snapshot")]);
     const gced = io(e);
     // `gc` refuses a directory that does not exist (a real state dir, at this point), which is how its resolution is
     // observable: the name it refuses is the one it resolved, and it is the flag's, not the root's.
-    await expect(runGc(args(join(r, "flag"), { "dry-run": true }), gced)).rejects.toMatchObject({ code: "control-store-missing" });
+    await expect(printed(runGc, args(join(r, "flag"), { "dry-run": true }), gced)).rejects.toMatchObject({ code: "control-store-missing" });
     expect(String((gced.out.join("") || "") + "")).not.toContain(join(r, "ctl"));
     expect(resolveStateDir({ stateDirFlag: join(r, "flag"), env: e })).toBe(join(r, "flag"));
   });

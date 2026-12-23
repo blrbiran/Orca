@@ -1,8 +1,7 @@
 import { exitCodeFor, type CliResponseV1 } from "../entry/envelope.js";
 import { nextForCode } from "./errorNext.js";
+import type { GlobalFlags, LocalResult, SentRequest } from "./types.js";
 
-/** Spec §14 R1(b): what was sent, so an uncertain outcome can be replayed byte-for-byte by `orca command retry`. */
-export interface SentRequest { route: string; expectedRevision: number; payload: unknown; commandId: string }
 
 /** Spec §7: `orca-cli-response-v1` generalised; `request` only when the outcome is uncertain. */
 export type CliEnvelope = CliResponseV1 & { request?: SentRequest };
@@ -28,28 +27,30 @@ function refusalLine(error: { code: string; message: string }): string {
 }
 
 /**
- * Spec §7: `--json` prints exactly one line; otherwise the command's formatter for a 2xx body, or one named error line on
- * stderr. No automatic JSON when stdout is not a TTY. Exit 0 answered 2xx, 1 refused here, 2 the panel answered an error.
+ * Spec §7, CLI output spec 2026-12-23 §2: `--json` prints exactly one line, `--quiet` or not; otherwise the command's text
+ * for an answer, or one named error line on stderr. `--quiet` drops only the text of exit 0. No automatic JSON when stdout
+ * is not a TTY. Exit 0 answered 2xx, 1 refused here, 2 the panel answered an error, unless the command names its own code;
+ * a body it returns with its own code and no named error is its answer, not a refusal.
  */
 export function printResponse(
   response: CliResponseV1,
-  options: { json: boolean; quiet: boolean; format(body: unknown): string; hint?(error: { code: string; message: string }): string | undefined; next?: readonly string[]; groupId?: string },
+  options: { json: boolean; quiet: boolean; format(body: unknown): string; hint?(error: { code: string; message: string }): string | undefined; next?: readonly string[]; groupId?: string; exitCode?: number },
   io: { stdout(text: string): void; stderr(text: string): void },
   request?: SentRequest,
 ): number {
-  const code = exitCodeFor(response);
+  const code = options.exitCode ?? exitCodeFor(response);
   if (options.json) {
     io.stdout(`${JSON.stringify(envelope(response, request))}\n`);
     return code;
   }
-  if (code === 0) {
-    if (!options.quiet) {
+  const error = exitCodeFor(response) === 0 ? null : errorOf(response.body);
+  if (exitCodeFor(response) === 0 || (error === null && options.exitCode !== undefined)) {
+    if (code !== 0 || !options.quiet) {
       const text = options.format(response.body);
       if (text.length > 0) io.stdout(text.endsWith("\n") ? text : `${text}\n`);
     }
     return code;
   }
-  const error = errorOf(response.body);
   io.stderr(`orca: ${error === null ? `status ${response.status}` : refusalLine(error)}\n`);
   const hint = error === null ? undefined : options.hint?.(error);
   // Tester #373: a common refusal no verb explains, and whose response names no next command, says the next step from
@@ -66,4 +67,20 @@ export function printResponse(
   }
   if (request !== undefined) io.stderr(`orca: the outcome is uncertain; re-run with --json to keep the request for orca command retry\n`);
   return code;
+}
+
+/** A local command's own answer: status 200 with this body; `exitCode` when the answer itself says something failed. */
+export function answered<T>(body: T, text: (body: T) => string, exitCode?: number): LocalResult {
+  return { response: { schema: "orca-cli-response-v1", status: 200, body }, text: text as LocalResult["text"], ...(exitCode === undefined ? {} : { exitCode }) };
+}
+
+/** The panel's answer to a local command's request, as it came. */
+export function panelAnswered(answer: { status: number; body: unknown }, text: LocalResult["text"]): LocalResult {
+  return { response: { schema: "orca-cli-response-v1", status: answer.status, body: answer.body }, text };
+}
+
+/** The one exit of every local command. */
+export function printLocal(result: LocalResult, global: Pick<GlobalFlags, "json" | "quiet">, io: Parameters<typeof printResponse>[2]): number {
+  const { response, text, exitCode, next, request } = result;
+  return printResponse(response, { json: global.json, quiet: global.quiet, format: text, ...(exitCode === undefined ? {} : { exitCode }), ...(next === undefined ? {} : { next }) }, io, request);
 }

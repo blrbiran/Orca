@@ -79,7 +79,31 @@ export interface CommandIo {
   openUrl?(url: string): Promise<void>;
 }
 
-export type LocalHandler = (args: ParsedArgs, io: CommandIo) => Promise<number>;
+/**
+ * CLI output spec 2026-12-23 I3: what a local command sees. It has no stdout; it returns its answer and run.ts prints it.
+ * Progress a person must see while the command runs goes to stderr.
+ */
+export type LocalIo = Omit<CommandIo, "stdout">;
+
+/** Spec §14 R1(b): what was sent, so an uncertain outcome can be replayed byte-for-byte by `orca command retry`. */
+export interface SentRequest { route: string; expectedRevision: number; payload: unknown; commandId: string }
+
+/** A local command's answer, printed once by output.ts printLocal. */
+export interface LocalResult {
+  /** The line `--json` prints: status 0 refused here, 2xx answered, else the panel's error. */
+  response: CliResponseV1;
+  /** Human text for a body that names no error. */
+  text(body: unknown): string;
+  /** Overrides the code the status gives (exitCodeFor). */
+  exitCode?: number;
+  /** The commands to run next after a refusal. */
+  next?: readonly string[];
+  request?: SentRequest;
+}
+
+export type LocalHandler = (args: ParsedArgs, io: LocalIo) => Promise<LocalResult>;
+/** A command whose stdout is its own protocol or a terminal session (StreamMapping). */
+export type StreamHandler = (args: ParsedArgs, io: CommandIo) => Promise<number>;
 
 /** What a write's builders see: the parsed arguments and a read that is fresh for this invocation (spec §4). */
 export interface WriteContext {
@@ -92,7 +116,7 @@ export interface WriteContext {
   upload(path: string, bytes: Buffer): Promise<unknown>;
   /** Spec §4 "Project": --project, else the registered repository holding cwd, else the only one. */
   project(): Promise<{ repoId: string; projectKey: string; path: string; kind?: "dir" | "multi"; dirs?: string[] }>;
-  io: CommandIo;
+  io: LocalIo;
 }
 
 export interface VerbMapping {
@@ -123,6 +147,12 @@ export interface LocalMapping {
   load(): Promise<LocalHandler>;
 }
 
+/** CLI output spec 2026-12-23 §3: keeps the raw streams, so --json and --quiet do not bind it. tests/commands/resultWalk.test.ts lists them. */
+export interface StreamMapping {
+  kind: "stream";
+  load(): Promise<StreamHandler>;
+}
+
 export interface CommandDef {
   domain: string;
   /** null: the domain is the command (`orca status`). Several words for a nested action (`chain start`). */
@@ -134,7 +164,7 @@ export interface CommandDef {
   flags: FlagDef[];
   /** CLI v2 §15.1: who may run it over the socket. `panel-local` = runs here, needs no panel. */
   access: "open" | "token" | "panel-local";
-  mapsTo: VerbMapping | ReadMapping | LocalMapping;
+  mapsTo: VerbMapping | ReadMapping | LocalMapping | StreamMapping;
   /** The handler parses its own argv (`orca control`, which keeps its own grammar). */
   raw?: boolean;
   /**
@@ -145,7 +175,7 @@ export interface CommandDef {
   /** Per-command exit codes beyond 0 ok / 1 refused here / 2 panel error / 3 crash (spec §7, §14 R8). */
   exitCodes?: Record<number, string>;
   examples: string[];
-  /** Human text for a 2xx body. */
+  /** Human text for a 2xx body; a local row's text is its LocalResult's. */
   format(body: unknown): string;
   /**
    * Tester #369 (c), review of D4 (I6): human text for a 2xx body that reads the panel after the answer (the invocation's

@@ -12,6 +12,7 @@ import { readOrphanDetails, readOrphanGroups } from "../../src/control/orphans.j
 import { formatOrphanDetails, runOrphans } from "../../src/commands/local/orphans.js";
 import { runRegistered } from "../../src/commands/run.js";
 import type { CommandIo, ParsedArgs } from "../../src/commands/types.js";
+import { printed as printedRun } from "../helpers/printed.js";
 
 const roots: string[] = [];
 afterAll(async () => { for (const root of roots) await rm(root, { recursive: true, force: true }); });
@@ -288,13 +289,13 @@ describe("#670 Slot A: the CLI surface", () => {
     const w = await world([orphan("g1", { runs: [{ id: "run-a", body: { state: "settled", endedAt: 200 } }] }), orphan("g2")]);
     const before = [readFileSync(join(w.stateDir, "control.sqlite")), readFileSync(w.projectsFile)];
     const json = ioFor({ ORCA_PROJECTS_FILE: w.projectsFile });
-    expect(await runOrphans(args({ controlStateDir: w.stateDir, json: true }, { details: true }), json.io)).toBe(0);
+    expect(await printedRun(runOrphans, args({ controlStateDir: w.stateDir, json: true }, { details: true }), json.io)).toBe(0);
     const envelope = JSON.parse(json.out.join("")) as { schema: string; status: number; body: Record<string, unknown> };
     expect(envelope.schema).toBe("orca-cli-response-v1");
     expect(envelope.body.schema).toBe("orca-orphan-groups-details-v1");
     expect(JSON.stringify(envelope.body)).not.toMatch(/bytes|ownedBytes|freeable|reclaim/i);
     const text = ioFor({ ORCA_PROJECTS_FILE: w.projectsFile });
-    expect(await runOrphans(args({ controlStateDir: w.stateDir }, { details: true }), text.io)).toBe(0);
+    expect(await printedRun(runOrphans, args({ controlStateDir: w.stateDir }, { details: true }), text.io)).toBe(0);
     const printed = text.out.join("");
     expect(printed).toContain("g1");
     expect(printed).toContain("1970-01-01T00:00:00.200Z (run-ended)");

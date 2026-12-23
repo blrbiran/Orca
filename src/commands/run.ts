@@ -1,24 +1,28 @@
 import { ControlError } from "../control/errors.js";
 import { EntryRejection, localError } from "../entry/envelope.js";
-import { renderHelp } from "./help.js";
+import { helpResult } from "./help.js";
+import { printLocal, printResponse } from "./output.js";
+import { PanelAnswer } from "./panelAnswer.js";
 import { GLOBAL_FLAGS, parseArgs, rawGlobals } from "./parse.js";
 import { domainsOf, findCommand, REGISTRY } from "./registry.js";
 import type { CommandDef, CommandIo, GlobalFlags, ParsedArgs } from "./types.js";
 
-/** A refusal made here: one JSON line under --json, else one line on stderr; exit 1 (spec §7). */
-export function refuse(error: EntryRejection, json: boolean, io: Pick<CommandIo, "stdout" | "stderr">, commandId?: string): number {
-  if (json) io.stdout(`${JSON.stringify(localError(error, commandId))}\n`);
-  else io.stderr(`orca: ${error.code}: ${error.message}\n`);
-  return 1;
-}
+/** Help is asked for by name, so --quiet does not silence it. */
+const printHelp = (topic: readonly string[], json: boolean, io: CommandIo, registry: readonly CommandDef[]): number =>
+  printLocal(helpResult(topic, registry), { json, quiet: false }, io);
 
 async function execute(def: CommandDef, args: ParsedArgs, io: CommandIo, registry: readonly CommandDef[]): Promise<number> {
   if (args.global.help && !def.raw) {
-    io.stdout(renderHelp([def.domain, ...(def.action === null ? [] : def.action.split(" "))], registry));
-    return 0;
+    return printHelp([def.domain, ...(def.action === null ? [] : def.action.split(" "))], args.global.json, io, registry);
   }
   const mapping = def.mapsTo;
-  if (mapping.kind === "local") return (await mapping.load())(args, io);
+  if (mapping.kind === "stream") return (await mapping.load())(args, io);
+  if (mapping.kind === "local") {
+    // CLI output spec 2026-12-23 I3: the handler is not handed stdout at run time either.
+    const { stdout: _stdout, ...localIo } = io;
+    const result = await (await mapping.load())(args, localIo);
+    return printLocal(result, { json: args.global.json, quiet: args.global.quiet && def.domain !== "help" }, io);
+  }
   const { runPanelCommand } = await import("./panelCommand.js");
   return runPanelCommand(def, args, io);
 }
@@ -29,35 +33,26 @@ async function execute(def: CommandDef, args: ParsedArgs, io: CommandIo, registr
  * Only known global flags are moved, each with its value (`--x v` or `--x=v`); the first other word stops the scan.
  */
 export function hoistGlobalFlags(argv: readonly string[], registry: readonly CommandDef[] = REGISTRY): string[] {
-  const leading: string[] = [];
-  let i = 0;
-  while (i < argv.length && argv[i]!.startsWith("--")) {
-    const arg = argv[i]!;
-    const eq = arg.indexOf("=");
-    const flag = GLOBAL_FLAGS.find((known) => known.name === arg.slice(2, eq === -1 ? undefined : eq));
-    if (flag === undefined) break;
-    const width = flag.type === "boolean" || eq !== -1 || i + 1 >= argv.length ? 1 : 2;
-    leading.push(...argv.slice(i, i + width));
-    i += width;
-  }
+  const leading = leadingGlobalFlags(argv);
   if (leading.length === 0) return [...argv];
-  const words = argv.slice(i);
+  const words = argv.slice(leading.length);
   const found = findCommand(words, registry);
   // Flags go right after the command words (before any `--`), so parseArgs reads them as flags, not positionals.
   if ("def" in found) return [...words.slice(0, words.length - found.rest.length), ...leading, ...found.rest];
   return [...words, ...leading];
 }
 
-/** Every word is a known global flag (`--x`, `--x=v`, or `--x v` for a flag that takes a value). */
-function onlyGlobalFlags(words: readonly string[]): boolean {
-  for (let i = 0; i < words.length; i += 1) {
-    const word = words[i]!;
-    const eq = word.indexOf("=");
-    const flag = word.startsWith("--") ? GLOBAL_FLAGS.find((known) => known.name === word.slice(2, eq === -1 ? undefined : eq)) : undefined;
-    if (flag === undefined) return false;
-    if (flag.type !== "boolean" && eq === -1) i += 1;
+/** The known global flags argv starts with, each with its value. */
+function leadingGlobalFlags(argv: readonly string[]): string[] {
+  let i = 0;
+  while (i < argv.length && argv[i]!.startsWith("--")) {
+    const arg = argv[i]!;
+    const eq = arg.indexOf("=");
+    const flag = GLOBAL_FLAGS.find((known) => known.name === arg.slice(2, eq === -1 ? undefined : eq));
+    if (flag === undefined) break;
+    i += flag.type === "boolean" || eq !== -1 || i + 1 >= argv.length ? 1 : 2;
   }
-  return true;
+  return argv.slice(0, i);
 }
 
 /**
@@ -70,10 +65,10 @@ export async function runRegistered(typed: readonly string[], io: CommandIo, reg
   if (!("def" in found)) {
     // Tester #374a: `orca <domain> --help` (or `orca --help <domain>`) is `orca help <domain>`, with the other global flags
     // around it (fix wave m-1); an unknown domain, or any other word, still is not.
-    if (domainsOf(registry).includes(argv[0]!) && onlyGlobalFlags(argv.slice(1)) && argv.includes("--help")) {
-      return runRegistered(["help", argv[0]!, ...argv.slice(1).filter((word) => word !== "--help")], io, registry);
+    if (domainsOf(registry).includes(argv[0]!) && leadingGlobalFlags(argv.slice(1)).length === argv.length - 1 && argv.includes("--help")) {
+      return printHelp([argv[0]!], argv.includes("--json"), io, registry);
     }
-    if (typed[0] === "--help") { io.stdout(renderHelp([], registry)); return 0; }
+    if (leadingGlobalFlags(typed).includes("--help")) return printHelp([], argv.includes("--json"), io, registry);
     return null;
   }
   const { def, rest } = found;
@@ -83,11 +78,14 @@ export async function runRegistered(typed: readonly string[], io: CommandIo, reg
     global = args.global;
     return await execute(def, args, io, registry);
   } catch (error) {
-    if (error instanceof EntryRejection) return refuse(error, global.json, io);
-    // Tester #734: a local command's ControlError is a refusal like any other -- one envelope, exit 1, its code once --
-    // not a stack. Every local command relies on this instead of re-wrapping it (which printed the code twice).
-    if (error instanceof ControlError) return refuse(new EntryRejection(error.code, error.detail ?? error.code), global.json, io);
-    throw error;
+    const response = error instanceof EntryRejection ? localError(error)
+      // Tester #734: a local command's ControlError is a refusal like any other -- one envelope, exit 1, its code once --
+      // not a stack. Every local command relies on this instead of re-wrapping it (which printed the code twice).
+      : error instanceof ControlError ? localError(new EntryRejection(error.code, error.detail ?? error.code))
+      // A read a local command made and the panel refused (session.read): the panel's answer, exit 2.
+      : error instanceof PanelAnswer ? error.response : null;
+    if (response === null) throw error;
+    return printResponse(response, { json: global.json, quiet: false, format: () => "" }, io);
   }
 }
 
@@ -101,7 +99,7 @@ export function jsonRequested(typed: readonly string[], registry: readonly Comma
 
 /** Spec §4: an unknown command names the nearest registered one and exits 1; null when nothing is near.
  *
- * #663: under `--json` the same refusal is the one-line envelope every other refusal uses (`refuse()`'s shape), because
+ * #663: under `--json` the same refusal is the one-line envelope every other refusal uses, because
  * a caller's `JSON.parse(stdout)` must not crash on the most common mistake. Without `--json` the human line is
  * unchanged. `json` defaults to false so the MCP arm (which answers in its own envelope) keeps its stderr text.
  */

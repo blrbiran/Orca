@@ -11,12 +11,8 @@ import type { MetricsReport } from "./types.js";
  * ⚠️ The whitelist is also why the scan duration cannot leak into --json by
  * accident: a field that is not in METRICS_FIELDS is simply not rendered.
  */
-export function renderJson(report: MetricsReport): string {
-  const ordered: Record<string, unknown> = {};
-  for (const field of METRICS_FIELDS) {
-    ordered[field] = report[field];
-  }
-  return `${JSON.stringify(ordered, null, 2)}\n`;
+export function reportBody(report: MetricsReport): Partial<MetricsReport> {
+  return Object.fromEntries(METRICS_FIELDS.map((field) => [field, report[field]]));
 }
 
 function pct(value: number | null): string {

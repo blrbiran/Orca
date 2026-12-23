@@ -129,7 +129,7 @@ describe("orca decision compact-reviews (reviews compaction spec section 3)", ()
       const before = await snapshot(store);
       const run = await captureStreams(() => main(["decision", "compact-reviews", "--apply", "--repo", `${PK}=${repoPath}`]));
       expect(run.result).toBe(1);
-      expect(run.stderr).toContain("rejected: future-rows-without-as-of");
+      expect(run.stderr).toContain("orca: future-rows-without-as-of: ");
       expect(await snapshot(store)).toEqual(before);
     });
   });

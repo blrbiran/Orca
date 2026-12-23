@@ -86,7 +86,7 @@ orca decision validate .decisions
 
 ## `orca decision metrics [--root <root>] [--repo <repo>] [--as-of <as-of>]`
 
-read-only: the correction rate, the repair rate and the backlog (--json: the report as JSON)
+read-only: the correction rate, the repair rate and the backlog (--json: the report is the envelope's body)
 
 - What it does: runs locally.
 - Who may: anyone; runs here, needs no panel.

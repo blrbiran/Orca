@@ -174,7 +174,7 @@ command topic to discover the flags available in the installed version.
 - `orca decision allow-paths <group> --run <run> [--one]` — let a task's allowlist-blocked paths through and retry it: for every task of this group (default), or only this task with --one
 - `orca decision revoke-allowance <group> <id>` — stop an allowance of this group for later requests (what it let through stays)
 - `orca decision validate <path>...` — validate ledger file(s) or a directory (its top-level *.jsonl only)
-- `orca decision metrics [--root <root>] [--repo <repo>] [--as-of <as-of>]` — read-only: the correction rate, the repair rate and the backlog (--json: the report as JSON)
+- `orca decision metrics [--root <root>] [--repo <repo>] [--as-of <as-of>]` — read-only: the correction rate, the repair rate and the backlog (--json: the report is the envelope's body)
 - `orca decision compact-reviews [--apply] [--root <root>] [--repo <repo>]` — compact the reviews store: a dry-run report, or --apply
 
 ### `orca correction`

@@ -9,7 +9,7 @@ import { controlGet, controlUpload, type ControlGetOptions } from "../entry/oper
 import { errorOf, printResponse } from "./output.js";
 import { personTokenHeaders } from "./person.js";
 import { ProjectNotMounted, resolveProject, type ProjectRef } from "./resolve.js";
-import type { CommandDef, CommandIo, ParsedArgs, ReadMapping, WriteContext } from "./types.js";
+import type { CommandDef, CommandIo, LocalIo, ParsedArgs, ReadMapping, WriteContext } from "./types.js";
 import { resolvePanelIds } from "./narrowReads.js";
 import { PanelAnswer } from "./panelAnswer.js";
 
@@ -42,7 +42,7 @@ function withBuildHint(response: CliResponseV1): CliResponseV1 {
   return { ...response, body: { ...(response.body as object), error: { ...error, message: `${String(error.message ?? "")} (${BUILD_MISMATCH_HINT})` } } };
 }
 
-export function openSession(args: ParsedArgs, io: CommandIo): PanelSession {
+export function openSession(args: ParsedArgs, io: LocalIo): PanelSession {
   const socketPath = discoverSocketPath({ stateDirFlag: args.global.controlStateDir, env: io.env });
   const client = io.client ?? "cli";
   // CLI v2 spec §15.3: the person token only with --as-person (refused here under the dispatched-run marker).
@@ -94,7 +94,7 @@ export async function resolveIds(args: ParsedArgs, session: PanelSession): Promi
 
 interface ProjectsBody { projects: Array<{ projectKey: string; path: string; controlRepoId: string | null; kind?: "dir" | "multi"; dirs?: Array<{ projectKey: string }> }>; missingPaths?: string[] }
 
-export function contextFor(args: ParsedArgs, io: CommandIo, session: PanelSession, ids: Record<string, string>): WriteContext {
+export function contextFor(args: ParsedArgs, io: LocalIo, session: PanelSession, ids: Record<string, string>): WriteContext {
   let project: Promise<ProjectRef> | null = null;
   return {
     args, ids, io, read: (path, options) => session.read(path, options), upload: (path, bytes) => session.upload(path, bytes),

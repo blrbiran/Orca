@@ -34,7 +34,9 @@ describe("orca decision metrics (E2 spec §7)", () => {
         main(["decision", "metrics", "--root", root, "--as-of", AS_OF, "--json"]),
       );
       expect(result).toBe(0);
-      expect(stdout).toBe(await readFile(GOLDEN, "utf8"));
+      expect(stdout.trimEnd()).not.toContain("\n");
+      // CLI output spec 2026-12-23 R5: the report is the envelope's body, its fields in METRICS_FIELDS order.
+      expect(`${JSON.stringify(JSON.parse(stdout).body, null, 2)}\n`).toBe(await readFile(GOLDEN, "utf8"));
     });
   });
 
@@ -93,7 +95,7 @@ describe("orca decision metrics (E2 spec §7)", () => {
       );
       expect(result).toBe(6);
       expect(stdout.length).toBeGreaterThan(0);
-      expect(JSON.parse(stdout).malformed_lines).toHaveLength(1);
+      expect(JSON.parse(stdout).body.malformed_lines).toHaveLength(1);
     });
   });
 
@@ -105,7 +107,7 @@ describe("orca decision metrics (E2 spec §7)", () => {
         main(["decision", "metrics", "--root", root, "--as-of", AS_OF, "--json"]),
       );
       expect(result).toBe(0);
-      const parsed = JSON.parse(stdout);
+      const parsed = JSON.parse(stdout).body;
       expect(parsed.malformed_lines).toHaveLength(1);
       expect(parsed.malformed_lines[0].torn).toBe(true);
       expect(parsed.malformed_lines[0].reason).toContain("still being written");
@@ -120,7 +122,7 @@ describe("orca decision metrics (E2 spec §7)", () => {
         main(["decision", "metrics", "--root", root, "--as-of", AS_OF, "--json"]),
       );
       expect(result).toBe(6);
-      expect(JSON.parse(stdout).malformed_lines).toHaveLength(2);
+      expect(JSON.parse(stdout).body.malformed_lines).toHaveLength(2);
     });
   });
 
@@ -133,7 +135,7 @@ describe("orca decision metrics (E2 spec §7)", () => {
         main(["decision", "metrics", "--root", root, "--as-of", AS_OF, "--json"]),
       );
       // 夹具的 store 里有 3 条 correction。读错目录就不可能是 3。
-      expect(JSON.parse(stdout).correction_rate.corrections_total_including_stale).toBe(3);
+      expect(JSON.parse(stdout).body.correction_rate.corrections_total_including_stale).toBe(3);
       expect(store).toContain("orca-corrections-");
     });
   });

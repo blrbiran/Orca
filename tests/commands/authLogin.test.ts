@@ -60,8 +60,10 @@ describe("orca auth login against a stand-in panel (CLI browser login spec §6)"
   it("prints the code and URL first, opens the URL once, polls until the token, and stores it with orca login's modes", async () => {
     const { panel, personDir, opened, run, paths } = await panelWith();
     const result = await run(["auth", "login"], { DISPLAY: ":0" });
-    expect([result.code, result.stderr]).toEqual([0, ""]);
-    expect(result.stdout.split("\n")[0]).toBe("Code ABCD-EFGH: approve it in the browser at http://127.0.0.1:4321/#cli-login/ABCD-EFGH");
+    // Progress is stderr's (CLI output spec 2026-12-23): stdout carries the answer alone, so --json stays one line.
+    expect(result.code).toBe(0);
+    expect(result.stdout).toMatch(/^logged in as ana until /);
+    expect(result.stderr.split("\n")[0]).toBe("Code ABCD-EFGH: approve it in the browser at http://127.0.0.1:4321/#cli-login/ABCD-EFGH");
     expect(opened).toEqual(["http://127.0.0.1:4321/#cli-login/ABCD-EFGH"]);
     expect(paths()).toEqual(["person/cli-login", "person/cli-login/poll", "person/cli-login/poll", "person/cli-login/poll"]);
     // The start reports who asks (unverified, spec §6.2) and is attributed to the CLI.
@@ -204,7 +206,7 @@ describe("orca auth login against a real panel (CLI browser login spec §6)", { 
       return { code, out: out.join(""), err: err.join("") };
     };
     const login = await run(["auth", "login"]);
-    expect([login.code, login.err]).toEqual([0, ""]);
+    expect([login.code, login.err]).toEqual([0, expect.stringMatching(/^Code [A-Z0-9-]{9}: approve it in the browser at \S+\n$/)]);
     expect(opened).toHaveLength(1);
     expect(opened[0]).toMatch(new RegExp(`^http://127\\.0\\.0\\.1:${panel.port}/#cli-login/[A-Z0-9]{4}-[A-Z0-9]{4}$`));
     const file = join(personDir, "token.json");

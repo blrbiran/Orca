@@ -11,6 +11,7 @@ import { runRegistered } from "../../src/commands/run.js";
 import { openControlStore } from "../../src/control/store.js";
 import { DOCTOR_CHECKS, STORAGE_CHECKS, controlReferencesCheck, orphanGroupsCheck, runDoctor } from "../../src/commands/doctor.js";
 import type { CommandIo, ParsedArgs } from "../../src/commands/types.js";
+import { printed } from "../helpers/printed.js";
 
 const CHECKOUT = resolve(import.meta.dirname, "..", "..");
 const roots: string[] = [];
@@ -56,7 +57,7 @@ describe("#670 Slot A: doctor --storage is opt-in", () => {
     const w = await world([orphan("g1")]);
     const run = ioFor(w.env);
     const pinned = async () => ({ level: "ok" as const, subject: "panel", fact: "answering" });
-    expect(await runDoctor(args(false, w.stateDir), run.io, [pinned])).toBe(0);
+    expect(await printed(runDoctor, args(false, w.stateDir), run.io, [pinned])).toBe(0);
     expect(run.out.join("")).toBe('{"schema":"orca-cli-response-v1","status":200,"body":{"schema":"orca-doctor-v1","checks":[{"level":"ok","subject":"panel","fact":"answering"}]}}\n');
   });
 

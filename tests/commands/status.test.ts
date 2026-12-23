@@ -12,6 +12,7 @@ import { ccloopBinCheck, DOCTOR_CHECKS, orcaModesCheck, runDoctor, staleSocketsC
 import { runRegistered } from "../../src/commands/run.js";
 import { projectsCheck, runStatus, agentsTableCheck, ccmemCheck, panelSocketCheck, schemaCheck, skillCheck, STATUS_CHECKS, workHealthCheck, type Check, type CheckContext } from "../../src/commands/status.js";
 import type { CommandIo, ParsedArgs } from "../../src/commands/types.js";
+import { printed } from "../helpers/printed.js";
 import { fakePanel, useFakePanels } from "./fixtures/fakePanel.js";
 
 const CHECKOUT = resolve(import.meta.dirname, "..", "..");
@@ -58,28 +59,28 @@ const health = (over: Record<string, unknown>) => ({ status: 200, body: { schema
 describe("orca status (spec §8)", () => {
   it("all ok: one `ok <subject>: <fact>` line per check, exit 0", async () => {
     const { io, out } = capture();
-    expect(await runStatus(args(), io, [fixed("ok", "panel", "answering"), fixed("ok", "ccloop", "pinned")])).toBe(0);
+    expect(await printed(runStatus, args(), io, [fixed("ok", "panel", "answering"), fixed("ok", "ccloop", "pinned")])).toBe(0);
     expect(out()).toBe("ok panel: answering\nok ccloop: pinned\n");
   });
 
   it("a warning is printed and still exits 0", async () => {
     const { io, out } = capture();
-    expect(await runStatus(args(), io, [fixed("ok", "panel", "answering"), fixed("warn", "ccmem", "ORCA_CCMEM_BIN is not set")])).toBe(0);
+    expect(await printed(runStatus, args(), io, [fixed("ok", "panel", "answering"), fixed("warn", "ccmem", "ORCA_CCMEM_BIN is not set")])).toBe(0);
     expect(out()).toContain("warn ccmem: ORCA_CCMEM_BIN is not set\n");
   });
 
   it("one fail exits 1; a check that throws is a fail by name, not a crash", async () => {
     const { io, out } = capture();
-    expect(await runStatus(args(), io, [fixed("ok", "panel", "answering"), fixed("fail", "schema", "store 17, CLI 16")])).toBe(1);
+    expect(await printed(runStatus, args(), io, [fixed("ok", "panel", "answering"), fixed("fail", "schema", "store 17, CLI 16")])).toBe(1);
     expect(out()).toContain("fail schema: store 17, CLI 16\n");
     const thrown = capture();
-    expect(await runStatus(args(), thrown.io, [async () => { throw new Error("boom"); }])).toBe(1);
+    expect(await printed(runStatus, args(), thrown.io, [async () => { throw new Error("boom"); }])).toBe(1);
     expect(thrown.out()).toMatch(/^fail check: .*boom/m);
   });
 
   it("--json prints one orca-cli-response-v1 line carrying every check", async () => {
     const { io, out } = capture();
-    expect(await runStatus(args(true), io, [fixed("warn", "ccmem", "unset")])).toBe(0);
+    expect(await printed(runStatus, args(true), io, [fixed("warn", "ccmem", "unset")])).toBe(0);
     expect(out().split("\n").filter(Boolean)).toHaveLength(1);
     expect(JSON.parse(out())).toEqual({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-status-v1", checks: [{ level: "warn", subject: "ccmem", fact: "unset" }] } });
   });
@@ -98,7 +99,7 @@ describe("orca status (spec §8)", () => {
     expect(failed.fact).toContain("0.0.0-old");
     expect(failed.fact).toContain(VERSION);
     const { io, out } = capture(env);
-    expect(await runStatus(args(), io, [skillCheck])).toBe(1);
+    expect(await printed(runStatus, args(), io, [skillCheck])).toBe(1);
     expect(out()).toMatch(/^fail skill: /m);
   });
 
@@ -436,7 +437,7 @@ describe("orca status asks for the work health once (tester #399)", () => {
     const p = await fakePanel({ "GET work-health-v2": health({ openGroups: 1 }) });
     const flagged = { ...args(), global: { ...args().global, controlStateDir: p.dir } };
     const { io, out } = capture(env);
-    expect(await runStatus(flagged, io, [panelSocketCheck, workHealthCheck])).toBe(0);
+    expect(await printed(runStatus, flagged, io, [panelSocketCheck, workHealthCheck])).toBe(0);
     // mutation: drop the memo, each check requests its own -> red (2)
     expect(p.requests.filter((request) => request.method === "GET").map((request) => request.path)).toEqual(["work-health-v2"]);
     expect(out()).toMatch(/^ok panel: .*\(1 current group; history not checked\)$/m);
@@ -461,14 +462,14 @@ describe("orca status reads the installed service's environment (D4)", () => {
     const callerTable = table("caller-agents.json"), serviceTable = table("service-agents.json");
     const caller = { ...env, ORCA_CCMEM_BIN: callerBin, ORCA_AGENTS_TABLE: callerTable };
     const plain = capture(caller);
-    expect(await runStatus(args(), plain.io, [ccmemCheck, agentsTableCheck])).toBe(0);
+    expect(await printed(runStatus, args(), plain.io, [ccmemCheck, agentsTableCheck])).toBe(0);
     expect(plain.out()).toContain(callerBin);
     expect(plain.out()).toContain(callerTable);
     expect(plain.out()).not.toContain(serviceBin);
     expect(plain.out()).not.toContain(serviceTable);
     install(caller, { ORCA_CCMEM_BIN: serviceBin, ORCA_AGENTS_TABLE: serviceTable });
     const service = capture(caller);
-    expect(await runStatus(args(), service.io, [ccmemCheck, agentsTableCheck])).toBe(0);
+    expect(await printed(runStatus, args(), service.io, [ccmemCheck, agentsTableCheck])).toBe(0);
     expect(service.out()).toContain(serviceBin);
     expect(service.out()).toContain(serviceTable);
     expect(service.out()).not.toContain(callerBin);
@@ -484,7 +485,7 @@ describe("orca status reads the installed service's environment (D4)", () => {
     const bin = join(home, "ccmem");
     writeFileSync(bin, "#!/bin/sh\n", { mode: 0o755 });
     const io = capture({ ...env, ORCA_CCMEM_BIN: bin });
-    expect(await runStatus(args(), io.io, [ccmemCheck])).toBe(0);
+    expect(await printed(runStatus, args(), io.io, [ccmemCheck])).toBe(0);
     expect(io.out()).toMatch(/^ok ccmem: .* is executable; it serves the panel's memory page, correction export, and each run's bounded memory bundle \(work\.memory\)/m);
     // mutation: the isolation must be argued from the private CODEX_HOME's missing hooks.json, never from the no-op flag.
     expect(io.out()).toContain("no hooks.json");
@@ -498,12 +499,12 @@ describe("orca status reads the installed service's environment (D4)", () => {
   it("says so when service.json exists but cannot be read, and only then", async () => {
     const { env } = sandbox();
     const absent = capture(env);
-    expect(await runStatus(args(), absent.io, [ccmemCheck])).toBe(0);
+    expect(await printed(runStatus, args(), absent.io, [ccmemCheck])).toBe(0);
     expect(absent.out()).not.toContain("service-config");
     mkdirSync(env.ORCA_PANEL_DIR!, { recursive: true });
     writeFileSync(join(env.ORCA_PANEL_DIR!, "service.json"), "{ not json");
     const broken = capture(env);
-    expect(await runStatus(args(), broken.io, [ccmemCheck])).toBe(0);
+    expect(await printed(runStatus, args(), broken.io, [ccmemCheck])).toBe(0);
     expect(broken.out()).toMatch(/^warn service-config: the service config is unreadable \(.*service\.json.*\); the checks below use this shell's environment$/m);
   });
 
@@ -516,7 +517,7 @@ describe("orca status reads the installed service's environment (D4)", () => {
     mkdirSync(flag);
     const flagged = { ...args(), global: { ...args().global, controlStateDir: flag } };
     const { io, out } = capture(env);
-    expect(await runStatus(flagged, io, [schemaCheck])).toBe(0);
+    expect(await printed(runStatus, flagged, io, [schemaCheck])).toBe(0);
     expect(out()).toContain(join(flag, "control.sqlite"));
     expect(out()).not.toContain(join(serviceControl, "control.sqlite"));
   });
@@ -525,7 +526,7 @@ describe("orca status reads the installed service's environment (D4)", () => {
 describe("orca doctor (spec §8)", () => {
   it("prints one fix line under each failure, none under an ok line; exit 1", async () => {
     const { io, out } = capture();
-    const code = await runDoctor(args(), io, [
+    const code = await printed(runDoctor, args(), io, [
       fixed("ok", "panel", "answering"),
       fixed("fail", "ccloop", "pin 76b098b, installed 638c3d8", "npm install"),
       fixed("fail", "skill", "installed 0.0.1, CLI 0.1.0"),
@@ -544,7 +545,7 @@ describe("orca doctor (spec §8)", () => {
   // Tester #728: a warning's fix was only in --json. Mutation: print fix only under fail -> the warn line loses it, red.
   it("prints a warning's fix when it has one, and nothing under a warning without one", async () => {
     const { io, out } = capture();
-    expect(await runDoctor(args(), io, [
+    expect(await printed(runDoctor, args(), io, [
       fixed("warn", "panel", "stale", "orca panel restart"),
       fixed("warn", "agents", "2 launch warnings"),
     ])).toBe(0);

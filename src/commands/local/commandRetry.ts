@@ -6,10 +6,9 @@
  */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { EntryRejection, localError, type CliResponseV1 } from "../../entry/envelope.js";
+import { EntryRejection, type CliResponseV1 } from "../../entry/envelope.js";
 import { scopesOf } from "../commandScope.js";
-import { printResponse, type SentRequest } from "../output.js";
-import type { CommandIo, ParsedArgs } from "../types.js";
+import type { LocalIo, LocalResult, ParsedArgs, SentRequest } from "../types.js";
 import { readStdin } from "./stdin.js";
 
 const invalid = (message: string) => new EntryRejection("control-cli-argument-invalid", message);
@@ -26,33 +25,28 @@ function parseRequest(text: string): SentRequest {
 
 const codeOf = (response: CliResponseV1): unknown => (response.body as { error?: { code?: unknown } } | null)?.error?.code;
 
-export async function runCommandRetry(args: ParsedArgs, io: CommandIo): Promise<number> {
-  const print = (response: CliResponseV1, request?: SentRequest) => printResponse(response, { json: args.global.json, quiet: args.global.quiet, format: (body) => JSON.stringify(body) }, io, request);
-  try {
-    const source = String(args.flags.request);
-    let text: string;
-    if (source === "-") text = io.stdinText ?? await readStdin();
-    else { try { text = readFileSync(resolve(io.cwd, source), "utf8"); } catch (error) { throw invalid(`--request: cannot read ${source}: ${(error as Error).message}`); } }
-    const request = parseRequest(text);
-    const { contextFor, openSession } = await import("../panelCommand.js");
-    const { sendExactly, uncertain, withCurrentRevision } = await import("../write.js");
-    const session = openSession(args, io);
-    const context = contextFor(args, io, session, {});
-    let firstOther: CliResponseV1 | null = null;
-    for (const scope of await scopesOf(request, context)) {
-      const found = await session.fresh(`groups/${scope}/commands/${request.commandId}`);
-      if (found.status === 200) {
-        const lookup = found.body as { originalStatus: number; body: unknown };
-        return print({ schema: "orca-cli-response-v1", status: lookup.originalStatus, commandId: request.commandId, body: lookup.body });
-      }
-      if (!(found.status === 404 && codeOf(found) === "command-result-not-found")) firstOther ??= found;
+export async function runCommandRetry(args: ParsedArgs, io: LocalIo): Promise<LocalResult> {
+  const answer = (response: CliResponseV1, request?: SentRequest): LocalResult => ({ response, text: (body) => JSON.stringify(body), ...(request === undefined ? {} : { request }) });
+  const source = String(args.flags.request);
+  let text: string;
+  if (source === "-") text = io.stdinText ?? await readStdin();
+  else { try { text = readFileSync(resolve(io.cwd, source), "utf8"); } catch (error) { throw invalid(`--request: cannot read ${source}: ${(error as Error).message}`); } }
+  const request = parseRequest(text);
+  const { contextFor, openSession } = await import("../panelCommand.js");
+  const { sendExactly, uncertain, withCurrentRevision } = await import("../write.js");
+  const session = openSession(args, io);
+  const context = contextFor(args, io, session, {});
+  let firstOther: CliResponseV1 | null = null;
+  for (const scope of await scopesOf(request, context)) {
+    const found = await session.fresh(`groups/${scope}/commands/${request.commandId}`);
+    if (found.status === 200) {
+      const lookup = found.body as { originalStatus: number; body: unknown };
+      return answer({ schema: "orca-cli-response-v1", status: lookup.originalStatus, commandId: request.commandId, body: lookup.body });
     }
-    // Not a confirmed miss (the lookup failed, or the outcome is still being reconciled): say so, send nothing.
-    if (firstOther !== null) return print(firstOther, request);
-    const response = withCurrentRevision(await sendExactly(session, request));
-    return print(response, uncertain(response) ? request : undefined);
-  } catch (error) {
-    if (error instanceof EntryRejection) return print(localError(error));
-    throw error;
+    if (!(found.status === 404 && codeOf(found) === "command-result-not-found")) firstOther ??= found;
   }
+  // Not a confirmed miss (the lookup failed, or the outcome is still being reconciled): say so, send nothing.
+  if (firstOther !== null) return answer(firstOther, request);
+  const response = withCurrentRevision(await sendExactly(session, request));
+  return answer(response, uncertain(response) ? request : undefined);
 }

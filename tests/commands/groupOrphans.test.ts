@@ -14,6 +14,7 @@ import { readOrphanGroups } from "../../src/control/orphans.js";
 import { formatOrphans, runOrphans } from "../../src/commands/local/orphans.js";
 import { runRegistered } from "../../src/commands/run.js";
 import type { CommandIo, ParsedArgs } from "../../src/commands/types.js";
+import { printed } from "../helpers/printed.js";
 
 const roots: string[] = [];
 afterAll(async () => { for (const root of roots) await rm(root, { recursive: true, force: true }); });
@@ -56,7 +57,7 @@ function ioFor(env: Record<string, string>): { io: CommandIo; out: string[]; err
 
 async function run(argv: ParsedArgs, env: Record<string, string>): Promise<{ code: number; out: string; err: string }> {
   const { io, out, err } = ioFor(env);
-  try { const code = await runOrphans(argv, io); return { code, out: out.join(""), err: err.join("") }; }
+  try { const code = await printed(runOrphans, argv, io); return { code, out: out.join(""), err: err.join("") }; }
   catch (error) { return { code: 1, out: out.join(""), err: `${err.join("")}${(error as { code?: string }).code ?? ""}:${(error as Error).message}` }; }
 }
 const flags = (overrides: Partial<ParsedArgs["global"]>): ParsedArgs["global"] => ({ json: false, quiet: false, verbose: false, help: false, asPerson: false, ...overrides });

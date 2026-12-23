@@ -1,10 +1,9 @@
-import type { CommandIo, LocalHandler, ParsedArgs } from "../types.js";
+import { EntryRejection } from "../../entry/envelope.js";
+import type { CommandIo, LocalHandler, ParsedArgs, StreamHandler } from "../types.js";
 import { readStdin } from "./stdin.js";
 
 /**
- * CLI v2 plan Task 7: the registry parsed the arguments; the tools moved out of src/cli.ts (devTools.ts) still take an
- * argv. This writes the parsed flags back in their own `--name value` form, so a tool's own checks (a malformed
- * `--repo k=p`) still answer by their own names.
+ * CLI v2 plan Task 7: the registry parsed the arguments; the checkpoint tools (devTools.ts) still take an argv. This writes the parsed flags back in their own `--name value` form.
  */
 function flagArgv(args: ParsedArgs, names: readonly string[]): string[] {
   const out: string[] = [];
@@ -18,10 +17,6 @@ function flagArgv(args: ParsedArgs, names: readonly string[]): string[] {
 }
 
 const tools = () => import("./devTools.js");
-const positional = (args: ParsedArgs, name: string): string[] => {
-  const value = args.positionals[name];
-  return value === undefined ? [] : Array.isArray(value) ? value : [value];
-};
 
 /**
  * CLI v2 spec §5, §14 R8: `orca dev gate`; exit 2 = block. Tier 0 gate spec §12: `--hook claude-code-prompt` is the
@@ -68,21 +63,15 @@ export async function runCheckAppendOnly(_args: ParsedArgs, io: CommandIo): Prom
   return 1;
 }
 
-export const runValidate: LocalHandler = async (args) => (await tools()).runValidate(positional(args, "path"));
-export const runPlanPreview: LocalHandler = async (args) =>
-  (await tools()).runPlan([...positional(args, "path"), ...(args.global.verbose ? ["--verbose"] : [])]);
-export const runMetrics: LocalHandler = async (args) =>
-  (await tools()).runMetrics([...flagArgv(args, ["root", "repo", "as-of"]), ...(args.global.json ? ["--json"] : [])]);
-export const runCompactReviews: LocalHandler = async (args) => (await tools()).runCompactReviews(flagArgv(args, ["apply", "root", "repo"]));
-export const runCheckpointWrite: LocalHandler = async (args) =>
-  (await tools()).runCheckpoint(["write", ...flagArgv(args, ["repo", "session", "transcript", "draft"])]);
-export const runResume: LocalHandler = async (args) => (await tools()).runResume(flagArgv(args, ["repo", "checkpoint"]));
+export const runCheckpointWrite: StreamHandler = async (args, io) =>
+  (await tools()).runCheckpoint(["write", ...flagArgv(args, ["repo", "session", "transcript", "draft"])], io);
+export const runResume: StreamHandler = async (args, io) => (await tools()).runResume(flagArgv(args, ["repo", "checkpoint"]), io);
 
 /** `orca dev correct` keeps its own argument grammar (a raw row): its parser's refusals carry their own exit codes. */
-export const runCorrect: LocalHandler = async (args) => (await tools()).runCorrect(args.raw ?? []);
+export const runCorrect: StreamHandler = async (args, io) => (await tools()).runCorrect(args.raw ?? [], io);
 
 /** `orca dev chain start|stop|unlock` keep their own grammar (raw rows); the exit codes are the chain's (§4.3). */
-export function runChain(sub: "start" | "stop" | "unlock"): LocalHandler {
+export function runChain(sub: "start" | "stop" | "unlock"): StreamHandler {
   return async (args) => {
     const { runChainCommand } = await import("../../chain/command.js");
     return runChainCommand([sub, ...(args.raw ?? [])]);
@@ -95,10 +84,7 @@ export function runAgents(sub: "init" | "show" | "refresh"): LocalHandler {
     const { withDefaultCcloopBin } = await import("../../control/ccloopBin.js");
     const { runAgentsCommand } = await import("../../agents/command.js");
     const { env, notInstalled } = withDefaultCcloopBin(io.env);
-    if (notInstalled !== null) {
-      io.stderr(`orca agent: ${notInstalled.message}\n`);
-      return 1;
-    }
-    return runAgentsCommand([sub], env, { stdout: io.stdout, stderr: io.stderr });
+    if (notInstalled !== null) throw new EntryRejection("agents-refused", notInstalled.message);
+    return runAgentsCommand(sub, env, io);
   };
 }

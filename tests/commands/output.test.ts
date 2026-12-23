@@ -54,4 +54,36 @@ describe("printResponse (spec §7)", () => {
     printResponse({ schema: "orca-cli-response-v1", status: 200, body: {} }, { json: false, quiet: false, format: () => "text" }, io);
     expect(out.join("")).toBe("text\n");
   });
+
+  // CLI output spec 2026-12-23 §2, R1. Mutation: test --quiet before --json -> the line is gone, red.
+  it("--json wins over --quiet, for an answer and for a refusal", () => {
+    for (const status of [200, 0, 409]) {
+      const { out, io } = capture();
+      printResponse({ schema: "orca-cli-response-v1", status, body: { error: { code: "x", message: "y" } } }, { json: true, quiet: true, format: () => "text" }, io);
+      expect(out, String(status)).toHaveLength(1);
+    }
+  });
+
+  // Mutations: ignore options.exitCode -> exit 0, red; drop `code !== 0 ||` -> the text is gone under --quiet, red.
+  it("a command's own exit code: its text is printed, --quiet or not; exit 0 is quiet", () => {
+    const answer = { schema: "orca-cli-response-v1" as const, status: 200, body: { failed: 1 } };
+    const shown = (quiet: boolean, exitCode?: number, status = 200): [number, string] => {
+      const { out, io } = capture();
+      return [printResponse({ ...answer, status }, { json: false, quiet, format: () => "text", ...(exitCode === undefined ? {} : { exitCode }) }, io), out.join("")];
+    };
+    expect(shown(false, 6)).toEqual([6, "text\n"]);
+    expect(shown(true, 6)).toEqual([6, "text\n"]);
+    expect(shown(true, 0)).toEqual([0, ""]);
+    expect(shown(true)).toEqual([0, ""]);
+    // store scrub: a 500 whose body names no error is the command's answer.
+    expect(shown(true, 1, 500)).toEqual([1, "text\n"]);
+  });
+
+  // Mutation: print the text whenever exitCode is given -> a cancelled login prints on stdout, red.
+  it("a named error keeps its error line with a command's own exit code", () => {
+    const out: string[] = [], err: string[] = [];
+    const code = printResponse({ schema: "orca-cli-response-v1", status: 0, body: { error: { code: "cancelled", message: "by you" } } },
+      { json: false, quiet: true, format: () => "text", exitCode: 130 }, { stdout: (text) => out.push(text), stderr: (text) => err.push(text) });
+    expect([code, out, err]).toEqual([130, [], ["orca: cancelled: by you\n"]]);
+  });
 });

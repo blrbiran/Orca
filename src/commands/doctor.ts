@@ -2,7 +2,7 @@ import { existsSync, lstatSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { connect } from "node:net";
 import { contextOf, envOf, report, runChecks, STATUS_CHECKS, type Check, type CheckContext, type StatusCheck } from "./status.js";
-import type { CommandIo, ParsedArgs } from "./types.js";
+import type { LocalIo, LocalResult, ParsedArgs } from "./types.js";
 import { storageIdentifier, storageRefusalMessage } from "./storageIdentifier.js";
 import { groupCommands } from "./groupCommands.js";
 import { isoTime } from "./domains/format.js";
@@ -292,13 +292,13 @@ export async function controlReferencesCheck(ctx: CheckContext): Promise<StatusC
 /** #670 Slot A: only these checks run in --storage mode; the default doctor is unchanged. */
 export const STORAGE_CHECKS: readonly Check[] = [orphanGroupsCheck, controlReferencesCheck];
 
-export async function runDoctor(args: ParsedArgs, io: CommandIo, checks: readonly Check[] = DOCTOR_CHECKS): Promise<number> {
+export async function runDoctor(args: ParsedArgs, io: LocalIo, checks: readonly Check[] = DOCTOR_CHECKS): Promise<LocalResult> {
   if (args.flags.storage === true) {
     // The default checks and even contextOf() can talk to the service or the panel socket. The storage mode never does:
     // each check only resolves the state directory (storageScope) and reads its store.
     const { controlStateDir } = args.global;
     const ctx: CheckContext = { env: io.env, checkout: io.cwd, ...(controlStateDir === undefined ? {} : { stateDirFlag: controlStateDir }) };
-    return report(await runChecks(STORAGE_CHECKS, ctx), args, io, "orca-doctor-v1", true);
+    return report(await runChecks(STORAGE_CHECKS, ctx), "orca-doctor-v1", true);
   }
-  return report(await runChecks(checks, await contextOf(args, io)), args, io, "orca-doctor-v1", true);
+  return report(await runChecks(checks, await contextOf(args, io)), "orca-doctor-v1", true);
 }

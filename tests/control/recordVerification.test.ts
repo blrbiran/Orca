@@ -8,6 +8,7 @@ import { canonicalFormProblem, isPrunedBody, readCanonicalRecord, writeCanonical
 import { canonicalBytes } from "../../src/control/canonicalJson.js";
 import { runStoreScrub } from "../../src/commands/local/store.js";
 import type { CommandIo, ParsedArgs } from "../../src/commands/types.js";
+import { printed } from "../helpers/printed.js";
 
 /**
  * The read path proves a record's bytes hash to its id. It does not re-encode the JSON: the only writer already proves
@@ -51,7 +52,7 @@ describe("a canonical record is verified by its bytes at read time (#644)", () =
       expect(readCanonicalRecord(store, hash)).toBe(nonCanonical);
       // `store scrub` is where the form proof lives, and it names the record instead of repairing it.
       const sink = io();
-      expect(await runStoreScrub(args(stateDir, true), sink)).toBe(1);
+      expect(await printed(runStoreScrub, args(stateDir, true), sink)).toBe(1);
       const body = (JSON.parse(sink.out.join("")) as { body: { checked: number; problems: Array<{ hash: string; problem: string }> } }).body;
       expect(body.checked).toBe(1);
       expect(body.problems).toEqual([{ hash, problem: "bytes differ from the canonical encoding of their own JSON" }]);
@@ -80,7 +81,7 @@ describe("a canonical record is verified by its bytes at read time (#644)", () =
       expect(() => readCanonicalRecord(store, hash)).toThrowError(expect.objectContaining({ code: "recovery-blocked" }));
       const sink = io();
       // A pruned row is a legal row, not a problem: it is skipped, not reported.
-      expect(await runStoreScrub(args(stateDir, true), sink)).toBe(0);
+      expect(await printed(runStoreScrub, args(stateDir, true), sink)).toBe(0);
       expect((JSON.parse(sink.out.join("")) as { body: { problems: unknown[] } }).body.problems).toEqual([]);
     });
   });
@@ -90,7 +91,7 @@ describe("a canonical record is verified by its bytes at read time (#644)", () =
       const body = canonicalBytes({ a: 1 }).toString("utf8");
       writeCanonicalRecord(store, "g", createHash("sha256").update(Buffer.from(body, "utf8")).digest("hex"), body);
       const sink = io();
-      expect(await runStoreScrub(args(stateDir, true), sink)).toBe(0);
+      expect(await printed(runStoreScrub, args(stateDir, true), sink)).toBe(0);
       expect((JSON.parse(sink.out.join("")) as { body: unknown }).body).toMatchObject({ checked: 1, problems: [] });
     });
   });

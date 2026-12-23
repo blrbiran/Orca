@@ -138,33 +138,37 @@ export async function applyCompaction(
 
 const KIND_ORDER: readonly LineKind[] = ["kept", "duplicate", "orphan", "unreadable", "not-judged"];
 
-export function renderCompactionReport(classification: Classification, mode: CompactMode, file: string): string {
-  const out = [`orca compact-reviews: ${file}`];
-  for (const kind of KIND_ORDER) out.push(`  ${kind.padEnd(11)} ${classification.counts[kind]}`);
+/** What `orca decision compact-reviews` answers (its --json body); renderCompactionReport is its text. */
+export interface CompactionReport {
+  schema: "orca-compact-reviews-v1"; mode: CompactMode; file: string; counts: Record<LineKind, number>;
+  orphans: Array<{ projectKey: string; decisionId: string }>;
+  notJudged: Array<{ reason: string; projectKey: string; decisionId?: string }>;
+}
 
-  // Derived by parsing the orphan line's own text, not the LineClass type: the
-  // classifier only calls a line an orphan after it parsed with string
-  // projectKey/decisionId fields, so this is always readable.
-  const orphans: string[] = [];
-  for (const { text, cls } of classification.lines) {
-    if (cls.kind !== "orphan") continue;
-    const row = JSON.parse(text) as { projectKey: string; decisionId: string };
-    const label = `  ${row.projectKey} ${row.decisionId}`;
-    if (!orphans.includes(label)) orphans.push(label);
-  }
-  if (orphans.length > 0) out.push("orphans:", ...orphans);
+const distinct = <T>(rows: readonly T[]): T[] => [...new Map(rows.map((row) => [JSON.stringify(row), row])).values()];
 
-  const labels: string[] = [];
-  for (const { cls } of classification.lines) {
-    if (cls.kind !== "not-judged") continue;
-    const label =
-      cls.reason === "decision-not-found"
-        ? `  ${cls.reason} ${cls.projectKey} ${cls.decisionId}`
-        : `  ${cls.reason} ${cls.projectKey}`;
-    if (!labels.includes(label)) labels.push(label);
-  }
-  if (labels.length > 0) out.push("not judged:", ...labels);
+export function compactionReport(classification: Classification, mode: CompactMode, file: string): CompactionReport {
+  return {
+    schema: "orca-compact-reviews-v1", mode, file, counts: classification.counts,
+    // Derived by parsing the orphan line's own text, not the LineClass type: the
+    // classifier only calls a line an orphan after it parsed with string
+    // projectKey/decisionId fields, so this is always readable.
+    orphans: distinct(classification.lines.flatMap(({ text, cls }) => {
+      if (cls.kind !== "orphan") return [];
+      const { projectKey, decisionId } = JSON.parse(text) as { projectKey: string; decisionId: string };
+      return [{ projectKey, decisionId }];
+    })),
+    notJudged: distinct(classification.lines.flatMap(({ cls }) => (cls.kind !== "not-judged" ? []
+      : [{ reason: cls.reason, projectKey: cls.projectKey, ...(cls.reason === "decision-not-found" ? { decisionId: cls.decisionId } : {}) }]))),
+  };
+}
 
-  out.push(mode === "applied" ? APPLIED_LAST_LINE : mode === "nothing-to-do" ? NOTHING_TO_DO_LAST_LINE : DRY_RUN_LAST_LINE);
-  return `${out.join("\n")}\n`;
+export function renderCompactionReport({ mode, file, counts, orphans, notJudged }: CompactionReport): string {
+  return [
+    `orca compact-reviews: ${file}`,
+    ...KIND_ORDER.map((kind) => `  ${kind.padEnd(11)} ${counts[kind]}`),
+    ...(orphans.length === 0 ? [] : ["orphans:", ...orphans.map((row) => `  ${row.projectKey} ${row.decisionId}`)]),
+    ...(notJudged.length === 0 ? [] : ["not judged:", ...notJudged.map((row) => `  ${row.reason} ${row.projectKey}${row.decisionId === undefined ? "" : ` ${row.decisionId}`}`)]),
+    mode === "applied" ? APPLIED_LAST_LINE : mode === "nothing-to-do" ? NOTHING_TO_DO_LAST_LINE : DRY_RUN_LAST_LINE,
+  ].join("\n");
 }

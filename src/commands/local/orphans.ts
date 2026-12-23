@@ -3,7 +3,8 @@ import { resolveStateDirOrRefuse } from "../../entry/stateDir.js";
 import { OrphanRefusal, orphanProjectsFileFor, readOrphanDetails, readOrphanGroups, scopedOrphanRefusal, type LastActivity, type OrphanReport, type OrphanReportDetails } from "../../control/orphans.js";
 import { StorageInspectionRefusal } from "../../control/storageInspection.js";
 import { storageIdentifier, storageRefusalMessage } from "../storageIdentifier.js";
-import type { CommandIo, ParsedArgs } from "../types.js";
+import { answered } from "../output.js";
+import type { LocalIo, LocalResult, ParsedArgs } from "../types.js";
 import { isoTime } from "../domains/format.js";
 import { flagRequirement, ORPHAN_DETAILS_FLAG } from "../stateDirFlags.js";
 
@@ -13,7 +14,7 @@ import { flagRequirement, ORPHAN_DETAILS_FLAG } from "../stateDirFlags.js";
  * The store is opened read-only. The default keeps #664's state discovery; --details requires a named directory and
  * reads only its control store and the projects registry, with no service or socket discovery.
  */
-export async function runOrphans(args: ParsedArgs, io: CommandIo): Promise<number> {
+export async function runOrphans(args: ParsedArgs, io: LocalIo): Promise<LocalResult> {
   const details = args.flags.details === true;
   let stateDir = args.global.controlStateDir;
   if (details) {
@@ -24,9 +25,7 @@ export async function runOrphans(args: ParsedArgs, io: CommandIo): Promise<numbe
   try {
     const projectsFile = orphanProjectsFileFor(io.env);
     const report = details ? readOrphanDetails(stateDir, projectsFile) : readOrphanGroups(stateDir, projectsFile);
-    if (args.global.json) io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: report })}\n`);
-    else io.stdout(`${report.schema === "orca-orphan-groups-details-v1" ? formatOrphanDetails(report) : formatOrphans(report)}\n`);
-    return 0;
+    return answered(report, () => (report.schema === "orca-orphan-groups-details-v1" ? formatOrphanDetails(report) : formatOrphans(report)));
   } catch (error) {
     if (error instanceof StorageInspectionRefusal) throw new EntryRejection(error.code, storageRefusalMessage(error));
     const refusal = details ? scopedOrphanRefusal(error) : error;

@@ -11,7 +11,7 @@ const def: CommandDef = {
   domain: "thing", action: "poke", summary: "poke a thing",
   positionals: [{ name: "group", summary: "the group", required: true }],
   flags: [{ name: "note", type: "string", summary: "a note" }, { name: "hold", type: "boolean", summary: "hold it" }],
-  access: "open", mapsTo: { kind: "local", load: async () => async () => 0 }, examples: [], format: () => "",
+  access: "open", mapsTo: { kind: "stream", load: async () => async () => 0 }, examples: [], format: () => "",
 };
 
 const refusal = (fn: () => unknown): EntryRejection => {

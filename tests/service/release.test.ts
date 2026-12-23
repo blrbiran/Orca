@@ -11,6 +11,7 @@ import { newestRelease } from "../../src/service/releaseRetention.js";
 import { openControlStore } from "../../src/control/store.js";
 import { schemaVersion } from "../../src/control/migrations.js";
 import { ServiceRejection } from "../../src/service/rejection.js";
+import { printed } from "../helpers/printed.js";
 
 /**
  * P0.2: an artifact is a self-describing, verifiable copy of a build, and a rollback is pointing at a different one.
@@ -332,7 +333,7 @@ describe("release use resolves the live store like the restore path (#644)", () 
       const { runReleaseUse } = await import("../../src/commands/local/release.js");
       const out: string[] = [];
       const io = { stdout: (text: string) => out.push(text), stderr: () => {}, env: { HOME: join(checkout, ".."), ORCA_PANEL_DIR: join(checkout, "..") }, cwd: checkout, stdinIsTTY: false };
-      await expect(runReleaseUse({ global: { controlStateDir: stateDir, json: true }, flags: { artifact: artifact.dir } } as never, io as never))
+      await expect(printed(runReleaseUse, { global: { controlStateDir: stateDir, json: true }, flags: { artifact: artifact.dir } } as never, io as never))
         .rejects.toMatchObject({ code: "release-store-schema-incompatible" });
     } finally { store.close(); }
   });
@@ -384,7 +385,7 @@ describe("release use refuses a switch whose migration the store would refuse (r
     const io = { stdout: () => {}, stderr: () => {}, env: { HOME: join(checkout, ".."), ORCA_PANEL_DIR: join(checkout, "..") }, cwd: checkout, stdinIsTTY: false };
     let restarts = 0;
     // mutation: drop the preflight in switchCurrentRelease -> the switch succeeds (current moves, a snapshot is taken), red
-    await expect(runReleaseUse({ global: { controlStateDir: stateDir, json: true }, flags: { artifact: target.dir } } as never, io as never,
+    await expect(printed(runReleaseUse, { global: { controlStateDir: stateDir, json: true }, flags: { artifact: target.dir } } as never, io as never,
       { restart: async () => { restarts++; return 0; } }))
       .rejects.toMatchObject({ code: "control-migration-refused", message: expect.stringMatching(/^nothing was switched: 28 -> 29: .*group g: estimate run run-est \(blocked: estimate-usage-unknown:omp-stalled\)/) });
     expect(currentRelease(releases)).toBe(first.dir);
@@ -414,7 +415,7 @@ describe("release use takes the store snapshot a rollback needs (#725)", () => {
       const out: string[] = [];
       const err: string[] = [];
       const io = { stdout: (text: string) => out.push(text), stderr: (text: string) => err.push(text), env, cwd: checkout, stdinIsTTY: false };
-      const code = await runReleaseUse({ global: { controlStateDir: stateDir, json: true }, flags: { artifact, ...extra }, positionals: {} } as never, io as never,
+      const code = await printed(runReleaseUse, { global: { controlStateDir: stateDir, json: true }, flags: { artifact, ...extra }, positionals: {} } as never, io as never,
         { restart: async (argv, childEnv) => { restarts.push({ ...argv, env: childEnv }); return restartExit; } });
       return { code, err: err.join(""), body: JSON.parse(out.join("")).body as { current: string; previous: string | null; storeSnapshot: string | null; rollbackRestore: { snapshot: string } | null; restoreHint: string | null; restart: { ran: boolean; exitCode?: number; reason?: string } } };
     };
@@ -502,7 +503,7 @@ describe("release use takes the store snapshot a rollback needs (#725)", () => {
     const { runReleaseList, runReleaseVerify } = await import("../../src/commands/local/release.js");
     const call = async (fn: typeof runReleaseVerify, json: boolean, flags: Record<string, unknown>) => {
       const out: string[] = [];
-      await fn({ global: { json }, flags, positionals: {} } as never, { stdout: (text: string) => out.push(text), stderr: () => {}, env: w.env, cwd: w.checkout } as never);
+      await printed(fn, { global: { json }, flags, positionals: {} } as never, { stdout: (text: string) => out.push(text), stderr: () => {}, env: w.env, cwd: w.checkout } as never);
       return out.join("");
     };
     const names = (await call(runReleaseList, false, {})).split("\n").filter((line) => line !== "").map((line) => line.replace(/^\* /, "").trim());
@@ -540,7 +541,7 @@ describe("release use takes the store snapshot a rollback needs (#725)", () => {
     const io = { stdout: () => {}, stderr: () => {}, env: w.env, cwd: w.checkout, stdinIsTTY: false };
     for (let i = 0; i < 6; i++) {
       await new Promise((settle) => setTimeout(settle, 2));
-      expect(await runStoreBackup({ global: { controlStateDir: w.stateDir, json: true }, flags: {}, positionals: {} } as never, io as never)).toBe(0);
+      expect(await printed(runStoreBackup, { global: { controlStateDir: w.stateDir, json: true }, flags: {}, positionals: {} } as never, io as never)).toBe(0);
     }
     expect(snapshotsOf(w.stateDir, "manual")).toHaveLength(3);
     expect(snapshotsOf(w.stateDir, "release-switch")).toHaveLength(2);
@@ -561,7 +562,7 @@ describe("release use takes the store snapshot a rollback needs (#725)", () => {
     const io = { stdout: () => {}, stderr: () => {}, env: w.env, cwd: w.checkout, stdinIsTTY: false };
     for (let i = 0; i < 4; i++) {
       await new Promise((settle) => setTimeout(settle, 2));
-      expect(await runStoreBackup({ global: { controlStateDir: w.stateDir, json: true }, flags: {}, positionals: {} } as never, io as never)).toBe(0);
+      expect(await printed(runStoreBackup, { global: { controlStateDir: w.stateDir, json: true }, flags: {}, positionals: {} } as never, io as never)).toBe(0);
     }
     expect(existsSync(recorded)).toBe(true);
     expect(existsSync(manifest)).toBe(true);
@@ -583,7 +584,7 @@ describe("release use takes the store snapshot a rollback needs (#725)", () => {
     expect(back.body.rollbackRestore?.snapshot).toBe(sB);
     await new Promise((settle) => setTimeout(settle, 2));
     const io = { stdout: () => {}, stderr: () => {}, env: w.env, cwd: w.checkout, stdinIsTTY: false };
-    expect(await runStoreBackup({ global: { controlStateDir: w.stateDir, json: true }, flags: {}, positionals: {} } as never, io as never)).toBe(0);
+    expect(await printed(runStoreBackup, { global: { controlStateDir: w.stateDir, json: true }, flags: {}, positionals: {} } as never, io as never)).toBe(0);
     expect(existsSync(sB)).toBe(true);
   });
 
@@ -605,9 +606,9 @@ describe("release use takes the store snapshot a rollback needs (#725)", () => {
     const w = await world();
     const io = (out: string[]) => ({ stdout: (text: string) => out.push(text), stderr: () => {}, env: w.env, cwd: w.checkout, stdinIsTTY: false });
     for (const name of ["keep-me", "drop-me"]) {
-      expect(await runStoreBackup({ global: { controlStateDir: w.stateDir, json: true }, flags: { name }, positionals: {} } as never, io([]) as never)).toBe(0);
+      expect(await printed(runStoreBackup, { global: { controlStateDir: w.stateDir, json: true }, flags: { name }, positionals: {} } as never, io([]) as never)).toBe(0);
     }
-    const remove = (names: string[], apply: boolean) => runStoreRemove({ global: { controlStateDir: w.stateDir, json: false }, flags: apply ? { apply: true } : {}, positionals: { names } } as never, io([]) as never);
+    const remove = (names: string[], apply: boolean) => printed(runStoreRemove, { global: { controlStateDir: w.stateDir, json: false }, flags: apply ? { apply: true } : {}, positionals: { names } } as never, io([]) as never);
     expect(await remove(["drop-me"], false)).toBe(0);
     expect(existsSync(join(w.stateDir, "drop-me.snapshot"))).toBe(true);
     expect(await remove(["drop-me.snapshot"], true)).toBe(0);

@@ -12,16 +12,19 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, sta
 import { isAbsolute, join } from "node:path";
 import { DISPATCHED_RUN_ENV, dispatchedRunHeaders } from "../control/commandClient.js";
 import { discoverSocketPath } from "../entry/discovery.js";
-import { EntryRejection } from "../entry/envelope.js";
+import { EntryRejection, localError } from "../entry/envelope.js";
 import { requestOverSocket } from "../entry/socketClient.js";
 import { readStdin } from "./local/stdin.js";
 import { PASSWORD_STDIN_FLAG, REAL_PANEL_REFUSAL, STDIN_INVALID_MESSAGE, STDIN_INVALID_REFUSAL, passwordFromStdin, realOrcaDir, realPanelMessage, realPanelPath } from "./passwordStdin.js";
-import type { CommandIo, ParsedArgs } from "./types.js";
+import { answered, errorOf, panelAnswered } from "./output.js";
+import type { LocalIo, LocalResult, ParsedArgs } from "./types.js";
 import { isoTime } from "./domains/format.js";
 
 export const PERSON_TOKEN_SCHEMA = "orca-person-token-v1";
 export const PERSON_TOKEN_HEADER = "x-orca-person-token";
 const TOKEN_FILE = "token.json";
+/** A login the person cancelled (Ctrl-C at the password or while the browser page waits). */
+const LOGIN_CANCELLED = 130;
 
 export interface StoredPersonToken { schema: typeof PERSON_TOKEN_SCHEMA; token: string; sid: string; user: string; expiresAt: number }
 
@@ -70,22 +73,25 @@ function store(dir: string, value: StoredPersonToken): void {
   } finally { rmSync(temp, { force: true }); }
 }
 
-const errorOf = (body: unknown): { code: string; message: string } => {
-  const error = (body as { error?: { code?: unknown; message?: unknown } } | null)?.error;
-  return { code: typeof error?.code === "string" ? error.code : "panel-error", message: typeof error?.message === "string" ? error.message : "" };
-};
+/** The panel's error, as it answered it. */
+const panelRefused = (answer: { status: number; body: unknown }): LocalResult => panelAnswered(answer, () => "");
 
-/** A refusal or the panel's error: one line on stderr; 1 here, 2 the panel's (spec §7). */
-function fail(io: CommandIo, exit: 1 | 2 | typeof AUTH_LOGIN_CANCELLED, code: string, message: string): number {
-  io.stderr(`orca: ${code}: ${message}\n`);
-  return exit;
+/** A refusal made here that is not a usage error: the login's own exit code (2, or 130 for a cancelled one). */
+const refusedHere = (exitCode: 2 | typeof LOGIN_CANCELLED, code: string, message: string): LocalResult =>
+  ({ response: localError(new EntryRejection(code, message)), text: () => "", exitCode });
+
+/** What login stored, never the token. */
+function loggedIn(dir: string, stored: Omit<StoredPersonToken, "schema">): LocalResult {
+  store(dir, { schema: PERSON_TOKEN_SCHEMA, ...stored });
+  return answered({ by: stored.user, expiresAt: stored.expiresAt, tokenFile: join(dir, TOKEN_FILE) },
+    (body) => `logged in as ${body.by} until ${isoTime(body.expiresAt)}; token in ${body.tokenFile} (sent only with --as-person)`);
 }
 
-export async function runLogin(args: ParsedArgs, io: CommandIo): Promise<number> {
+export async function runLogin(args: ParsedArgs, io: LocalIo): Promise<LocalResult> {
   const name = args.flags.name as string;
-  if (marked(io.env)) return fail(io, 1, "control-dispatched-run-refused", "orca login is not run by a run Orca dispatched");
+  if (marked(io.env)) throw new EntryRejection("control-dispatched-run-refused", "orca login is not run by a run Orca dispatched");
   const fromStdin = args.flags[PASSWORD_STDIN_FLAG] === true;
-  if (!fromStdin && !io.stdinIsTTY) return fail(io, 1, "person-login-needs-terminal", "orca login reads the password at a terminal; run it in a session you attend (an isolated test panel may use --password-stdin)");
+  if (!fromStdin && !io.stdinIsTTY) throw new EntryRejection("person-login-needs-terminal", "orca login reads the password at a terminal; run it in a session you attend (an isolated test panel may use --password-stdin)");
   // Resolved before the panel is asked, so a store that cannot be named leaves no live session behind.
   const dir = personDir(io.env);
   const socketPath = discoverSocketPath({ stateDirFlag: args.global.controlStateDir, env: io.env });
@@ -93,20 +99,22 @@ export async function runLogin(args: ParsedArgs, io: CommandIo): Promise<number>
   if (fromStdin) {
     const real = io.realOrcaDir ?? realOrcaDir();
     const hit = realPanelPath({ "panel socket": socketPath, "person token store": dir }, real);
-    if (hit !== null) return fail(io, 1, REAL_PANEL_REFUSAL, realPanelMessage(hit, real));
+    if (hit !== null) throw new EntryRejection(REAL_PANEL_REFUSAL, realPanelMessage(hit, real));
     const line = passwordFromStdin(io.stdinText ?? await readStdin());
-    if (line === null) return fail(io, 1, STDIN_INVALID_REFUSAL, STDIN_INVALID_MESSAGE);
+    if (line === null) throw new EntryRejection(STDIN_INVALID_REFUSAL, STDIN_INVALID_MESSAGE);
     password = line;
   } else {
     const read = io.readSecret ?? (async (prompt: string) => (await import("../panel/accounts/ttySecret.js")).readSecretFromTty(prompt));
-    password = await read(`Password for ${name} on this panel: `);
+    try { password = await read(`Password for ${name} on this panel: `); }
+    catch (error) {
+      if ((error as { code?: unknown }).code === "user-aborted") return refusedHere(LOGIN_CANCELLED, "person-login-cancelled", "cancelled; nothing was sent");
+      throw error;
+    }
   }
-  const { status, body } = await requestOverSocket({ socketPath, method: "POST", path: "person/login", client: "cli", body: { name, password } });
-  if (status !== 200) { const e = errorOf(body); return fail(io, 2, e.code, e.message); }
-  const answer = body as { token: string; sid: string; user: { name: string }; expiresAt: number };
-  store(dir, { schema: PERSON_TOKEN_SCHEMA, token: answer.token, sid: answer.sid, user: answer.user.name, expiresAt: answer.expiresAt });
-  if (!args.global.quiet) io.stdout(`logged in as ${answer.user.name} until ${isoTime(answer.expiresAt)}; token in ${join(dir, TOKEN_FILE)} (sent only with --as-person)\n`);
-  return 0;
+  const login = await requestOverSocket({ socketPath, method: "POST", path: "person/login", client: "cli", body: { name, password } });
+  if (login.status !== 200) return panelRefused(login);
+  const { token, sid, user, expiresAt } = login.body as { token: string; sid: string; user: { name: string }; expiresAt: number };
+  return loggedIn(dir, { token, sid, user: user.name, expiresAt });
 }
 
 /**
@@ -133,15 +141,14 @@ function openWithSystem(url: string): Promise<void> {
 
 /** Spec §6.1: the panel's answer must be a loopback http URL of exactly this shape before anything opens it. */
 const CLI_LOGIN_URL = /^http:\/\/(127\.\d{1,3}\.\d{1,3}\.\d{1,3}|localhost|\[::1\]):\d{1,5}\/#cli-login\/[A-Z0-9-]{9}$/;
-const AUTH_LOGIN_CANCELLED = 130;
 
 /**
- * CLI browser login spec §6: `orca auth login`. Asks the panel for a login request, prints its code and URL, opens the URL
- * (§6.11), and polls with the request id -- never printed -- until an owner approves or denies the code in the browser, or
+ * CLI browser login spec §6: `orca auth login`. Asks the panel for a login request, prints its code and URL (progress, on
+ * stderr), opens the URL (§6.11), and polls with the request id -- never printed -- until an owner approves or denies the code in the browser, or
  * it expires. The token is stored as `orca login` stores it. Refused under the dispatched-run marker (§6.7) and over MCP
  * (§6.8), before anything is sent.
  */
-export async function runAuthLogin(args: ParsedArgs, io: CommandIo): Promise<number> {
+export async function runAuthLogin(args: ParsedArgs, io: LocalIo): Promise<LocalResult> {
   if (marked(io.env)) throw new EntryRejection("control-dispatched-run-refused", "orca auth login is not run by a run Orca dispatched; a person runs it in a terminal they attend");
   const client = io.client ?? "cli";
   if (client.startsWith("mcp")) throw new EntryRejection("cli-login-not-over-mcp", "orca auth login is not available over MCP; a person runs it in a terminal they attend");
@@ -150,14 +157,14 @@ export async function runAuthLogin(args: ParsedArgs, io: CommandIo): Promise<num
   const socketPath = discoverSocketPath({ stateDirFlag: args.global.controlStateDir, env: io.env });
   const ask = (path: string, body: unknown) => requestOverSocket({ socketPath, method: "POST", path, client, headers: dispatchedRunHeaders(io.env), body });
   const started = await ask("person/cli-login", { pid: process.pid, ppid: process.ppid, cwd: io.cwd, startedAt: Math.round(performance.timeOrigin) });
-  if (started.status !== 200) { const e = errorOf(started.body); return fail(io, 2, e.code, e.message); }
+  if (started.status !== 200) return panelRefused(started);
   const request = started.body as { requestId: string; code: string; url: string; expiresAt: number; pollMs: number };
   const cancel = (): Promise<unknown> => ask("person/cli-login/cancel", { requestId: request.requestId }).catch(() => undefined);
   if (typeof request.url !== "string" || !CLI_LOGIN_URL.test(request.url)) {
     await cancel();
-    return fail(io, 2, "cli-login-url-invalid", `the panel answered a login URL that is not a loopback http URL of the expected shape: ${JSON.stringify(request.url)}`);
+    return refusedHere(2, "cli-login-url-invalid", `the panel answered a login URL that is not a loopback http URL of the expected shape: ${JSON.stringify(request.url)}`);
   }
-  io.stdout(`Code ${request.code}: approve it in the browser at ${request.url}\n`);
+  io.stderr(`Code ${request.code}: approve it in the browser at ${request.url}\n`);
   if (browserAllowed(process.platform, io.env, args.flags["no-browser"] === true)) {
     try { await (io.openUrl ?? openWithSystem)(request.url); }
     catch { io.stderr("orca: could not open a browser; open the URL above yourself\n"); }
@@ -176,21 +183,18 @@ export async function runAuthLogin(args: ParsedArgs, io: CommandIo): Promise<num
       const answer = await ask("person/cli-login/poll", { requestId: request.requestId });
       const body = answer.body as { state?: unknown; token?: unknown; sid?: unknown; user?: { name?: unknown }; expiresAt?: unknown };
       if (answer.status !== 200) {
-        const e = errorOf(answer.body);
-        return fail(io, 2, e.code, e.code === "cli-login-unknown" ? "the panel has no such login request (it may have restarted): run orca auth login again" : e.message);
+        if (errorOf(answer.body)?.code !== "cli-login-unknown") return panelRefused(answer);
+        const { error } = answer.body as { error: object };
+        return panelRefused({ status: answer.status, body: { error: { ...error, message: "the panel has no such login request (it may have restarted): run orca auth login again" } } });
       }
       if (typeof body.token === "string") {
-        const user = String(body.user?.name);
-        const expiresAt = Number(body.expiresAt);
-        store(dir, { schema: PERSON_TOKEN_SCHEMA, token: body.token, sid: String(body.sid), user, expiresAt });
-        if (!args.global.quiet) io.stdout(`logged in as ${user} until ${isoTime(expiresAt)}; token in ${join(dir, TOKEN_FILE)} (sent only with --as-person)\n`);
-        return 0;
+        return loggedIn(dir, { token: body.token, sid: String(body.sid), user: String(body.user?.name), expiresAt: Number(body.expiresAt) });
       }
-      if (Date.now() > deadline) { await cancel(); return fail(io, 2, "cli-login-expired", "the login request expired: run orca auth login again"); }
+      if (Date.now() > deadline) { await cancel(); return refusedHere(2, "cli-login-expired", "the login request expired: run orca auth login again"); }
       await new Promise<void>((resolve) => { const timer = setTimeout(resolve, pollMs); wake = () => { clearTimeout(timer); resolve(); }; });
     }
     await cancel();
-    return fail(io, AUTH_LOGIN_CANCELLED, "cli-login-cancelled", "cancelled; the browser page will say so");
+    return refusedHere(LOGIN_CANCELLED, "cli-login-cancelled", "cancelled; the browser page will say so");
   } finally {
     process.off("SIGINT", onSignal);
     process.off("SIGTERM", onSignal);
@@ -198,28 +202,26 @@ export async function runAuthLogin(args: ParsedArgs, io: CommandIo): Promise<num
 }
 
 /** CLI browser login spec §6.12: the stored token's user and expiry, labelled as stored; never the token itself. */
-export async function runAuthStatus(_args: ParsedArgs, io: CommandIo): Promise<number> {
+export async function runAuthStatus(_args: ParsedArgs, io: LocalIo): Promise<LocalResult> {
   const file = join(personDir(io.env), TOKEN_FILE);
   let stored: Partial<StoredPersonToken>;
   try { stored = JSON.parse(readFileSync(file, "utf8")) as Partial<StoredPersonToken>; }
-  catch { return fail(io, 1, "person-token-missing", `no person token at ${file}: run orca auth login`); }
-  if (stored.schema !== PERSON_TOKEN_SCHEMA || typeof stored.user !== "string" || typeof stored.expiresAt !== "number") return fail(io, 1, "person-token-missing", `${file} is not an orca person token: run orca auth login`);
-  const expired = stored.expiresAt <= Date.now() ? " (expired)" : "";
-  io.stdout(`stored person token: ${stored.user}, expires ${isoTime(stored.expiresAt)}${expired}\n`);
-  return 0;
+  catch { throw new EntryRejection("person-token-missing", `no person token at ${file}: run orca auth login`); }
+  if (stored.schema !== PERSON_TOKEN_SCHEMA || typeof stored.user !== "string" || typeof stored.expiresAt !== "number") throw new EntryRejection("person-token-missing", `${file} is not an orca person token: run orca auth login`);
+  return answered({ by: stored.user, expiresAt: stored.expiresAt, expired: stored.expiresAt <= Date.now() },
+    ({ by, expiresAt, expired }) => `stored person token: ${by}, expires ${isoTime(expiresAt)}${expired ? " (expired)" : ""}`);
 }
 
-export async function runLogout(args: ParsedArgs, io: CommandIo): Promise<number> {
+export async function runLogout(args: ParsedArgs, io: LocalIo): Promise<LocalResult> {
   const file = join(personDir(io.env), TOKEN_FILE);
-  if (!existsSync(file)) return fail(io, 1, "person-token-missing", `no person token at ${file}`);
+  if (!existsSync(file)) throw new EntryRejection("person-token-missing", `no person token at ${file}`);
   // Logging out only gives power up, so it is not refused under the marker.
   const headers = storedTokenHeaders(io.env);
   const socketPath = discoverSocketPath({ stateDirFlag: args.global.controlStateDir, env: io.env });
-  const { status, body } = await requestOverSocket({ socketPath, method: "POST", path: "person/logout", client: "cli", headers, body: {} });
+  const answer = await requestOverSocket({ socketPath, method: "POST", path: "person/logout", client: "cli", headers, body: {} });
   // A token the panel no longer honours is as good as revoked: the file goes either way.
-  const dead = status === 401 && errorOf(body).code === "control-person-token-invalid";
-  if (status !== 200 && !dead) { const e = errorOf(body); return fail(io, 2, e.code, e.message); }
+  const dead = answer.status === 401 && errorOf(answer.body)?.code === "control-person-token-invalid";
+  if (answer.status !== 200 && !dead) return panelRefused(answer);
   rmSync(file, { force: true });
-  if (!args.global.quiet) io.stdout(dead ? `the token was no longer live; removed ${file}\n` : `logged out; removed ${file}\n`);
-  return 0;
+  return answered({ removed: file, revoked: !dead }, () => (dead ? `the token was no longer live; removed ${file}` : `logged out; removed ${file}`));
 }

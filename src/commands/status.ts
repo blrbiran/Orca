@@ -5,7 +5,8 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { WorkHealthV2 } from "../control/workHealth.js";
 import { confirmWait } from "./confirmWait.js";
-import type { CommandIo, ParsedArgs } from "./types.js";
+import { answered } from "./output.js";
+import type { LocalIo, LocalResult, ParsedArgs } from "./types.js";
 import { isoTime } from "./domains/format.js";
 
 /**
@@ -692,7 +693,7 @@ export async function runChecks(checks: readonly Check[], ctx: CheckContext): Pr
  * leaves `serviceEnv` null, so the checks fall back to this shell exactly as before; one that exists but cannot be read
  * is named (`serviceConfigUnreadable`), so the fallback is not silent.
  */
-export const contextOf = async (args: ParsedArgs, io: CommandIo): Promise<CheckContext> => {
+export const contextOf = async (args: ParsedArgs, io: LocalIo): Promise<CheckContext> => {
   let serviceEnv: NodeJS.ProcessEnv | null = null;
   let unreadable: string | undefined;
   try {
@@ -711,29 +712,20 @@ export const contextOf = async (args: ParsedArgs, io: CommandIo): Promise<CheckC
 };
 
 /** Spec §8: one line per check, `ok|warn|fail <subject>: <fact>`, plus (doctor) one fix line per failure; exit 1 on any fail. */
-export function report(results: readonly StatusCheck[], args: ParsedArgs, io: CommandIo, schema: string, fixes: boolean): number {
-  const code = results.some((check) => check.level === "fail") ? 1 : 0;
-  if (args.global.json) {
-    io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema, checks: results } })}\n`);
-    return code;
-  }
-  if (args.global.quiet && code === 0) return code;
-  const lines: string[] = [];
-  for (const check of results) {
-    lines.push(`${check.level} ${check.subject}: ${check.fact}\n`);
-    if (fixes && check.level === "fail") lines.push(`  fix: ${check.fix ?? "no known fix; the fact above names what is wrong"}\n`);
+export function report(results: readonly StatusCheck[], schema: string, fixes: boolean): LocalResult {
+  return answered({ schema, checks: results }, ({ checks }) => checks.map((check) => {
+    const line = `${check.level} ${check.subject}: ${check.fact}\n`;
+    if (fixes && check.level === "fail") return `${line}  fix: ${check.fix ?? "no known fix; the fact above names what is wrong"}\n`;
     // Tester #728: a warning's fix was only in --json; the text prints it too.
-    else if (fixes && check.level === "warn" && check.fix !== undefined) lines.push(`  fix: ${check.fix}\n`);
-  }
-  io.stdout(lines.join(""));
-  return code;
+    return fixes && check.level === "warn" && check.fix !== undefined ? `${line}  fix: ${check.fix}\n` : line;
+  }).join(""), results.some((check) => check.level === "fail") ? 1 : 0);
 }
 
 /** Lines the default screen adds only when they have something to say (tester #468); a test's own check list gets none. */
 export const STATUS_NUDGES: ReadonlyArray<(ctx: CheckContext) => Promise<StatusCheck | null>> = [artifactsNudge];
 
-export async function runStatus(args: ParsedArgs, io: CommandIo, checks: readonly Check[] = STATUS_CHECKS,
-  nudges: ReadonlyArray<(ctx: CheckContext) => Promise<StatusCheck | null>> = checks === STATUS_CHECKS ? STATUS_NUDGES : []): Promise<number> {
+export async function runStatus(args: ParsedArgs, io: LocalIo, checks: readonly Check[] = STATUS_CHECKS,
+  nudges: ReadonlyArray<(ctx: CheckContext) => Promise<StatusCheck | null>> = checks === STATUS_CHECKS ? STATUS_NUDGES : []): Promise<LocalResult> {
   // Issue #366: --disk appends its section; without it the screen is exactly the checks it was.
   const selected = args.flags.disk === true ? [...checks, diskCheck, diskTopCheck] : checks;
   const ctx = await contextOf(args, io);
@@ -746,11 +738,11 @@ export async function runStatus(args: ParsedArgs, io: CommandIo, checks: readonl
     }
   }
   // Fix advice is doctor's; status keeps its one-line-per-check shape.
-  return report(results.map(({ fix: _fix, ...rest }) => rest), args, io, "orca-status-v1", false);
+  return report(results.map(({ fix: _fix, ...rest }) => rest), "orca-status-v1", false);
 }
 
 /** `orca version`: the CLI's package version. */
-export async function runVersion(args: ParsedArgs, io: CommandIo): Promise<number> {
+export async function runVersion(): Promise<LocalResult> {
   const checkout = cliCheckout();
   const version = packageVersion(checkout);
   // The build identity this CLI's dist records (scripts/write-build-info.mjs): the commit and bytes a panel loaded.
@@ -759,10 +751,5 @@ export async function runVersion(args: ParsedArgs, io: CommandIo): Promise<numbe
   // A dist built before this file existed has no identity to show: the bytes are exactly what they were, not `(null)`.
   const named = build !== null && build.commit !== null;
   const text = named ? `${build!.commit!.slice(0, 12)}${build!.dirty ? "+dirty" : ""}` : null;
-  if (args.global.json) {
-    io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-version-v1", version, ...(text === null ? {} : { build }) } })}\n`);
-    return 0;
-  }
-  io.stdout(text === null ? `orca ${version}\n` : `orca ${version} (${text})\n`);
-  return 0;
+  return answered({ schema: "orca-version-v1", version, ...(text === null ? {} : { build }) }, () => (text === null ? `orca ${version}` : `orca ${version} (${text})`));
 }

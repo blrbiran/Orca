@@ -3,7 +3,7 @@ import type { CommandDef } from "../types.js";
 /** CLI v2 spec §4, §10: the raw socket client, kept as a hidden escape hatch with its own grammar. */
 const raw = (action: "get" | "send", summary: string, positionals: CommandDef["positionals"], examples: string[]): CommandDef => ({
   domain: "control", action, hidden: true, raw: true, summary, positionals, flags: [], access: "open",
-  mapsTo: { kind: "local", load: async () => (await import("../local/control.js")).runControl(action) },
+  mapsTo: { kind: "stream", load: async () => (await import("../local/control.js")).runControl(action) },
   exitCodes: { 0: "the panel answered 2xx", 1: "refused here", 2: "the panel answered an error" },
   examples, format: () => "",
 });

@@ -38,9 +38,8 @@ export function editableOperations(view: GroupView): Array<{ target: Record<stri
 }
 
 async function runEdit(args: ParsedArgs, io: CommandIo): Promise<number> {
-  const { refuse } = await import("../run.js");
   if (!io.stdinIsTTY) {
-    return refuse(new EntryRejection("control-cli-argument-invalid", "orca proposal edit needs a terminal; an agent uses orca proposal show, then orca proposal replace --file <ops.json> --if-revision <n>"), args.global.json, io);
+    throw new EntryRejection("control-cli-argument-invalid", "orca proposal edit needs a terminal; an agent uses orca proposal show, then orca proposal replace --file <ops.json> --if-revision <n>");
   }
   const { mkdtempSync, readFileSync, rmSync, writeFileSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
@@ -57,9 +56,9 @@ async function runEdit(args: ParsedArgs, io: CommandIo): Promise<number> {
     writeFileSync(path, `${JSON.stringify({ groupId: view.summary.groupId, revision: view.summary.commandRevision, operations: shown }, null, 2)}\n`, { mode: 0o600 });
     const editor = io.env.VISUAL ?? io.env.EDITOR ?? "vi";
     const edited = spawnSync("sh", ["-c", `${editor} "$1"`, "sh", path], { stdio: "inherit", env: io.env });
-    if (edited.status !== 0) return refuse(new EntryRejection("editor-failed", `${editor} exited ${edited.status ?? edited.signal}`), args.global.json, io);
+    if (edited.status !== 0) throw new EntryRejection("editor-failed", `${editor} exited ${edited.status ?? edited.signal}`);
     let after: { operations?: Array<{ target: unknown; value: unknown }> };
-    try { after = JSON.parse(readFileSync(path, "utf8")) as typeof after; } catch { return refuse(invalid("the edited document is not JSON"), args.global.json, io); }
+    try { after = JSON.parse(readFileSync(path, "utf8")) as typeof after; } catch { throw invalid("the edited document is not JSON"); }
     const before = new Map(shown.map((op) => [JSON.stringify(op.target), op.value]));
     const changed = (after.operations ?? []).filter((op) => before.get(JSON.stringify(op.target)) !== op.value).map((op) => ({ target: op.target, value: op.value, provenance: "human" }));
     if (changed.length === 0) { io.stdout("nothing changed\n"); return 0; }
@@ -131,7 +130,7 @@ export const PROPOSAL_ROWS: CommandDef[] = [
   REPLACE_ROW,
   {
     domain: "proposal", action: "edit", summary: "TTY only: edit the proposal in $EDITOR; the changed values are sent as replace --if-revision <the revision read>",
-    positionals: [GROUP], flags: [], access: "open", mapsTo: { kind: "local", load: async () => runEdit },
+    positionals: [GROUP], flags: [], access: "open", mapsTo: { kind: "stream", load: async () => runEdit },
     examples: ["orca proposal edit g1"], format: () => "",
   },
 ];

@@ -10,6 +10,7 @@ import { snapshotStore } from "../../src/control/storeSnapshot.js";
 import { runStoreRestore } from "../../src/commands/local/store.js";
 import { acquireServiceLock } from "../../src/service/serviceLock.js";
 import type { CommandIo, ParsedArgs } from "../../src/commands/types.js";
+import { printed } from "../helpers/printed.js";
 
 /**
  * P0.4: `orca store restore` must take the store's ownership, not infer it from a socket (spec 2026-12-06 §2 P0.4).
@@ -38,7 +39,7 @@ describe("orca store restore ownership (#644 P0.4)", () => {
         const snap = snapshotStore(stateDir, root, { name: "cli-one" });
         const out = io({ HOME: root });
         // `--panel-stopped` no longer substitutes for ownership: taking the lock is the assertion.
-        await expect(runStoreRestore(args(stateDir, { from: snap.path, "panel-stopped": true, force: true }), out))
+        await expect(printed(runStoreRestore, args(stateDir, { from: snap.path, "panel-stopped": true, force: true }), out))
           .rejects.toMatchObject({ code: "control-writer-active" });
         expect(existsSync(snap.path)).toBe(true);
         store.assertOwner();
@@ -53,7 +54,7 @@ describe("orca store restore ownership (#644 P0.4)", () => {
       const snap = snapshotStore(stateDir, root, { name: "cli-two" });
       store.close();
       const out = io({ HOME: root });
-      expect(await runStoreRestore(args(stateDir, { from: snap.path, force: true }), out)).toBe(0);
+      expect(await printed(runStoreRestore, args(stateDir, { from: snap.path, force: true }), out)).toBe(0);
       expect(out.out.join("")).toContain("previous store kept at");
       // The lock the restore took was released: the store opens again in this process.
       const reopened = await openControlStore({ stateDir });
@@ -83,13 +84,13 @@ describe("orca store restore ownership (#644 P0.4)", () => {
       const owner = JSON.stringify({ nonce: "crashed-acquisition", pid: deadPid, started: null, host: machineIdentity(), path: realpathSync(stateDir) });
       writeFileSync(ownerFile, owner);
       const out = io({ HOME: root });
-      await expect(runStoreRestore(args(stateDir, { from: join(root, "missing.snapshot"), force: true }), out))
+      await expect(printed(runStoreRestore, args(stateDir, { from: join(root, "missing.snapshot"), force: true }), out))
         .rejects.toMatchObject({ code: "store-restore-snapshot-missing" });
       expect(existsSync(ownerFile)).toBe(true);
       expect(readFileSync(ownerFile, "utf8")).toBe(owner);
       expect(readdirSync(stateDir).some((name) => name.startsWith("retired-lock-"))).toBe(false);
 
-      expect(await runStoreRestore(args(stateDir, { from: snap.path, force: true }), out)).toBe(0);
+      expect(await printed(runStoreRestore, args(stateDir, { from: snap.path, force: true }), out)).toBe(0);
       expect(out.out.join("")).toContain("previous store kept at");
       const reopened = await openControlStore({ stateDir });
       reopened.close();
@@ -102,7 +103,7 @@ describe("orca store restore ownership (#644 P0.4)", () => {
       const store = await openControlStore({ stateDir });
       const snap = snapshotStore(stateDir, root, { name: "cli-three" });
       store.close();
-      await expect(runStoreRestore(args(stateDir, { from: join(root, "missing.snapshot") }), io({ HOME: root })))
+      await expect(printed(runStoreRestore, args(stateDir, { from: join(root, "missing.snapshot") }), io({ HOME: root })))
         .rejects.toBeTruthy();
       const lock = await acquireServiceLock(stateDir);
       lock.release();
@@ -121,7 +122,7 @@ describe("orca store restore ownership (#644 P0.4)", () => {
           return snapshotStore(stateDir, root, { name: "cli-dry-run" });
         } finally { store.close(); }
       })();
-      expect(await runStoreRestore(args(stateDir, { from: snap.path }), io({ HOME: root }))).toBe(0);
+      expect(await printed(runStoreRestore, args(stateDir, { from: snap.path }), io({ HOME: root }))).toBe(0);
       const reopened = await openControlStore({ stateDir });
       try {
         reopened.transaction(() => reopened.db.prepare("INSERT INTO runs VALUES (?,?,?,?,?,?)").run("post-run", "g", "work", 1, 0, "{}"));
@@ -131,11 +132,11 @@ describe("orca store restore ownership (#644 P0.4)", () => {
       const dry = io({ HOME: root });
       const dryArgs = args(stateDir, { from: snap.path, "dry-run": true });
       dryArgs.global.json = true;
-      expect(await runStoreRestore(dryArgs, dry)).toBe(0);
+      expect(await printed(runStoreRestore, dryArgs, dry)).toBe(0);
       const body = (JSON.parse(dry.out.join("")) as { body: { losesWork: boolean } }).body;
       expect(body.losesWork).toBe(true);
 
-      await expect(runStoreRestore(args(stateDir, { from: snap.path }), io({ HOME: root })))
+      await expect(printed(runStoreRestore, args(stateDir, { from: snap.path }), io({ HOME: root })))
         .rejects.toMatchObject({ code: "store-restore-would-lose-work" });
       expect(readFileSync(live)).toEqual(bytesWithRun);
     });

@@ -15,7 +15,8 @@ import { readPanelJson } from "../../service/instance.js";
 import { identifyPanel } from "../../service/identify.js";
 import { spawn } from "node:child_process";
 import { resolve as resolvePath } from "node:path";
-import type { CommandIo, ParsedArgs } from "../types.js";
+import { answered } from "../output.js";
+import type { LocalIo, LocalResult, ParsedArgs } from "../types.js";
 
 /**
  * P0.2 of the 2026-12-06 refactor plan: `orca release build|list|current|verify|use`.
@@ -52,7 +53,7 @@ function releaseRefs(env: NodeJS.ProcessEnv): { serviceEntry: string | null; pan
 }
 
 /** Where the live control store is, or undefined when it cannot be resolved (then the schema check has nothing to compare). */
-function liveStoreStateDir(args: ParsedArgs, io: CommandIo): string | undefined {
+function liveStoreStateDir(args: ParsedArgs, io: LocalIo): string | undefined {
   if (args.global.controlStateDir !== undefined) return args.global.controlStateDir;
   try { return resolveStateDir({ stateDirFlag: args.global.controlStateDir, env: io.env }); }
   catch { return undefined; }
@@ -65,35 +66,30 @@ function checkout(env: NodeJS.ProcessEnv): string {
   return dirname(dirname(dirname(dirname(fileURLToPath(import.meta.url)))));
 }
 
-export async function runReleaseBuild(args: ParsedArgs, io: CommandIo): Promise<number> {
+export async function runReleaseBuild(_args: ParsedArgs, io: LocalIo): Promise<LocalResult> {
   try {
     const result = buildReleaseArtifact(checkout(io.env), releaseRoot(io.env));
     const pruned = pruneReleases(releaseRoot(io.env), { ...releaseRefs(io.env), justWritten: result.dir });
-    if (args.global.json) { io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-release-build-v1", ...result, pruned } })}\n`); return 0; }
-    io.stdout(`built artifact ${result.dir} (commit ${result.manifest.commit?.slice(0, 12) ?? "none"}, ${Object.keys(result.manifest.files).length} files)\n`);
-    // Release-shared-files spec 2026-12-20 R5: what this release costs on disk beyond the release before it.
-    if (result.shared !== null) io.stdout(`shares ${result.shared.files} files (${formatBytes(result.shared.bytes)}) with ${result.shared.base}\n`);
-    for (const line of releasePruneLines(pruned)) io.stdout(`${line}\n`);
-    return 0;
+    return answered({ schema: "orca-release-build-v1", ...result, pruned }, () => [
+      `built artifact ${result.dir} (commit ${result.manifest.commit?.slice(0, 12) ?? "none"}, ${Object.keys(result.manifest.files).length} files)`,
+      // Release-shared-files spec 2026-12-20 R5: what this release costs on disk beyond the release before it.
+      ...(result.shared === null ? [] : [`shares ${result.shared.files} files (${formatBytes(result.shared.bytes)}) with ${result.shared.base}`]),
+      ...releasePruneLines(pruned),
+    ].join("\n"));
   } catch (error) {
     if (error instanceof ServiceRejection) throw new EntryRejection(error.code, error.message);
     throw error;
   }
 }
 
-export async function runReleaseList(args: ParsedArgs, io: CommandIo): Promise<number> {
-  const rows = listReleases(releaseRoot(io.env));
-  if (args.global.json) { io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-release-list-v1", releases: rows } })}\n`); return 0; }
-  if (rows.length === 0) { io.stdout(`no release artifacts under ${releaseRoot(io.env)}; run: npm run build && orca release build\n`); return 0; }
-  for (const row of rows) io.stdout(`${row.current ? "* " : "  "}${row.name}\n`);
-  return 0;
+export async function runReleaseList(_args: ParsedArgs, io: LocalIo): Promise<LocalResult> {
+  return answered({ schema: "orca-release-list-v1", releases: listReleases(releaseRoot(io.env)) }, ({ releases }) => (
+    releases.length === 0 ? `no release artifacts under ${releaseRoot(io.env)}; run: npm run build && orca release build`
+      : releases.map((row) => `${row.current ? "* " : "  "}${row.name}`).join("\n")));
 }
 
-export async function runReleaseCurrent(args: ParsedArgs, io: CommandIo): Promise<number> {
-  const current = currentRelease(releaseRoot(io.env));
-  if (args.global.json) { io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-release-current-v1", current } })}\n`); return 0; }
-  io.stdout(current === null ? `no release is marked current under ${releaseRoot(io.env)}\n` : `${current}\n`);
-  return 0;
+export async function runReleaseCurrent(_args: ParsedArgs, io: LocalIo): Promise<LocalResult> {
+  return answered({ schema: "orca-release-current-v1", current: currentRelease(releaseRoot(io.env)) }, ({ current }) => current ?? `no release is marked current under ${releaseRoot(io.env)}`);
 }
 
 function requireRelease(root: string, ref: string): string {
@@ -102,13 +98,12 @@ function requireRelease(root: string, ref: string): string {
   return target;
 }
 
-export async function runReleaseVerify(args: ParsedArgs, io: CommandIo): Promise<number> {
+export async function runReleaseVerify(args: ParsedArgs, io: LocalIo): Promise<LocalResult> {
   const target = requireRelease(releaseRoot(io.env), typeof args.flags.artifact === "string" ? args.flags.artifact : "current");
   try {
     const manifest = verifyReleaseArtifact(target);
-    if (args.global.json) { io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-release-verify-v1", artifact: target, manifest } })}\n`); return 0; }
-    io.stdout(`ok: ${target} matches its manifest (${Object.keys(manifest.files).length} files, commit ${manifest.commit?.slice(0, 12) ?? "none"})\n`);
-    return 0;
+    return answered({ schema: "orca-release-verify-v1", artifact: target, manifest },
+      () => `ok: ${target} matches its manifest (${Object.keys(manifest.files).length} files, commit ${manifest.commit?.slice(0, 12) ?? "none"})`);
   } catch (error) {
     if (error instanceof ServiceRejection) throw new EntryRejection(error.code, error.message);
     throw error;
@@ -131,7 +126,7 @@ const spawnRestart: RestartChild = ({ node, entry, args }, env, stderr) => new P
 export interface ReleaseUseSeams { restart?: RestartChild }
 type RestartOutcome = { ran: true; exitCode: number } | { ran: false; reason: "no-restart" | "panel-not-running" | "panel-runs-it" };
 
-export async function runReleaseUse(args: ParsedArgs, io: CommandIo, seams: ReleaseUseSeams = {}): Promise<number> {
+export async function runReleaseUse(args: ParsedArgs, io: LocalIo, seams: ReleaseUseSeams = {}): Promise<LocalResult> {
   const requested = typeof args.flags.artifact === "string" ? args.flags.artifact : undefined;
   if (requested === undefined) throw new EntryRejection("release-artifact-required", "orca release use needs --artifact <name or directory, or newest|current|previous>");
   const root = releaseRoot(io.env);
@@ -174,17 +169,17 @@ export async function runReleaseUse(args: ParsedArgs, io: CommandIo, seams: Rele
     }
     const failed = restart.ran && restart.exitCode !== 0;
     if (failed) io.stderr(`orca release use: the release is switched, but its panel restart exited ${(restart as { exitCode: number }).exitCode}; run: orca panel restart\n`);
-    if (args.global.json) { io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-release-use-v1", ...switched, restoreHint, pruned, prunedSnapshots, restart } })}\n`); return failed ? 1 : 0; }
-    io.stdout(`current -> ${switched.current}${switched.previous === null ? "" : ` (previous ${switched.previous})`}\n`);
-    io.stdout(switched.storeSnapshot !== null ? `store snapshot: ${switched.storeSnapshot}\n`
-      : skipSnapshot ? "store snapshot: skipped (--skip-store-snapshot)\n"
-      : stateDir === undefined || !existsSync(join(stateDir, "control.sqlite")) ? "store snapshot: none (no control store found)\n" : "");
-    if (restoreHint !== null) io.stdout(`${restoreHint}\n`);
-    if (restart.ran) io.stdout(restart.exitCode === 0 ? `panel restarted on ${switched.current}\n` : "run: orca panel restart\n");
-    else if (restart.reason !== "panel-runs-it") io.stdout("run: orca panel restart\n");
-    for (const line of releasePruneLines(pruned)) io.stdout(`${line}\n`);
-    for (const failure of prunedSnapshots.failed) io.stdout(`could not remove ${failure.path}: ${failure.error}\n`);
-    return failed ? 1 : 0;
+    return answered({ schema: "orca-release-use-v1", ...switched, restoreHint, pruned, prunedSnapshots, restart }, () => [
+      `current -> ${switched.current}${switched.previous === null ? "" : ` (previous ${switched.previous})`}`,
+      ...(switched.storeSnapshot !== null ? [`store snapshot: ${switched.storeSnapshot}`]
+        : skipSnapshot ? ["store snapshot: skipped (--skip-store-snapshot)"]
+        : stateDir === undefined || !existsSync(join(stateDir, "control.sqlite")) ? ["store snapshot: none (no control store found)"] : []),
+      ...(restoreHint === null ? [] : [restoreHint]),
+      ...(restart.ran && restart.exitCode === 0 ? [`panel restarted on ${switched.current}`]
+        : !restart.ran && restart.reason === "panel-runs-it" ? [] : ["run: orca panel restart"]),
+      ...releasePruneLines(pruned),
+      ...prunedSnapshots.failed.map((failure) => `could not remove ${failure.path}: ${failure.error}`),
+    ].join("\n"), failed ? 1 : 0);
   } catch (error) {
     if (error instanceof ServiceRejection) throw new EntryRejection(error.code, error.message);
     throw error;

@@ -5,8 +5,7 @@
  */
 import { EntryRejection } from "../entry/envelope.js";
 import { readGroupIds, readRunGroup } from "./narrowReads.js";
-import type { SentRequest } from "./output.js";
-import type { WriteContext } from "./types.js";
+import type { SentRequest, WriteContext } from "./types.js";
 
 const invalid = (message: string) => new EntryRejection("control-cli-argument-invalid", message);
 

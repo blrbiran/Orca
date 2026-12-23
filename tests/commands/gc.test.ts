@@ -16,6 +16,7 @@ import { gcControl } from "../../src/control/gc.js";
 import { formatGc, runGc } from "../../src/commands/local/gc.js";
 import { runStatus } from "../../src/commands/status.js";
 import type { CommandIo, ParsedArgs } from "../../src/commands/types.js";
+import { printed } from "../helpers/printed.js";
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 10, 20, 12);
@@ -364,7 +365,7 @@ describe("orca gc (#366)", () => {
       const { io, out } = capture();
       const args = parsed({ json: true, "include-uncleaned": true }, stateDir);
       args.global.json = true;
-      expect(await runGc(args, io)).toBe(0);
+      expect(await printed(runGc, args, io)).toBe(0);
       const line = JSON.parse(out().trim()) as { body: { planned: Array<{ runId: string; uncleaned?: boolean }> } };
       expect(line.body.planned).toEqual([expect.objectContaining({ runId: "run-uncleaned", uncleaned: true })]);
     } finally { await h.dispose(); }
@@ -441,7 +442,7 @@ describe("orca gc --json (#366)", () => {
       const { io, out } = capture();
       const args = parsed({ json: true }, stateDir);
       args.global.json = true;
-      expect(await runGc(args, io)).toBe(0);
+      expect(await printed(runGc, args, io)).toBe(0);
       const line = JSON.parse(out().trim()) as { status: number; body: { planned: Array<{ runId: string }>; removed: unknown[]; skipped: unknown[]; bytes: number } };
       expect(line.status).toBe(200);
       expect(line.body.planned.map((entry) => entry.runId)).toEqual(["run-a"]);
@@ -461,13 +462,13 @@ describe("orca status --disk (#366)", () => {
       const plain = capture();
       const plainArgs = parsed({}, stateDir);
       plainArgs.global.json = true;
-      expect(await runStatus(plainArgs, plain.io, [])).toBe(0);
+      expect(await printed(runStatus, plainArgs, plain.io, [])).toBe(0);
       expect((JSON.parse(plain.out().trim()) as { body: { checks: unknown[] } }).body.checks).toEqual([]);
 
       const disk = capture();
       const args = parsed({ disk: true }, stateDir);
       args.global.json = true;
-      expect(await runStatus(args, disk.io, [])).toBe(0);
+      expect(await printed(runStatus, args, disk.io, [])).toBe(0);
       const checks = (JSON.parse(disk.out().trim()) as { body: { checks: Array<{ subject: string; fact: string }> } }).body.checks;
       // mutation (always include the section) -> the first, plain run has checks, red.
       expect(checks.map((check) => check.subject)).toEqual(["disk", "disk-top"]);
@@ -490,7 +491,7 @@ describe("orca status --disk (#366)", () => {
         const disk = capture();
         const args = parsed({ disk: true }, stateDir);
         args.global.json = true;
-        expect(await runStatus(args, disk.io, [])).toBe(0);
+        expect(await printed(runStatus, args, disk.io, [])).toBe(0);
         return (JSON.parse(disk.out().trim()) as { body: { checks: Array<{ subject: string; fact: string }> } }).body.checks[0]!.fact;
       };
       expect(await fixOf()).not.toContain("orca gc");
@@ -512,7 +513,7 @@ describe("orca status --disk (#366)", () => {
         const run = capture();
         const args = parsed(disk ? { disk: true } : {}, stateDir);
         args.global.json = true;
-        expect(await runStatus(args, run.io, [], STATUS_NUDGES)).toBe(0);
+        expect(await printed(runStatus, args, run.io, [], STATUS_NUDGES)).toBe(0);
         return (JSON.parse(run.out().trim()) as { body: { checks: Array<{ level: string; subject: string; fact: string }> } }).body.checks;
       };
       // No measurement yet: nothing extra.
@@ -556,7 +557,7 @@ describe("orca status --disk (#366)", () => {
       const run = capture();
       const args = parsed({}, stateDir);
       args.global.json = true;
-      expect(await runStatus(args, run.io, [], STATUS_NUDGES)).toBe(0);
+      expect(await printed(runStatus, args, run.io, [], STATUS_NUDGES)).toBe(0);
       const checks = (JSON.parse(run.out().trim()) as { body: { checks: Array<{ subject: string; fact: string }> } }).body.checks;
       // mutation: drop the status='done' filter -> 3 (the running group counted), red; drop the archived filter -> 4, red.
       expect(checks[0]!.fact).toContain("; 2 done groups are not archived or closed, so gc keeps their artifacts: orca group close g-done-1; orca group close g-done-2 (archive instead of close to set one aside) first");
@@ -575,7 +576,7 @@ describe("orca status --disk (#366)", () => {
       const disk = capture();
       const args = parsed({ disk: true }, stateDir);
       args.global.json = true;
-      expect(await runStatus(args, disk.io, [])).toBe(0);
+      expect(await printed(runStatus, args, disk.io, [])).toBe(0);
       const fact = (JSON.parse(disk.out().trim()) as { body: { checks: Array<{ subject: string; fact: string }> } }).body.checks[0]!.fact;
       // mutation: leave the database out of the disk line -> red
       expect(fact).toMatch(/database \S+/);
@@ -598,7 +599,7 @@ describe("orca status --disk (#366)", () => {
       const disk = capture();
       const args = parsed({ disk: true }, stateDir);
       args.global.json = true;
-      expect(await runStatus(args, disk.io, [])).toBe(0);
+      expect(await printed(runStatus, args, disk.io, [])).toBe(0);
       const fact = (JSON.parse(disk.out().trim()) as { body: { checks: Array<{ subject: string; fact: string }> } }).body.checks[0]!.fact;
       // R8: Orca's legacy copy is automatic; the person's, the restore's (with its -wal) and the leftover are "other".
       expect(fact).toContain("store copies 1 automatic 1.0K (keeps the newest 3 plus the last 2 release switches) + 3 other 4.0K (set aside by a restore or made by hand; never removed by Orca)");
@@ -627,7 +628,7 @@ describe("orca status --disk (#366)", () => {
       disk.io.env = { ...disk.io.env, HOME: root, ORCA_PANEL_DIR: panel };
       const args = parsed({ disk: true }, stateDir);
       args.global.json = true;
-      expect(await runStatus(args, disk.io, [])).toBe(0);
+      expect(await printed(runStatus, args, disk.io, [])).toBe(0);
       const fact = (JSON.parse(disk.out().trim()) as { body: { checks: Array<{ subject: string; fact: string }> } }).body.checks[0]!.fact;
       expect(fact).toContain("store copies 1 automatic 2.0K (keeps the newest 3 plus the last 2 release switches) + 1 named 1.0K (yours, never removed)");
       expect(fact).toMatch(/releases 1 \S+ \(keeps the newest 3 plus every one that may still run\)/);

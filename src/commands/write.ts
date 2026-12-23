@@ -11,9 +11,8 @@ import { EntryRejection, type CliResponseV1 } from "../entry/envelope.js";
 import { controlSend } from "../entry/operations.js";
 import { scopesOf, targetOf } from "./commandScope.js";
 import { readGroupRevision } from "./narrowReads.js";
-import type { SentRequest } from "./output.js";
 import { PanelAnswer, type PanelSession } from "./panelCommand.js";
-import type { CommandDef, VerbMapping, WriteContext } from "./types.js";
+import type { CommandDef, SentRequest, VerbMapping, WriteContext } from "./types.js";
 
 const num = (value: unknown): number => (typeof value === "number" && Number.isSafeInteger(value) ? value : 0);
 const fieldOf = (body: unknown, key: string): unknown => (body !== null && typeof body === "object" ? (body as Record<string, unknown>)[key] : undefined);

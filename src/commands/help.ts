@@ -2,7 +2,8 @@ import { EntryRejection } from "../entry/envelope.js";
 import { commandPath, GLOBAL_FLAGS } from "./parse.js";
 import { domainsOf, levenshtein, REGISTRY } from "./registry.js";
 import { SERVICE_DOMAINS } from "./serviceUsage.js";
-import type { CommandDef, CommandIo, FlagDef, ParsedArgs } from "./types.js";
+import { answered } from "./output.js";
+import type { CommandDef, FlagDef, LocalResult, ParsedArgs } from "./types.js";
 
 /** Domains whose every row is hidden stay out of the top level; `orca help <domain>` still lists them (spec §5, §10). */
 const HIDDEN_DOMAINS_NOTE = "  orca help dev                  tools for developing Orca itself (hooks, checkpoints, chains)";
@@ -100,9 +101,11 @@ export function helpJson(topic: readonly string[], registry: readonly CommandDef
   return { schema: "orca-help-v1", commands: rows.map(commandJson), globalFlags: GLOBAL_FLAGS.map(flagJson) };
 }
 
-export async function runHelp(args: ParsedArgs, io: CommandIo): Promise<number> {
+/** `orca help <topic>` and `orca <topic> --help`: the same answer. The body is built here, so an unknown topic is refused either way. */
+export const helpResult = (topic: readonly string[], registry: readonly CommandDef[] = REGISTRY): LocalResult =>
+  answered(helpJson(topic, registry), () => renderHelp(topic, registry));
+
+export async function runHelp(args: ParsedArgs): Promise<LocalResult> {
   const raw = args.positionals.topic;
-  const topic = Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : [];
-  io.stdout(args.global.json ? `${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: helpJson(topic) })}\n` : renderHelp(topic));
-  return 0;
+  return helpResult(Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : []);
 }

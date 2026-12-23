@@ -12,7 +12,8 @@ import { canonicalFormProblem, isPrunedBody } from "../../control/snapshot.js";
 import { ControlError } from "../../control/errors.js";
 import { pruneStoreCopies, RELEASE_SWITCH_KEPT, SNAPSHOTS_KEPT, storeCopies, type StoreCopy } from "../../control/ownedStorage.js";
 import { acquireServiceLock } from "../../service/serviceLock.js";
-import type { CommandIo, ParsedArgs } from "../types.js";
+import { answered } from "../output.js";
+import type { LocalIo, LocalResult, ParsedArgs } from "../types.js";
 
 /**
  * P0.4 of the 2026-12-06 refactor plan: `orca store backup` and `orca store restore`.
@@ -25,12 +26,13 @@ import type { CommandIo, ParsedArgs } from "../types.js";
  * `ORCA_CONTROL_DIR` itself — that is the control *root*, one level above.
  */
 
-const stateDirOf = (args: ParsedArgs, io: CommandIo): string =>
+const stateDirOf = (args: ParsedArgs, io: LocalIo): string =>
   resolveStateDirOrRefuse({ stateDirFlag: args.global.controlStateDir, env: io.env });
 
+const notRemoved = (failure: { path: string; error: string }): string => `could not remove ${failure.path}: ${failure.error}`;
 const bytes = (n: number): string => n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KiB` : `${(n / 1024 / 1024).toFixed(1)} MiB`;
 
-export async function runStoreBackup(args: ParsedArgs, io: CommandIo): Promise<number> {
+export async function runStoreBackup(args: ParsedArgs, io: LocalIo): Promise<LocalResult> {
   const stateDir = stateDirOf(args, io);
   const outFlag = args.flags.output;
   const outputDir = typeof outFlag === "string" ? outFlag : stateDir;
@@ -41,18 +43,15 @@ export async function runStoreBackup(args: ParsedArgs, io: CommandIo): Promise<n
   // retention rule; a named one, or one written elsewhere, is the person's copy and prunes nothing. Never the snapshot
   // the current release switch recorded (release-snapshot spec 2026-12-19 R8).
   const pruned = result.manifest.retention === "automatic" ? pruneStoreCopies(stateDir, { protect: [recordedSnapshot(io.env)] }) : { removed: [], failed: [] };
-  if (args.global.json) {
-    io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-store-backup-v1", ...result, pruned } })}\n`);
-    return 0;
-  }
-  io.stdout(`wrote ${result.path} (${bytes(result.manifest.bytes)}, sha256 ${result.manifest.sha256.slice(0, 16)}…, schema ${result.manifest.schemaVersion}, changeSeq ${result.manifest.changeSeq})\n`);
   const removedCopies = pruned.removed.filter((path) => !path.endsWith(".manifest.json")).length;
-  if (removedCopies > 0) io.stdout(`removed ${removedCopies} older automatic cop${removedCopies === 1 ? "y" : "ies"} (keeps the newest ${SNAPSHOTS_KEPT} and the last ${RELEASE_SWITCH_KEPT} release switches; name a backup with --name to keep it)\n`);
-  for (const failure of pruned.failed) io.stdout(`could not remove ${failure.path}: ${failure.error}\n`);
-  return 0;
+  return answered({ schema: "orca-store-backup-v1", ...result, pruned }, () => [
+    `wrote ${result.path} (${bytes(result.manifest.bytes)}, sha256 ${result.manifest.sha256.slice(0, 16)}…, schema ${result.manifest.schemaVersion}, changeSeq ${result.manifest.changeSeq})`,
+    ...(removedCopies === 0 ? [] : [`removed ${removedCopies} older automatic cop${removedCopies === 1 ? "y" : "ies"} (keeps the newest ${SNAPSHOTS_KEPT} and the last ${RELEASE_SWITCH_KEPT} release switches; name a backup with --name to keep it)`]),
+    ...pruned.failed.map(notRemoved),
+  ].join("\n"));
 }
 
-export async function runStoreRestore(args: ParsedArgs, io: CommandIo): Promise<number> {
+export async function runStoreRestore(args: ParsedArgs, io: LocalIo): Promise<LocalResult> {
   const stateDir = stateDirOf(args, io);
   const snapshotFile = typeof args.flags.from === "string" ? args.flags.from : undefined;
   if (snapshotFile === undefined) throw new EntryRejection("store-restore-snapshot-required", "orca store restore needs --from <snapshot file>");
@@ -68,8 +67,12 @@ export async function runStoreRestore(args: ParsedArgs, io: CommandIo): Promise<
   if (args.flags["dry-run"] === true) {
     // A dry-run is the one placement of planRestore: an observation, not permission.
     const plan = planRestore(stateDir, snapshotFile);
-    io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-store-restore-plan-v1", ...plan, socketPresent: socket !== null && existsSync(socket) } })}\n`);
-    return 0;
+    const socketPresent = socket !== null && existsSync(socket);
+    return answered({ schema: "orca-store-restore-plan-v1", ...plan, socketPresent }, () => [
+      `dry run: would replace ${plan.live} with ${plan.snapshot}`,
+      plan.losesWork ? `  loses work: ${plan.reasons.join("; ")}; --force restores anyway` : "  loses no work",
+      ...(socketPresent ? [`  a panel socket exists at ${socket}; stop the panel (orca panel stop) and pass --panel-stopped`] : []),
+    ].join("\n"));
   }
   let restore: ReturnType<typeof prepareStoreRestore>;
   let lock;
@@ -89,12 +92,7 @@ export async function runStoreRestore(args: ParsedArgs, io: CommandIo): Promise<
       throw new EntryRejection("store-restore-panel-running", `a panel socket exists at ${socket}; stop the panel (orca panel stop) and pass --panel-stopped`);
     }
     const result = restore({ force: args.flags.force === true, heldUntil: lock.nonce });
-    if (args.global.json) {
-      io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-store-restore-v1", ...result } })}\n`);
-      return 0;
-    }
-    io.stdout(`restored ${result.restoredTo} from ${snapshotName(snapshotFile)} (previous store kept at ${result.replaced})\n`);
-    return 0;
+    return answered({ schema: "orca-store-restore-v1", ...result }, () => `restored ${result.restoredTo} from ${snapshotName(snapshotFile)} (previous store kept at ${result.replaced})`);
   } finally { lock.release(); }
 }
 
@@ -121,20 +119,18 @@ const rowNote = (row: CopyRow): string => [
 ].join(", ");
 
 /** The copies already under the state dir, newest first, for `orca store list`. */
-export async function runStoreList(args: ParsedArgs, io: CommandIo): Promise<number> {
+export async function runStoreList(args: ParsedArgs, io: LocalIo): Promise<LocalResult> {
   const stateDir = stateDirOf(args, io);
   const rows = copyRows(stateDir, io.env);
-  if (args.global.json) { io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-store-list-v1", snapshots: rows } })}\n`); return 0; }
-  if (rows.length === 0) { io.stdout(`no snapshots under ${stateDir}; run: orca store backup\n`); return 0; }
-  for (const row of rows) io.stdout(`${snapshotName(row.file)}  ${bytes(row.bytes)}  ${row.at}  (${rowNote(row)})\n`);
-  return 0;
+  return answered({ schema: "orca-store-list-v1", snapshots: rows }, () => (rows.length === 0 ? `no snapshots under ${stateDir}; run: orca store backup`
+    : rows.map((row) => `${snapshotName(row.file)}  ${bytes(row.bytes)}  ${row.at}  (${rowNote(row)})`).join("\n")));
 }
 
 /**
  * Release-snapshot spec 2026-12-19 R5: `orca store remove <name>... [--apply]`. Without --apply it lists what would go;
  * with it each snapshot goes first and its manifest last (a failed second unlink leaves a lone manifest, reported).
  */
-export async function runStoreRemove(args: ParsedArgs, io: CommandIo): Promise<number> {
+export async function runStoreRemove(args: ParsedArgs, io: LocalIo): Promise<LocalResult> {
   const stateDir = stateDirOf(args, io);
   const given = args.positionals.names;
   const names = given === undefined ? [] : Array.isArray(given) ? given : [given];
@@ -162,15 +158,12 @@ export async function runStoreRemove(args: ParsedArgs, io: CommandIo): Promise<n
       }
     }
   }
-  if (args.global.json) {
-    io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-store-remove-v1", applied: apply, snapshots: chosen, removed, failed } })}\n`);
-    return failed.length === 0 ? 0 : 1;
-  }
   const total = chosen.reduce((sum, row) => sum + row.bytes, 0);
-  for (const row of chosen) io.stdout(`${apply ? "removed" : "would remove"} ${snapshotName(row.file)}  ${bytes(row.bytes)}  (${rowNote(row)})\n`);
-  for (const failure of failed) io.stdout(`could not remove ${failure.path}: ${failure.error}\n`);
-  io.stdout(apply ? `freed ${bytes(total)}\n` : `would free ${bytes(total)}; run again with --apply to remove\n`);
-  return failed.length === 0 ? 0 : 1;
+  return answered({ schema: "orca-store-remove-v1", applied: apply, snapshots: chosen, removed, failed }, () => [
+    ...chosen.map((row) => `${apply ? "removed" : "would remove"} ${snapshotName(row.file)}  ${bytes(row.bytes)}  (${rowNote(row)})`),
+    ...failed.map(notRemoved),
+    apply ? `freed ${bytes(total)}` : `would free ${bytes(total)}; run again with --apply to remove`,
+  ].join("\n"), failed.length === 0 ? 0 : 1);
 }
 
 /**
@@ -181,7 +174,7 @@ export async function runStoreRemove(args: ParsedArgs, io: CommandIo): Promise<n
  * of a 29 ms group read (104 records / 244 KB, measured). This command is where that proof still runs: every record,
  * once, reported by id and never repaired. A row that fails here was written by a path that bypassed the writer.
  */
-export async function runStoreScrub(args: ParsedArgs, io: CommandIo): Promise<number> {
+export async function runStoreScrub(args: ParsedArgs, io: LocalIo): Promise<LocalResult> {
   const stateDir = stateDirOf(args, io);
   const file = join(stateDir, "control.sqlite");
   if (!existsSync(file)) throw new EntryRejection("store-scrub-no-store", `no control store at ${file}`);
@@ -200,12 +193,8 @@ export async function runStoreScrub(args: ParsedArgs, io: CommandIo): Promise<nu
       if (form !== null) problems.push({ hash, problem: form });
     }
   } finally { db.close(); }
-  if (args.global.json) {
-    io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: problems.length === 0 ? 200 : 500, body: { schema: "orca-store-scrub-v1", checked, problems } })}\n`);
-    return problems.length === 0 ? 0 : 1;
-  }
-  if (problems.length === 0) { io.stdout(`${checked} record${checked === 1 ? "" : "s"} verified: each hashes to its id and is canonical\n`); return 0; }
-  io.stdout(`${checked} record${checked === 1 ? "" : "s"} checked, ${problems.length} problem${problems.length === 1 ? "" : "s"}:\n`);
-  for (const problem of problems) io.stdout(`  ${problem.hash}: ${problem.problem}\n`);
-  return 1;
+  const records = `${checked} record${checked === 1 ? "" : "s"}`;
+  const result = answered({ schema: "orca-store-scrub-v1", checked, problems }, () => (problems.length === 0 ? `${records} verified: each hashes to its id and is canonical`
+    : [`${records} checked, ${problems.length} problem${problems.length === 1 ? "" : "s"}:`, ...problems.map((problem) => `  ${problem.hash}: ${problem.problem}`)].join("\n")));
+  return problems.length === 0 ? result : { ...result, response: { ...result.response, status: 500 }, exitCode: 1 };
 }

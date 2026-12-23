@@ -4,9 +4,10 @@ import { GroupMembershipExitRefusal, inspectGroupMembership, removeGroupMembersh
 import { openControlStore, readOnlySnapshot } from "../../control/store.js";
 import { inspectTerminalCounts, TerminalCountsRefusal } from "../../control/terminalCountsSchema.js";
 import { EntryRejection } from "../../entry/envelope.js";
-import type { CommandIo, ParsedArgs } from "../types.js";
+import { answered } from "../output.js";
+import type { LocalIo, LocalResult, ParsedArgs } from "../types.js";
 
-export async function runGroupMembershipExit(args: ParsedArgs, io: CommandIo): Promise<number> {
+export async function runGroupMembershipExit(args: ParsedArgs, io: LocalIo): Promise<LocalResult> {
   if (io.client?.startsWith("mcp") || (io.env[DISPATCHED_RUN_ENV] ?? "") !== "") {
     throw new EntryRejection("membership-exit-local-only", "prepare rollback in a local operator terminal");
   }
@@ -23,14 +24,8 @@ export async function runGroupMembershipExit(args: ParsedArgs, io: CommandIo): P
         : removeGroupMembership(store);
     }
     finally { store.close(); }
-    if (args.global.json) {
-      io.stdout(`${JSON.stringify({ schema: "orca-cli-response-v1", status: 200, body: { schema: "orca-membership-exit-v1", dryRun, objects } })}\n`);
-    } else if (objects.length === 0) {
-      io.stdout("orca membership exit: nothing to remove\n");
-    } else {
-      io.stdout(`orca membership exit: ${dryRun ? "would remove" : "removed"} ${objects.join(", ")}\n`);
-    }
-    return 0;
+    return answered({ schema: "orca-membership-exit-v1", dryRun, objects }, () =>
+      `orca membership exit: ${objects.length === 0 ? "nothing to remove" : `${dryRun ? "would remove" : "removed"} ${objects.join(", ")}`}`);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new EntryRejection("control-store-missing", "the selected control store does not exist");
     if (error instanceof ControlError && error.code === "control-writer-active") {

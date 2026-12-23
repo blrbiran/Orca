@@ -58,7 +58,9 @@ describe("a CLI start loads only what its command needs (#644 round seven)", () 
     // 163 (2026-12-19 evening): two one-rule wording leaves the help path's formatters import, `src/commands/confirmWait.ts`
     // (#668 follow-up) and `src/memory/memoryState.ts` (#748); measured by diffing the loaded list at the 161 commit and
     // at the handoff commit. The ratchet was not raised with them because no gate selected this file.
-    expect(files.length).toBeLessThanOrEqual(163);
+    // 165 (2026-12-23, CLI output spec): help prints through the one printer every command uses, `src/commands/output.ts`, and
+    // its table of next steps, `src/commands/errorNext.ts`; both are leaves.
+    expect(files.length).toBeLessThanOrEqual(165);
   }, 60_000);
 
   it("the service command module that orca status loads does not load the panel server", () => {

@@ -1,7 +1,7 @@
 import { DISPATCHED_RUN_ENV } from "../../control/commandClient.js";
-import { EntryRejection, localError } from "../../entry/envelope.js";
-import { printResponse } from "../output.js";
-import type { CommandIo, ParsedArgs } from "../types.js";
+import { EntryRejection } from "../../entry/envelope.js";
+import { panelAnswered } from "../output.js";
+import type { LocalIo, LocalResult, ParsedArgs } from "../types.js";
 
 /**
  * Project remove spec 2026-11-25 §6 (tester #470, session 5d3d0c09): `orca project remove <id|name> [--archive-groups]`,
@@ -10,23 +10,16 @@ import type { CommandIo, ParsedArgs } from "../types.js";
  * §6.2 a: the name is sent as given and resolved by the panel against the projects file, mounted or not -- never through
  * the CLI's project context, which drops a project whose folder is gone.
  */
-export async function runRemoveProject(args: ParsedArgs, io: CommandIo): Promise<number> {
+export async function runRemoveProject(args: ParsedArgs, io: LocalIo): Promise<LocalResult> {
   const { openSession } = await import("../panelCommand.js");
   const { requestOverSocket } = await import("../../entry/socketClient.js");
-  const print = (response: Parameters<typeof printResponse>[0]) => printResponse(response, { json: args.global.json, quiet: args.global.quiet, format: formatRemoved,
-    ...(refusalNext(response.body).length === 0 ? {} : { next: refusalNext(response.body) }) }, io);
-  try {
-    if ((io.client ?? "cli").startsWith("mcp")) throw new EntryRejection("project-remove-not-over-mcp", "orca project remove is not available over MCP; a person removes a project in a terminal they attend, or in the Web UI");
-    if ((io.env[DISPATCHED_RUN_ENV] ?? "") !== "") throw new EntryRejection("control-dispatched-run-refused", "orca project remove is not done by a run Orca dispatched; a person removes a project, from the Web UI or an attended session");
-    const name = String(args.positionals.project);
-    const session = openSession(args, io);
-    const { status, body } = await requestOverSocket({ socketPath: session.socketPath, method: "POST", path: `projects/${encodeURIComponent(name)}/remove`,
-      client: session.client, headers: session.headers, body: args.flags["archive-groups"] === true ? { archiveGroups: true } : {} });
-    return print({ schema: "orca-cli-response-v1", status, body });
-  } catch (error) {
-    if (error instanceof EntryRejection) return print(localError(error));
-    throw error;
-  }
+  if ((io.client ?? "cli").startsWith("mcp")) throw new EntryRejection("project-remove-not-over-mcp", "orca project remove is not available over MCP; a person removes a project in a terminal they attend, or in the Web UI");
+  if ((io.env[DISPATCHED_RUN_ENV] ?? "") !== "") throw new EntryRejection("control-dispatched-run-refused", "orca project remove is not done by a run Orca dispatched; a person removes a project, from the Web UI or an attended session");
+  const name = String(args.positionals.project);
+  const session = openSession(args, io);
+  const answer = await requestOverSocket({ socketPath: session.socketPath, method: "POST", path: `projects/${encodeURIComponent(name)}/remove`,
+    client: session.client, headers: session.headers, body: args.flags["archive-groups"] === true ? { archiveGroups: true } : {} });
+  return { ...panelAnswered(answer, formatRemoved), next: refusalNext(answer.body) };
 }
 
 /** A refusal's `next` lines (project-has-groups names the command that archives and removes). */

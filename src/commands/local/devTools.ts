@@ -1,5 +1,8 @@
 import { readFile, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { EntryRejection } from "../../entry/envelope.js";
+import { answered } from "../output.js";
+import type { CommandIo, LocalIo, LocalResult, ParsedArgs } from "../types.js";
 
 /**
  * CLI v2 plan Task 7: the ledger and dev tools, moved verbatim out of src/cli.ts so the registry rows
@@ -35,18 +38,13 @@ export async function collectLedgerFiles(paths: string[]): Promise<{ files: stri
   return { files, errors };
 }
 
-export async function runValidate(paths: string[]): Promise<number> {
-  if (paths.length === 0) {
-    process.stderr.write("usage: orca decision validate <path...>\n");
-    return 1;
-  }
-
+/** Every finding is one stderr line as it is found, and one row of the body. */
+export async function runValidate(args: ParsedArgs, io: LocalIo): Promise<LocalResult> {
+  const paths = args.positionals.path as string[];
   const { validateFile } = await import("../../ledger/validateFile.js");
   const { files, errors } = await collectLedgerFiles(paths);
-  for (const error of errors) {
-    process.stderr.write(`${error}\n`);
-  }
-
+  for (const error of errors) io.stderr(`${error}\n`);
+  const findings: Array<{ file: string; line: number; verdict: "rejected" | "downgraded"; reasons: readonly string[] }> = [];
   let sawRejected = errors.length > 0;
   let sawDowngraded = false;
 
@@ -78,21 +76,17 @@ export async function runValidate(paths: string[]): Promise<number> {
     const verdict = validateFile(text.split("\n"), { externalDecisionIds: allDecisionIds });
 
     for (const line of verdict.lines) {
-      if (line.result.verdict === "rejected") {
-        process.stderr.write(`${file}:${line.lineNumber}: rejected: ${line.result.reasons.join("; ")}\n`);
-      } else if (line.result.verdict === "downgraded") {
-        process.stderr.write(
-          `${file}:${line.lineNumber}: downgraded to tier 0: ${line.result.reasons.join("; ")}\n`,
-        );
-      }
+      if (line.result.verdict !== "rejected" && line.result.verdict !== "downgraded") continue;
+      const { verdict: found, reasons } = line.result;
+      findings.push({ file, line: line.lineNumber, verdict: found, reasons });
+      io.stderr(`${file}:${line.lineNumber}: ${found === "rejected" ? found : "downgraded to tier 0"}: ${reasons.join("; ")}\n`);
     }
 
     if (verdict.verdict === "rejected") sawRejected = true;
     if (verdict.verdict === "downgraded") sawDowngraded = true;
   }
 
-  if (sawRejected) return 1;
-  if (sawDowngraded) return 2;
+  const verdict = sawRejected ? "rejected" : sawDowngraded ? "downgraded" : files.length === 0 ? "nothing-validated" : "ok";
 
   // An empty green is the cardinal sin here (AGENTS.md Rule 9): validating
   // zero files is not the same claim as validating N files and finding them
@@ -100,23 +94,12 @@ export async function runValidate(paths: string[]): Promise<number> {
   // nothing — chosen over rewording the line because a non-zero exit is what
   // CI actually keys off of; a human-only wording fix would still let a
   // silently-empty scan pass a script that gates on exit code.
-  if (files.length === 0) {
-    process.stderr.write("error: 0 ledger files found — nothing was validated\n");
-    return 1;
-  }
-
-  process.stdout.write(`ok: ${files.length} ledger file(s)\n`);
-  return 0;
+  if (verdict === "nothing-validated") io.stderr("error: 0 ledger files found — nothing was validated\n");
+  return answered({ schema: "orca-decision-validate-v1", verdict, files: files.length, errors, findings },
+    () => (verdict === "ok" ? `ok: ${files.length} ledger file(s)` : ""), verdict === "ok" ? 0 : verdict === "downgraded" ? 2 : 1);
 }
 
-export async function runPlan(args: string[]): Promise<number> {
-  const verbose = args.includes("--verbose");
-  const planPath = args.find((a) => !a.startsWith("--"));
-  if (!planPath) {
-    process.stderr.write("usage: orca plan preview <path> [--verbose]\n");
-    return 1;
-  }
-
+export async function runPlanPreview(args: ParsedArgs, io: LocalIo): Promise<LocalResult> {
   // spec §9.4: `plan` is not a sibling implementation of `run`'s front half,
   // it IS that front half — loadRound and renderRound are the same two calls
   // `orca run` makes before it spawns anything. Two implementations of "read
@@ -128,12 +111,10 @@ export async function runPlan(args: string[]): Promise<number> {
   // *** #644 S5 (2026-12-08): `runPreparedRound` has retired; this preview IS the remaining caller. ***
   const { loadRound, renderRound } = await import("../../scheduler/roundPreview.js");
   const { preflight } = await import("../../scheduler/preflight.js");
-  const loaded = await loadRound(planPath);
+  const loaded = await loadRound(String(args.positionals.path));
   if ("rejections" in loaded) {
-    for (const r of loaded.rejections) {
-      process.stderr.write(`rejected: ${r.code}: ${r.message}\n`);
-    }
-    return 1;
+    for (const r of loaded.rejections) io.stderr(`rejected: ${r.code}: ${r.message}\n`);
+    return answered({ schema: "orca-plan-preview-v1", rejections: loaded.rejections }, () => "", 1);
   }
   const { round } = loaded;
 
@@ -145,8 +126,6 @@ export async function runPlan(args: string[]): Promise<number> {
   // instead of a permanent "not evaluated".
   const preflightReport = await preflight(round.plan, round.baseBranch);
 
-  process.stdout.write(`${renderRound(round, preflightReport, verbose)}\n`);
-
   // spec §9.3 (final review, Important 2): `plan` answers "is this plan legal
   // and how would it run". §4.2's three runtime checks are up-front
   // REJECTIONS, and §9.3 gives a rejected plan exit 1 — so `orca plan preview` on a
@@ -155,13 +134,15 @@ export async function runPlan(args: string[]): Promise<number> {
   // code" carve-out is about DEGRADATION (a fully serial plan is legal; a
   // person may want it), not about a check that failed.
   //
-  // Printed first, then the code: a caller who only reads the exit status
-  // still gets the report on stdout.
-  if (preflightReport.rejections.length > 0) return 1;
-  return 0;
+  // The report is printed on that exit too, --quiet or not.
+  const { layers, explicit, implicit, writeSets } = round.graph;
+  return answered({
+    schema: "orca-plan-preview-v1", rejections: preflightReport.rejections, base: { branch: round.baseBranch, sha: round.baseSha },
+    layers, explicit, implicit, writeSets: Object.fromEntries(writeSets),
+  }, () => renderRound(round, preflightReport, args.global.verbose), preflightReport.rejections.length > 0 ? 1 : 0);
 }
 
-export async function runCorrect(args: string[]): Promise<number> {
+export async function runCorrect(args: string[], io: CommandIo): Promise<number> {
   const { correct } = await import("../../corrections/correct.js");
   const { CorrectRejection } = await import("../../corrections/rejection.js");
   try {
@@ -171,7 +152,7 @@ export async function runCorrect(args: string[]): Promise<number> {
     // else is not this handler's to diagnose — it falls through to the
     // top-level arm, which answers 3.
     if (err instanceof CorrectRejection) {
-      process.stderr.write(`rejected: ${err.code}: ${err.message}\n`);
+      io.stderr(`rejected: ${err.code}: ${err.message}\n`);
       return err.exitCode;
     }
     throw err;
@@ -186,60 +167,47 @@ export async function runCorrect(args: string[]): Promise<number> {
  * someone appends — so 6 fires only when at least one bad line is NOT torn. A
  * flag per read could not express that; `torn` therefore lives on each line.
  *
- * ⚠️ The report is printed BEFORE the code is decided. A read-only reporting
- * tool that gives a person nothing because one line is bad is out of
- * proportion, and a criterion that only asserts the exit code would stay green
- * if this were reordered — so the criterion asserts stdout is non-empty too.
+ * ⚠️ Exit 6 still carries the report. A read-only reporting tool that gives a
+ * person nothing because one line is bad is out of proportion, so the criterion
+ * asserts stdout is non-empty too.
  */
-export async function runMetrics(args: string[]): Promise<number> {
-  const flagValue = (name: string): string | undefined => {
-    const index = args.indexOf(name);
-    return index === -1 ? undefined : args[index + 1];
-  };
-  const repos: Array<{ projectKey: string; path: string }> = [];
-  for (let i = 0; i < args.length; i += 1) {
-    if (args[i] !== "--repo") continue;
-    const pair = args[i + 1] ?? "";
-    const split = pair.indexOf("=");
-    if (split <= 0) {
-      process.stderr.write(`orca metrics: --repo wants <projectKey>=<path>, got ${JSON.stringify(pair)}\n`);
-      return 1;
-    }
-    repos.push({ projectKey: pair.slice(0, split), path: pair.slice(split + 1) });
-  }
-
+export async function runMetrics(args: ParsedArgs, io: LocalIo): Promise<LocalResult> {
+  const repos = repoPairs(args);
   const { collect } = await import("../../metrics/collect.js");
   const { computeMetrics } = await import("../../metrics/compute.js");
-  const { renderJson, renderTable, renderTiming } = await import("../../metrics/report.js");
+  const { renderTable, renderTiming, reportBody } = await import("../../metrics/report.js");
   const { MetricsRejection } = await import("../../metrics/rejection.js");
   const { correctionsDir } = await import("../../corrections/paths.js");
   const started = performance.now();
   try {
     const observations = await collect({
-      root: flagValue("--root"),
+      root: args.flags.root as string | undefined,
       repos,
       // Read-time evaluation, so ORCA_CORRECTIONS_DIR is honoured (Rule 17):
       // every criterion in this subsystem points it at a throwaway directory,
       // and a module-level constant would have frozen the real ~/.orca in.
-      correctionsDir: correctionsDir(process.env),
-      asOf: flagValue("--as-of"),
+      correctionsDir: correctionsDir(io.env),
+      asOf: args.flags["as-of"] as string | undefined,
     });
     const report = computeMetrics(observations, { bucket: "month" });
-    process.stdout.write(args.includes("--json") ? renderJson(report) : renderTable(report));
     // spec §4.1 / §6 item 3: the one quantity that varies every run goes to
     // stderr, never into --json, or no golden could ever be diffed.
-    process.stderr.write(renderTiming(performance.now() - started));
-
-    return report.malformed_lines.some((line) => !line.torn) ? 6 : 0;
+    io.stderr(renderTiming(performance.now() - started));
+    return answered(reportBody(report), () => renderTable(report), report.malformed_lines.some((line) => !line.torn) ? 6 : 0);
   } catch (err) {
-    if (err instanceof MetricsRejection) {
-      process.stderr.write(`rejected: ${err.code}: ${err.message}\n`);
-      return err.exitCode;
-    }
+    if (err instanceof MetricsRejection) throw new EntryRejection(err.code, err.message);
     throw err;
   }
 }
 
+/** `--repo <projectKey>=<path>`, repeatable. */
+function repoPairs(args: ParsedArgs): Array<{ projectKey: string; path: string }> {
+  return ((args.flags.repo ?? []) as string[]).map((pair) => {
+    const split = pair.indexOf("=");
+    if (split <= 0) throw new EntryRejection("control-cli-argument-invalid", `--repo wants <projectKey>=<path>, got ${JSON.stringify(pair)}`);
+    return { projectKey: pair.slice(0, split), path: pair.slice(split + 1) };
+  });
+}
 
 /**
  * reviews compaction spec section 3. Repositories come from collect() -- the
@@ -247,61 +215,24 @@ export async function runMetrics(args: string[]): Promise<number> {
  * are here" has one definition -- and collect()'s refusals pass through by
  * name (section 1.7): a store key nothing resolves means nothing is touched.
  */
-export async function runCompactReviews(args: string[]): Promise<number> {
-  let apply = false;
-  let root: string | undefined;
-  const repos: Array<{ projectKey: string; path: string }> = [];
-  for (let i = 0; i < args.length; i += 1) {
-    const arg = args[i];
-    if (arg === "--apply") {
-      apply = true;
-      continue;
-    }
-    if (arg === "--root" && args[i + 1] !== undefined) {
-      root = args[i + 1];
-      i += 1;
-      continue;
-    }
-    if (arg === "--repo") {
-      const pair = args[i + 1] ?? "";
-      const split = pair.indexOf("=");
-      if (split <= 0) {
-        process.stderr.write(`orca compact-reviews: --repo wants <projectKey>=<path>, got ${JSON.stringify(pair)}\n`);
-        return 1;
-      }
-      repos.push({ projectKey: pair.slice(0, split), path: pair.slice(split + 1) });
-      i += 1;
-      continue;
-    }
-    process.stderr.write(`orca compact-reviews: unknown argument ${JSON.stringify(arg)}\n`);
-    return 1;
-  }
-
+export async function runCompactReviews(args: ParsedArgs, io: LocalIo): Promise<LocalResult> {
+  const repos = repoPairs(args);
   const { correctionsDir } = await import("../../corrections/paths.js");
   const { collect } = await import("../../metrics/collect.js");
   const { MetricsRejection } = await import("../../metrics/rejection.js");
-  const { applyCompaction, dryRunCompaction, renderCompactionReport } = await import("../../panel/compactReviews.js");
+  const { applyCompaction, compactionReport, dryRunCompaction, renderCompactionReport } = await import("../../panel/compactReviews.js");
   const { buildLedgerViews, wantedDecisions } = await import("../../panel/ledgerViews.js");
   const { reviewsFile } = await import("../../panel/paths.js");
   const { PanelRejection } = await import("../../panel/rejection.js");
-  const dir = correctionsDir(process.env);
+  const dir = correctionsDir(io.env);
   try {
-    const observations = await collect({ root, repos, correctionsDir: dir });
+    const observations = await collect({ root: args.flags.root as string | undefined, repos, correctionsDir: dir });
     const views = await buildLedgerViews(observations.repos, await wantedDecisions(dir));
-    if (!apply) {
-      process.stdout.write(renderCompactionReport(await dryRunCompaction(dir, views), "dry-run", reviewsFile(dir)));
-      return 0;
-    }
+    if (args.flags.apply !== true) return answered(compactionReport(await dryRunCompaction(dir, views), "dry-run", reviewsFile(dir)), renderCompactionReport);
     const outcome = await applyCompaction(dir, views);
-    process.stdout.write(
-      renderCompactionReport(outcome.classification, outcome.wrote ? "applied" : "nothing-to-do", reviewsFile(dir)),
-    );
-    return 0;
+    return answered(compactionReport(outcome.classification, outcome.wrote ? "applied" : "nothing-to-do", reviewsFile(dir)), renderCompactionReport);
   } catch (err) {
-    if (err instanceof MetricsRejection || err instanceof PanelRejection) {
-      process.stderr.write(`rejected: ${err.code}: ${err.message}\n`);
-      return err.exitCode;
-    }
+    if (err instanceof MetricsRejection || err instanceof PanelRejection) throw new EntryRejection(err.code, err.message);
     throw err;
   }
 }
@@ -320,18 +251,18 @@ export function flagValues(command: string, args: string[], allowed: string[]): 
   return values;
 }
 
-export async function runCheckpoint(args: string[]): Promise<number> {
+export async function runCheckpoint(args: string[], io: CommandIo): Promise<number> {
   const [sub, ...flags] = args;
   const values = sub === "write" ? flagValues("checkpoint write", flags, ["--repo", "--session", "--transcript", "--draft"]) : "orca checkpoint: only write is supported";
   if (typeof values === "string") {
-    process.stderr.write(`${values}\n`);
+    io.stderr(`${values}\n`);
     return 1;
   }
   const sessionRef = values.get("--session");
   const transcriptPath = values.get("--transcript");
   const draftPath = values.get("--draft");
   if (sessionRef === undefined || draftPath === undefined) {
-    process.stderr.write(`orca dev checkpoint write: --session and --draft are required\n`);
+    io.stderr(`orca dev checkpoint write: --session and --draft are required\n`);
     return 1;
   }
   const { CheckpointRejection, describeLevel } = await import("../../checkpoint/schema.js");
@@ -340,37 +271,29 @@ export async function runCheckpoint(args: string[]): Promise<number> {
     const result = await writeCheckpoint({ repo: values.get("--repo") ?? process.cwd(), sessionRef, transcriptPath, draftPath });
     const lines = [`wrote ${result.path}`, describeLevel(result.checkpoint.level)];
     for (const m of result.checkpoint.measurements) lines.push(`exit ${m.exitCode}: ${m.command} (output ${m.outputPath})`);
-    process.stdout.write(`${lines.join("\n")}\n`);
+    io.stdout(`${lines.join("\n")}\n`);
     return 0;
   } catch (err) {
     if (err instanceof CheckpointRejection) {
-      process.stderr.write(`rejected: ${err.code}: ${err.message}\n`);
+      io.stderr(`rejected: ${err.code}: ${err.message}\n`);
       return err.exitCode;
     }
     throw err;
   }
 }
 
-export async function runResume(args: string[]): Promise<number> {
+export async function runResume(args: string[], io: CommandIo): Promise<number> {
   const values = flagValues("resume", args, ["--repo", "--checkpoint"]);
   if (typeof values === "string") {
-    process.stderr.write(`${values}\n`);
+    io.stderr(`${values}\n`);
     return 1;
   }
   const { resumeOutcome } = await import("../../checkpoint/resume.js");
   const outcome = await resumeOutcome({ repo: values.get("--repo") ?? process.cwd(), checkpointPath: values.get("--checkpoint") });
   if (outcome.rejection !== null) {
-    process.stderr.write(`rejected: ${outcome.rejection.code}: ${outcome.rejection.message}\n`);
+    io.stderr(`rejected: ${outcome.rejection.code}: ${outcome.rejection.message}\n`);
     return outcome.exitCode;
   }
-  process.stdout.write(outcome.text);
+  io.stdout(outcome.text);
   return outcome.exitCode;
-}
-
-export async function readStdin(): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin) {
-    chunks.push(Buffer.from(chunk));
-  }
-  return Buffer.concat(chunks).toString("utf8");
 }
