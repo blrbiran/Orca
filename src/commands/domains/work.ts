@@ -560,19 +560,30 @@ export function mergedLimit(raw: string, current: LimitAmount, fills = "the grou
 /**
  * Paid acceptance (session f2558b8e, 2026-12-03): accept replaces the requirement's limit with the accepted plan's (N1 spec
  * §9.1: its allocations plus the clarifying spend). A person's own numbers changing is said: each changed axis from -> to,
- * the axes kept, and the set-limit that asks for the person's values again. Nothing when no axis changed or the result
+ * the axes kept, and the proposal command that sets the person's values again. Nothing when no axis changed or the result
  * predates the field.
  */
-function acceptLimitLines(groupId: string, change: { before: LimitAmount; after: LimitAmount } | undefined): string[] {
+async function acceptLimitLines(c: WriteContext, change: { before: LimitAmount; after: LimitAmount } | undefined): Promise<string[]> {
   if (change === undefined) return [];
   const shown = (value: number | null): string => value === null ? "unlimited" : String(value);
   const changed = LIMIT_DIMENSIONS.filter((d) => change.before[d] !== change.after[d]);
   if (changed.length === 0) return [];
   const kept = LIMIT_DIMENSIONS.filter((d) => !changed.includes(d));
-  const own = JSON.stringify(Object.fromEntries(changed.map((d) => [d, change.before[d]])));
+  const id = group(c);
+  // The accepted group is a draft, which `group set-limit` refuses: a draft's limit is set through its proposal, with every
+  // dimension, and an axis below what the plan already holds would be refused, so it is raised to that.
+  const view = await groupView(c).catch(() => null);
+  const review = view?.allocations.find((a) => a.ownerKind === "goal-review")?.amount.tokens;
+  const { used, committedRemaining } = view?.ledger ?? {};
+  let again = `to set your own values again, read the draft's proposal first: orca proposal show ${id}`;
+  if (review !== undefined && used !== undefined && committedRemaining !== undefined) {
+    const own = Object.fromEntries(LIMIT_DIMENSIONS.map((d) => [d, change.before[d] === null ? null : Math.max(change.before[d]!, used[d]! + committedRemaining[d]!)]));
+    const raised = LIMIT_DIMENSIONS.filter((d) => own[d] !== change.before[d]);
+    again = `to set your own values again${raised.length === 0 ? "" : ` (${raised.join(", ")} raised to the least the plan needs)`}: ${asPerson(`orca proposal set-budget ${id} --goal-review --dimension tokens --value ${review ?? "none"} --proposed-group-limit '${JSON.stringify(own)}'`)}`;
+  }
   return [
     `limit: accepting replaced the requirement's limit with the accepted plan's (its task and review allocations plus what clarifying used): ${changed.map((d) => `${d} ${shown(change.before[d])} -> ${shown(change.after[d])}`).join(", ")}${kept.length === 0 ? "" : `; kept: ${kept.map((d) => `${d} ${shown(change.after[d])}`).join(", ")}`}`,
-    `to set your own values again: orca group set-limit ${groupId} --limit '${own}' --as-person   (refused, naming the smallest limit that fits, if the plan needs more)`,
+    again,
   ];
 }
 
@@ -801,7 +812,7 @@ export const WORK_ROWS: CommandDef[] = [
       const result = (body as { result?: { kind?: unknown; limitChange?: { before: LimitAmount; after: LimitAmount }; noStatedDeliveryOrder?: true } } | null)?.result;
       if (result?.kind !== "requirement-draft-accepted") return text(body);
       const id = group(c);
-      const printed = [text(body), ...acceptLimitLines(id, result.limitChange), ...(result.noStatedDeliveryOrder === true ? [noStatedOrderLine(id)] : [])].join("\n");
+      const printed = [text(body), ...await acceptLimitLines(c, result.limitChange), ...(result.noStatedDeliveryOrder === true ? [noStatedOrderLine(id)] : [])].join("\n");
       const strict = "Strict mode currently blocks ordinary task launch with strict-proof-unimplemented.";
       return `${printed}\nnext: orca group confirm ${id} --budget-mode soft\n${strict}`;
     } }),

@@ -6,6 +6,11 @@
 import { describe, expect, it } from "vitest";
 import { cli, useFakePanels } from "./fixtures/fakePanel.js";
 import { world } from "./fixtures/world.js";
+import { readDraft } from "../../src/control/requirementRecords.js";
+import { readWebGroup } from "../../src/control/webService.js";
+import { readControlGroup } from "../../src/panel/controlViews.js";
+import { requirementHarness } from "../control/fixtures/requirementHarness.js";
+import { VALID_SPLIT } from "../control/fixtures/requirementOutputs.js";
 
 useFakePanels();
 
@@ -33,7 +38,46 @@ describe("requirement accept says how it changed the person's limit", () => {
     // mutation: list every axis as changed -> tokens shows "6000000 -> 6000000", red
     expect(said).not.toContain("tokens 6000000 ->");
     expect(said).toContain("kept: tokens 6000000");
-    expect(lines).toContain("to set your own values again: orca group set-limit g-alpha --limit '{\"activeMs\":14400000,\"attempts\":16,\"sessions\":16}' --as-person   (refused, naming the smallest limit that fits, if the plan needs more)");
+// The canned group view names no reservation, so no value can be said to fit: the proposal is named instead.
+    // mutation: print a command from the missing figures -> red
+    expect(lines).toContain("to set your own values again, read the draft's proposal first: orca proposal show g-alpha");
+    expect(out.stdout).not.toContain("set-limit");
+  });
+
+  // Fan-out acceptance 2026-12-24: the printed command was `group set-limit`, which a draft refuses (group-state-invalid).
+  it("prints a command the accepted draft takes: the person's values, raised only where the plan needs more", async () => {
+    const x = await requirementHarness({ answers: [{ purpose: "split", output: VALID_SPLIT }], startAt: "split" });
+    try {
+      await x.until(() => readDraft(x.store, "r", 1).state === "awaiting-review");
+      const before = readWebGroup(x.store, "r").limit;
+      const answer = await x.service.acceptRequirementDraft(x.command("requirement-draft-accept", { draftNo: 1, draftHash: readDraft(x.store, "r", 1).draftHash! }));
+      const w = await world({}, { ...requirement, "GET groups/g-alpha": () => ({ status: 200, body: { ...readControlGroup(x.store, "e", "r"), summary: { groupId: "g-alpha", commandRevision: 5 } } }),
+        "POST groups/g-alpha/requirement/accept": { status: 200, body: answer } });
+      const out = await cli(["requirement", "accept", "g-alpha"], w.dir);
+      const line = out.stdout.split("\n").find((l) => l.startsWith("to set your own values again"))!;
+      const group = readWebGroup(x.store, "r");
+      const needs = (d: "activeMs" | "attempts" | "sessions") => group.used[d] + group.reserved[d];
+      const wanted = { tokens: before.tokens, activeMs: Math.max(before.activeMs, needs("activeMs")), attempts: Math.max(before.attempts, needs("attempts")), sessions: Math.max(before.sessions, needs("sessions")) };
+      // The case is real: at least one of the person's values is below what the plan holds, and the line says which.
+      expect(wanted).not.toEqual(before);
+      expect(line).toContain("raised to the least the plan needs");
+      expect(line).toContain("--as-person");
+      // The printed words, run as printed: what the CLI then sends is what the service takes.
+      const words = [...line.slice(line.indexOf("orca ") + 5).matchAll(/'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2]!);
+      await cli(words.filter((word) => word !== "--as-person"), w.dir);
+      const sent = w.posts().find((post) => post.path.endsWith("/proposal/edit"))!.payload;
+      // mutation: print group set-limit again, or the person's values unraised -> red
+      expect(await x.service.editProposal(x.command("proposal-edit", sent))).toMatchObject({ result: { kind: "proposal-edited" } });
+      expect(readWebGroup(x.store, "r").limit).toEqual(wanted);
+    } finally { await x.dispose(); }
+  });
+
+  it("still says what changed when the draft cannot be read back", async () => {
+    const w = await world({}, { ...requirement, ...accepted({ limitChange: { before, after } }), "GET groups/g-alpha": "drop" });
+    const out = await cli(["requirement", "accept", "g-alpha"], w.dir);
+    // mutation: let the failed read throw -> the whole receipt falls back to the raw answer, red
+    expect(out.stdout, out.stderr).toContain("activeMs 14400000 -> 84411641");
+    expect(out.stdout).toContain("orca proposal show g-alpha");
   });
 
   it("an unlimited token axis reads as unlimited, not null", async () => {

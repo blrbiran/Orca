@@ -123,7 +123,7 @@ export interface GroupView {
   summary: { groupId: string; commandRevision: number; state?: string; archived?: boolean };
   plan: { planHash: string; repoId?: string };
   proposal: { state?: string; proposalVersion: number; budgetMode: "strict" | "soft" | null; contextPolicy: { handoffAtContextTokens: number | null }; profiles: null | Record<"estimator" | "worker" | "handoff" | "goalReview", { profileId: string; profileHash: string } | null> };
-  ledger: { groupLimit: { tokens: number | null; activeMs: number; attempts: number; sessions: number } };
+  ledger: { groupLimit: { tokens: number | null; activeMs: number; attempts: number; sessions: number }; used?: Record<string, number>; committedRemaining?: Record<string, number> };
   allocations: Array<{ ownerKind: string; ownerId: string; bucket: string; amount: Record<string, number | null>; fieldProvenance?: Record<string, { provenance: string; estimateId: string | null }> }>;
   workItems: Array<{ taskId: string; currentRunId: string | null; labelsVersion?: number; loopPlan?: { loopVersion: number } | null }>;
   // Tester #386: the run's outcome and what it used, for `task continue`'s next command; #389: the newest command ids,
