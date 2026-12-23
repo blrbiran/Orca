@@ -8,6 +8,8 @@ export interface Reading {
   promptTokens: number;
   outputTokens: number;
   windowTokens: number;
+  /** The configured model whose window stands in for this one's, when the person's level.json does not name this model. */
+  windowAssumedFrom?: string;
   compactionReserveTokens?: number;
   observedAt: string;
 }

@@ -34,6 +34,11 @@ describe("decide (D spec section 4)", () => {
     });
   });
 
+  it("names the model an assumed window was taken from (correction 2026-12-23)", () => {
+    const d = decide({ ...reading(340_000, 5), windowAssumedFrom: "claude-opus-5-5" }, CONFIGURED, null, WRITE);
+    expect(d.kind !== "silent" && d.text).toContain("of 1000000 tokens (assumed from claude-opus-5-5 in level.json) (T1 330000");
+  });
+
   it("says nothing once this band has a checkpoint (spec 9 item 10; Rule 6 as ruled 2026-12-19, #709)", () => {
     expect(decide(reading(340_000, 5), CONFIGURED, { path: "/r/x.json", band: 1 }, WRITE)).toEqual({ kind: "silent" });
   });

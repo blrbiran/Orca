@@ -3,8 +3,26 @@ import type { NoReading, Reading } from "./types.js";
 const USAGE_FIELDS = ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens"] as const;
 const ONE_MILLION_SUFFIX = "[1m]";
 const NEWLINE = 0x0a;
+// claude-<line>-<major>, then any minor version or date.
+const MODEL_LINE = /^(claude-[a-z]+-\d+)(?:-\d+)*$/;
 // Claude Code writes attachment rows as {"type":"attachment",...,"attachment":{"type":"model",...}} (measured).
 const MODEL_MARKER = Buffer.from('"type":"model"');
+
+/**
+ * The model's window: `[1m]`, else the person's entry for it, else the window the person gave its siblings (the same
+ * line and major version, `claude-opus-5-*`) when they all agree. A new minor release then keeps the level hook working
+ * without an edit; the reading names the sibling, so it never passes for a configured size. No sibling, or siblings that
+ * differ, is still no window (spec 2026-12-20 correction of 2026-12-23).
+ */
+function windowOf(modelId: string, windows: Record<string, number>): { windowTokens: number; windowAssumedFrom?: string } | undefined {
+  if (modelId.endsWith(ONE_MILLION_SUFFIX)) return { windowTokens: 1_000_000 };
+  if (Object.hasOwn(windows, modelId)) return { windowTokens: windows[modelId]! };
+  const line = MODEL_LINE.exec(modelId)?.[1];
+  if (line === undefined) return undefined;
+  const siblings = Object.keys(windows).filter((id) => MODEL_LINE.exec(id)?.[1] === line).sort();
+  if (siblings.length === 0 || new Set(siblings.map((id) => windows[id])).size !== 1) return undefined;
+  return { windowTokens: windows[siblings[0]!]!, windowAssumedFrom: siblings[0]! };
+}
 
 /**
  * D spec 2.1 and 9. The prompt size of the last main-chain call, from the transcript Claude Code writes.
@@ -101,8 +119,8 @@ export function readClaudeCodeTranscript(
     break;
   }
   if (modelId === undefined) return none("no model attachment in transcript");
-  const windowTokens = modelId.endsWith(ONE_MILLION_SUFFIX) ? 1_000_000 : windows[modelId];
-  if (windowTokens === undefined) {
+  const window = windowOf(modelId, windows);
+  if (window === undefined) {
     return none(`no window size known for model ${modelId}; add it to the windows of the person's level.json (ORCA_DEV_DIR, default ~/.orca/dev)`);
   }
   return {
@@ -111,7 +129,7 @@ export function readClaudeCodeTranscript(
     sessionRef,
     promptTokens: last.prompt,
     outputTokens: last.output,
-    windowTokens,
+    ...window,
     observedAt: last.at,
   };
 }

@@ -69,7 +69,7 @@ command topic to discover the flags available in the installed version.
 - `orca project show [<project>]` — the project's workspace mode and integration settings (and their revision); a registered project that is not mounted says so
 - `orca project set-workspace-mode --mode <mode>` — worktree or clone for the project's runs
 - `orca project set-integration --delivery <delivery> [--trigger <trigger>] [--method <method>] [--target <target>] [--remote <remote>] [--history-source <history-source>] [--history-artifact <history-artifact>]` — where the project's finished work goes by default (person token)
-- `orca project set-criteria-review [--on] [--off]` — whether Orca's reviewer judges a flagged test change before a person sees it
+- `orca project set-criteria-review [--on] [--off]` — whether Orca's reviewer judges a flagged test change before a person sees it, in a group without a requirement review (a requirement review reads its group's test changes itself)
 - `orca project register-plan <path>` — register (or re-trust) a git-tracked plan file of the project so it can be imported
 - `orca project add <name> [--path <path>] [--dirs <dirs>]` — register a project: a git repository's root (--path) or a multi project of registered ones (--dirs); an owner's act (person token)
 - `orca project remove <project> [--archive-groups]` — unregister a project (its folder may be gone): refused while it has groups not archived, unless --archive-groups archives them first; nothing on disk is deleted; an owner's act (person token)
@@ -205,7 +205,7 @@ command topic to discover the flags available in the installed version.
 
 ### `orca orchestration`
 
-- `orca orchestration show` — how many groups run at once, and how many hold a slot now
+- `orca orchestration show` — how many groups run at once, how many hold a slot now, and every other `orchestration set` value as it applies (`unset` names those at their default)
 - `orca orchestration set [--max-running-groups <max-running-groups>] [--criteria-review <criteria-review>] [--quota-wait <quota-wait>] [--failover-order <failover-order>] [--failover-off] [--agent-top-up-cap <agent-top-up-cap>] [--agent-top-up-cap-off] [--criteria-review-tokens <criteria-review-tokens>] [--record-prune <record-prune>] [--membership-index <membership-index>] [--orphan-reclaim <orphan-reclaim>] [--orphan-hold <orphan-hold>] [--orphan-unhold <orphan-unhold>]` — how many groups run at once; the reviewer default; quota-wait installations; the quota failover order; the agent top-up cap; the criteria-review judge's grant; a setting left out keeps its current value
 
 ### `orca recovery`
@@ -736,6 +736,8 @@ cannot be read it is told so on every call.
 - Thresholds and model window sizes are the person's: `~/.orca/dev/level.json` (`ORCA_DEV_DIR` moves it), read by
   every repository whose `.claude/settings.json` runs the hook (Orca, ccmem and ccloop). A threshold is either tokens
   (`"t1": 330000`) or a window share (`"t1": {"fraction": 0.33}`); a configured key replaces its default.
+  A model missing from `windows` uses the window its configured siblings (`claude-opus-5-*`) agree on, and the hook says so;
+  with no sibling, or siblings that differ, there is no reading.
 
 Design: `docs/superpowers/specs/2026-09-17-checkpoint-handoff-design.md`; where checkpoints and the config live:
 `docs/superpowers/specs/2026-12-20-dev-checkpoints-outside-repo-design.md`.

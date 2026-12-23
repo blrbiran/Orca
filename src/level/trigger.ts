@@ -37,6 +37,9 @@ export function effectiveThresholds(reading: Reading, configured: ConfiguredThre
   };
 }
 
+const windowText = (reading: Reading): string =>
+  `${reading.windowTokens} tokens${reading.windowAssumedFrom === undefined ? "" : ` (assumed from ${reading.windowAssumedFrom} in level.json)`}`;
+
 // When the window pulls T1 and T2 together, a level at T1 is also at T2 and lands in band 2 (spec 4).
 export function bandOf(level: number, effective: Thresholds): Band {
   if (level >= effective.t2) return 2;
@@ -61,7 +64,7 @@ export function decide(
   // D-launch spec §3.2 (plan PC-10): in a chain nobody decides when to switch, so T1 is the handoff. An exit
   // checkpoint already at HEAD is announced at any band; a mid-session checkpoint covers nothing here (review I9).
   if (chain !== undefined) {
-    const chainHead = `orca level: ${level} of ${input.windowTokens} tokens (T1 ${effective.t1}, T2 ${effective.t2})`;
+    const chainHead = `orca level: ${level} of ${windowText(input)} (T1 ${effective.t1}, T2 ${effective.t2})`;
     if (chain.exitCheckpointPath !== null) {
       return { kind: "inform", text: `${chainHead}. The exit checkpoint for this session is at ${chain.exitCheckpointPath}: end this session now.` };
     }
@@ -77,7 +80,7 @@ export function decide(
   // past T2 the agent writes the band-2 checkpoint, discloses the overrun once, and keeps working unless the person
   // asks for a new session.
   if (covering !== null && covering.band >= band) return { kind: "silent" };
-  const head = `orca level: ${level} of ${input.windowTokens} tokens (T1 ${effective.t1}, T2 ${effective.t2})`;
+  const head = `orca level: ${level} of ${windowText(input)} (T1 ${effective.t1}, T2 ${effective.t2})`;
   if (band === 2) {
     return {
       kind: "breach",

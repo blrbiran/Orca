@@ -1228,7 +1228,7 @@ export const READ_ROWS: CommandDef[] = [
       for (const [flag, key] of [["from", "from"], ["to", "to"], ["group-by", "groupBy"]] as const) if (args.flags[flag] !== undefined) query.push(`${key}=${encodeURIComponent(String(args.flags[flag]))}`);
       return [`usage?${query.join("&")}`];
     } }),
-  read({ domain: "orchestration", action: "show", summary: "how many groups run at once, and how many hold a slot now", paths: () => ["orchestration"] }),
+  read({ domain: "orchestration", action: "show", summary: "how many groups run at once, how many hold a slot now, and every other `orchestration set` value as it applies (`unset` names those at their default)", paths: () => ["orchestration"] }),
   read({ domain: "recovery", action: "list", summary: "what blocks dispatch: global, group and run blockers, tasks held for a person, and runs a stop could not end", paths: (c) => [c.args.flags.all === true ? "recovery?all=1" : "recovery"],
     flags: [{ name: "all", type: "boolean", summary: "also list the handoff rows whose request is finished" }], format: recoveryList }),
   read({ domain: "command", action: "show", summary: `a command's retained result, looked up under its scope: ${COMMAND_SCOPES}`,

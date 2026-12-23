@@ -47,9 +47,13 @@ export const SYSTEM_DEBUG_TARGET_PATH = "**";
  */
 export const CRITERIA_REVIEW_TOKEN_BUDGET = 1_000_000;
 
+export function criteriaReviewTokenBudget(store: ControlStore): number {
+  return readOrchestrationSettings(store).criteriaReviewTokens ?? CRITERIA_REVIEW_TOKEN_BUDGET;
+}
+
 function criteriaReviewFunding(deps: SystemDebugOpenDeps, source: Extract<SystemDebugSource, { kind: "criteria-review" }>): { workTokens: number; groupTokens: number; handoff?: Grant["handoff"]; unfinished?: string } {
   const { store } = deps;
-  const configured = readOrchestrationSettings(store).criteriaReviewTokens ?? CRITERIA_REVIEW_TOKEN_BUDGET;
+  const configured = criteriaReviewTokenBudget(store);
   const parent = readGroup(store, source.groupId);
   const row = store.db.prepare("SELECT body FROM work_items WHERE group_id=? AND id=?").get(source.groupId, source.taskId);
   const work = row === undefined ? null : JSON.parse(String(row.body)) as { grant: Grant };

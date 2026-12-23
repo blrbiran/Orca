@@ -3197,6 +3197,13 @@ export type GroupDecisionsViewV1 = z.infer<typeof groupDecisionsViewSchema>;
 // Kanban spec 2026-10-20 §3.2: GET /api/control/orchestration.
 export const orchestrationViewSchema = z.object({
   schema: z.literal("orca-orchestration-v1"), revision: safeInteger, maxRunningGroups: positiveSafeInteger, runningGroups: safeInteger,
+  // Tester #772: the other settings as they apply now; `unset` names those left at their default (orchestrationView.ts).
+  settings: z.object({
+    criteriaReview: z.boolean(), criteriaReviewTokens: positiveSafeInteger, quotaWait: z.array(z.string()), failoverOrder: z.array(z.string()).nullable(),
+    agentTopUpCap: amountSchema.nullable(), recordPrune: z.boolean(), membershipIndex: z.boolean(),
+    orphanReclaimDays: z.union([positiveSafeInteger, z.literal("off")]), orphanHolds: safeInteger,
+  }).strict(),
+  unset: z.array(z.string()),
 }).strict();
 export type OrchestrationViewV1 = z.infer<typeof orchestrationViewSchema>;
 export type SetAgentPreferencesPayload = z.infer<typeof setAgentPreferencesPayloadSchema>;

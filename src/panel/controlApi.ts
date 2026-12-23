@@ -35,7 +35,7 @@ import { resolveSelection, slotLayers, type PartialSelection } from "../control/
 import { idSchema } from "../control/schema.js";
 import { controlCommandRoutes as buildControlCommandRoutes } from "./commandRoutes.js";
 import { runDispatch } from "./routeBehaviour.js";
-import { orchestrationRevision, slotUse } from "../control/orchestration.js";
+import { orchestrationView } from "../control/orchestrationView.js";
 import { installationRests } from "../control/quotaRest.js";
 import { orchestrationViewSchema, savedResultEligibilityViewSchema, agentModelsViewSchema, agentVersionRefreshSchema, agentPreferencesViewSchema, agentsViewSchema, usageViewSchema, commandEnvelopeSchema, controlConfigSchema, rawAuthorityCommandSchema, repositoryIntegrationSchema, repositoryWorkspaceSchema, taskHandoffContentSchema, type CommandTargetV1, type CommandVerbV1, type RawAuthorityCommandV1 } from "../control/webProtocol.js";
 import { parseUsageScope, readUsageView, type UsageGroupBy, type UsageQuery } from "../control/usageQuery.js";
@@ -659,11 +659,10 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
     }
   }));
 
-  // Kanban spec 2026-10-20 §3.2: the running-group cap, its revision and how many groups hold a slot now.
+  // Kanban spec 2026-10-20 §3.2: the running-group cap, its revision, how many groups hold a slot now, and the other settings.
   app.get("/api/control/orchestration", (_req, res) => {
     try {
-      const { running, cap } = slotUse(deps.store);
-      res.json(orchestrationViewSchema.parse({ schema: "orca-orchestration-v1", revision: orchestrationRevision(deps.store), maxRunningGroups: cap, runningGroups: running }));
+      res.json(orchestrationViewSchema.parse(orchestrationView(deps.store)));
     } catch (error) { sendMappedControlError(res, error); }
   });
 

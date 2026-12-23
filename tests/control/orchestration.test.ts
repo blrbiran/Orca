@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { resolveGroupSelections } from "../../src/control/agentFreeze.js";
 import { replenishStartWakes } from "../../src/control/executionDriver.js";
-import { ORCHESTRATION_ACTOR, readGroupOrchestration } from "../../src/control/orchestration.js";
-import { isFailoverGroup } from "../../src/control/systemDebug.js";
+import { ORCHESTRATION_ACTOR, readGroupOrchestration, writeOrchestrationSettings } from "../../src/control/orchestration.js";
+import { CRITERIA_REVIEW_TOKEN_BUDGET, isFailoverGroup } from "../../src/control/systemDebug.js";
 import { readArchivedPlan, readBudgetProposal } from "../../src/control/queries.js";
 import { WebControlService } from "../../src/control/webService.js";
 import { readGroupSummary } from "../../src/panel/controlViews.js";
@@ -324,7 +324,17 @@ describe("GET /api/control/orchestration (kanban spec §3.2)", () => {
       try {
         const port = (server.address() as { port: number }).port;
         const res = await fetch(`http://127.0.0.1:${port}/api/control/orchestration`);
-        expect([res.status, await res.json()]).toEqual([200, { schema: "orca-orchestration-v1", revision: 1, maxRunningGroups: 5, runningGroups: 1 }]);
+        expect([res.status, await res.json()]).toEqual([200, { schema: "orca-orchestration-v1", revision: 1, maxRunningGroups: 5, runningGroups: 1,
+          settings: { criteriaReview: true, criteriaReviewTokens: CRITERIA_REVIEW_TOKEN_BUDGET, quotaWait: [], failoverOrder: null, agentTopUpCap: null,
+            recordPrune: false, membershipIndex: true, orphanReclaimDays: 30, orphanHolds: 0 },
+          unset: ["criteriaReview", "criteriaReviewTokens", "quotaWait", "failoverOrder", "agentTopUpCap", "recordPrune", "membershipIndex", "orphanReclaimDays"] }]);
+        // Tester #772: every setting reads back as set. Mutation: any field answered from its default -> red.
+        const topUp = { tokens: 9, activeMs: 8, attempts: 7, sessions: 6 };
+        writeOrchestrationSettings(h.store, { maxRunningGroups: 5, criteriaReview: false, criteriaReviewTokens: 123_456, quotaWait: ["codex"], failoverOrder: [],
+          agentTopUpCap: topUp, recordPrune: true, membershipIndex: false, orphanReclaim: { ttlDays: "off", hold: ["g-held"] } }, 2);
+        const set = await fetch(`http://127.0.0.1:${port}/api/control/orchestration`);
+        expect(await set.json()).toMatchObject({ revision: 2, unset: [], settings: { criteriaReview: false, criteriaReviewTokens: 123_456, quotaWait: ["codex"], failoverOrder: [],
+          agentTopUpCap: topUp, recordPrune: true, membershipIndex: false, orphanReclaimDays: "off", orphanHolds: 1 } });
       } finally { await new Promise((resolve) => server.close(resolve)); }
     } finally { await h.dispose(); }
   });
