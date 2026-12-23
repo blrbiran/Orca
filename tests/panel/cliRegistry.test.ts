@@ -80,7 +80,10 @@ describe("the descriptor carries every CLI spelling the hand REGISTRY carried (#
       for (const field of ["verb", "domain", "action", "summary", "hidden", "raw", "answersUnmounted", "exitCodes", "positionals", "flags", "access", "examples", "requiresIfRevision", "hasPayload", "hasRoute", "hasScopeId", "hasConflictDocument", "scope", "hasHint", "hasNext", "hasFormatWith", "hasJsonBody"] as const) {
         // #543 changes help, not the spelling or route. Keep the historical snapshot intact.
         const value = expected.key === "group recheck" && field === "summary"
-          ? "run failed acceptance again on the same tip or delivered commit" : expected[field];
+          ? "run failed acceptance again on the same tip or delivered commit"
+          // #772 corrects the default the help states (the code's own constant); every other flag is compared as it was.
+          : expected.key === "orchestration set" && field === "flags"
+            ? JSON.parse(JSON.stringify(expected[field]).replace("(default 200000; a person's setting)", "(default 1000000; a person's setting)")) : expected[field];
         expect(got![field], `${expected.key}.${field}`).toEqual(value);
       }
     }
