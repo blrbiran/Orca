@@ -1,7 +1,7 @@
 import { PROJECTED_ATTEMPTS } from "../control/runAttemptAccounting.js";
 import { asPerson } from "../control/asPerson.js";
 import { autoConfirmView } from "../control/autoConfirm.js";
-import { acceptanceAnswers, acceptanceTestChangeAnswers, deliveredAcceptanceAnswers, hasWorkFixable, leftToPerson, reviewAnswers } from "../control/groupProblemAnswers.js";
+import { acceptanceAnswers, acceptanceTestChangeAnswers, archivedPrerequisiteAnswers, deliveredAcceptanceAnswers, hasWorkFixable, leftToPerson, reviewAnswers } from "../control/groupProblemAnswers.js";
 import {validSavedNoDispatch} from "../control/savedResultNoDispatch.js";
 import { flowGroupOf, flowRoleSql } from "../flow/groups.js";
 import {savedDispatchSchema,recoveryOfSchema,savedRecoverySchema,savedSourceSchema} from "../control/savedResultProtocol.js";
@@ -87,7 +87,7 @@ import { integrationChosen, readGroupIntegration } from "../control/integrationS
 import { workingTreeWaitingFor } from "../control/workingTreeDelivery.js";
 import { historyAcceptanceRecordSchema, historySatisfied } from "../control/historyAcceptance.js";
 import { readSchedule } from "../control/schedules/store.js";
-import { archivedMarkOf, terminalKindOf, type TerminalKind } from "../control/archivedMark.js";
+import { archivedMarkOf, isGroupArchived, terminalKindOf, type TerminalKind } from "../control/archivedMark.js";
 import { storedGroupStateSchema, taskHistoryCardSchema, type TaskHistoryCard } from "../contracts/taskHistoryProtocol.js";
 import { terminalCountKey } from "../control/terminalCounts.js";
 import { indexedOpenMembershipIds, membershipIds, openMembershipKind, openMembershipMarkSql, type MembershipRead } from "../control/groupMembershipProjection.js";
@@ -1045,10 +1045,15 @@ export type GroupProblem = { code: string; why: string; next: string[] };
  * pass (or whose fix stopped) -- the same records the overview's needs-you rule reads (controlOverview.ts). #668: this
  * is the one derivation; the summary's `groupProblem` is the first entry, `groupProblems` all of them, and the CLI
  * (`group show`, `group brief`) only renders them. A review folded into a test-change answer is not listed twice.
- * The store is read only for a stopped review fix; `groupProblemsFrom` is the rest, from the group body alone.
+ * The store is read only for a stopped review fix and for what the group waits for; `groupProblemsFrom` is the rest, from
+ * the group body alone. Group dead ends spec 2026-12-23 D6: `waitingFor` is the unmet prerequisites of a group waiting to
+ * start (empty otherwise, so no other group reads anything more); an archived one takes no new work, so it is never met.
+ * Orca does not drop the edge by itself: it cannot know whether the missing work is needed.
  */
-function groupProblemsOf(store: ControlStore, groupId: string, body: unknown): GroupProblem[] {
-  return groupProblemsFrom(groupId, body, terminalExhaustedReviewFix(store, groupId, reviewOf(body)));
+function groupProblemsOf(store: ControlStore, groupId: string, body: unknown, waitingFor: readonly string[]): GroupProblem[] {
+  return [...groupProblemsFrom(groupId, body, terminalExhaustedReviewFix(store, groupId, reviewOf(body))),
+    ...waitingFor.filter((prerequisite) => isGroupArchived(store, prerequisite)).map((prerequisite) => ({ code: `group-prerequisite-archived:${prerequisite}`,
+      why: "group-prerequisite-archived", next: archivedPrerequisiteAnswers(groupId, prerequisite) }))];
 }
 
 export function groupProblemsFrom(groupId: string, body: unknown, exhaustedFix: ReturnType<typeof terminalExhaustedReviewFix>): GroupProblem[] {
@@ -1308,7 +1313,7 @@ function readGroupSummaryScoped(store: ControlStore, groupId: string, snapshot?:
     // Tester #359 (#377 layer 4): the same problem as a group-level fact beside the card's firstFailure (which stays the
     // tasks' own), so the brief, the card and `orca status` see a review that did not pass on a group whose tasks are done.
     // #668: every group problem, in the order a person answers them; `groupProblem` stays the first for older readers.
-    ...((problems) => problems.length === 0 ? {} : { groupProblem: problems[0]!, groupProblems: problems })(groupProblemsOf(store, groupId, body)),
+    ...((problems) => problems.length === 0 ? {} : { groupProblem: problems[0]!, groupProblems: problems })(groupProblemsOf(store, groupId, body, orchestration?.waitingFor ?? [])),
     // Tester follow-up G §6.3 (#189): what this group lets through, with who, how, when and from which request.
     ...(allowancesOf(body).length === 0 ? {} : { allowances: allowancesOf(body) }),
     ...(landingWatch === null ? {} : { landingWatch: {

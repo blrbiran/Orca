@@ -16,6 +16,7 @@ import { deriveStopState, readStopIntent, saveStopIntent } from "./stopIntent.js
 import { flowBlockOf, refuseFlowChild } from "../flow/groups.js";
 import { readGroupOrchestration } from "./orchestration.js";
 import { readBudgetProposal } from "./queries.js";
+import { dependentsOf } from "./groupEdges.js";
 import { nextClaimableTask } from "./webDispatch.js";
 import { criteriaReviewTerminalDependents } from "./systemDebugMark.js";
 import type { ControlStore } from "./store.js";
@@ -124,6 +125,14 @@ function clearPendingDispatchWakes(store: ControlStore, groupId: string): void {
 }
 
 /**
+ * The other groups whose summary reads this group's mark: a judge's source group, and (group dead ends spec 2026-12-23 D6)
+ * the groups that wait for this one, which a poller must hear about when what they wait for can no longer finish, or can again.
+ */
+function terminalDependents(store: ControlStore, groupId: string, group: Record<string, unknown>): string[] {
+  return [...criteriaReviewTerminalDependents(store.db, groupId, group), ...dependentsOf(store, groupId)];
+}
+
+/**
  * Spec §6.3: marks the body `archived: { at, actor }` and writes an `archived` activity row in the same transaction.
  * Tester #355: on a closed group (the ledger admits archive-group there) the same write converts it to archived, after the
  * same refusals.
@@ -146,7 +155,7 @@ export function applyArchiveGroup(deps: { store: ControlStore }, command: Archiv
       if (parked !== null) interruptParkedCall(deps.store, groupId, parked);
       const at = deps.store.now();
       group.archived = { at, actor: context.rawCommand.actorId };
-      writeGroupBodyInTransaction(deps.store, groupId, JSON.stringify(group), { dependentGroups: criteriaReviewTerminalDependents(deps.store.db, groupId, group) });
+      writeGroupBodyInTransaction(deps.store, groupId, JSON.stringify(group), { dependentGroups: terminalDependents(deps.store, groupId, group) });
       clearPendingDispatchWakes(deps.store, groupId);
       recordActivity(deps.store, { groupId, kind: "archived", body: {} });
       // Issue #419 (lifecycle): the archive is a terminal state, so the criteria-review judges it derived converge now --
@@ -260,7 +269,7 @@ function removeTerminalMark(store: ControlStore, context: WebCommandContext, gro
     recordActivity(store, { groupId, kind: "stop", body: { mode: "pause" } });
     group.stopped = true;
   }
-  writeGroupBodyInTransaction(store, groupId, JSON.stringify(group), { dependentGroups: criteriaReviewTerminalDependents(store.db, groupId, group) });
+  writeGroupBodyInTransaction(store, groupId, JSON.stringify(group), { dependentGroups: terminalDependents(store, groupId, group) });
   recordActivity(store, { groupId, kind: kind === "closed" ? "unclosed" : "unarchived", body: {} });
   return pause;
 }
