@@ -144,3 +144,51 @@ restore the installation's previous record (keep the new one under another id), 
 
 D1–D2, D3–D4 and D5–D8 are three separate changes with disjoint modules, integrated in that order. Each rule gets a criterion that is seen red with its branch disabled in a
 `git clone --local` copy. The affected gate and its deferred files run on the final tree.
+
+## Amendments after independent review (2026-12-23)
+
+The review read the code against the text above. Where they differ, this section wins.
+
+**D1.** A row's parse, build, write and commit all sit inside its own try. A run records `publishError` only when a row of
+its own group failed; another group's bad row does not mark it. The legacy `disposeControlled` path does not turn a
+publication failure into `execution-unresolved`. Recovery moves the projection when the set of listed obligations changes,
+also for an ownerless one. The Recovery page, the Overview and `orca status` show the obligation while dispatch is open.
+
+**D2.** The `driverOwnedGroup` branch then answers the same as `unchanged-idle` and is deleted. `skipped-driver-owned` stays
+in the protocol enum for stored receipts.
+
+**D3.**
+- The claim that a stop interrupts every call is false. It does for clarify and split; a requirement review stays
+  `reviewing` and a judge stays `pending` with nothing left to end them, even when the usage was known. New rule: when a stop
+  closes a review's run, the round ends `failed` and the review becomes `not-passed` (or `noted` where that is the purpose's
+  own rule for a failed review); when it closes a judge's run, the judge becomes `failed`. Both in the stop's own transaction,
+  whatever the usage, and rows left behind by an older version are ended the same way. Red observation: stop a group whose
+  review is in flight, resume, `requirement review-rerun` is accepted.
+- Where the soft path applies (`approximateUsageApplies`: no token limit), a stop books the observed floor as step C does, so
+  no person is needed.
+- The marker schema allows a null `blockedReason`; `bookCallFloor` gets a fixed reason for a closed call.
+- `blockedCallRows` also lists inactive single calls with unknown usage in groups that are not archived, with a bounded query.
+- A quota probe settled by a person keeps the verdict its blocked run already stores.
+- `clarifying` decides only whether a wake is queued, not whether the charge is admitted.
+- After settlement a failed review may ask one more bounded paid call where the driver would today.
+
+**D4.**
+- The retry moves the source run to `settled-failed`, `recoverable: false`, `cleanedUp: false`, without a second release, and
+  records what proves it. `validateRetryGrantSource` accepts that proof. The class joins released, closed and abandoned
+  everywhere those are used together. Both funding modes are tested.
+- A run whose outcome was `succeeded` but which settled unrecoverable is admitted too; the receipt names the discarded attempt.
+- `orca recovery list` and the task's failure advice name `task retry`, or `task settle-usage` first when usage is unknown.
+- Rule 3 (composite reasons with `usage-unsettled`) is **not built**. It needs a new settlement disposition for a run that
+  cannot continue. Until then, a frozen run that both has unknown usage and lacks a complete snapshot, in a group with a token
+  limit, still ends only by archiving the group. The advice says so.
+
+**D5.** Both callers resolve the agent before the write that marks the spawn, and check stop and drain again after the await.
+`runTask` does not change.
+
+**D6.** Archiving and unarchiving mark the groups that depend on the archived one as changed. `next` also offers
+`orca group unarchive <prerequisite>`.
+
+**D7.** The sibling check is in the same write as the spawn mark and excludes the run itself; the branch tip is read just
+before it.
+
+**D8.** Covers the block before start and `reconcile-refused:control-config-hash-mismatch`.
