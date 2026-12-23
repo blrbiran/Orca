@@ -1,10 +1,13 @@
 import { writeFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
+import { ControlError } from "../../src/control/errors.js";
 import { readControlRecovery, readGroupSummary } from "../../src/panel/controlViews.js";
 import { cli, fakePanel, useFakePanels } from "../commands/fixtures/fakePanel.js";
 import { driverWait, DRIVER_WAIT_MS } from "../helpers/driverWait.js";
 import { loadScaledMs } from "../helpers/loadScale.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { requirementHarness } from "./fixtures/requirementHarness.js";
+import { ROUND_ONE } from "./fixtures/requirementOutputs.js";
 
 /**
  * Group dead ends spec 2026-12-23 D8: a run refused `control-config-hash-mismatch` was frozen with an installation whose
@@ -23,6 +26,15 @@ describe("a run whose frozen installation was edited names its way out", { timeo
       expect(readGroupSummary(t.h.store, "g").card?.firstFailure).toMatchObject({ cause: "accept-refused:2:control-config-hash-mismatch", next, note: expect.stringMatching(NOTE) });
       expect(readControlRecovery(t.h.store, "epoch").blockedRuns).toEqual([expect.objectContaining({ runId, next, note: expect.stringMatching(NOTE) })]);
     } finally { await t.h.dispose(); }
+  });
+
+  it("a requirement call refused the same way carries it in recovery list too", async () => {
+    const x = await requirementHarness({ answers: [{ purpose: "clarify", output: ROUND_ONE }] }); try {
+      x.fake.refuseAccept(new ControlError("control-peer-exit", "2:control-config-hash-mismatch"));
+      await x.until(() => x.runs().some((run) => run.state === "blocked"));
+      const runId = x.runs()[0]!.runId;
+      expect(readControlRecovery(x.store, "epoch").blockedCalls).toEqual([expect.objectContaining({ runId, next: `orca recovery retry --run ${runId}`, note: expect.stringMatching(NOTE) })]);
+    } finally { await x.dispose(); }
   });
 
   it.each([["control-config-hash-mismatch", true], ["agent-installation-missing", false]])("a conflict resolution refused %s: advice %s", async (refusal, advised) => {

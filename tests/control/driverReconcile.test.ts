@@ -517,6 +517,18 @@ describe("the frozen agent is resolved before a reconciliation is spawned (group
     } finally { await t.h.dispose(); }
   });
 
+  // Step R reads the group branch before it spawns (D7), so the repository has to resolve there as it does when it lands.
+  it("a repository that no longer resolves blocks the run at R by name, with nothing spawned", async () => {
+    const t = await twoConflicting({ files: { "shared.txt": "A\nB\n" } }); try {
+      const gone = () => t.ids.some((id) => t.body(id).state === "reconciling");
+      const driver = createExecutionDriver({ ...t.deps, resolveRepository: (repoId) => { if (gone()) throw new Error("not registered"); return t.deps.resolveRepository(repoId); } });
+      await untilDeadline(driver, () => t.ids.some((id) => t.body(id).state === "blocked"));
+      const blocked = t.ids.find((id) => t.body(id).state === "blocked")!;
+      expect(t.body(blocked).drive).toMatchObject({ blockedAt: "R", blockedReason: "repository-path" });
+      expect(t.spawns()).toEqual([]);
+    } finally { await t.h.dispose(); }
+  });
+
   it("a driver stopped while it asks spawns nothing and leaves no spawn marked; the next driver runs it", async () => {
     let stop: (() => void) | null = null;
     const t = await twoConflicting({ files: { "shared.txt": "A\nB\n" } }, true, undefined, undefined, (port) => ({ ...port, resolveAgent: async (selection) => {
