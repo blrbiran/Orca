@@ -198,3 +198,12 @@ attachment after the last usage row still applies (fixture kept).
 | N4 one rev-parse call | yes | D1 |
 | N5 v1 preprocess, C4 chain case | yes | D2, C4 |
 | N6 named constant | `FUTURE_TOLERANCE_MS` | D3 |
+
+## Correction 2026-12-23 (session e9fcad69): a missing model takes its siblings' window
+
+The D spec's rule was "a model with no known window is no reading, never an assumed million". Every minor model release
+then silenced the hook until the person edited `level.json` (seen with `claude-opus-5-6` beside a configured
+`claude-opus-5-5`). A missing model now takes the window of the configured models of the same line and major version, if
+they all agree. The hook's message and the checkpoint name the model it was taken from. Nothing outside the person's own
+entries is assumed: no sibling, or siblings that differ, is still no reading. A wrong assumption moves when a checkpoint
+is asked for; it stops nothing.

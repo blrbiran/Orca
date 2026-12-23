@@ -103,6 +103,20 @@ describe("readClaudeCodeTranscript (D spec 2.1, 3.1, 9)", () => {
     );
   });
 
+  // Spec 2026-12-20, correction of 2026-12-23. Mutations: drop the sibling lookup, the agreement check, or the name -> red.
+  it("a model missing from the windows takes the size its configured siblings agree on, and says whose", () => {
+    const text = jsonl([modelRow("claude-opus-5-6"), usageRow(U(1, 0, 0, 0))]);
+    expect(readClaudeCodeTranscript(text, SESSION, { "claude-opus-5-5": 700_000, "claude-haiku-4-5-20251001": 200_000 }))
+      .toMatchObject({ kind: "reading", windowTokens: 700_000, windowAssumedFrom: "claude-opus-5-5" });
+    const exact = readClaudeCodeTranscript(text, SESSION, { "claude-opus-5-5": 700_000, "claude-opus-5-6": 300_000 });
+    expect(exact).toMatchObject({ windowTokens: 300_000 });
+    expect(exact).not.toHaveProperty("windowAssumedFrom");
+    const unusable: Record<string, number>[] = [{ "claude-opus-5-4": 200_000, "claude-opus-5-5": 700_000 }, { "claude-opus-4-8": 700_000 }, { "claude-sonnet-5-6": 700_000 }];
+    for (const windows of unusable) {
+      expect(readClaudeCodeTranscript(text, SESSION, windows), JSON.stringify(windows)).toMatchObject({ kind: "no-reading" });
+    }
+  });
+
   it("a row from another session is no reading", () => {
     const other = "ffffffff-0000-4000-8000-000000000000";
     const text = jsonl([modelRow("claude-opus-5[1m]"), usageRow(U(1, 0, 0, 0), { sessionId: other })]);

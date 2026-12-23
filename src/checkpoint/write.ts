@@ -133,5 +133,5 @@ async function levelRecord(env: NodeJS.ProcessEnv, sessionRef: string, transcrip
   if (input.kind === "no-reading") return { kind: "no-reading", reason: input.reason };
   const effective = effectiveThresholds(input, thresholds);
   const level = levelOf(input);
-  return { kind: "reading", level, windowTokens: input.windowTokens, t1: effective.t1, t2: effective.t2, band: bandOf(level, effective) };
+  return { kind: "reading", level, windowTokens: input.windowTokens, ...(input.windowAssumedFrom === undefined ? {} : { windowAssumedFrom: input.windowAssumedFrom }), t1: effective.t1, t2: effective.t2, band: bandOf(level, effective) };
 }

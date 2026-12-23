@@ -25,7 +25,12 @@ export const CRITERIA_REVIEW_FLAG_SOURCE = TEST_CHANGE_FLAG_SOURCE;
 
 /** §5: on unless switched off -- the repository's own setting, else the global default, else on. */
 export function criteriaReviewEnabled(store: ControlStore, repoId: string): boolean {
-  return readRepositorySettingsBody(store, repoId)?.criteriaReview ?? readOrchestrationSettings(store).criteriaReview ?? true;
+  return readRepositorySettingsBody(store, repoId)?.criteriaReview ?? criteriaReviewDefault(store);
+}
+
+/** The global default: on unless `orca orchestration set --criteria-review off`. */
+export function criteriaReviewDefault(store: ControlStore): boolean {
+  return readOrchestrationSettings(store).criteriaReview ?? true;
 }
 
 /**

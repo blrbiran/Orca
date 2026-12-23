@@ -45,6 +45,7 @@ const LevelRecordSchema = z.discriminatedUnion("kind", [
       kind: z.literal("reading"),
       level: z.number().int().nonnegative(),
       windowTokens: z.number().int().positive(),
+      windowAssumedFrom: Text.optional(),
       t1: z.number().int().positive(),
       t2: z.number().int().positive(),
       band: z.union([z.literal(0), z.literal(1), z.literal(2)]),
@@ -103,6 +104,6 @@ export function runIdFor(sessionRef: string): string | null {
 
 export function describeLevel(level: LevelRecord): string {
   return level.kind === "reading"
-    ? `level ${level.level} of ${level.windowTokens} (T1 ${level.t1}, T2 ${level.t2}, band ${level.band})`
+    ? `level ${level.level} of ${level.windowTokens}${level.windowAssumedFrom === undefined ? "" : ` assumed from ${level.windowAssumedFrom}`} (T1 ${level.t1}, T2 ${level.t2}, band ${level.band})`
     : `no reading (${level.reason})`;
 }
