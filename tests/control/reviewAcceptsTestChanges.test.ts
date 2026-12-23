@@ -118,6 +118,24 @@ describe("the requirement review accepts the test changes it can explain (#721)"
     } finally { await w.t.h.dispose(); }
   });
 
+  it("a review asked in halves classifies the test changes in the first, which the disposition names (#777)", async () => {
+    let n = 0;
+    const w = await world({ [SNAP]: BASE_SNAP }, { [SNAP]: AFTER_SNAP }, () => {
+      n += 1;
+      if (n === 1) return { outcome: "failed", errorCode: "codex-exit-error", failureCause: { cause: "unknown", detail: "Incomplete response returned, reason: max_output_tokens" } };
+      const { criteria, summary } = allMet();
+      return { outcome: "complete", output: { criteria: [criteria[n - 2]!], summary, ...(n === 2 ? { testChanges: [follows()] } : {}) } };
+    });
+    try {
+      await settle(w, () => w.groupStatus() === "done");
+      const calls = reviewCalls(w);
+      expect(calls.map((call) => call.prompt.includes("Pre-existing test and check files this group changed"))).toEqual([true, true, false]);
+      // mutation: leave the first half's test changes out of the second call -> never accepted
+      expect(w.review()!.rounds[0]!.testChanges).toMatchObject({ runId: calls[1]!.runId, blockers: [], answers: [expect.objectContaining({ path: SNAP })] });
+      expect(groupBody(w).acceptance.testChanges.disposition).toMatchObject({ by: "orca-requirement-review", review: { roundNo: 1, runId: calls[1]!.runId } });
+    } finally { await w.t.h.dispose(); }
+  });
+
   it("a path the review cannot explain leaves the flag red", async () => {
     const w = await world({ [SNAP]: BASE_SNAP }, { [SNAP]: AFTER_SNAP }, () => ({ outcome: "complete", output: { ...allMet(),
       testChanges: [{ ...follows(), verdict: "unexplained", because: "no criterion asks for blockedBy" }] } }), {}, NEEDS_CHANGE);

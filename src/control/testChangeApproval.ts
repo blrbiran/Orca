@@ -150,7 +150,7 @@ export function applyReviewTestChangeDecision(store: ControlStore, groupId: stri
   if (decision.accept) {
     const round = decision.round, paths = changes.paths.join(", ");
     writeTestChangeDisposition(store, groupId, "acceptance", { tip: record!.tip!, digest: changes.digest },
-      { by: REVIEW_TEST_CHANGE_PRINCIPAL, note: reviewNote(round), review: { roundNo: round.roundNo, runId: round.runId } },
+      { by: REVIEW_TEST_CHANGE_PRINCIPAL, note: reviewNote(round), review: { roundNo: round.roundNo, runId: round.testChanges?.runId ?? round.runId } },
       { tier: 1, question: `may the changed pre-existing tests ${paths} on ${record!.tip} be accepted?`,
         chose: `accepted by requirement review round ${round.roundNo}: no weakening signal, every path follows a met criterion`,
         because: reviewNote(round),

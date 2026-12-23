@@ -1801,7 +1801,7 @@ export const groupSummarySchema = z
         // Tester #377: optional so a round recorded before it parses unchanged.
         relativePass: z.array(z.object({ criterionId: nonemptyString, command: nonemptyString, tipExits: z.array(nonemptyString), baseExits: z.array(nonemptyString) }).strict()).optional(),
         // #721: the changed pre-existing tests the round was shown; optional so a round recorded before it parses unchanged.
-        testChanges: z.object({ tip: nonemptyString, digest: z.string(), blockers: z.array(nonemptyString),
+        testChanges: z.object({ runId: nonemptyString.optional(), tip: nonemptyString, digest: z.string(), blockers: z.array(nonemptyString),
           answers: z.array(z.object({ path: nonemptyString, verdict: z.enum(["follows-requirement", "unexplained"]), criteria: z.array(z.string()), because: z.string() }).strict()) }).strict().optional(),
       }).strict()),
       autoFixRounds: safeInteger,

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readControlGroup, readControlRecovery } from "../../src/panel/controlViews.js";
 import { isMaxOutputTokensReviewFailure } from "../../src/control/singleCallFailure.js";
 import { isMaxOutputTokensFailureCause } from "../../src/shared/reviewFailureEvidence.js";
-import { allMet, reviewWorld, type ReviewWorld } from "./fixtures/reviewWorld.js";
+import { allMet, CRITERIA, reviewWorld, type ReviewWorld } from "./fixtures/reviewWorld.js";
 import type { SingleCallAnswer } from "./fixtures/singleCallAnswers.js";
 
 const DETAIL = "Incomplete response returned, reason: max_output_tokens";
@@ -11,8 +11,9 @@ const GENERIC = "review call failed: codex-exit-error";
 const MARKED = `${GENERIC} — provider reported max_output_tokens`;
 const runCause = { ...EXACT.failureCause, phase: null, retries: 0 };
 
-async function driveReview(answer: SingleCallAnswer, check: (world: ReviewWorld, runId: string) => void) {
-  const w = await reviewWorld({ tasks: [{ taskId: "a" }], answer: () => answer });
+/** `criteria`: one for a cut call, which a round of several asks again in halves (requirementReviewSplit.test.ts). */
+async function driveReview(answer: SingleCallAnswer, check: (world: ReviewWorld, runId: string) => void, criteria?: typeof CRITERIA) {
+  const w = await reviewWorld({ tasks: [{ taskId: "a" }], answer: () => answer, ...(criteria === undefined ? {} : { criteria }) });
   try {
     const store = w.t.h.store;
     const activeReviewRun = () => store.db.prepare("SELECT id, active FROM runs WHERE group_id='g' AND work_item_id='requirement-review-r1' ORDER BY rowid").get();
@@ -76,7 +77,7 @@ describe("saved requirement-review failure evidence (#777)", { timeout: 180_000 
       expectFailedRound(w, runId, MARKED);
       expect.soft(runView(w, runId)).toMatchObject({ state: "settled-restartable", failureCause: runCause });
       expect(w.t.h.store.db.prepare("SELECT 1 FROM outbox WHERE id=?").get(`single-call-result:g:${runId}`)).toBeDefined();
-    });
+    }, CRITERIA.slice(0, 1));
   });
 
   it("matches the full detail with surrounding whitespace and the normalized code", async () => {
@@ -84,7 +85,7 @@ describe("saved requirement-review failure evidence (#777)", { timeout: 180_000 
       (w, runId) => {
         expectFailedRound(w, runId, MARKED);
         expect(runView(w, runId)?.failureCause).toEqual(runCause);
-      });
+      }, CRITERIA.slice(0, 1));
   });
 
   it.each([
