@@ -81,6 +81,9 @@ describe("the descriptor carries every CLI spelling the hand REGISTRY carried (#
         // #543 changes help, not the spelling or route. Keep the historical snapshot intact.
         const value = expected.key === "group recheck" && field === "summary"
           ? "run failed acceptance again on the same tip or delivered commit"
+          // Spec 2026-12-23 (one reader): the help says which groups the reviewer still judges.
+          : expected.key === "project set-criteria-review" && field === "summary"
+          ? "whether Orca's reviewer judges a flagged test change before a person sees it, in a group without a requirement review (a requirement review reads its group's test changes itself)"
           // #772 corrects the default the help states (the code's own constant); every other flag is compared as it was.
           : expected.key === "orchestration set" && field === "flags"
             ? JSON.parse(JSON.stringify(expected[field]).replace("(default 200000; a person's setting)", "(default 1000000; a person's setting)")) : expected[field];
