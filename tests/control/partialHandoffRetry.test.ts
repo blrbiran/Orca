@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { createExecutionDriver } from "../../src/control/executionDriver.js";
 import { readBudgetProposal } from "../../src/control/queries.js";
 import { commandSuccessSchema } from "../../src/control/webProtocol.js";
 import { validateRetryGrantSource } from "../../src/control/retryGrant.js";
@@ -13,7 +14,7 @@ import { readControlGroup, readControlRecovery, readGroupSummary } from "../../s
 import { driverHarness, git, type HarnessOptions } from "./fixtures/driverHarness.js";
 import type { FakeBehaviour } from "./fixtures/driverPort.js";
 import { active, work } from "./fixtures/handoffHarness.js";
-import { ds, sum } from "./fixtures/unknownFailure.js";
+import { ds, settle, sum } from "./fixtures/unknownFailure.js";
 
 /**
  * Group dead ends spec 2026-12-23 D4: a frozen run whose checkpoint is not complete (here: a real submodule, or an LFS
@@ -39,9 +40,10 @@ function addLfsPointer(root: string): void {
   git(repo, "add", "model.bin"); git(repo, "commit", "-qm", "add an LFS pointer");
 }
 
-async function harness(mode: Mode, behaviour: (id: string) => FakeBehaviour, options: HarnessOptions & { prepare?: (root: string) => void; tasks?: { taskId: string }[] } = {}) {
-  const { prepare = addSubmodule, tasks = [{ taskId: "a" }], ...rest } = options;
+async function harness(mode: Mode, behaviour: (id: string) => FakeBehaviour, options: HarnessOptions & { prepare?: (root: string) => void; tasks?: { taskId: string; tokenBudget?: null }[]; ownLimit?: true } = {}) {
+  const { prepare = addSubmodule, tasks = [{ taskId: "a" }], ownLimit, ...rest } = options;
   const t = await driverHarness(tasks, { ...rest, ...(mode === "optional-v1" ? { tokenPolicy: "optional-v1" as const, modelVersion: null, killGraceMs: 0 } : {}), behaviour, beforeConfirm: (h) => prepare(h.root) });
+  if (ownLimit === true) return t;
   const limit = readWebGroup(t.h.store, "g").limit;
   expect(t.service.setLimit(t.h.command("set-limit", { limit: Object.fromEntries(ds.map((d) => [d, limit[d] === null ? 20_000_000 : limit[d]! * 5])) } as never))).not.toHaveProperty("error");
   return t;
@@ -92,6 +94,9 @@ describe.each(MODES)("a partial handoff stop is lifted and its task starts again
       // Each selection is still checked: a run with nothing to continue from is not one.
       expect(await resume(t, [{ taskId: "a", predecessorRunId: runId, checkpointId: t.body(runId).checkpointId }])).toHaveProperty("error.code", "continuation-predecessor-unrecoverable");
       expect(retry(t)).toHaveProperty("error.code", "stop-mode-conflict");
+      // While the stop is up the retry is refused, so nothing names it.
+      expect(rows(t)).toBeUndefined();
+      expect(failure(t)).not.toHaveProperty("next");
       expect(await resume(t)).not.toHaveProperty("error");
       expect(groupStopState(t.h.store, "g")).toBe("none");
       expect(ledger(t)).toEqual(settled);
@@ -161,8 +166,8 @@ describe.each(MODES)("a partial handoff stop is lifted and its task starts again
     const t = await harness(mode, () => "succeed"); try {
       const runId = await t.claim(), driver = t.driver();
       await t.until(driver, () => t.body(runId).state === "collected");
-      // Blocked at D before anything landed: the landing worktree's place is taken.
-      const refusing = (await import("../../src/control/executionDriver.js")).createExecutionDriver({ ...t.deps, beforeCas: async () => { throw new Error("landing refused"); } });
+      // Blocked at D before anything landed.
+      const refusing = createExecutionDriver({ ...t.deps, beforeCas: async () => { throw new Error("landing refused"); } });
       await t.until(refusing, () => t.body(runId).state === "blocked");
       await refusing.stop();
       expect(t.body(runId).drive).toMatchObject({ blockedAt: "D", outcome: "succeeded", landedCommit: null });
@@ -208,7 +213,6 @@ describe.each(MODES)("a partial handoff stop is lifted and its task starts again
       const next = "orca task settle-usage g a --acknowledge charge-remaining-grant";
       expect(rows(t)).toEqual([{ groupId: "g", taskId: "a", runId, reason: "usage-unsettled", next: [next] }]);
       expect(failure(t)).toMatchObject({ next });
-      const { settle } = await import("./fixtures/unknownFailure.js");
       expect(await settle(t, runId)).not.toHaveProperty("error");
       expect(t.body(runId).state).toBe("settled-recoverable");
       expect(rows(t)).toBeUndefined();
@@ -252,6 +256,42 @@ describe("the partial-stop retry's proof", { timeout: 60_000 }, () => {
       expect(await resume(t)).not.toHaveProperty("error");
       t.h.store.transaction(() => { tamper(t); });
       expect(retry(t)).toHaveProperty("error.message", "task-not-retryable:run-state:settled-unrecoverable");
+    } finally { await t.h.dispose(); }
+  });
+
+  it("a usage event past a gap that never closes: neither the retry nor the settlement takes it, so archiving is named", async () => {
+    const { t, runId } = await stopped("finite-legacy", "stoppable-usage-gap", { prepare: () => {} }); try {
+      expect(await resume(t)).not.toHaveProperty("error");
+      expect(retry(t)).toHaveProperty("error.message", "task-not-retryable:usage-pending");
+      expect(await settle(t, runId)).toHaveProperty("error.code", "run-usage-pending");
+      expect(rows(t)).toMatchObject([{ next: ["orca group archive g"] }]);
+    } finally { await t.h.dispose(); }
+  });
+
+  it("an unlimited remainder is released by a person: the advice says so", async () => {
+    const { t } = await stopped("optional-v1", "stoppable-usage-unknown", { prepare: () => {}, tasks: [{ taskId: "a", tokenBudget: null }], ownLimit: true }); try {
+      expect(await resume(t)).not.toHaveProperty("error");
+      expect(rows(t)).toMatchObject([{ next: ["orca task settle-usage g a --acknowledge release-unmetered --as-person"] }]);
+    } finally { await t.h.dispose(); }
+  });
+
+  it("a settlement refused only for the group's reserve is still the advice: raising the limit lets it through", async () => {
+    const { t, runId } = await stopped("finite-legacy", "stoppable-usage-unknown", { prepare: () => {}, ownLimit: true }); try {
+      expect(await resume(t)).not.toHaveProperty("error");
+      expect(await settle(t, runId)).toHaveProperty("error.code", "group-reserve-insufficient");
+      expect(rows(t)).toMatchObject([{ next: ["orca task settle-usage g a --acknowledge charge-remaining-grant"] }]);
+    } finally { await t.h.dispose(); }
+  });
+
+  it("finite-legacy needs the whole grant from the group's reserve: the stopped run's remainder is not counted again", async () => {
+    const { t, runId } = await stopped("finite-legacy", "stoppable"); try {
+      expect(await resume(t)).not.toHaveProperty("error");
+      const { used, reserved } = ledger(t), exact = plus(plus(used, reserved), sum(t.body(runId).grant));
+      const limit = (value: Record<string, number>) => expect(t.service.setLimit(t.h.command("set-limit", { limit: value } as never))).not.toHaveProperty("error");
+      limit({ ...exact, tokens: exact.tokens! - 1 });
+      expect(retry(t)).toHaveProperty("error.message", "group-reserve-insufficient:tokens:1");
+      limit(exact as Record<string, number>);
+      expect(retry(t)).not.toHaveProperty("error");
     } finally { await t.h.dispose(); }
   });
 

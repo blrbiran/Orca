@@ -302,7 +302,7 @@ export function applyRetryTask(deps: RetryTaskDeps, command: RetryTaskCommand): 
         // is refused by its own name first: under the optional policy it leaves the allocations `unknown`, not `terminal`.
         const stopReason = !live && run.state === "settled-unrecoverable" ? unrecoverableStopReason(store, groupId, runId) : null;
         if (stopReason !== null && (run.unknown.work || run.unknown.handoff)) throw new ControlError("task-not-retryable", "usage-unknown");
-        const unrecoverable = stopReason !== null && run.recoverable === false && work.status === "blocked"
+        const unrecoverable = stopReason !== null && work.status === "blocked"
           && allocations.length === 2 && allocations.every(a => a.state === "terminal") && closedGrantMatches;
         // The run's own settlement gave its remainder back: a retry of any of these must not release it a second time.
         const alreadyReleased = released || closed || abandoned || unrecoverable;
