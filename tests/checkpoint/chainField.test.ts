@@ -87,6 +87,16 @@ describe("checkpoint write in a chain (D-launch spec §3.1, §3.4)", () => {
     expect(CheckpointSchema.safeParse({ ...checkpointFixture(), chain: { status: "paused", why: "w" } }).success).toBe(false);
   });
 
+  it("S6 CheckpointSchema (#786): a field a newer Orca added, at any depth, is ignored, not refused", () => {
+    const known = checkpointFixture({ awaitingHuman: [{ kind: "irreversible", what: "w" }], chain: { status: "blocked", why: "w" },
+      measurements: [{ command: "true", exitCode: 0, commit: "a".repeat(40), observedAt: "2026-09-17T00:00:00.000Z", outputPath: "o" }] });
+    const newer = JSON.parse(JSON.stringify(known)) as Record<string, any>;
+    newer.later = 1; newer.level.later = 1; newer.awaitingHuman[0].later = 1; newer.chain.later = 1;
+    newer.measurements.forEach((m: Record<string, unknown>) => { m.later = 1; });
+    // mutation: put .strict() back on any of those objects -> red
+    expect(CheckpointSchema.parse(newer)).toEqual(CheckpointSchema.parse(known));
+  });
+
   it("T1 finds the transcript by session id under ORCA_CLAUDE_PROJECTS_DIR when --transcript is not given", async () => {
     const s = await checkpointSession(1, { next: ["n"] });
     const root = await projectsWith("-a-project");

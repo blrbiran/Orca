@@ -6,11 +6,11 @@ export const AWAITING_KINDS = ["irreversible", "tied-evidence", "named-authoriza
 
 const Sha = z.string().regex(/^[0-9a-f]{40}$/);
 const Text = z.string().min(1);
-const Awaiting = z.object({ kind: z.enum(AWAITING_KINDS), what: Text }).strict();
+const Awaiting = z.object({ kind: z.enum(AWAITING_KINDS), what: Text });
 
 export const CHAIN_STATUSES = ["continue", "done", "blocked"] as const;
 export type ChainStatus = (typeof CHAIN_STATUSES)[number];
-const ChainMarkSchema = z.object({ status: z.enum(CHAIN_STATUSES), why: Text }).strict();
+const ChainMarkSchema = z.object({ status: z.enum(CHAIN_STATUSES), why: Text });
 export type ChainMark = z.infer<typeof ChainMarkSchema>;
 
 /**
@@ -31,14 +31,17 @@ export const DraftSchema = z
   .object({
     next: z.array(Text),
     open: z.array(Text).default([]),
-    awaitingHuman: z.array(Awaiting).default([]),
+    awaitingHuman: z.array(Awaiting.strict()).default([]),
     measure: z.array(Text).default([]),
-    chain: ChainMarkSchema.optional(),
+    chain: ChainMarkSchema.strict().optional(),
   })
   .strict()
   .superRefine(chainRules);
 export type Draft = z.infer<typeof DraftSchema>;
 
+// #786: a stored checkpoint is read by whichever Orca is installed, older ones included, so its objects ignore a field they
+// do not know: an optional field may be added without a new `v`. A change an old reader must not ignore raises `v`. The
+// draft above stays strict: it is typed by an agent, and an unknown field there is a mistake to name.
 const LevelRecordSchema = z.discriminatedUnion("kind", [
   z
     .object({
@@ -49,15 +52,13 @@ const LevelRecordSchema = z.discriminatedUnion("kind", [
       t1: z.number().int().positive(),
       t2: z.number().int().positive(),
       band: z.union([z.literal(0), z.literal(1), z.literal(2)]),
-    })
-    .strict(),
-  z.object({ kind: z.literal("no-reading"), reason: Text }).strict(),
+    }),
+  z.object({ kind: z.literal("no-reading"), reason: Text }),
 ]);
 
 // Main spec 2.2: an observation is {command, value, commit}, so "commit is behind" is machine-decidable.
 const MeasurementSchema = z
-  .object({ command: Text, exitCode: z.number().int(), commit: Sha, observedAt: z.string().datetime(), outputPath: Text })
-  .strict();
+  .object({ command: Text, exitCode: z.number().int(), commit: Sha, observedAt: z.string().datetime(), outputPath: Text });
 
 const CheckpointObject = z
   .object({
@@ -76,8 +77,7 @@ const CheckpointObject = z
     // Spec 2026-12-20 D2: paths `git status --porcelain --untracked-files=all` listed when it was written. A checkpoint
     // no longer needs a clean tree, so this says whether `head` alone describes what was measured.
     worktreeChanges: z.number().int().nonnegative(),
-  })
-  .strict();
+  });
 
 /** Spec 2026-12-20 D2: a v1 file was written on a clean tree by construction; it reads as v2 with no changes. */
 const fromV1 = (raw: unknown): unknown =>
