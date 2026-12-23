@@ -65,7 +65,15 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-12-18 压缩（协调会话 `c371d66d`）：`3.最新` 原样保留；其下 95 个「3.上一轮」小节（2026-11-14 → 12-18；另有 4 个当时也标作「3.最新」的旧节），以及更早已压过的 3.前几轮、3.0、3.L…3.B、3.A、3.3，合并成 §3.B「仍成立的结论」（按主题，每条带 spec／提交主题行／会话出处）。删去的是过程：门与测试计数、变异清单、付费明细、push／repin／清理请求、worktree 与日志路径、各轮「已本地合入／已推」状态；被后来轮次取代或现查为假的说法不再带下（例：旧 round 删除「阻在不可变回退包」、自动续跑候选 `work/2026-12-17-reusable-capacity-a`、「Board/Requirements 仍用原 reader」、`taskResultPaired` 的固定环境红、ccmem 矛盾审计 700 次／周的旧规模）。压缩时无法廉价核实的保留并标「未现核」。原文：在 `git log --oneline -- docs/handoff/handoff.md` 里找主题行 `docs(handoff): condense section three into topic conclusions and fold old awaiting-human items` 的那一笔，取它的**父提交**里的本文（§十）。§3.1／§3.2 原样保留（只改了指向已删小节的引用），§3.4 只留门的规则。
 
-### 3.最新（2026-12-24，会话 `9204b9d7`）—— ccmem 的记忆直接进对话；真 fan-out 验收做完并修掉四处；面板只读 ccmem 的一个分数
+### 3.最新（2026-12-24 第二轮，会话 `0bf4bcd6`）—— 本仓零产品改动；ccmem 只让人的话触发召回、同会话后说的替换先说的；攒批没过对照
+
+- **人裁（本会话）**：按 agent 建议走；授权改写判据、必要付费真跑、本地合入、推四仓。
+- **ccmem**：三件上线、一件没上线，细节与数字看 ccmem handoff §1.最新，本文不复述。`ccmem list --json` 的形状没变，面板不受影响。
+- **复核过、可关**：#725／#765／#774／#776 对照当前代码与现场成立。`claude ENOENT` 三天两次，只观察。
+- **没做**：ccloop 两件仍等下次 repin（§4.0）；旧 approve／reject 流程仍有 1 条待审行（归档组 `wordkit-paid-c9926f89`），所以没删。
+- **本会话犯过的错**：付费对照超自定上限 0.82 美元，因为后几臂开跑前没核余额；以后每臂开跑前先读工具报数，余额不够就停。检查点草稿的 `measure` 会被真的执行，别写成散文。
+
+### 3.上一轮（2026-12-24，会话 `9204b9d7`）—— ccmem 的记忆直接进对话；真 fan-out 验收做完并修掉四处；面板只读 ccmem 的一个分数
 
 - **人裁（本会话）**：按 agent 建议走；授权改写判据、必要付费真跑、本地合入、推四仓。
 - **ccmem**（#701 #795 #796 #798 #799）：投递、排序、过期判定重做，结论与数字看 ccmem handoff §1.最新，本文不复述。Orca 侧只有一处配合（主题行 `refactor(memory): read only the ccmem score the panel uses`）：面板对 `ccmem list --json` 的 `score` 只认 `fused`，新旧 ccmem 都读得了。**比它旧的面板制品读不了新 ccmem 的查询结果**，退回旧面板时记忆页的搜索会报 `ccmem-output-invalid`。
@@ -528,7 +536,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 ### 4.0 接手顺序
 
-**当前入口（2026-12-24，会话 `9204b9d7`）**：先读 §3.最新与 §八首条，再现核四仓远端与面板制品。没有必须马上做的 agent 活。按价值排：①12-26 后读 ccmem S1 周报告（#698/#742/#743），12-27 后读一次真实周综合（#761）；②新的记忆投递上线后看一周 `ccmem admin diagnose --injections`：多少 prompt 收到记忆、多少因已送过而省下、每次多大；③下次 repin ccloop 时一起做两件：停止记录在决定中止时就取上限（§3.最新），删它提示词里的 `undo` 字段；④Board 预算回退与 #764 的取消／可信启动没有真实需要先别开工。
+**当前入口（2026-12-24，会话 `0bf4bcd6`）**：先读 §3.最新与 §八首条，再现核四仓远端与面板制品。没有必须马上做的 agent 活。按价值排：①12-26 后读 #742/#743，12-27 后读一次真实周综合（#761），12-31 后读 ccmem 会话内替换的一周数据（#698）；②看一周 `ccmem admin diagnose --injections`：多少 prompt 收到记忆、多少因已送过而省下、每次多大；③下次 repin ccloop 时一起做两件：停止记录在决定中止时就取上限（真 fan-out 验收一节），删它提示词里的 `undo` 字段；④ccmem 攒批要不要重开由人定（§八）；⑤Board 预算回退与 #764 的取消／可信启动没有真实需要先别开工。
 
 > 更早的「上一入口／历史入口」、2026-12-14 的「下一批建议」和 12-10 的「直接入口」已删（2026-12-23 会话 `e9fcad69`）：都是被当前入口取代的指路。各条的结论在 §三，待人的在 §八；原文取本次提交的父提交。
 
@@ -730,7 +738,8 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 ## 八、什么在等人（awaitingHuman）
 
-**当前待人（2026-12-24，会话 `9204b9d7` 更新；取代此前各轮的同名条目）**：
+**当前待人（2026-12-24，会话 `0bf4bcd6` 更新；取代此前各轮的同名条目）**：
+   - 请人过目会话 `0bf4bcd6` 的可逆决定：ccmem 会话内替换默认开（`converge.mode: "shadow"` 可停）；规则被事实纠正后仍是规则；替换不带过去的信任分；插件转来的消息也不触发召回；`ccmem list` 文本多一行总数；两条负载敏感测试放宽时间。
    - 组 `fanout-cap-20261224` 等人裁一处测试改动。看过后在自己的终端跑：`orca group accept-test-changes fanout-cap-20261224 --note '<why>' --tip 738bc00bb824b6827de27d8552c3a7d151ec6557 --digest 2551e69a240b2d7ed68fc03c8f859892d70f7e3d29bd321b7d03c96c1e5501f8 --as-person`。验收仓库与快照 `~/.orca/control/panel/pre-fanout-20261224.snapshot` 留不留也归人。
    - 请人过目 2026-12-24 的可逆决定：记忆直接进对话且 20 条 prompt 内不重复；置顶记忆在检索里不再优先（它们在开局稳定段里）；撤回的过期标记永久不再自动标；没有 embedding 时不设下限；停放的续跑优先于新任务。
    - 请人过目本会话的可逆决定：撤销命令改由 Orca 写（推翻 10-18 裁定）；`decision metrics --json` 的报告移进 `.body`；ccmem 参数错误一律 exit 64；syncskill 的 `--json` 从不提问、要人决定时 exit 4；web 类型图上限 68→70、`--help` 加载上限 163→165、`startupLoadSet` 上限 37。
@@ -739,7 +748,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
    - 三支已 cherry-pick 进 main 的 Orca 分支要人 `git branch -D`：`fix/1219-settings-patch`、`fix/1219-store-hygiene`、`fix/724-artifact-row-repair`。
    - 旧工作树已清完；剩 1 个被锁的 syncskill `agent-a549f32cbd9e696c8`，和 16 个目录已不在、只剩 git 登记的，要人在四仓各跑一次 `git worktree prune`。归档 `orca_archived_files/worktrees-20261223/`（约 1.6 GB）确认不需要后可删。
    - `textstats-paid-20261203`、`wordkit-paid-c9926f89` 两个孤儿付费组最早约 2027-01-20 起会被自动回收；要留就 `orca orchestration set --orphan-hold <id>`。
-   - ccmem S1 观察周 12-26 后看 `converge_shadow` 命中率与余弦直方图，决定 S2 `apply` 与 Q5；Q3 存量付费计划（外推 130–510 USD）要另行授权。
+   - ccmem 攒批抽取没上线，要不要重开由人定：约可省三到四成抽取费用，代价是再花一笔对照（用新片段、方案先定）并接受条数变多；依据在 ccmem spec `2026-12-24-batched-extraction-design.md` §10，代码在 ccmem 分支 `work/2026-12-24-batch-extraction`。Q3 存量付费计划（外推 130–510 USD）要另行授权。
    - `~/.claude/ccmem/config.json` 里有明文 key：建议轮换或改为环境变量。
    - 测试者那台机器：拉新代码后 `ccmem admin daemon restart` 一次；`gc --include-artifacts --apply` 与 `pre-…` 具名快照清理由测试者决定。
    - 请人过目的裁定：#766 判据放宽、有削弱信号的测试改动直接等人、syncskill `replaced/` 不自动清理、水位 hook 用同系列模型的窗口估算；第三批的 D1（导出写不出不再停全店）、D2（关机不冻结可接管的 run）、D9（缺 submodule／LFS 内容也算 done）。
