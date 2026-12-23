@@ -136,10 +136,10 @@ describe("what a clarifying group does allow (N1 spec §11.1)", () => {
   it("shutdown leaves an idle clarifying group unstopped (driver-owned, DR17), and replenishment arms nothing for it", async () => {
     const { h } = await fixture();
     try {
-      const shut = await applyPanelShutdown({ store: h.store, profileRouter: h.deps.profileRouter, epoch: "epoch-1", shutdownGraceMs: 1_000, exemptDriverRuns: true });
+      const shut = await applyPanelShutdown({ store: h.store, profileRouter: h.deps.profileRouter, epoch: "epoch-1", shutdownGraceMs: 1_000 });
       expect(shut.result).toMatchObject({ kind: "shutdown" });
       const entry = (shut.result as { groups: Array<{ groupId: string; disposition: string }> }).groups.find((g) => g.groupId === "r");
-      expect(entry!.disposition).toBe("skipped-driver-owned");
+      expect(entry!.disposition).toBe("unchanged-idle");
       expect(readWebGroup(h.store, "r").stopped).toBe(false);
       expect(replenishStartWakes({ store: h.store })).toEqual([]);
     } finally { await h.dispose(); }

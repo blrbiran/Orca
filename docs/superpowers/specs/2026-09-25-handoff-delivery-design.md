@@ -323,3 +323,9 @@ row's body and hashes to the row's hash (`src/control/committedCheckpoint.ts`), 
 it; none re-serialises. `persistCanonicalCheckpoint` is removed; H-settle uses the one writer, `persistCheckpoint`
 (`JSON.stringify` of the parsed candidate), which adopts an existing same-candidate file in either byte form. Rows
 written either way before this keep verifying, and a resume bundle's `checkpoint-<hash>` id is unchanged for them.
+
+### Correction (2026-12-23, session `e9fcad69`, group dead ends D2)
+
+§12(3) made the skip depend on whether the process shutting down has a driver. It now depends only on the run: a run with Web
+claim evidence is never frozen by a shutdown. The disposition `skipped-driver-owned` is no longer written; such a group is
+`unchanged-idle`. See `2026-12-23-group-dead-ends-design.md` D2.

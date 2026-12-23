@@ -166,9 +166,11 @@ export async function openControlStore(options:{stateDir:string;recovery?:boolea
     const store:ControlStore = {
       stateDir, db:connection, ...(stagingSweep === undefined ? {} : { stagingSweep }),
       dispatchObligations: recovered || connection.prepare("SELECT id FROM runs WHERE active=1 LIMIT 1").get() !== undefined ? pendingRecovery() : [],
-      get dispatchBlocked() { return this.dispatchObligations.length > 0; },
+      // Group dead-ends spec 2026-12-23 D1: an unwritten publication is derived output nothing dispatches from. It stays
+      // listed and is retried by the pump, but only the other obligations close the gate.
+      get dispatchBlocked() { return this.dispatchObligations.some((item) => item.reason !== "publication-unresolved"); },
       // Older callers use a bare latch; it never replaces the reason of an already closed gate.
-      set dispatchBlocked(blocked) { if (!blocked) this.dispatchObligations=[]; else if (!this.dispatchBlocked) this.dispatchObligations=pendingRecovery(); },
+      set dispatchBlocked(blocked) { if (!blocked) this.dispatchObligations=[]; else if (!this.dispatchBlocked) this.dispatchObligations=[...this.dispatchObligations, ...pendingRecovery()]; },
       now:options.now ?? Date.now,
       assertOwner,
       beginOperation() {

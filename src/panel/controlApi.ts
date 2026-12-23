@@ -764,8 +764,10 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
       const unreadable = new Set((summary.unreadable ?? []).map(row => row.groupId));
       for (const issue of issues) if (issue.groupId !== null) unreadable.add(issue.groupId);
       const { blockers, blockersIncomplete } = readCurrentWorkBlockers(deps.store, groupIds);
+      // Group dead-ends spec 2026-12-23 D1: files that cannot be written no longer block dispatch, so they count here.
+      const unwritten = deps.store.dispatchObligations.some((item) => item.reason === "publication-unresolved") ? 1 : 0;
       return workHealthV2Schema.parse({ schema: "orca-control-work-health-v2",
-        ...currentWorkFacts({ groups, dispatchBlocked: summary.dispatchBlocked }, blockers), unreadableGroups: unreadable.size, blockersIncomplete });
+        ...currentWorkFacts({ groups, dispatchBlocked: summary.dispatchBlocked }, blockers + unwritten), unreadableGroups: unreadable.size, blockersIncomplete });
     }));
     res.json(view);
   }));

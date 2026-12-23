@@ -38,11 +38,6 @@ export interface PanelShutdownDeps {
   shutdownGraceMs?: number;
   now?: () => Date;
   beforeCommit?: () => void;
-  /**
-   * Execution driver spec §4: a run the driver owns keeps running in ccloop across an Orca restart and is
-   * collected afterwards, so no stop is frozen for it. Off unless a driver exists.
-   */
-  exemptDriverRuns?: boolean;
 }
 
 export interface PanelStartupOrder {
@@ -50,7 +45,7 @@ export interface PanelStartupOrder {
   listen: () => Promise<void>;
 }
 
-type Disposition = "created" | "strengthened-pause" | "preserved-pause" | "preserved-handoff" | "preserved-shutdown" | "blocked-inconsistent" | "skipped-driver-owned" | "unchanged-idle";
+type Disposition = "created" | "strengthened-pause" | "preserved-pause" | "preserved-handoff" | "preserved-shutdown" | "blocked-inconsistent" | "unchanged-idle";
 
 interface ShutdownGroupEntry {
   groupId: string;
@@ -120,27 +115,16 @@ function recordInconsistency(store: ControlStore, groupId: string, shutdownId: s
 }
 
 /**
- * Handoff delivery spec §12(3): a group the execution driver owns is a Web plan group (it has a
- * `planHash`) that a person has started at least once (a `start` wake exists, delivered or not).
- * Whether a driver exists at all is the caller's `exemptDriverRuns`.
- */
-function driverOwnedGroup(store: ControlStore, groupId: string): boolean {
-  const group = JSON.parse(String(store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId)!.body)) as { planHash?: string; status?: string };
-  // N1 DR17 (plan F11): a clarifying group is the driver's -- its calls are collected after a restart, never frozen by one.
-  if (group.status === "clarifying") return true;
-  return group.planHash !== undefined
-    && store.db.prepare("SELECT 1 FROM scheduler_wakes WHERE group_id=? AND kind='start'").get(groupId) !== undefined;
-}
-
-/**
  * Compose one shutdown intent per group under a single global command: a pause is
  * strengthened only when it must actually stop a run, and a human handoff-stop or
  * an earlier epoch's deadline is never rewritten.
  */
-export function shutdownGroup(store: ControlStore, groupId: string, window: ShutdownWindow, shutdownId: string, exemptDriverRuns = false): ShutdownGroupEntry {
+export function shutdownGroup(store: ControlStore, groupId: string, window: ShutdownWindow, shutdownId: string): ShutdownGroupEntry {
   const intent = readStopIntent(store, groupId);
-  // N1 DR17: a requirement call in flight is the driver's too; a restart collects it.
-  const active = frozenRunIds(store, groupId).filter((runId) => !(exemptDriverRuns && (isWebWorkRun(store, runId) || isRequirementCallRun(store, runId))));
+  // N1 DR17: a requirement call in flight is the driver's too; a restart collects it. Group dead-ends spec 2026-12-23 D2:
+  // the run's claim evidence decides, not whether this process has a driver -- a process without one cannot deliver the
+  // handoff a freeze asks for, and the next driver collects the run as after any restart.
+  const active = frozenRunIds(store, groupId).filter((runId) => !isWebWorkRun(store, runId) && !isRequirementCallRun(store, runId));
   if (intent !== null && frozenSetIsInconsistent(store, groupId, intent, active)) {
     recordInconsistency(store, groupId, shutdownId);
     return { groupId, disposition: "blocked-inconsistent", changed: false, ...versions(store, groupId),
@@ -153,14 +137,8 @@ export function shutdownGroup(store: ControlStore, groupId: string, window: Shut
   if (intent?.mode === "pause" && active.length === 0) {
     return { groupId, disposition: "preserved-pause", changed: false, ...versions(store, groupId), frozenRunIds: [], requestIds: [], blockerCode: null };
   }
-  // Handoff delivery spec §12(3) and §13.2 I-8 (m5): a driver-owned group keeps dispatching across a
-  // restart, so it gets no stop intent and is not stopped -- but only when no earlier intent exists
-  // (the branches above answer those first) and every active run is one the driver collects.
-  if (exemptDriverRuns && intent === null && active.length === 0 && driverOwnedGroup(store, groupId)) {
-    return { groupId, disposition: "skipped-driver-owned", changed: false, ...versions(store, groupId), frozenRunIds: [], requestIds: [], blockerCode: null };
-  }
   // Issue-fixes spec §3.2 (1), invariant S1: a shutdown intent exists only when the shutdown froze at least one active run.
-  // An idle group (ready, never started, or all done) gets no intent, no `stopped`, no revision and no projection change.
+  // An idle group (ready, never started, all done, or running only what the next driver collects) gets no intent, no `stopped`, no revision and no projection change.
   // The branches above have already answered every existing intent except a pause with an active run.
   if (active.length === 0) {
     return { groupId, disposition: "unchanged-idle", changed: false, ...versions(store, groupId), frozenRunIds: [], requestIds: [], blockerCode: null };
@@ -197,7 +175,7 @@ export async function applyPanelShutdown(deps: PanelShutdownDeps): Promise<Comma
     apply: context => {
       if (context.rawCommand.target.kind !== "global") throw new ControlError("control-target-not-allowed");
       const groupIds = store.db.prepare("SELECT id FROM groups ORDER BY id").all().map((row) => String(row.id));
-      const groups = groupIds.map(groupId => shutdownGroup(store, groupId, window, command.commandId, deps.exemptDriverRuns === true));
+      const groups = groupIds.map(groupId => shutdownGroup(store, groupId, window, command.commandId));
       // Issue-fixes spec §5.2: a group stop intent the shutdown created or strengthened (shutdownGroup itself stays
       // row-free: criteria call it outside a transaction).
       for (const entry of groups) {

@@ -137,7 +137,7 @@ describe.skipIf(!realBinary)("handoff delivery against real ccloop (spec §9.2) 
       expect(await first.shutdown()).toBe(true);
       // spec §12(3), §13.2 I-8: the shutdown's own ledger entry says why the group was left alone.
       const recorded = lookupCommandResult(first.store, "@global", shutdownCommandId(first.epoch))!.body as { result: { groups: Array<{ groupId: string; disposition: string }> } };
-      expect(recorded.result.groups).toEqual([expect.objectContaining({ groupId: "g", disposition: "skipped-driver-owned" })]);
+      expect(recorded.result.groups).toEqual([expect.objectContaining({ groupId: "g", disposition: "unchanged-idle" })]);
       expect(Number(first.store.db.prepare("SELECT COUNT(*) AS n FROM stop_intents").get()!.n)).toBe(0);
       expect(stopped(first)).toBe(false);
       await w.die(first);

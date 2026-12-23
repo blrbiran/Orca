@@ -187,12 +187,27 @@ describe("P7 (controller ruling 2026-09-25): a cleanup failure never blocks a se
 });
 
 describe("fix round 1 (review Important 1/2): a publish failure after settle is its own field", () => {
+  // Group dead-ends spec 2026-12-23 D1 (review I4).
+  it("does not record another group's unwritable row on this run, and still delivers its own", async () => {
+    const t = await driverHarness([{ taskId: "a" }]); try {
+      const runId = await t.claim();
+      t.h.store.db.prepare("INSERT INTO outbox(id,kind,body,delivered) VALUES ('task-handoff:other','task-handoff',?,0)")
+        .run(JSON.stringify({ groupId: "other", taskId: "a" }));
+      await t.until(t.driver(), () => t.body(runId).drive?.cleanedUp === true);
+      const run = t.body(runId);
+      expect(run.drive.publishError).toBe(null);
+      const delivered = (id: string) => t.h.store.db.prepare("SELECT delivered FROM outbox WHERE id=?").get(id);
+      expect(delivered(`task-handoff:g:a:${run.checkpointId}`)).toEqual({ delivered: 1 });
+      expect(delivered("task-handoff:other")).toEqual({ delivered: 0 });
+    } finally { await t.h.dispose(); }
+  }, 30000);
+
   it("records publishError separately from cleanupError, survives a successful cleanup, and clears only once publishing succeeds", async () => {
     const t = await driverHarness([{ taskId: "a" }]); try {
       const runId = await t.claim();
       // A poison outbox row inserted before this run's own: `publishPending`'s drain (projection.ts)
       // processes every undelivered `projection`/`task-handoff`/`group-handoff` row in one pass, in
-      // rowid order, and a throw on one row aborts the whole pass -- exactly what a broken handoff
+      // rowid order, and reports the rows it could not write -- exactly what a broken handoff
       // packet or an IO fault would do, exercised here without touching the (now-fixed) fake port.
       t.h.store.db.prepare("INSERT INTO outbox(id,kind,body,delivered) VALUES ('task-handoff:poison','task-handoff',?,0)")
         .run(JSON.stringify({ groupId: "g", taskId: "does-not-exist" }));

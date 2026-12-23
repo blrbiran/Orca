@@ -3027,6 +3027,7 @@ const commandResultSchema = z.discriminatedUnion("kind", [
               "preserved-handoff",
               "preserved-shutdown",
               "blocked-inconsistent",
+              // Written until the group dead-ends change (2026-12-23); stored receipts still carry it.
               "skipped-driver-owned",
               "unchanged-idle",
             ]),

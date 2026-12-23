@@ -518,7 +518,7 @@ export async function assembleControlRuntime(input: ControlAssemblyInput): Promi
         const readers = port.closeEvidenceReaders?.();
         await Promise.all([driver?.stop(), readers]);
         await activePass();
-        await applyPanelShutdown({ store, profileRouter: router, admissionGate, epoch, shutdownGraceMs: config.shutdownGraceMs, exemptDriverRuns: driver !== null });
+        await applyPanelShutdown({ store, profileRouter: router, admissionGate, epoch, shutdownGraceMs: config.shutdownGraceMs });
         return true;
       })();
       return shutdownRun;

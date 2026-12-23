@@ -16,7 +16,7 @@ import { recordUsage } from "./usage.js";
 import { archiveRun, writeArtifact, readArtifact } from "./archive.js";
 import { commitCandidate, repairAcceptedWork } from "./checkpoints.js";
 import { cleanupCommittedRun } from "./cleanup.js";
-import { publishPending } from "./projection.js";
+import { PublicationError, publishPending } from "./projection.js";
 import { ControlError } from "./errors.js";
 import { noteTranscriptListing } from "../agentTranscript/listing.js";
 import { reportEvidenceRefs } from "./reportEvidence.js";
@@ -70,6 +70,11 @@ export async function archiveReport(service:ControlService,runId:string,report:E
  if(report.terminal.repoDir===null) throw new ControlError("report-path-conflict");
  return archiveRun(service.store,{runId,sourceDir:report.terminal.sourceDir,repoDir:report.terminal.repoDir,stopProof:report.candidate?.stopProof??null},{admit:operation=>service.writeAsync(operation)});
 }
+/** Group dead-ends spec 2026-12-23 D1: rows that cannot be written stay queued and listed; they do not unsettle the run. */
+async function publishDerived(service:ControlService):Promise<void> {
+ try{await publishPending(service.store,{admit:operation=>service.writeAsync(operation)});}
+ catch(error){if(!(error instanceof PublicationError))throw error;}
+}
 export async function disposeControlled(service:ControlService,run:TaskRun,options:DisposeOptions) {
  const {store}=service,record=readRun(store,run.runId),report=await savedReport(service,run.runId);
  if(!report.terminal || report.terminal.sourceDir!==run.workdir) throw new ControlError("report-path-conflict");
@@ -85,7 +90,7 @@ export async function disposeControlled(service:ControlService,run:TaskRun,optio
   await commitCandidate(store,candidate,{admit:operation=>service.writeAsync(operation)});
  }
  await repairAcceptedWork(store,run.runId,{admit:operation=>service.write(operation)});
- await publishPending(store,{admit:operation=>service.writeAsync(operation)});
+ await publishDerived(service);
  if(options.keepWorkdirs || options.keepBecause || run.outcome!=="succeeded") {
   options.log?.(`orca: kept controlled run ${run.runId}: ${run.workdir}`);return {removed:false,workdir:run.workdir};
  }
@@ -98,7 +103,7 @@ export async function settleControlledHandoff(service:ControlService,runId:strin
  const archive=await archiveReport(service,runId,report);
  const missing=[...archive.missing,...raw.missing];
  const candidate:Candidate={...identity(record),checkpointId:raw.checkpointId,usageHighWater:raw.usageHighWater,result:missing.length===0&&raw.result==="complete"?"complete":"partial",artifacts:[...archive.artifacts,...raw.artifacts,raw.handoff],snapshot:archive.snapshot,missing,unresolvedRequestIds:raw.unresolvedRequestIds,stopProof:raw.stopProof,terminalOutcome:raw.terminalOutcome,handoff:raw.handoff};
- await commitCandidate(store,candidate,{admit:operation=>service.writeAsync(operation)});await publishPending(store,{admit:operation=>service.writeAsync(operation)});
+ await commitCandidate(store,candidate,{admit:operation=>service.writeAsync(operation)});await publishDerived(service);
 }
 interface LandingIntent {repo:string;branch:string;base:string;incoming:string;runIds:string[];artifacts:ArtifactRef[];landed?:string;conflicted?:boolean}
 export async function confirmLanding(service:ControlService,id:string,intent:LandingIntent):Promise<boolean> {

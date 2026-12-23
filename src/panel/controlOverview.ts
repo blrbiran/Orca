@@ -322,6 +322,8 @@ function readControlOverviewScoped(store: ControlStore, epoch: string, sinceChan
       }
     }
     if (store.dispatchBlocked) global.add("recovery-review", null, null, "dispatch-blocked", {kind:"recovery"}, JSON.stringify(["global", null, null, "dispatch-blocked"]));
+    // Group dead-ends spec 2026-12-23 D1: an unwritten publication leaves dispatch open, and is still the person's to see.
+    else if (store.dispatchObligations.length > 0) global.add("recovery-review", null, null, "publication-unresolved", {kind:"recovery"}, JSON.stringify(["global", null, null, "publication-unresolved"]));
     for (const step of global.values()) steps.push(step);
   }
   const overview = overviewSchema.parse({ schema:"orca-control-overview-v1", epoch, changeSeq, groups,

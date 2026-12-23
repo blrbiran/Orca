@@ -50,7 +50,7 @@ export function RecoveryView(props: RecoveryViewProps): JSX.Element {
   const { t } = useTranslation();
   const { recovery, group } = props;
   const state = props.state ?? assembled(recovery, group);
-  if (!recovery.dispatchBlocked && recovery.blockers.length === 0 && (group?.recoveryBlockers.length ?? 0) === 0) {
+  if (!recovery.dispatchBlocked && (recovery.dispatchObligations ?? []).length === 0 && recovery.blockers.length === 0 && (group?.recoveryBlockers.length ?? 0) === 0) {
     return <section aria-label={t("recovery.title")}><p>{t("recovery.none")}</p></section>;
   }
   const retry = (target: RecoveryTarget): JSX.Element => {

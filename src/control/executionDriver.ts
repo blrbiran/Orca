@@ -41,7 +41,7 @@ import { readConfirmedTaskExecution } from "./executionSnapshot.js";
 import { allDirsUnchanged, noChangeExplanationOf, noChangeRouteOf, recordNoChangeCompletionInTransaction } from "./noChange.js";
 import { routeNoChangeJudgeInTransaction } from "./noChangeJudge.js";
 import { privateDirectory } from "./paths.js";
-import { publishPending } from "./projection.js";
+import { PublicationError, publishPending } from "./projection.js";
 import { readBudgetProposal, readGroup, readWork } from "./queries.js";
 import { readCanonicalRecord, writeCanonicalRecord } from "./snapshot.js";
 import { toSingleCallEnvelope, toStartEnvelope } from "./startEnvelope.js";
@@ -1805,7 +1805,11 @@ export async function stepE(deps: ExecutionDriverDeps, runId: string, lane?: { w
   if (!deps.admissionGate?.draining) {
     deps.crash?.("E-before-publish");
     try {
-      await publishPending(store, archiveAdmission(deps));
+      // Group dead-ends spec 2026-12-23 D1: only a row of this run's own group is this run's failure.
+      await publishPending(store, archiveAdmission(deps)).catch((error: unknown) => {
+        const own = error instanceof PublicationError ? error.of(settled.groupId) : error;
+        if (own !== undefined) throw own;
+      });
       write(deps, () => {
         const current = readDriverRun(store, runId);
         if (current.state === "settled" && current.drive !== undefined && current.drive.publishError !== null) {

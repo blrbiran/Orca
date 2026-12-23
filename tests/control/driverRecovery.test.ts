@@ -34,6 +34,21 @@ describe("startup recovery and driver-owned runs (spec §4)", () => {
     } finally { await h.dispose(); }
   });
 
+  // Group dead-ends spec 2026-12-23 D1: a file that cannot be written used to block every group from the next restart on.
+  it("still delivers a queued start when a publication cannot be written, and keeps the failure listed", async () => {
+    const h = await webFixture(); try {
+      const service = new WebControlService(h.deps);
+      await service.confirm(h.command("confirm", { ...(await h.confirmPayload()), budgetMode: "soft" }));
+      await service.start(h.command("start", {}));
+      h.store.db.prepare("INSERT INTO outbox(id,kind,body,delivered) VALUES ('unwritable','group-handoff','{',0)").run();
+      const started: string[] = [];
+      const result = await recoverControl(h.store, {} as never, { handlers: { start: async (wake) => { started.push(wake.groupId); return true; } } }, { driverOwnsWebRuns: true });
+      expect(started).toEqual(["g"]);
+      expect(result.pendingWakeIds).toEqual([]);
+      expect(h.store.dispatchObligations).toMatchObject([{ reason: "publication-unresolved" }]);
+    } finally { await h.dispose(); }
+  });
+
   it("blocks it exactly as before when no driver exists", async () => {
     const { h, runId } = await claimedSoft(); try {
       const result = await recoverControl(h.store, {} as never);
@@ -46,22 +61,13 @@ describe("startup recovery and driver-owned runs (spec §4)", () => {
 describe("panel shutdown and driver-owned runs (spec §4)", () => {
   const window = { epoch: "epoch-driver", now: () => new Date("2026-09-25T00:00:00.000Z"), shutdownGraceMs: 1_000 };
 
-  it("freezes no driver-owned run and writes no handoff request for it when the driver exists", async () => {
+  it("freezes no driver-owned run and writes no handoff request for it, whatever this process has (dead-ends spec D2)", async () => {
     const { h, runId } = await claimedSoft(); try {
-      const result = await applyPanelShutdown({ store: h.store, profileRouter: h.deps.profileRouter, admissionGate: h.deps.admissionGate, ...window, exemptDriverRuns: true });
+      const result = await applyPanelShutdown({ store: h.store, profileRouter: h.deps.profileRouter, admissionGate: h.deps.admissionGate, ...window });
       const entry = (result.result as { kind: "shutdown"; groups: Array<{ groupId: string; frozenRunIds: string[] }> }).groups.find((group) => group.groupId === "g")!;
       expect(entry.frozenRunIds).toEqual([]);
       expect(count(h, "SELECT COUNT(*) AS n FROM handoff_requests WHERE run_id=?", runId)).toBe(0);
       expect(count(h, "SELECT COUNT(*) AS n FROM outbox WHERE kind='handoff-request'")).toBe(0);
-    } finally { await h.dispose(); }
-  });
-
-  it("freezes it exactly as before when no driver exists", async () => {
-    const { h, runId } = await claimedSoft(); try {
-      const result = await applyPanelShutdown({ store: h.store, profileRouter: h.deps.profileRouter, admissionGate: h.deps.admissionGate, ...window });
-      const entry = (result.result as { kind: "shutdown"; groups: Array<{ groupId: string; frozenRunIds: string[] }> }).groups.find((group) => group.groupId === "g")!;
-      expect(entry.frozenRunIds).toEqual([runId]);
-      expect(count(h, "SELECT COUNT(*) AS n FROM handoff_requests WHERE run_id=?", runId)).toBe(1);
     } finally { await h.dispose(); }
   });
 });

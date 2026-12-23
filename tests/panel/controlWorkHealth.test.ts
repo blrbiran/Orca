@@ -11,7 +11,7 @@ import { driverHarness } from "../control/fixtures/driverHarness.js";
 import { projectionJournalRetention, readProjectionState, recordProjectionChange } from "../../src/control/projectionJournal.js";
 import { readOnlySnapshot } from "../../src/control/store.js";
 import { WebControlService } from "../../src/control/webService.js";
-import { readControlSummary } from "../../src/panel/controlViews.js";
+import { readControlRecovery, readControlSummary } from "../../src/panel/controlViews.js";
 import { groupNeedsYou, readControlOverview } from "../../src/panel/controlOverview.js";
 import { newGroupIntegration } from "../../src/control/integrationScheme.js";
 import { updateRevision } from "../../src/control/commandLedger.js";
@@ -610,6 +610,18 @@ it("warns about only the dispatch latch without asserting a person is needed on 
   h.store.dispatchBlocked = true;
   const current = healthLines((await h.cli("status")).stdout)[1];
   expect(current).toMatch(/^warn work:.*0 needing you \(dispatch blocked\)$/);
+});
+
+// Group dead-ends spec 2026-12-23 D1: dispatch stays open, and the person is still told on every surface.
+it("shows an unwritten publication in status, Overview and recovery while dispatch stays open", async () => {
+  const h = await setup({ configured: false });
+  h.store.dispatchObligations = [{ groupId: "g", runId: null, reason: "publication-unresolved" }];
+  const current = healthLines((await h.cli("status")).stdout)[1];
+  expect(current).toMatch(/^warn work:.*1 recovery blocker,.*waiting on a person/);
+  expect(current).not.toContain("dispatch blocked");
+  const steps = readControlOverview(h.store, "e").steps.filter((step) => step.destination.kind === "recovery");
+  expect(steps).toMatchObject([{ kind: "recovery-review", groupId: null, reason: "publication-unresolved" }]);
+  expect(readControlRecovery(h.store, "e")).toMatchObject({ dispatchBlocked: false, dispatchObligations: [{ groupId: "g", reason: "publication-unresolved" }] });
 });
 
 it.each(["spend cap", "ownerless blocker", "confirmation"] as const)("independent current-work action: %s", async (action) => {

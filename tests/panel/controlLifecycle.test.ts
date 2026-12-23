@@ -33,6 +33,17 @@ const outboxIds = (store: ControlStore): string[] =>
 type ShutdownSuccess = CommandSuccessV1 & { result: Extract<CommandSuccessV1["result"], { kind: "shutdown" }> };
 const asShutdownResult = (result: CommandSuccessV1): ShutdownSuccess => result as ShutdownSuccess;
 
+/**
+ * Rewritten for group dead-ends spec 2026-12-23 D2: a run with Web claim evidence is never frozen by a shutdown, so the
+ * criteria below, which are about what freezing does, use a run some other path left active (as shutdownDriverGroup H7).
+ */
+function dropClaimEvidence(store: ControlStore, groupId: string): Array<Record<string, unknown>> {
+  const rows = store.db.prepare("SELECT * FROM outbox WHERE id LIKE ?").all(`work:${groupId}:%`) as Array<Record<string, unknown>>;
+  expect(rows).toHaveLength(1);
+  store.db.prepare("DELETE FROM outbox WHERE id=?").run(String(rows[0].id));
+  return rows;
+}
+
 /** Two imported-and-confirmed groups, `g` from the shared fixture and `h` imported beside it. */
 async function shutdownHarness(claims: readonly string[] = []) {
   const h = await webFixture(profileSnapshot(), [{ taskId: "a" }]);
@@ -55,6 +66,7 @@ async function shutdownHarness(claims: readonly string[] = []) {
   for (const groupId of claims) {
     await service.start(groupCommand(groupId, revisionOf(h.store, groupId), "start", {}) as never);
     expect((await deliverScheduledStart({ store: h.store, profileRouter: h.deps.profileRouter, admissionGate: gate }, groupId)).kind).toBe("claimed");
+    dropClaimEvidence(h.store, groupId);
   }
   const shutdown = (overrides: Partial<typeof deps> = {}) => applyPanelShutdown({ ...deps, ...overrides }).then(asShutdownResult);
   return { h, service, gate, deps, clock, groupCommand, shutdown, next };
@@ -265,21 +277,23 @@ describe("panel shutdown transaction", () => {
 });
 
 describe("shutdown exemption and a persisted frozen set (review round 1, Important 2)", () => {
-  it("does not flag shutdown-frozen-set-inconsistent for a Web work run frozen before a driver existed, once a later shutdown exempts it", async () => {
-    const ctx = await shutdownHarness(["g"]); const { h } = ctx; try {
+  // Rewritten for group dead-ends spec 2026-12-23 D2: the earlier freeze is an older version's, so it is taken while the
+  // claim evidence is out of the store and the evidence is put back before the second shutdown.
+  it("does not flag shutdown-frozen-set-inconsistent for a Web work run an older shutdown froze, once a later one exempts it", async () => {
+    const ctx = await shutdownHarness(); const { h } = ctx; try {
+      await ctx.service.start(ctx.groupCommand("g", revisionOf(h.store, "g"), "start", {}) as never);
+      expect((await deliverScheduledStart({ store: h.store, profileRouter: h.deps.profileRouter, admissionGate: ctx.gate }, "g")).kind).toBe("claimed");
       const window = freezeShutdownWindow({ now: () => ctx.clock.value, shutdownGraceMs: GRACE_MS });
-      // First shutdown: no driver yet (exemptDriverRuns=false, the default), so the Web work run is frozen
-      // and durably gets a handoff request the ordinary way.
+      const [row] = dropClaimEvidence(h.store, "g");
       const first = shutdownGroup(h.store, "g", window, "shutdown-1");
       expect(first).toMatchObject({ disposition: "created", changed: true });
       expect(first.frozenRunIds.length).toBe(1);
       const runId = first.frozenRunIds[0];
       expect(h.store.db.prepare("SELECT id FROM handoff_requests WHERE group_id='g' AND run_id=?").get(runId)).toBeDefined();
-      // Second shutdown: a driver now exists, so `active` excludes this run -- but the stop intent from
-      // the first call already froze it. The frozen-set-consistency check must not be tripped by that:
-      // the already-persisted handoff request is what keeps it consistent, and the earlier intent is
-      // preserved untouched (the exemption does not retroactively unfreeze an already-frozen run).
-      const second = shutdownGroup(h.store, "g", window, "shutdown-2", true);
+      h.store.db.prepare("INSERT INTO outbox(id,kind,body,delivered) VALUES (?,?,?,?)").run(String(row.id), String(row.kind), String(row.body), Number(row.delivered));
+      // `active` now excludes the run, but the stored intent froze it. Its durable handoff request keeps the frozen set
+      // consistent, and the earlier intent is preserved untouched.
+      const second = shutdownGroup(h.store, "g", window, "shutdown-2");
       expect(second).toMatchObject({ disposition: "preserved-shutdown", changed: false, blockerCode: null, frozenRunIds: [runId] });
       expect(h.store.db.prepare("SELECT COUNT(*) AS n FROM recovery_blockers WHERE group_id='g'").get()!.n).toBe(0);
     } finally { await h.dispose(); }

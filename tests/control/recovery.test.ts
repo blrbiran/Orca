@@ -2,8 +2,9 @@ import { describe,it,expect } from "vitest";
 import { crashCase } from "./fixtures/crashCase.js";
 import { claimWork, readRun } from "../../src/control/budget.js";
 import { recoverControl } from "../../src/control/recovery.js";
-import { publishPending } from "../../src/control/projection.js";
+import { PublicationError, publishPending } from "../../src/control/projection.js";
 import { readControlRecovery } from "../../src/panel/controlViews.js";
+import { ControlError } from "../../src/control/errors.js";
 import { openTestStore, seedBudgetCase } from "./fixtures/store.js";
 
 it("names a real missing start intent without pretending it can retry it", async () => {
@@ -15,12 +16,14 @@ it("names a real missing start intent without pretending it can retry it", async
  }finally{await h.dispose();}
 });
 
-it("keeps dispatch closed for a group publication with no run id, then clears it on a successful recheck", async () => {
+// Rewritten for group dead-ends spec 2026-12-23 D1: the files are derived output, so the obligation is listed and
+// retried but closes nothing.
+it("lists a group publication with no run id without closing dispatch, then clears it on a successful recheck", async () => {
  const h=await openTestStore();try {
   const outbox=h.store.db.prepare("INSERT INTO outbox(id,kind,body,delivered) VALUES ('broken','group-handoff','{',0)");
   outbox.run();
   await recoverControl(h.store,{} as never);
-  expect(readControlRecovery(h.store,"e")).toMatchObject({dispatchBlocked:true,dispatchObligations:[{groupId:null,runId:null,reason:"publication-unresolved"}]});
+  expect(readControlRecovery(h.store,"e")).toMatchObject({dispatchBlocked:false,dispatchObligations:[{groupId:null,runId:null,reason:"publication-unresolved"}]});
   h.store.db.prepare("UPDATE outbox SET delivered=1 WHERE id='broken'").run();
   // The running panel's publication pass, not a second startup pass, must release the publication obligation.
   await publishPending(h.store);
@@ -41,7 +44,35 @@ it("reports a dangling publication without writing a cursor for a missing group"
  const h=await openTestStore();try {
   h.store.db.prepare("INSERT INTO outbox(id,kind,body,delivered) VALUES ('orphan','group-handoff',?,0)").run(JSON.stringify({groupId:"gone"}));
   await recoverControl(h.store,{} as never);
-  expect(readControlRecovery(h.store,"e")).toMatchObject({dispatchBlocked:true,dispatchObligations:[{groupId:null,runId:null,reason:"publication-unresolved"}]});
+  expect(readControlRecovery(h.store,"e")).toMatchObject({dispatchBlocked:false,dispatchObligations:[{groupId:null,runId:null,reason:"publication-unresolved"}]});
+ }finally{await h.dispose();}
+});
+
+it("a listed publication does not hide or replace a reason that does close dispatch", async () => {
+ const h=await openTestStore();try {
+  h.store.dispatchObligations=[{groupId:null,runId:null,reason:"publication-unresolved"}];
+  expect(h.store.dispatchBlocked).toBe(false);
+  h.store.dispatchBlocked=true;
+  expect(h.store.dispatchBlocked).toBe(true);
+  expect(h.store.dispatchObligations.map(item=>item.reason)).toEqual(["publication-unresolved","recovery-checking"]);
+  h.store.dispatchBlocked=false;
+  expect(h.store.dispatchObligations).toEqual([]);
+ }finally{await h.dispose();}
+});
+
+it("one row that cannot be published does not hold back the rows behind it, and its failure is still reported", async () => {
+ const h=await openTestStore();try {
+  const add=h.store.db.prepare("INSERT INTO outbox(id,kind,body,delivered) VALUES (?,'group-handoff',?,0)");
+  seedBudgetCase(h.store);
+  add.run("first-broken","{");add.run("second-good",JSON.stringify({groupId:"g1",groupCheckpointId:"superseded"}));
+  const delivered=(id:string)=>Number(h.store.db.prepare("SELECT delivered FROM outbox WHERE id=?").get(id)!.delivered);
+  await expect(publishPending(h.store)).rejects.toThrow(PublicationError);
+  expect([delivered("first-broken"),delivered("second-good")]).toEqual([0,1]);
+  // A draining panel refuses every write, so the pass ends at the first refusal instead of asking for each row.
+  h.store.db.prepare("UPDATE outbox SET body=?,delivered=0 WHERE kind='group-handoff'").run(JSON.stringify({groupId:"g1",groupCheckpointId:"superseded"}));
+  let asked=0;
+  await expect(publishPending(h.store,{admit:async()=>{asked+=1;throw new ControlError("panel-draining");}})).rejects.toThrow("panel-draining");
+  expect(asked).toBe(1);
  }finally{await h.dispose();}
 });
 

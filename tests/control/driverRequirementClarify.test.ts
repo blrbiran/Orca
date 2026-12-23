@@ -73,8 +73,8 @@ describe("the clarify purpose on the single-call chain (N1 spec §7)", () => {
     const x = await requirementHarness({ answers: [{ purpose: "clarify", output: ROUND_ONE }], stoppable: true });
     try {
       await x.until(() => x.runs()[0]?.state === "accepted");
-      const shut = await applyPanelShutdown({ store: x.store, profileRouter: x.deps.router, epoch: "epoch-1", shutdownGraceMs: 1_000, exemptDriverRuns: true });
-      expect((shut.result as { groups: Array<{ groupId: string; disposition: string }> }).groups).toEqual([expect.objectContaining({ groupId: "r", disposition: "skipped-driver-owned" })]);
+      const shut = await applyPanelShutdown({ store: x.store, profileRouter: x.deps.router, epoch: "epoch-1", shutdownGraceMs: 1_000 });
+      expect((shut.result as { groups: Array<{ groupId: string; disposition: string }> }).groups).toEqual([expect.objectContaining({ groupId: "r", disposition: "unchanged-idle" })]);
       expect(x.store.db.prepare("SELECT COUNT(*) AS n FROM stop_intents").get()!.n).toBe(0);
     } finally { await x.dispose(); }
   });
