@@ -6,7 +6,7 @@ import { basename, join, relative, resolve, sep } from "node:path";
 import { ServiceRejection } from "./rejection.js";
 import { checkDist } from "./config.js";
 import { syncDirectory } from "../control/paths.js";
-import { estimateMigrationBlockers, estimateMigrationRefusal, type EstimateMigrationBlocker } from "../control/migrations.js";
+import { estimateMigrationBlockers, estimateMigrationRefusal, type EstimateMigrationBlocker } from "../control/estimateMigration.js";
 import { copyProductionClosure, copyRuntimeAssets } from "./runtimeAssets.js";
 import { appendReleaseHistory, newestRelease, withReleaseLock } from "./releaseRetention.js";
 
@@ -261,7 +261,7 @@ export function switchCurrentRelease(releaseRoot: string, targetDir: string, opt
     if (live !== null && manifest.storeSchemaVersion < live) {
       throw new ServiceRejection("release-store-schema-incompatible", `${targetDir} migrates to schema ${manifest.storeSchemaVersion}; the live store is at ${live} and cannot be opened by it`);
     }
-    // Review S1: a target that would migrate the live store is refused here when that migration would be (migrations.ts
+    // Review S1: a target that would migrate the live store is refused here when that migration would be (estimateMigration.ts
     // estimateMigrationBlockers, the rule the store's own open applies) -- before the snapshot, the pointers and the
     // restart, so the person finishes the work on the release that can, instead of a panel that refuses to boot.
     if (live !== null && manifest.storeSchemaVersion > live) {

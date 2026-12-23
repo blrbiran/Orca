@@ -69,6 +69,8 @@ describe("a CLI start loads only what its command needs (#644 round seven)", () 
     expect(files).toContain("src/panel/panelArgs.ts");
     for (const heavy of HEAVY) expect(files).not.toContain(heavy);
     // 31 measured (491 before the first cut).
-    expect(files.length).toBeLessThanOrEqual(35);
+    // 37 (2026-12-23): `orca release use` asks whether the live store can migrate (estimateMigration.ts and the schemas under it).
+    // It had pulled in the whole migration file (43); no gate selected this test then.
+    expect(files.length).toBeLessThanOrEqual(37);
   }, 60_000);
 });
