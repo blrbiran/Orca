@@ -2729,9 +2729,10 @@ export const recoveryViewSchema = z
     deferredWakes: z.array(z.object({ groupId: idSchema, kind: nonemptyString, reason: z.enum(["dispatch-blocked", "group-blocker", "group-archived"]),
       waitsOn: z.enum(["unarchive-then-resume", "unclose-then-resume"]).optional() }).strict()).optional(),
     // Tester follow-up I (seat L): a current work run blocked where recovery retry resumes it, with that command. Absent when none.
-    blockedRuns: z.array(z.object({ groupId: idSchema, taskId: idSchema, runId: idSchema, blockedAt: nonemptyString, reason: z.string().nullable(), next: nonemptyString }).strict()).optional(),
+    // Group dead ends spec 2026-12-23 D8: `note` is what has to be done before `next` can work, here and in blockedCalls.
+    blockedRuns: z.array(z.object({ groupId: idSchema, taskId: idSchema, runId: idSchema, blockedAt: nonemptyString, reason: z.string().nullable(), next: nonemptyString, note: nonemptyString.optional() }).strict()).optional(),
     // Tester follow-up J (#308): the same for a single call (requirement clarify/split/review, estimate, flow call), which has no task.
-    blockedCalls: z.array(z.object({ groupId: idSchema, runId: idSchema, purpose: nonemptyString, blockedAt: nonemptyString, reason: z.string().nullable(), next: nonemptyString }).strict()).optional(),
+    blockedCalls: z.array(z.object({ groupId: idSchema, runId: idSchema, purpose: nonemptyString, blockedAt: nonemptyString, reason: z.string().nullable(), next: nonemptyString, note: nonemptyString.optional() }).strict()).optional(),
     // Tester #170: an outbox bit alone cannot tell whether a handoff is queued, finished, or a service record.
     handoffOutbox: z.array(z.object({ outboxId: nonemptyString, requestId: nonemptyString.nullable(), requestState: nonemptyString.nullable(), delivery: z.enum(["open-request", "in-progress", "finished", "service-record", "unknown"]) }).strict()).optional(),
     // Tester #372: the finished handoff rows the default read leaves out of handoffOutbox (`?all=1` lists them). Absent when none.

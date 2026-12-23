@@ -22,7 +22,7 @@ import { denySiblingClaims, derivedPhaseTimeoutMs, frozenAllocationShape, offPla
 import { frozenWorkAgent, resolveGroupSelections } from "../control/agentFreeze.js";
 import { runAgentAgrees } from "../control/agentSwitch.js";
 import { installationRests, type InstallationRest } from "../control/quotaRest.js";
-import { allowObservedPathsCommand, continueRestartsFresh, isTerminallyFailedRun, MODEL_UNAVAILABLE_CAUSE, OUT_OF_BOUNDS_BLOCK, USAGE_PAUSE_FRESH_START, modelUnavailableCommand, recoveryRetryCommand, repairableCeilingBlock, requirementSetAgentCommand, resumableBlockedRun, retryAfterCommand } from "../control/driveRecord.js";
+import { INSTALLATION_CHANGED_NOTE, allowObservedPathsCommand, continueRestartsFresh, installationChangedBlock, isTerminallyFailedRun, MODEL_UNAVAILABLE_CAUSE, OUT_OF_BOUNDS_BLOCK, USAGE_PAUSE_FRESH_START, modelUnavailableCommand, recoveryRetryCommand, repairableCeilingBlock, requirementSetAgentCommand, resumableBlockedRun, retryAfterCommand } from "../control/driveRecord.js";
 import { blockedOnRequirementAgent } from "../control/estimatorCompatibility.js";
 import { descriptorProvenance, frozenSlotOf, resolveSelection, slotLayers } from "../control/agentSelection.js";
 import { readAgentPreferences } from "../control/agentPreferences.js";
@@ -996,7 +996,7 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
       const red = acceptRedAlternative(groupId, taskId, runId as string, failingCommand, required);
       if (red !== undefined) checkExit.alternatives.push(red);
     }
-    if (cause !== null) { firstFailure = { taskId, cause: cause.slice(0, 200), ...(failingCommand === undefined ? {} : { failingCommand }), ...(resumable ? { next: recoveryRetryCommand(runId as string) } : checkExit ?? (sibling !== null ? { next: retryAfterCommand(groupId, taskId, sibling) } : pathPolicy ? { next: allowObservedPathsCommand(groupId, taskId) } : modelUnavailable ? { next: modelUnavailableCommand(groupId, taskId) } : {})) }; break; }
+    if (cause !== null) { firstFailure = { taskId, cause: cause.slice(0, 200), ...(failingCommand === undefined ? {} : { failingCommand }), ...(resumable ? { next: recoveryRetryCommand(runId as string), ...(installationChangedBlock(cause) ? { note: INSTALLATION_CHANGED_NOTE } : {}) } : checkExit ?? (sibling !== null ? { next: retryAfterCommand(groupId, taskId, sibling) } : pathPolicy ? { next: allowObservedPathsCommand(groupId, taskId) } : modelUnavailable ? { next: modelUnavailableCommand(groupId, taskId) } : {})) }; break; }
   }
   const findings = listFlagsInvolving(store, groupId).filter((row) => row.state === "flagged");
   const major = findings.filter((row) => row.severity === "major").length;
@@ -2759,8 +2759,8 @@ function deferredWakeRows(store: ControlStore): Array<{ groupId: string; kind: s
  * command that resumes it. Such a run has no recovery blocker row, so `recovery list` said nothing while its task sat
  * blocked (half an hour in the dogfood run); the group summary counts the same runs in recoveryBlockerCount.
  */
-function blockedRunRows(store: ControlStore, unreadable: ReadonlySet<string>): Array<{ groupId: string; taskId: string; runId: string; blockedAt: string; reason: string | null; next: string }> {
-  const out: Array<{ groupId: string; taskId: string; runId: string; blockedAt: string; reason: string | null; next: string }> = [];
+function blockedRunRows(store: ControlStore, unreadable: ReadonlySet<string>): Array<{ groupId: string; taskId: string; runId: string; blockedAt: string; reason: string | null; next: string; note?: string }> {
+  const out: ReturnType<typeof blockedRunRows> = [];
   // Two indexed arms merged in rowid order (#644 §9.5): one OR across both made SQLite scan every run ever written.
   const rows = [
     ...store.db.prepare("SELECT rowid AS seq,id,body,active FROM runs WHERE active=1").all(),
@@ -2772,7 +2772,8 @@ function blockedRunRows(store: ControlStore, unreadable: ReadonlySet<string>): A
     if (run.phase !== "work" || typeof run.runId !== "string" || run.runId !== String(row.id) || typeof run.groupId !== "string" || typeof run.taskId !== "string") continue;
     if (!(Number(row.active) === 1 && resumableBlockedRun(run)) && !repairableCeilingBlock(run, Number(row.active))) continue;
     out.push({ groupId: run.groupId, taskId: run.taskId, runId: run.runId, blockedAt: String(run.drive!.blockedAt),
-      reason: typeof run.drive?.blockedReason === "string" ? run.drive.blockedReason.slice(0, 200) : null, next: recoveryRetryCommand(run.runId) });
+      reason: typeof run.drive?.blockedReason === "string" ? run.drive.blockedReason.slice(0, 200) : null, next: recoveryRetryCommand(run.runId),
+      ...(installationChangedBlock(run.drive?.blockedReason) ? { note: INSTALLATION_CHANGED_NOTE } : {}) });
   }
   return out;
 }
@@ -2783,8 +2784,8 @@ function blockedRunRows(store: ControlStore, unreadable: ReadonlySet<string>): A
  * while `recovery list` was empty. A call blocked on unknown usage is settled, not resumed, so its command names the
  * acknowledgement; its charge is shown where the requirement is (requirement show).
  */
-function blockedCallRows(store: ControlStore, unreadable: ReadonlySet<string>): Array<{ groupId: string; runId: string; purpose: string; blockedAt: string; reason: string | null; next: string }> {
-  const out: Array<{ groupId: string; runId: string; purpose: string; blockedAt: string; reason: string | null; next: string }> = [];
+function blockedCallRows(store: ControlStore, unreadable: ReadonlySet<string>): Array<{ groupId: string; runId: string; purpose: string; blockedAt: string; reason: string | null; next: string; note?: string }> {
+  const out: ReturnType<typeof blockedCallRows> = [];
   for (const row of store.db.prepare("SELECT id,body FROM runs WHERE active=1 ORDER BY rowid").all()) {
     if (unreadable.has(String(row.id))) continue;
     const run = parseJson(row.body, `run-invalid:${String(row.id)}`) as { runId?: unknown; groupId?: unknown; phase?: unknown; purpose?: unknown; state?: unknown; drive?: { blockedAt?: unknown; blockedReason?: unknown; outcome?: unknown } };
@@ -2795,7 +2796,8 @@ function blockedCallRows(store: ControlStore, unreadable: ReadonlySet<string>): 
     try { purpose = singleCallPurposeOf(run)!; settleable = settleableSingleCallBlock(run as never) !== null; } catch { continue; }
     out.push({ groupId: run.groupId, runId: run.runId, purpose, blockedAt: String(run.drive!.blockedAt),
       reason: typeof run.drive?.blockedReason === "string" ? run.drive.blockedReason.slice(0, 200) : null,
-      next: settleable ? `${recoveryRetryCommand(run.runId)} --acknowledge ${SINGLE_CALL_SETTLE_ACKNOWLEDGE}` : recoveryRetryCommand(run.runId) });
+      next: settleable ? `${recoveryRetryCommand(run.runId)} --acknowledge ${SINGLE_CALL_SETTLE_ACKNOWLEDGE}` : recoveryRetryCommand(run.runId),
+      ...(installationChangedBlock(run.drive?.blockedReason) ? { note: INSTALLATION_CHANGED_NOTE } : {}) });
   }
   return out;
 }

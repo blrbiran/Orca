@@ -12,7 +12,7 @@ import { readFailureCode, resolveGroupId } from "../narrowReads.js";
 import { ProjectNotMounted } from "../resolve.js";
 import type { CommandDef, FlagDef, PositionalDef, ReadMapping, WriteContext } from "../types.js";
 import { compact, CUT_HINT, field, isoTime, scalarText, text } from "./format.js";
-import { acceptanceLines, groupProblemLines, contextHandoffLines, deliveryLines, deliveryQuestionLines, emptyResultLines, keptLines, type KeptSummary, workingTreeLines, type WorkingTreeView, sessionCleanupLines, workerLostLines, formatWithUnestimated, forecastLines, type ForecastSource, fundingLines, noChangeLines, proposalDocument, reviewLines, softCeilingLines, unestimatedLines, withFunding, criteriaReviewLines, type EmptyResultRun, type NoChangeItem } from "./verbs.js";
+import { acceptanceLines, groupProblemLines, installationChangedLines, contextHandoffLines, deliveryLines, deliveryQuestionLines, emptyResultLines, keptLines, type KeptSummary, workingTreeLines, type WorkingTreeView, sessionCleanupLines, workerLostLines, formatWithUnestimated, forecastLines, type ForecastSource, fundingLines, noChangeLines, proposalDocument, reviewLines, softCeilingLines, unestimatedLines, withFunding, criteriaReviewLines, type EmptyResultRun, type NoChangeItem } from "./verbs.js";
 import type { FormatFailureWork } from "../../panel/formatFailureWork.js";
 import { rejectsOutputSchema } from "../../shared/structuredOutputHint.js";
 import { MODEL_UNAVAILABLE_CAUSE, modelUnavailableCommand, NARRATION_ONLY_CAUSE, recoveryRetryCommand } from "../../control/driveRecord.js";
@@ -120,7 +120,12 @@ function recoveryList(body: unknown): string {
     ceilingStops?: Array<{ groupId: string; taskId: string; runId: string; cause: string; next: string[]; detail?: string }>;
     unresolvedRuns?: Array<{ groupId: string; taskId: string; runId: string; code: string; next: string[] }>;
     integrationBlocked?: Array<{ groupId: string; delivery: string; reason: string; next: string }>; finishedHidden?: number };
-  const lines = [text(rest)];
+  // Group dead ends spec 2026-12-23 D8: a row's note is a whole sentence, which the generic one-line item would cut.
+  type Noted = { runId: string; reason?: string | null; next: string; note?: string };
+  const { blockedRuns, blockedCalls } = rest as { blockedRuns?: Noted[]; blockedCalls?: Noted[] };
+  const plain = (rows: Noted[] | undefined) => rows?.map(({ note: _note, ...row }) => row);
+  const lines = [text({ ...rest, ...(blockedRuns === undefined ? {} : { blockedRuns: plain(blockedRuns) }), ...(blockedCalls === undefined ? {} : { blockedCalls: plain(blockedCalls) }) }),
+    ...[...(blockedRuns ?? []), ...(blockedCalls ?? [])].flatMap((row) => row.note === undefined ? [] : [`run ${row.runId}: ${row.reason ?? "blocked"}`, `  ${row.note}`, `  next: ${row.next}`])];
   if (reviewFixStops !== undefined && reviewFixStops.length > 0) {
     lines.push("reviewFixStops:");
     for (const row of reviewFixStops) {
@@ -1151,6 +1156,7 @@ export const READ_ROWS: CommandDef[] = [
         ...formatFailureLines(b.run?.diagnosis?.formatFailureWork),
         ...emptyResultLines(b.run === undefined ? [] : [b.run as EmptyResultRun]),
         ...workerLostLines(b.run === undefined ? [] : [b.run as EmptyResultRun]),
+        ...installationChangedLines(b.run === undefined ? [] : [b.run as EmptyResultRun]),
         ...sessionCleanupLines(b.run as { sessionCleanup?: unknown } | undefined),
         ...executionCompleteLines(b.groupId, b.run as CompletedRun | undefined),
         ...postMergeCheckLines(b.run?.postMergeCheck),

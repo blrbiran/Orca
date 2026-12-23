@@ -88,6 +88,17 @@ describe("each surface (spec A §4.6 table)", () => {
     expect(explainRunReason("control-peer-exit:2:omp-model-catalog-unavailable: spawn ENOENT")).toBe(`ccloop 出错退出：${ZH_CATALOG}`);
   });
 
+  // Group dead ends spec 2026-12-23 D8: a run refused because its frozen installation was edited says how it goes on, at
+  // accept and at a landing's conflict resolution alike (whose reason carries no exit number).
+  it("an edited installation: both refusals say to restore its record, then the retry", async () => {
+    for (const reason of ["accept-refused:2:control-config-hash-mismatch", "reconcile-refused:control-config-hash-mismatch"]) {
+      expect(explainRunReason(reason), reason).toMatch(/Restore .*previous record.*another id.*orca recovery retry --run <run>/);
+    }
+    expect(explainRunReason("reconcile-refused:agent-version-drift")).toContain("version differs");
+    await i18n.changeLanguage("zh");
+    expect(explainRunReason("reconcile-refused:control-config-hash-mismatch")).toMatch(/恢复.*原来的记录.*另一个 id.*orca recovery retry --run <run>/);
+  });
+
   // Spec 2026-12-21-retire-estimate-history-forecast-design.md D1 (ruling: the retired estimate's `estimate-call-failed:`
   // reasons left with it): only requirement open's refused estimator selection keeps its ccloop words.
   it("a refused estimator selection's reason code", () => {
