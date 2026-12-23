@@ -103,7 +103,7 @@ export function recordNoChangeCompletionInTransaction(store: ControlStore, input
  * Group dead ends spec 2026-12-23 D9: whether a settled run's work ended, which is not whether it can be continued from. A
  * repository with a submodule or an unresolved LFS pointer never yields a continuable snapshot, however the run ended.
  */
-export function workFinished(run: { recoverable?: unknown; drive?: { outcome?: unknown } | null }): boolean {
+export function workFinished(run: { recoverable?: unknown; drive?: Record<string, unknown> | null }): boolean {
   return run.recoverable === true || run.drive?.outcome === "succeeded";
 }
 
