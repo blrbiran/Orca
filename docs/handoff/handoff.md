@@ -65,7 +65,19 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-12-18 压缩（协调会话 `c371d66d`）：`3.最新` 原样保留；其下 95 个「3.上一轮」小节（2026-11-14 → 12-18；另有 4 个当时也标作「3.最新」的旧节），以及更早已压过的 3.前几轮、3.0、3.L…3.B、3.A、3.3，合并成 §3.B「仍成立的结论」（按主题，每条带 spec／提交主题行／会话出处）。删去的是过程：门与测试计数、变异清单、付费明细、push／repin／清理请求、worktree 与日志路径、各轮「已本地合入／已推」状态；被后来轮次取代或现查为假的说法不再带下（例：旧 round 删除「阻在不可变回退包」、自动续跑候选 `work/2026-12-17-reusable-capacity-a`、「Board/Requirements 仍用原 reader」、`taskResultPaired` 的固定环境红、ccmem 矛盾审计 700 次／周的旧规模）。压缩时无法廉价核实的保留并标「未现核」。原文：在 `git log --oneline -- docs/handoff/handoff.md` 里找主题行 `docs(handoff): condense section three into topic conclusions and fold old awaiting-human items` 的那一笔，取它的**父提交**里的本文（§十）。§3.1／§3.2 原样保留（只改了指向已删小节的引用），§3.4 只留门的规则。
 
-### 3.最新（2026-12-23，会话 `36606d77`）—— #768／#771／#777 与 ccmem 输入、提示、分类收尾
+### 3.最新（2026-12-23，会话 `e9fcad69`）—— 测试改动只由需求评审判断；评审被截断时拆成两半；`.git` 不是技能内容
+
+- **人裁（本会话）**：按 agent 建议走，含推翻「评审组的测试改动旗先由判官审」；授权改写判据、付费真跑、本地合入、推四仓、换装面板。
+- **#763/#764 一个读者**（主题行 `feat(control): the requirement review is the one reader of a group's test changes`，spec/plan `2026-12-23-one-reader-for-test-changes*`，独立评审过）：有需求评审的组（文件夹／多目录／目录流组除外）不再为测试改动旗开判官。验收记录写下扫描时读到的开着的旗（`testChanges.flags`），人或评审对这份记录的答复同时关旗；失败、待定、扫描出错的记录不关。扫描另外拿被打旗的落地与它**之前**的树比（`testChanges.since`），所以后一个任务削弱前一个任务新加的测试也看得见。被执行的检查脚本按内容判（断言／用例变少、非零退出变少、`|| true`），改一行不再算削弱；配置文件仍算 `test-config-changed`。没有评审的组照旧开判官。代价：评审没分类或判为 unexplained 的改动、以及有削弱信号的改动，直接等人，不再有判官先试着恢复。
+- **#777 拆半**（主题行 `feat(review): a requirement review cut at the output cap is asked again in two halves`，spec/plan `2026-12-23-review-split-on-output-cap*`）：只在 codex 精确报 `max_output_tokens` 且条件 ≥2 条时，把条件对半问两次，代码合成一个答案；半次不再拆、不再重问，一轮最多 4 次调用；后半问不成，整轮 `failed` 并点名没审的条目。边界：有限额度且用量未知时仍先停在用量闸；omp 不报原因，不拆。真模型验证：同一份合成材料，Codex、Claude 各 4 次，8/8 只答指定条目且判对预埋缺陷（Claude 共约 $0.20，Codex 共约 87k token）；**真实截断没有复现过**，拆半能否一定装下没有证据。
+- **小项**（主题行 `fix: read ended requirement calls by their own agent, take release names, and correct four operator texts`）：#766 已结束的评审／拆分 run 按自己冻结的 agent 读，换评审 agent 不再让旧 run 读不了（判据变化：已结束 run 与当前 agent 不一致不再算篡改；改自身冻结内容仍拒）；#769 `release use/verify --artifact` 接受 `newest`／名字／路径；#772 判官额度帮助写真实默认值；#773 升级失败带出对端原因；#670 回收文案。#772 的「`orchestration show` 读回该值」没做。
+- **syncskill #758/#629**（主题行 `feat(sync): Git metadata is not skill content; set replaced repositories aside`，spec `2026-12-23-git-metadata-invisible-design.md`，CHANGELOG v2.7.11）：比较与指纹一律忽略 `.git`，存量污染不再造成假冲突；传输仍拒 `.git`。syncskill 要替换或删除一个含 `.git` 的目录时，整目录移到 `<sync root>/replaced/`（远端 `<remote_repo>/replaced/`），pull 会报路径；**不自动清理**。用户现场的 `skill-yuque-cli-guide` 是真分歧，要人 `syncskill resolve`。
+- **ccmem**：没拿到回答的摘要调用不再算到内容头上，见 ccmem handoff §1.最新。
+- **验证**：小项门 341 文件／3,117 过／5 跳＋补跑 59 个 deferred 文件 892 过／5 跳；one-reader＋拆半的最终树整门 exit 0：112 文件／1,006 过＋23 个 deferred 文件直接补跑全过；中间两次门 exit 1 都是旧判据没跟上（退役的判官流程、帮助文字快照），已改判据并整门重跑。变异 31 条在 `git clone --local` 副本逐条见红。跳过的是 `realSmoke` 与 `ccloopProtocol.integration`。syncskill `npm test` 1,382 过／1 跳；其 e2e 有 1 条红（`install-local-source-derived.test.ts`，期望 `["agents","claude"]` 得 `["claude"]`），**合入前的 main 同样红**，未修。
+- **本会话犯过的错**：ccmem 有一次把红测试快进了 main（随即修好）；Orca 小项第一次门其实 exit 1，被误报为通过（oracle 快照没跟上帮助文字，已改并整门重跑）。都是没看退出码。
+- **现场**：本机面板已换到本轮构建的制品，`orca status` 读回运行版本与所选制品一致、**control schema 已是 30**。旧的 schema 29 制品不能直接打开这个库；要退回必须先还原切换时自动做的快照（`~/.orca/control/panel/control-2026-12-23T03-26-47-694Z.snapshot`）。同一次构建自动裁掉 11 个旧制品（#725 的裁剪已在真机触发）。#766 点名的两个 run 不在本机库里，只能由测试者复测。没有 repin ccloop，测试者台账未写。推送结果以 `git ls-remote` 为准。
+
+### 3.前一轮（2026-12-23，会话 `36606d77`）—— #768／#771／#777 与 ccmem 输入、提示、分类收尾
 
 - **Orca #768 已快进本地 main**（主题行 `fix(control): classify pending outbox rows by kind`，spec/plan `2026-12-22-outbox-pending-classification-design.md`／`2026-12-23-outbox-pending-classification.md`）：`OUTBOX_QUEUE_KINDS` 与 `OUTBOX_RECORD_KINDS` 共用单点谓词；`readQueueHealth` 只把未投递已知 QUEUE 算待投，`planRecordPrune` 只让 QUEUE／未知 kind 阻挡 prune，保留未知 kind 保守保护；记录读点登记同步更正（`webService.ts` 3，移除 `estimator.ts`）。提交树重建并跑受影响门（8 文件／61 测，0 延后），合后独立 clone 再次构建、门通过。
 - **SyncSkill #771 已快进本地 main**（主题行 `fix(sync): validate refresh targets before writes (#771)`、`fix(sync): distinguish historical status from configured remotes (#771)`，spec/plan `2026-12-22-refresh-target-intent-design.md`／`2026-12-23-refresh-target-intent.md`）：refresh 三模式先解析并预校验 configured non-archive 目标，再扫描或写存储；legacy 归档按数字标签识别（`prod.legacy-vault` 等名称不再误判）；status/diff 对历史 unconfigured manifest 明确标 historical/cached，不再提示无效 refresh。提交树与合后同命令全量：104 文件／1,373 过／1 跳、exit 0；独立复审无 Important。
@@ -73,7 +85,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 - **ccmem 已快进本地 main**：CLI 意图边界（#774/#776/#778/#779/#780/#770/#775；主题行 `fix(cli): validate affected command intent before side effects`、`fix(list): share visibility and pagination across text and JSON`、`fix(import): validate documents and replacements before writes`、`fix(mode,audit): reject invalid inputs before store access`、`fix(diagnose,release): render structured diagnostics and release failures` 等，spec/plan `2026-12-22-cli-intent-boundary-design.md`／`2026-12-23-cli-intent-boundary.md`）在开库/写盘前校验参数，list scope/分页和 JSON/text 一致，import 文档校验与行级错误，save --replaces 只读预检，diagnose/release JSON 失败文案，wrapper 改 `ccmem <verb> $ARGUMENTS` 保留显式 `--`；#701（主题行 `fix(hooks): keep the file cue beside inline retrieved rows (#701)`，spec `2026-12-22-stable-only-context-cue-design.md`）stable-only SessionStart 保留一次动态文件 cue；#767（主题行 `fix(tasks): classify reclaimed and chunk outcomes across failure readers`、`fix(cron): align lease-backed and latest task outcomes`、`fix(tasks): read pre-021 schemas without reclaimed_ms`，spec `2026-12-22-task-failure-classification-design.md`）统一纯分类/SQL 谓词、回收不冒充失败、native/legacy chunk 一致、pre-021 只读兼容。合后最终 `npm test` 2,125 测／2,123 过／2 跳（既有）／0 失败、exit 0；未改真实 hook/daemon/真库。
 - **未实施／观察**：Board 窄候选的两个回退缺口仍只有设计草稿 `2026-12-22-board-budget-evidence-fallback-design.md`（successor proof-of-no-start、unavailable owner/clear scope、Web 写权/取消/陈旧响应仍有未决；候选未启用），#764 普通 required check 取消与可信启动未实施，ccloop pin 未动。未部署真面板、未改测试者台账；真 #717/#762/#718 仍需人登录、匹配制品和兼容快照。四仓本地 main 已前进，收尾推送中 SyncSkill／ccmem／ccloop 成功，Orca 被自动模式公开仓库保护拦截，未推送、未重试，需人许可后重推。
 
-### 3.前一轮（2026-12-22，会话 `49039e43`）—— 退役估算恢复与判据审查收尾候选
+### 3.上一轮（2026-12-22，会话 `49039e43`）—— 退役估算恢复与判据审查收尾候选
 
 - 预算核心和真实离线 Orca 记忆消费者已经在本地及远端 `main`；下方旧轮「未快进」是历史。`worktree-1222-budget-live-contract` 窄 Board 候选仍不合：坏前驱会让显式 HTTP 读失败，共享额度不可证时会丢已证的历史原因与接受尝试入口。旧宽 Web 也不合。水位批读可以另摘另验，不为此启用默认 Web。
 - **#765/#763 已快进本地 main**（主题行 `fix(control): distinguish recovery obligations and unfinished judges (#765 #763)`），设计 `2026-12-22-recovery-obligations-and-judge-outcomes-design.md`，两个同日计划以 `retired-estimate-recovery`／`finished-criteria-judge` 命名。#765 保留历史行与用量，只有身份、结算与用量水位对齐的退役记录不挡派发，真实闭锁有结构化诊断；诊断不是重试授权。修复发布重试后不解闸、悬空发布归属阻断开机、坏 run 吞诊断三条复审缺口。#763 审查结束但未出 verdict 不再给 judge 伪待办，保留真正可恢复的 checkpoint 冲突和父任务 flag，不变更额度。11 条指定变异在隔离副本见红，恢复后两份 diff 0 B；复审缺口先打红再修，修后定向 7 文件 78 过，类型与导入门通过。判据 `controlReadApi` 的严格 recovery 正例改为包含新增 `dispatchObligations`，保留完整对象和 blocker 顺序；只重跑该文件 21/21、退出 0，是重跑不是门。合入后在独立 `git clone --local` 的 `main` 上重新构建并跑受影响门：构建退出 0、root 397 文件／4,169 过／3 跳（`ccloopProtocol.integration` 主协议、after-archive、before-projection）、Web 40 文件／453 过、0 失败，退出 0。合前同固定产品树曾直接补 18 个延后的 ccloop 配对文件，92 过／5 跳；合后又在实际合入 `main` 的副本直接补 45 个延后文件，704 过／5 跳（`agentSelectionE2E` C3/D1 与 `executionDriverE2E` R1 等 release-only 中断点），不计为付费真跑。日志 `/tmp/orca-merged-main-1222.GAQmoA/`。未推送、未部署真面板。#765 的 Web 全局 epoch 提示和 driver 运行时全局闭锁不在本刀；#763 未让耗尽审查产出 verdict。
@@ -544,7 +556,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 ### 4.0 接手顺序（2026-12-10 会话 `c6ce913e` 的最新状态以 §3.最新为准）
 
-**当前入口（2026-12-23，会话 `36606d77`）**：先读 §3.最新与 §八首条。Orca #768/#777、SyncSkill #771、ccmem CLI 边界/#701/#767 已本地合入并按上面证据验证；仍未部署真面板或 repin ccloop。下一步：人等 #717/#762/#718 登录/预算/兼容快照；Board 窄回退先解决设计草稿的三处未决再接真 Web；#764 先证 pinned 普通 check 取消与可信启动。三仓（SyncSkill／ccmem／ccloop）已推送；Orca 推送被自动模式公开仓库保护拦截，待人工许可后重推。
+**当前入口（2026-12-23，会话 `e9fcad69`）**：先读 §3.最新与 §八首条，再现核四仓远端与面板制品。下一步按价值排：①人 `orca auth login` 后跑一个约 2M token 的小 fan-out（组上限低于 forecast），一次读回 #717/#718/#762；②同一组里若有任务改了测试，顺带读回「评审直接答复并关旗、不开判官」；③12-26 后读 ccmem S1 周报告（#698/#742/#743）；④Board 预算回退（三处未决）与 #764 的普通 check 取消／可信启动仍只有设计，没有真实需要先别开工。不值得再细抠、已建议测试者关闭或搁置的编号见 §八首条。
 
 **上一入口（2026-12-22，会话 `49039e43`）**：#765/#763 已快进本地 `main`（见 §3.最新），未推送和部署。#765 仍可跟进 Web 全局 epoch、driver 运行时证据入口；#763 的真实 1M 仍耗尽、未能产出 verdict 保持观察，不抬预算。先做可独立验证的 ccmem 输入边界与 SyncSkill #771，在各自获准工作树处理。预算窄 Board 先补两条回退缺口，再接真 Web；#764 未 repin；#777 从已存失败诊断起步。
 
@@ -558,39 +570,9 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 **历史入口（2026-12-21 第七轮，会话 `ad3b363e`）**：先看 §3.最新。待人的事见 §八 第一条。下一步建议：①人先 `orca auth login`，然后跑一个约 2M token 的小 fan-out 组（组上限设紧），一次读回 #717 自动续跑、#718 组级一次抬限与 B1 的新预期／离群标记（这次人已同意必要付费真跑，下一会话需重新确认）；②测试者按本轮转发意见复测或改判（#686 无 sudo `ccmem install`、#718 新判据、#646/#716 改成 curl 量窄读、#670/#696 关闭、#697/#699/#700/#701 改延后）；③12-22 之后 `orca status --disk` 的 releases 应明显下降（#725）；④12-26 之后 ccmem S1 观察周报告（#698/#742/#743）；⑤B2（退役估算步骤）待人在测试者跑过 B1 一轮后裁，spec `2026-12-21-task-cost-reference-design.md` §6。
 
-**历史入口（2026-12-20 第六轮，会话 `63ee0d51`）**：先看 §3.最新。待人的事见 §八 第一条。下一步建议：①测试者按本轮转发意见复测或改判（#646 判据改写、#709 帮助、#626/#629 拉 syncskill 新代码复跑、#670/#725 现读）；②部署现在是 `npm run build && orca release build && orca release use --artifact newest`，`release use` 会自己重启面板；③人一次 `sudo ln` 后 `ccmem install`＋Codex `/hooks` 重新批准；④12-22～12-23 之后 `orca status --disk` 的 releases 应明显下降（旧整份拷贝过 3 天窗口；新 release 只独占约 3–19 个文件）；⑤#717/#718 要人先 `orca auth login`；⑥ccmem S1 观察周 12-26 后出报告（S2 apply、#698/#742/#743）；⑦#718 的估算偏低（实际/估算 12.5×）要按本机账本校准，需要测试者先导出「估算对实际」数据再写 spec。
-
-**历史入口（2026-12-20 第五轮，会话 `26f94fae`）**：先看 §3.最新。待人的事见 §八 第一条。下一步建议：①测试者按本轮转发意见复测或改判（#709 新检查点位置、#686 `ccmem install`、#626/#629 复跑 doctor 与 push、#670/#725 现读）；②人一次 `sudo ln` 后 `ccmem install`（开发机 plugin＋bin 就都经过 current）＋Codex `/hooks` 重新批准；③12-22～12-23 之后 `orca status --disk` 的 releases 应明显下降；④#717/#718 要人先 `orca auth login`；⑤ccmem S1 观察周 12-26 后出报告（S2 apply、#698/#742/#743）；⑥#646/#716 只能由测试者在 200+ 归档组的机器上量。注意：检查点已不在仓库里，`orca dev resume` 读 `.git/orca/checkpoints/`。
-
-**历史入口（2026-12-20 第四轮，会话 `1b20109f`）**：先看 §3.最新。待人的事见 §八 第一条。下一步建议：①测试者按本轮转发意见复测或改判一批条目（#725 的库副本、#754、以及上轮未复测的 #670/#656/#576/#629/#626）；②人一次 sudo（ccmem bin）＋Codex `/hooks` 重新批准；③12-22～12-23 之后 `orca status --disk` 的 releases 应明显下降（旧整份拷贝过 3 天窗口）；④#717/#718 要人先 `orca auth login`；⑤ccmem S1 观察周 12-26 后出报告（S2 apply、#698/#742/#743）；⑥#646/#716 只能由测试者在 200+ 归档组的机器上量。
-
-**历史入口（2026-12-20 第三轮，会话 `3f05b6b8`）**：先看 §3.最新。待人的事见 §八 第一条。下一步建议：①人跑一次 `sudo ln -sfn ~/.claude/ccmem/current/bin/ccmem /usr/local/bin/ccmem && ccmem install claude`，开发机六个面就都经过 current（`ccmem admin release status` 读回）；在 Codex 里 `/hooks` 重新批准 ccmem 的三条 hook；②测试者拉四仓后跑一次 `ccmem admin daemon restart`（只这一次），再按转发意见复测、关闭或改判；③12-22～12-23 之后 `orca status --disk` 的 releases 应降到约 0.4G 以下（旧整份拷贝过了 3 天窗口），没降就查 `activations.jsonl` 与保护原因；④#717/#718 要人先 `orca auth login`；⑤ccmem S1 观察周 12-26 后出报告（S2 apply、#698/#742/#743）。
-
-**历史入口（2026-12-20 凌晨第二轮，会话 `5eb5da52`）**：先看 §3.最新。待人的事见 §八 第一条。下一步建议：①测试者拉四仓新代码后跑一次 `ccmem admin daemon restart`（只这一次；之后的 migration 由 daemon 自己做），再复测 #753（`EXPLAIN QUERY PLAN` 走两个新索引、`schema_migrated` audit）、#635（`admin diagnose` 的 `failures_24h`）、#629（doctor 的 `SOURCE_GIT_LEGACY_CHECKOUT`，先 `update`＋`link build` 再删旧目录）、#725（`status --disk` 的 other 行），以及上一轮的 #656/#670/#576；②人和测试者按转发意见关闭或改判一批条目；③#717/#718 要人先 `orca auth login`；④ccmem S1 观察周 12-26 后出报告。
-
-**历史入口（2026-12-20 凌晨，会话 `c7baf892`）**：先看 §3.最新。待人的事见 §八 0000000000 条。下一步建议：①测试者拉四仓新代码、重启 ccmem daemon 与面板后复测：#656（开一个会话说两句就关，60 分钟后应看到 `summarize_stop_swept` 和 `summarize_pending_applied`）、#670（第二天 `gc --orphans --json` 的 `seen` 里有孤儿组）、#576，以及上轮的 #752/#750/#751/#629；②人和测试者按转发意见关闭或改判一批条目；③#717/#718 要人先 `orca auth login`；④ccmem S1 观察周 12-26 后出报告；⑤下次本来就要做 ccmem migration 时，顺带加两个索引（ccmem spec §9.2）。
-
-**历史入口（2026-12-19 夜，会话 `720b1b8c`）**：先看 §3.最新。待人见 §八 000000000 条。下一步建议：①测试者拉四仓新代码、重启 ccmem daemon 与面板后复测：#752/#635/#661（audit 一行 `applied`、两表 match、`summarize_pending` 判定能写入）、#750、#670（doctor control-references 归零）、#751、#629（push/pull 自动补 checkout、不再 conflict）；②人裁归档组证据自动保留期与 #657 存量（§八）；③下一次需要 ccmem migration 时顺带加 `tasks(status, scheduled_for)` 与 `memory_feedback(session_id, recorded_at)` 两个索引（ccmem spec §9.2/R4.14）；④#717/#718/#720/#721 在真实 fan-out 组上读回（要人先 `orca auth login`）；⑤ccmem S1 观察周 12-26 后出报告并定 S2；⑥坚持「合入前直接跑延后文件＋合后副本跑门」，本轮合后又出现 8 个新延后文件，已直接跑过。
-
-**历史入口（2026-12-19 晚，会话 `ce93dd9a`）**：先看 §3.最新。待人见 §八 00000000 条。下一步建议：①测试者按转发意见复测（#635/#661 拉 ccmem 新代码重启 daemon 后旧库应自修、#724 doctor 缺数据告警一天内归零、#670 `orchestration set --orphan-reclaim 30` 单独可用、#629 不改配置即 in-sync、#671/#657/#658/#744/#686）；②人裁归档组证据要不要自动保留期（§八）；③#717/#718/#720/#721 在下一次真实 fan-out 组上读回（要人先 `orca auth login`）；④ccmem S1 观察周 12-26 后出报告并定 S2；⑤「门从没选中」的判据：本轮在 main 上又挖出 7 个过期判据，合入前**直接跑延后文件＋在合后副本跑门**这两条要坚持。
-
-**历史入口（2026-12-19 下午，会话 `cacc0708`）**：先看 §3.最新。待人见 §八 0000000 条。下一步建议：①测试者按转发意见复测（#749 Board 理由、#748 `run show` 的 memory 行、ccmem 旧库启动自修、#629 改配置）；②#717/#718/#720/#721 在下一次真实 fan-out 组上读回（需要人先 `orca auth login`）；③ccmem S1 观察周 12-26 后出报告并定 S2（周审计已从代码退役，S2 时一并决定是否删 `contradiction_alerts` 表）；④延后判据「门从没跑过」的问题：本轮发现 #720 留下 2 条一直红的延后判据——合入前直接跑延后文件这条规则要坚持。
-
-**历史入口（2026-12-19 白天，会话 `c918ac51`）**：先看 §3.最新。待人见 §八 000000 条。下一步建议：①测试者按转发意见复测（#725 删具名快照、#700 新 run 的 memory 为 none、#668/#671/#709）；②#717/#718/#720/#721 在下一次真实 fan-out 组上读回（需要人先 `orca auth login` 续 person token 才能抬限）；③ccmem S1 观察周 12-26 后出报告并定 S2（周审计已停）；④#700 的排序切换仍按 12-15 召回策略 spec 的切换条件，不在 run 包上做。
-
-**历史入口（2026-12-19 上午，会话 `ad13735d`）**：先看 §3.最新。待人见 §八 00000 条。下一步建议：①#721 真模型行为未证（答案全是夹具），遇到第一次真实 test-change-pending 时读回 review round 的 `testChanges` 与 activity；②#720 对已有组是混合历史（旧 merge＋新 squash），首个真实多任务组落地后读回 `git log` 与 `orca task show` 的撤销文本；③ccmem S1 观察周 12-26 后出报告；④台账其余见人的转发意见（大部分不再投入）。
-
-**历史入口（2026-12-19 凌晨，会话 `d82914f6`）**：先看 §3.最新。待人见 §八 000 条（新增：`gc --include-artifacts --apply` 是否执行、ccmem S1 周 12-26 后看数据）。下一步建议：修 `check-imports`（orphanGc 依赖 panel）；组 `a3-20261120` 的 requirement agent 恢复阻断看是否该 abandon；ccmem 看游标上线后的费用与超时（见 ccmem §1.最新）；#719/#720/#732 等按设计关闭的项不再推进。
-
-**历史入口（2026-12-18 深夜，会话 `952abb46`）**：先看 §3.最新。待人：ccmem current-link 真机迁移；两个孤儿付费组若要保留需 `orca orchestration set --orphan-hold <组>`（自动回收约 30 天后）；废纸篓里 4.6 GB ccmem 会话由人清空。下一步建议：ccmem transcript cursor（spec rev3 已审）写 plan 并实现、S1 周从部署日重起；Orca #730（结果捕获时持久化 check 重试事实）；#678 外层目录回收若仍要做另开。
-
-**历史入口（2026-12-18 下午，会话 `c371d66d`）**：先看 §3.最新。#717/#718 已按 rev2 spec 落地（每轮按 funding 重判停泊任务，组级唯一 ask），不再推进 `unified-budget-admission` 那份 spec 的旧范围。待人：ccmem current-link 真机迁移、ccmem 写入收敛 Q1–Q5、#678 一次未复现红、面板换装。下一步建议：修 ccmem ranked/replacement 大库饱和后用 `~/.claude/ccmem-eval/{hook,orca-run}-20261218` 重跑同判据；skill 名输入/输出边界 P3（syncskill）；Web Overview needsYou 收敛到 groupProblem（#668 余项）。
-
-**历史入口（2026-12-18，会话 `ac5a8726`）**：先看 §3.最新与合后回执。Orca 共享 cap 只读切片已本地入主线；受管续跑先按 12-18 spec 复审更正处理同一领取、前驱、名额和 reconcile 优先级，不合旧私有候选。ccmem #686 的私有 SQLite oracle 不代替真实 CLI；读保留 worktree 的计划。#719 不从报告揣测权限；SyncSkill #626 与 #629 分开读回。四仓远端现查；此前未满足推送条件，不继承旧授权。精确 S14、默认 unary、`work.memory` 和冻结包不变。
-
-**历史入口（2026-12-17，会话 `2ccd35ef`）**：以 §3.最新的候选／实际合后回执为准。#717/#718 私有候选保同 attempt 与预算授权，最终精确 S14 命令被拒，留待有权限的后续资格，不据定向绿合入。#678 已收拒绝用例，完整探针被拒不重试。ccmem #686 旧 `.next` 只能保全，受管写入才可持久恢复；#694 B／#656 待整代 writer 排他和唯一当前读。#646/#716 Tasks 已默认窄读，真实浏览器时延由测试者复核，Board/Requirements 兼容保留。全部任务未完成，无 repin、发布或部署。以下入口为历史。
-
 **当前入口（2026-12-15，会话 `9abf3e`）**：先读 §3 最新、ccmem §1 和检查点，现核远端与制品。#694 精确层已合，索引只候选：先验新版对旧库冻结窗口的安全发布，再开生产迁移；另找可证明允许 TCP 正控与子树越界拒绝的私有环境，才跑真实投递和 provider 缓存。#646 私有 V2 已证，本机仍待换装；另验常用列表／Web 冷历史。#678 从迟到写反例接；#686 disk-only，#656 旧 hook 仍可写、保同步，#593 stash 不应用。#670 只盘点；#635/#661/#693 等受影响库 verdict，#539/#543 等原件，#679/#680 不改判。S14 默认 unary、不 repin；下为历史入口。
+
+> 2026-12-17 → 12-20 各轮的「历史入口」共 16 条已删（2026-12-23 会话 `e9fcad69`）：都是被后来入口取代的下一步指路，结论在 §三、待人的在 §八；原文取本次提交的父提交。
 
 **下一批建议（会话 `0a258309`，2026-12-14，依据 §3 实际合后门、#678 反例与 ccmem 已审计划）**：
 
@@ -796,7 +778,15 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 ## 八、什么在等人（awaitingHuman）
 
-**2026-12-23（会话 `36606d77`）**：#768/#777、SyncSkill #771、ccmem CLI 边界/#701/#767 已本地 main 并验证（见 §3.最新）。仍未部署真面板、未 repin ccloop、未改测试者台账；SyncSkill／ccmem／ccloop 已推送到远端（`ls-remote` 现核）；Orca 推送被自动模式以 `[Out-of-Place Publication]` 拦截（目标为公开仓库 `blrbiran/Orca` 的 `main`，会发布私有工作与 handoff），未重试，需人许可后推送。待人：真 #717/#762/#718 的登录、预算与兼容快照；Board 两处回退设计未决；#764 取消/可信启动待继续；测试者要等匹配制品后复测新语义。
+**2026-12-23（会话 `e9fcad69`）待人**：
+   - `orca auth login`（person token 12-17 到期）。之后才能做 #717/#718/#762 的真实 fan-out 验收，付费与预算要重新确认。
+   - 面板 Overview 里两个 dispatch blocked 的旧验收组（`ceiling-acceptance-1` 及其 ladder 调试组）是历史试验，归档与否由人定。
+   - `syncskill resolve skill-yuque-cli-guide`：本地与远端内容真不同，选哪边只有人知道。
+   - Codex 里 `/hooks` 重新批准 ccmem 的 hook（沿自 #686）。
+   - Tier 0 门拦下一次组合命令（子 shell 里对 agent 自己的变异副本做 `git pull --ff-only`，“Could not decide: the command has a subshell or a group”）；没有重试，改为复制文件，**无需补做**，只按规则登记。
+   - 个人 `~/.orca/dev/level.json` 没收录 `claude-opus-5-6` 的窗口，水位 hook 对这个模型一直报 no reading；要水位提醒就由人补一行。
+   - 请人过目的裁定：#766 判据放宽、有削弱信号的测试改动直接等人（不再有判官先恢复）、syncskill `replaced/` 不自动清理。
+   - 建议搁置，不再细抠：Board 预算回退新协议、结构化 smoke，以及 #644/#646/#716/#725/#686/#694/#696/#697/#699/#700。
 
 **2026-12-22（会话 `49039e43`）**：#765/#763 已快进本地 `main`，在合入版本独立副本重跑受影响门 exit 0、45 个延后文件直接补 704 过／5 跳（非付费），见 §3.最新。未推送四仓、未部署真面板，未改测试者台账。四仓最终推送和实机验收（#717/#762/#718 需登录和兼容快照）待后续记录。
 
@@ -808,7 +798,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
    - 没有推送、付费、切生产或修改测试者台账。本地合入和远端主线分别现核，不继承上一轮授权。
 
 0000000000000000000. **会话 `a58c7dc6`（2026-12-22）待人或待证**：
-   - 真实 #717/#762/#718：本轮只读确认 person token 已到期；没有真实 fan-out 或付费。人自己登录后再核生产制品与预算。当前仍 schema 29，升级到 30 后不能原地回切 29 制品；要先选明确兼容快照。
+   - 真实 #717/#762/#718：本轮只读确认 person token 已到期；没有真实 fan-out 或付费。人自己登录后再核生产制品与预算。（2026-12-23 已升到 schema 30）升级后不能原地回切 29 制品；要先选明确兼容快照。
    - Orca／ccloop／ccmem 的 `origin/main` 普通推送各尝试一次，被公开出站保护阻止，未更换入口重试；三者本地 main 已更新；收尾 `ls-remote` 三仓远端仍是各自开工版本，SyncSkill 本地与远端一致。要公开交接细节先由人审阅新增提交范围；源码发布与部署是两件事。
    - #764 的候选仍在隔离分支，下一刀是计划/确认/执行及验收证据的完整绑定，需先验证老制品读取与恢复契约。预算卡片跨组与跨周期用独立增量切片验证，不绕本组 journal；#760 迟到 findings 保持独立任务。
    - 测试者台账不改；回收、同步、预算和 ccmem 各按本轮已证范围复测，不把真实环境缺失或协议延期关掉。#725 下次按保留窗口做读回；ccmem #761 真周任务、12-26 后 S1、#686 安装读回与 Codex `/hooks` 仍各自待证。
