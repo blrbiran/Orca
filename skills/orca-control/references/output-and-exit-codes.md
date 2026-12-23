@@ -10,6 +10,10 @@ Default output is human text. `--json` prints exactly one line:
 
 When `request` is present the outcome is uncertain (timeout, dropped connection, `retryable: true`): `orca command retry --request <file|->` looks the id up and resends exactly those bytes. Never re-run the command with a new id.
 
+`--json` wins over `--quiet`: the line is printed for an answer and for a refusal, whatever the exit code. `--quiet` drops only the text of exit 0. A refusal without `--json` is one `orca: <code>: <message>` line on stderr, with its next commands. `orca help` and `--help` always print. A local command may write progress or line-by-line findings to stderr while it runs.
+
+These commands own their streams (a hook protocol, a terminal session, a raw answer), so the rules above do not bind them: `orca proposal edit`, `orca dev gate`, `orca dev level`, `orca dev checkpoint write`, `orca dev resume`, `orca dev chain start`, `orca dev chain stop`, `orca dev chain unlock`, `orca dev check-append-only`, `orca dev correct`, `orca control get`, `orca control send`.
+
 | exit | meaning |
 |---|---|
 | 0 | the panel answered 2xx (or a local command succeeded) |
@@ -23,6 +27,7 @@ When `request` is present the outcome is uncertain (timeout, dropped connection,
 - `orca gc`: 0 the plan ran (dry run, or applied); 1 refused here: no control store, or it cannot be read; with --include-artifacts --apply, no panel running (nothing removed); 2 --include-artifacts --apply or --orphans --apply: the panel refused (nothing removed)
 - `orca doctor`: 0 every check ok (warnings allowed); 1 a check failed
 - `orca auth login`: 2 the panel refused, the request was denied or expired, or its URL was not a loopback URL; 130 interrupted; the request was cancelled
+- `orca login`: 2 the panel refused the name or the password; 130 cancelled at the password; nothing was sent
 - `orca store backup`: 0 the snapshot was written and passed an integrity check; 1 refused (no store, an existing name, a failed integrity check)
 - `orca store restore`: 0 the store was replaced (the previous one was moved aside); 1 refused: a panel holds the store, the snapshot is older than the live store without --force, or the snapshot fails integrity
 - `orca store remove`: 0 listed (dry run) or removed; 1 refused (no such snapshot, a name with a path separator) or a removal failed (named)
@@ -56,7 +61,7 @@ When `request` is present the outcome is uncertain (timeout, dropped connection,
 - `--json`: print exactly one JSON line: {schema,status,commandId?,body,request?}
 - `--project <project>`: the project (id or path); default: the registered repository holding cwd
 - `--control-state-dir <control-state-dir>`: the panel's control state directory (its socket lives there)
-- `--quiet`: print nothing on success
+- `--quiet`: print nothing on exit 0; every other exit still prints, and --json prints its line either way
 - `--verbose`: print more
 - `--help`: this command's help
 - `--command-id <command-id>`: use this id for a write; an id already applied with the same arguments prints its outcome and sends nothing

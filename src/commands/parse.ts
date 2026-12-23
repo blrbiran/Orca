@@ -6,7 +6,7 @@ export const GLOBAL_FLAGS: readonly FlagDef[] = [
   { name: "json", type: "boolean", summary: "print exactly one JSON line: {schema,status,commandId?,body,request?}" },
   { name: "project", type: "string", summary: "the project (id or path); default: the registered repository holding cwd" },
   { name: "control-state-dir", type: "string", summary: "the panel's control state directory (its socket lives there)" },
-  { name: "quiet", type: "boolean", summary: "print nothing on success" },
+  { name: "quiet", type: "boolean", summary: "print nothing on exit 0; every other exit still prints, and --json prints its line either way" },
   { name: "verbose", type: "boolean", summary: "print more" },
   { name: "help", type: "boolean", summary: "this command's help" },
   { name: "command-id", type: "string", summary: "use this id for a write; an id already applied with the same arguments prints its outcome and sends nothing" },

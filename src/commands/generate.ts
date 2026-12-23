@@ -57,6 +57,7 @@ const who = (def: CommandDef): string =>
 const does = (def: CommandDef): string =>
   def.mapsTo.kind === "verb" ? `sends control verb \`${def.mapsTo.verb}\`${def.mapsTo.requiresIfRevision ? "; refused here without `--if-revision`" : ""}`
     : def.mapsTo.kind === "read" ? "reads from the panel (no write)"
+    : def.mapsTo.kind === "stream" ? "runs locally on its own streams (`--json` and `--quiet` do not change its output)"
     : "runs locally";
 
 function commandSection(def: CommandDef): string {
@@ -101,6 +102,8 @@ function outputAndExitCodes(registry: readonly CommandDef[]): string {
     "Default output is human text. `--json` prints exactly one line:", "",
     "```", `{"schema":"orca-cli-response-v1","status":<http status, 0 when refused here>,"commandId":"<id, a write>","body":<answer>,"request":<only when the outcome is uncertain>}`, "```", "",
     "When `request` is present the outcome is uncertain (timeout, dropped connection, `retryable: true`): `orca command retry --request <file|->` looks the id up and resends exactly those bytes. Never re-run the command with a new id.",
+    "", "`--json` wins over `--quiet`: the line is printed for an answer and for a refusal, whatever the exit code. `--quiet` drops only the text of exit 0. A refusal without `--json` is one `orca: <code>: <message>` line on stderr, with its next commands. `orca help` and `--help` always print. A local command may write progress or line-by-line findings to stderr while it runs.",
+    "", `These commands own their streams (a hook protocol, a terminal session, a raw answer), so the rules above do not bind them: ${registry.filter((def) => def.mapsTo.kind === "stream").map((def) => `\`orca ${commandPath(def)}\``).join(", ")}.`,
     "", "| exit | meaning |", "|---|---|",
     "| 0 | the panel answered 2xx (or a local command succeeded) |",
     "| 1 | refused here, before anything was sent |",

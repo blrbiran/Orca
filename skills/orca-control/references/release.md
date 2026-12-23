@@ -46,7 +46,7 @@ re-hash an artifact against its manifest; a changed or missing file is a refusal
 
 - What it does: runs locally.
 - Who may: anyone; runs here, needs no panel.
-- `--artifact <artifact>`: a release directory (default: the current one)
+- `--artifact <artifact>`: a release name as release list prints it, a directory path, or newest|current|previous (default: current)
 - Exit codes: 0 every file matches; 1 a file is missing or changed, or no artifact was named.
 
 ```

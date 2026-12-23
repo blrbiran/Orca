@@ -16,7 +16,6 @@ store a person token for this terminal: an owner approves its code in the browse
 ```
 orca auth login
 orca auth login --no-browser
-orca usage set-cap --scope all --period week --tokens 500000 --as-person
 ```
 
 ## `orca auth logout`

@@ -63,7 +63,7 @@ orca proposal replace g1 --file ops.json --if-revision 12
 
 TTY only: edit the proposal in $EDITOR; the changed values are sent as replace --if-revision <the revision read>
 
-- What it does: runs locally.
+- What it does: runs locally on its own streams (`--json` and `--quiet` do not change its output).
 - Who may: open over the socket (a flag marked human-only still needs a person token).
 - `<group>`: a group id or a unique prefix
 

@@ -84,11 +84,11 @@ store a person token by typing the panel account's password here (members and is
 - Who may: open over the socket (a flag marked human-only still needs a person token).
 - `--name <name>` (required): the panel account to log in as
 - `--password-stdin`: an isolated test panel only: read the password as one line from stdin (refused for any path under the real ~/.orca)
+- Exit codes: 2 the panel refused the name or the password; 130 cancelled at the password; nothing was sent.
 
 ```
 orca login --name ana
 printf '%s\n' "$PW" | orca login --name tester --password-stdin --control-state-dir /tmp/test-panel/state
-orca usage set-cap --scope all --period week --tokens 500000 --as-person
 ```
 
 ## `orca logout`

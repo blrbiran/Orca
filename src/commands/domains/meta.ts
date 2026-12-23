@@ -56,7 +56,7 @@ export const META_ROWS: CommandDef[] = [
     ], access: "open",
     mapsTo: { kind: "local", load: async () => (await import("../person.js")).runAuthLogin },
     exitCodes: { 2: "the panel refused, the request was denied or expired, or its URL was not a loopback URL", 130: "interrupted; the request was cancelled" },
-    examples: ["orca auth login", "orca auth login --no-browser", "orca usage set-cap --scope all --period week --tokens 500000 --as-person"], format: () => "",
+    examples: ["orca auth login", "orca auth login --no-browser"], format: () => "",
   },
   {
     domain: "auth", action: "logout", summary: "revoke the stored person token and remove it (the same as orca logout)",
@@ -78,7 +78,8 @@ export const META_ROWS: CommandDef[] = [
       { name: "password-stdin", type: "boolean", summary: "an isolated test panel only: read the password as one line from stdin (refused for any path under the real ~/.orca)" },
     ], access: "open",
     mapsTo: { kind: "local", load: async () => (await import("../person.js")).runLogin },
-    examples: ["orca login --name ana", "printf '%s\\n' \"$PW\" | orca login --name tester --password-stdin --control-state-dir /tmp/test-panel/state", "orca usage set-cap --scope all --period week --tokens 500000 --as-person"], format: () => "",
+    exitCodes: { 2: "the panel refused the name or the password", 130: "cancelled at the password; nothing was sent" },
+    examples: ["orca login --name ana", "printf '%s\\n' \"$PW\" | orca login --name tester --password-stdin --control-state-dir /tmp/test-panel/state"], format: () => "",
   },
   {
     domain: "logout", action: null, summary: "revoke the stored person token and remove it",
@@ -157,7 +158,7 @@ export const META_ROWS: CommandDef[] = [
   },
   {
     domain: "release", action: "verify", summary: "re-hash an artifact against its manifest; a changed or missing file is a refusal",
-    positionals: [], flags: [{ name: "artifact", type: "string", summary: "a release directory (default: the current one)" }], access: "panel-local",
+    positionals: [], flags: [{ name: "artifact", type: "string", summary: "a release name as release list prints it, a directory path, or newest|current|previous (default: current)" }], access: "panel-local",
     mapsTo: { kind: "local", load: async () => (await import("../local/release.js")).runReleaseVerify },
     exitCodes: { 0: "every file matches", 1: "a file is missing or changed, or no artifact was named" },
     examples: ["orca release verify", "orca release verify --artifact <name>"], format: () => "",
