@@ -99,8 +99,69 @@ describe("existing acceptance test changes", () => {
     const changes = await existingTestChanges(repo.root, repo.base, tip, { checks: ["node scripts/check-tests.mjs"], setupCommands: [] });
     expect(changes.paths).toEqual([".github/workflows/ci.yml", "scripts/check-tests.mjs", "vitest.config.ts"]);
     expect(changes.weakeningSignals).toEqual(expect.arrayContaining([
-      "check-script-changed:scripts/check-tests.mjs", "test-config-changed:vitest.config.ts", "workflow-changed:.github/workflows/ci.yml",
+      "test-config-changed:vitest.config.ts", "workflow-changed:.github/workflows/ci.yml",
     ]));
+    // Spec 2026-12-23 (one reader) rule 5: a check program that lost nothing countable is listed, and is the reviewer's to read.
+    expect(changes.weakeningSignals.filter((signal) => signal.includes("check-tests"))).toEqual([]);
+  });
+
+  it("reads a changed check program as it reads a changed test, and its configuration as configuration (#764)", async () => {
+    const PROGRAM = "scripts/check.mjs", SHELL = "scripts/check.sh";
+    const inputs = { checks: [`node ${PROGRAM}`, `sh ${SHELL}`, "npx vitest run --config vite.config.ts", "npx tsc -p tsconfig.build.json", "node --import ./hook.mjs run.mjs"], setupCommands: [] };
+    const body = "assert.equal(run(), 1);\nif (bad) process.exit(1);\nif (worse) process.exit( code );\nprocess.exit( 0 );\n";
+    const repo = await repository({ [PROGRAM]: body, [SHELL]: "npm run one\nexit 1\n", "vite.config.ts": "export default {};\n", "tsconfig.build.json": "{}\n", "hook.mjs": "a;\n", "run.mjs": "a;\n" });
+    const signals = async (changes: Record<string, string | null>) => {
+      git(repo.root, "checkout", "-q", "--detach", repo.base);
+      const found = await existingTestChanges(repo.root, repo.base, await repo.tip(changes), inputs);
+      return [found.paths, found.weakeningSignals];
+    };
+    // mutation: keep `check-script-changed` -> a signal here
+    expect(await signals({ [PROGRAM]: `${body}// a new form\n` })).toEqual([[PROGRAM], []]);
+    // mutation: drop the content signals of a check program -> no signal in the next four
+    expect(await signals({ [PROGRAM]: body.replace("assert.equal(run(), 1);\n", "") })).toEqual([[PROGRAM], [`fewer-assertions:${PROGRAM}:1->0`]]);
+    expect(await signals({ [PROGRAM]: body.replace("process.exit( code )", "process.exit( 0 )") })).toEqual([[PROGRAM], [`fewer-failing-exits:${PROGRAM}:2->1`]]);
+    expect(await signals({ [SHELL]: "npm run one || true\nexit 1\n" })).toEqual([[SHELL], [`failure-ignored:${SHELL}`]]);
+    expect(await signals({ [SHELL]: "npm run one\nexit 0\n" })).toEqual([[SHELL], [`fewer-failing-exits:${SHELL}:1->0`]]);
+    expect(await signals({ [PROGRAM]: null })).toEqual([[PROGRAM], [`check-script-deleted:${PROGRAM}`]]);
+    // mutation: drop any one of the places that record a configuration input -> no signal for it
+    for (const path of ["vite.config.ts", "tsconfig.build.json", "hook.mjs"]) expect(await signals({ [path]: "changed;\n" })).toEqual([[path], [`test-config-changed:${path}`]]);
+    expect(await signals({ "run.mjs": "b;\n" })).toEqual([["run.mjs"], []]);
+  });
+
+  describe("a flagged landing is also compared with the tree before it (spec 2026-12-23 rule 3)", () => {
+    const TEN = `import { expect, it } from 'vitest';\n${Array.from({ length: 10 }, (_, n) => `it('t${n}', () => { expect(f(${n})).toBe(${n}); });\n`).join("")}`;
+    const TWO = TEN.split("\n").slice(0, 3).join("\n") + "\n";
+    const NEW = "tests/new.test.ts";
+    const pkg = (scripts: Record<string, string>) => JSON.stringify({ scripts });
+    const scan = (repo: { root: string; base: string }, tip: string, landed: string) =>
+      existingTestChanges(repo.root, repo.base, tip, { checks: ["npm test"], setupCommands: [] }, [{ decisionId: "r2/orca-criteria", landed }]);
+
+    it("sees a later task weaken what the group itself added", async () => {
+      const repo = await repository({ "package.json": pkg({}) });
+      const first = await repo.tip({ [NEW]: TEN, "package.json": pkg({ test: "vitest run" }) });
+      const second = await repo.tip({ [NEW]: TWO, "package.json": pkg({ test: "exit 0" }) });
+      expect(await existingTestChanges(repo.root, repo.base, second)).toMatchObject({ paths: [], weakeningSignals: [] }); // the gap
+      // mutation: drop the landing comparison -> paths []
+      expect(await scan(repo, second, second)).toMatchObject({ paths: [NEW, "package.json"].sort(), flags: ["r2/orca-criteria"], since: { [NEW]: first, "package.json": first },
+        weakeningSignals: [`fewer-assertions:${NEW}:10->2`, "script-no-op:package.json#test"] });
+    });
+
+    it("lists a rewritten expectation without a signal, and nothing once a later task restored it", async () => {
+      const repo = await repository({ a: "a\n" });
+      const first = await repo.tip({ [NEW]: TEN });
+      const second = await repo.tip({ [NEW]: TEN.replace("toBe(9)", "toBe(10)"), "tests/added.test.ts": TEN });
+      // The test file the same landing only added is not listed. mutation: take `files` instead of `lost` -> it is
+      expect(await scan(repo, second, second)).toMatchObject({ paths: [NEW], weakeningSignals: [], since: { [NEW]: first } });
+      const third = await repo.tip({ [NEW]: `${TEN}it('more', () => { expect(1).toBe(1); });\n` });
+      expect(await scan(repo, third, second)).toMatchObject({ paths: [], weakeningSignals: [], flags: ["r2/orca-criteria"], since: {} });
+    });
+
+    it("does not list a flag whose landing it cannot read, or whose change it does not see", async () => {
+      const repo = await repository({ a: "a\n", [NEW]: TEN });
+      const tip = await repo.tip({ a: "b\n" });
+      expect(await scan(repo, tip, "f".repeat(40))).toMatchObject({ paths: [], flags: [] });
+      expect(await scan(repo, tip, tip)).toMatchObject({ paths: [], flags: [] });
+    });
   });
 
   // #562: test configuration inside a larger file -- package.json's jest/vitest fields, pytest's sections of pyproject.toml

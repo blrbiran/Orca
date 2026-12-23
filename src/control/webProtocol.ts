@@ -1584,6 +1584,7 @@ const acceptanceTestChangesSchema = z.object({
   // #668: a scan that could not finish records no digest ("", groupAcceptance.ts / deliveredAcceptance.ts) beside its
   // `error`; refusing it here made the whole group summary unreadable exactly when the person had to act.
   base: commitShaSchema.optional(), paths: z.array(nonemptyString), weakeningSignals: z.array(nonemptyString), digest: hashSchema.or(z.literal("")),
+  flags: z.array(nonemptyString).optional(), since: z.record(nonemptyString, commitShaSchema).optional(),
   error: z.string().max(2048).optional(),
   pendingResult: z.enum(["passed", "failed", "passed-relative", "not-needed", "not-run", "waived"]).optional(),
   disposition: z.object({ tip: commitShaSchema, digest: hashSchema, by: nonemptyString, note: nonemptyString, at: safeInteger,

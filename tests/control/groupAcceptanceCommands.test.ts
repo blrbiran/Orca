@@ -12,6 +12,8 @@ import { readGroupActivity } from "../../src/control/activity.js";
 import { withCommandContext } from "../../src/control/commandClient.js";
 import { acceptanceAnswers, deliveredAcceptanceAnswers } from "../../src/control/groupProblemAnswers.js";
 import { acceptanceSatisfied } from "../../src/control/groupAcceptanceRecord.js";
+import { flagDecision, readFlaggedDecision } from "../../src/control/flaggedDecisions.js";
+import { closeTestChangeFlags, settleTestChanges } from "../../src/control/testChangeApproval.js";
 import { readGroupSummary } from "../../src/panel/controlViews.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 
@@ -130,6 +132,59 @@ describe("recheck and waive a failed group acceptance (tester follow-up E §5)",
       expect(waived).toMatchObject({ ...FAILED, result: "waived", waived: { by: "user:owner", note: "the red test is a known flake" } });
       expect(rows(t).map((row) => row.body)).toEqual([waived]);
     } finally { await t.h.dispose(); }
+  });
+
+  describe("an answered record closes the test-change flags it lists (spec 2026-12-23 rule 4)", () => {
+    const DIGEST = "d".repeat(64);
+    async function flaggedWorld() {
+      const t = await driverHarness([{ taskId: "a" }]);
+      const runId = await t.claim();
+      t.h.store.db.prepare("UPDATE runs SET body=json_set(body,'$.drive',json(?)) WHERE id=?").run(JSON.stringify({ landedCommit: "e".repeat(40) }), runId);
+      const flag = (decisionId: string, source = "test-change") => t.h.store.transaction(() => flagDecision(t.h.store, { decisionId, groupId: "g", runId, source, reason: "Checks weakened", evidence: [], by: "orca-auto", at: "2026-12-23T00:00:00.000Z" }));
+      flag("listed"); flag("newer"); flag("other", "reconcile");
+      const state = (id = "listed") => readFlaggedDecision(t.h.store, id)!;
+      const changes = (extra: Record<string, unknown> = {}) => ({ paths: [], weakeningSignals: [], digest: DIGEST, flags: ["listed", "other"], since: {}, ...extra });
+      return { t, state, changes };
+    }
+
+    it("a person's acceptance ratifies them as that person, and leaves a flag the record does not list", async () => {
+      const { t, state, changes } = await flaggedWorld(); try {
+        setAcceptance(t, { tip: TIP, result: "test-change-pending", commands: [], at: 1, testChanges: changes({ paths: ["x.test.ts"], pendingResult: "passed" }) });
+        const command = t.h.command("accept-test-changes", { note: "intended", tip: TIP, digest: DIGEST });
+        expect(await asOwner(command.commandId, () => t.service.acceptTestChanges(command))).toMatchObject({ result: { kind: "test-changes-accepted" } });
+        // mutation: drop the call in writeTestChangeDisposition -> flagged
+        expect(state()).toMatchObject({ state: "ratified", ratifiedBy: "user:owner", ratifiedVia: "group-acceptance", note: "intended" });
+        // mutation: close every open flag instead of the listed ones -> ratified
+        expect(state("newer").state).toBe("flagged");
+        expect(state("other").state).toBe("flagged");
+      } finally { await t.h.dispose(); }
+    });
+
+    it("a failed or pending record, or one whose scan failed, closes nothing; the waiver of a failed one does", async () => {
+      const { t, state, changes } = await flaggedWorld(); try {
+        const close = () => t.h.store.transaction(() => closeTestChangeFlags(t.h.store, "g"));
+        setAcceptance(t, { ...FAILED, testChanges: changes() }); close();
+        expect(state().state).toBe("flagged"); // mutation: drop the failed check -> ratified
+        setAcceptance(t, { tip: TIP, result: "test-change-pending", commands: [], at: 1, testChanges: changes({ paths: ["x.test.ts"], pendingResult: "passed" }) }); close();
+        expect(state().state).toBe("flagged"); // mutation: drop the pending check -> ratified
+        const waive = () => { const command = t.h.command("waive-acceptance", { note: "known flake" }); return asOwner(command.commandId, () => t.service.waiveAcceptance(command)); };
+        setAcceptance(t, { ...FAILED, testChanges: changes({ error: "test-change-scan-failed: x", digest: "" }) });
+        expect(waive()).toMatchObject({ result: { kind: "acceptance-waived" } });
+        expect(state().state).toBe("flagged"); // mutation: drop the error check -> ratified
+        setAcceptance(t, { ...FAILED, testChanges: changes() });
+        expect(waive()).toMatchObject({ result: { kind: "acceptance-waived" } });
+        expect(state().state).toBe("ratified"); // mutation: drop the call in applyWaiveAcceptance -> flagged
+      } finally { await t.h.dispose(); }
+    });
+
+    it("a satisfied record with nothing outstanding closes them as orca-auto when it is written", async () => {
+      const { t, state, changes } = await flaggedWorld(); try {
+        setAcceptance(t, { tip: TIP, result: "passed", commands: [], at: 1, testChanges: changes() });
+        t.h.store.transaction(() => settleTestChanges(t.h.store, "g", "acceptance"));
+        // mutation: drop the call in settleTestChanges -> flagged
+        expect(state()).toMatchObject({ state: "ratified", ratifiedBy: "orca-auto", note: `the accepted tip ${TIP} no longer holds this change` });
+      } finally { await t.h.dispose(); }
+    });
   });
 
   it("a person cannot waive a measured suite-count shortfall", async () => {

@@ -441,10 +441,10 @@ function composeReviewParts(input: ReviewPromptInput, citableLists: boolean): Re
 function testChangeLines(section: NonNullable<ReviewPromptInput["testChanges"]>): string[] {
   const notText = new Set(section.notText);
   return ["",
-    `Pre-existing test files this group changed (Orca's scan; mechanical weakening signals: ${section.weakeningSignals.length === 0 ? "none" : section.weakeningSignals.join("; ")}):`,
+    `Pre-existing test and check files this group changed (Orca's scan; mechanical weakening signals: ${section.weakeningSignals.length === 0 ? "none" : section.weakeningSignals.join("; ")}):`,
     ...section.paths.map((path) => `- ${listTextSafe(path) ? path : singleLineJsonString(path)}${notText.has(path) ? " (not text: its diff is not shown)" : ""}`),
     "For each path above, add one entry to `testChanges`: {\"path\", \"verdict\", \"criteria\", \"because\"}. Verdict `follows-requirement` when the change follows from what a criterion requires -- an expectation updated to the new required behaviour, or an added assertion of it -- and loosens or removes no check of behaviour the requirement leaves unchanged; `criteria` names those criterion ids, `because` says what in the diff shows it. Otherwise `unexplained`, and `because` says why. This answer never changes a criterion's verdict.",
-    ...(section.diffs.length === 0 ? [] : ["", "Whole diffs of changed test files the diff above does not show in full:", ...section.diffs.flatMap((diff) => [diff.text])]),
+    ...(section.diffs.length === 0 ? [] : ["", "Whole diffs of changed test files the diff above does not show in full (a file an earlier task of this group had already changed is also compared with that earlier version):", ...section.diffs.flatMap((diff) => [diff.text])]),
     ...(section.omitted > 0 ? [`(${section.omitted} changed test file diff(s) were not shown: the ${TEST_DIFFS_MAX_BYTES}-byte budget was spent)`] : []),
   ];
 }
@@ -1119,6 +1119,16 @@ export async function testChangeTexts(repo: string, base: string, tip: string, p
   return texts;
 }
 
+/** Every diff a round must see: each path's from the group's base, then a `since` path's from the tree before the landing that flagged it. */
+async function shownTestChangeTexts(repo: string, base: string, tip: string, shown: ContractTestChanges): Promise<TestChangeText[]> {
+  const texts = await testChangeTexts(repo, base, tip, shown.paths);
+  const since = shown.since ?? {};
+  for (const from of new Set(Object.values(since))) {
+    if (from !== base) texts.push(...await testChangeTexts(repo, from, tip, shown.paths.filter((path) => since[path] === from)));
+  }
+  return texts;
+}
+
 /** #721: the test-change section's whole diffs -- those the main diff does not already hold, within their budget. */
 export function testChangeSection(paths: readonly string[], weakeningSignals: readonly string[], texts: readonly TestChangeText[], mainDiff: string): NonNullable<ReviewPromptInput["testChanges"]> {
   const diffs: Array<{ path: string; text: string }> = [];
@@ -1158,7 +1168,7 @@ function unclassifiedTestPaths(contract: Record<string, unknown> | null, facts: 
 }
 
 /** #721: the contract's test changes (frozen at claim), or undefined when the round was shown none. */
-interface ContractTestChanges { digest: string; paths: string[]; weakeningSignals: string[] }
+interface ContractTestChanges { digest: string; paths: string[]; weakeningSignals: string[]; since?: Record<string, string> }
 function contractTestChanges(contract: Record<string, unknown> | null): ContractTestChanges | undefined {
   const value = contract?.testChanges as Partial<ContractTestChanges> | undefined;
   return value !== undefined && typeof value.digest === "string" && Array.isArray(value.paths) && Array.isArray(value.weakeningSignals) ? value as ContractTestChanges : undefined;
@@ -1168,7 +1178,8 @@ function testChangesForContract(body: unknown, tip: string): { testChanges: Cont
   const accepted = acceptanceOf(body);
   const changes = accepted?.testChanges;
   if (accepted === null || accepted.tip !== tip || accepted.result !== "test-change-pending" || changes === undefined || changes.paths.length === 0) return {};
-  return { testChanges: { digest: changes.digest, paths: changes.paths, weakeningSignals: changes.weakeningSignals } };
+  return { testChanges: { digest: changes.digest, paths: changes.paths, weakeningSignals: changes.weakeningSignals,
+    ...(changes.since === undefined || Object.keys(changes.since).length === 0 ? {} : { since: changes.since }) } };
 }
 
 /**
@@ -1291,8 +1302,8 @@ const reaskOf = (value: unknown): Array<{ criterionId: string; reason: string }>
 async function testChangeFacts(deps: SingleCallPrepareDeps, run: SingleCallRunRow, shown: ContractTestChanges, rawOutput: unknown, prompt: string): Promise<{ answers: ReviewTestChangeAnswer[]; blockers: string[] }> {
   if (shown.paths.length > MAX_REVIEW_TEST_PATHS) return { answers: [], blockers: [`too-many-test-files:${shown.paths.length}`] };
   const { tip } = reviewIdentity(run);
-  const texts = await testChangeTexts(deps.resolveRepository(groupRepoId(deps.store, run.groupId)), groupBaseCommit(deps.store, run.groupId), tip, shown.paths);
-  const blockers = texts.flatMap((item) => item.text === null ? [`not-text:${item.path}`] : item.cut || !prompt.includes(item.text) ? [`not-shown:${item.path}`] : []);
+  const texts = await shownTestChangeTexts(deps.resolveRepository(groupRepoId(deps.store, run.groupId)), groupBaseCommit(deps.store, run.groupId), tip, shown);
+  const blockers = texts.flatMap((item) => item.text === null ? [`not-text:${item.path}`] : item.cut || !prompt.includes(item.text) ? [`not-shown:${item.path}`] : []).filter((blocker, index, all) => all.indexOf(blocker) === index);
   return { answers: parseTestChangeAnswers(rawOutput, shown.paths), blockers };
 }
 
@@ -1328,7 +1339,7 @@ export const REQUIREMENT_REVIEW_HANDLER: SingleCallHandler = {
     // #721 (R2.1, R2.7): at most MAX_REVIEW_TEST_PATHS changed test files are put to the reviewer, with their own diff budget.
     const shownChanges = contractTestChanges(contract);
     const testChanges = shownChanges === undefined || multi !== null || shownChanges.paths.length > MAX_REVIEW_TEST_PATHS ? {} : { testChanges: testChangeSection(shownChanges.paths, shownChanges.weakeningSignals,
-      await testChangeTexts(repo, groupBaseCommit(deps.store, run.groupId), tip, shownChanges.paths), changes.diff) };
+      await shownTestChangeTexts(repo, groupBaseCommit(deps.store, run.groupId), tip, shownChanges), changes.diff) };
     const rendered = renderReviewPrompt({ ...inputs, ...changes, facts, ...testChanges, ...(typeof contract?.note === "string" ? { note: contract.note } : {}),
       acceptanceFailed: acceptance?.result === "failed", ...(acceptanceBaseline === undefined ? {} : { acceptanceBaseline }),
       ...(multi === null ? await namedFiles(repo, tip, inputs.criteria, changes.changedFiles, changes.truncated, orcaOwnPaths(body, folder)) : {}),

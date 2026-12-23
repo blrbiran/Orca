@@ -7,9 +7,12 @@
  */
 import { recordActivity } from "./activity.js";
 import { ControlError } from "./errors.js";
+import { ratifyFlag } from "./flaggedDecisions.js";
 import { writeGroupBody } from "./groupWrites.js";
 import { testChangeUndoHow } from "./groupProblemAnswers.js";
 import { acceptanceOf, deliveredAcceptanceOf, type AcceptanceTestChangeDisposition, type AcceptanceTestChanges } from "./groupAcceptanceRecord.js";
+import type { FlaggedLanding } from "./acceptanceTestChanges.js";
+import { ORCHESTRATION_ACTOR } from "./orchestration.js";
 import { reviewOf, type RequirementReview, type ReviewRound } from "./requirementReviewRecord.js";
 import type { ControlStore } from "./store.js";
 
@@ -35,6 +38,33 @@ const checkedCommit = (record: PendingRecord, field: TestChangeField): string | 
 const pendingChanges = (record: PendingRecord | null): AcceptanceTestChanges | null =>
   record !== null && record.result === "test-change-pending" && record.testChanges !== undefined && record.testChanges.paths.length > 0
     && record.testChanges.disposition === undefined ? record.testChanges : null;
+
+/** The source a landing raises for a change to the files that define a task's checks. */
+export const TEST_CHANGE_FLAG_SOURCE = "test-change";
+
+/** Spec 2026-12-23 rule 3: the group's open `test-change` flags whose run has landed, for the scan. Read before the tip is. */
+export function openTestChangeFlags(store: ControlStore, groupId: string): FlaggedLanding[] {
+  return store.db.prepare(`SELECT f.decision_id AS id, json_extract(r.body,'$.drive.landedCommit') AS landed FROM flagged_decisions f
+    JOIN runs r ON r.id=f.run_id WHERE f.group_id=? AND f.source=? AND f.state='flagged' ORDER BY f.rowid`).all(groupId, TEST_CHANGE_FLAG_SOURCE)
+    .flatMap((row) => typeof row.landed === "string" ? [{ decisionId: String(row.id), landed: row.landed }] : []);
+}
+
+/**
+ * Spec 2026-12-23 rule 4: a satisfied tip record answers the flags it lists. Idempotent, in the caller's transaction; a
+ * failed or pending record, or one whose scan failed, answers nothing.
+ */
+export function closeTestChangeFlags(store: ControlStore, groupId: string): void {
+  const record = recordOf(readBody(store, groupId), "acceptance"), changes = record?.testChanges;
+  if (record === null || record.result === "failed" || record.result === "test-change-pending" || changes === undefined || changes.error !== undefined) return;
+  const open = new Set(openTestChangeFlags(store, groupId).map((flag) => flag.decisionId));
+  const { disposition } = changes;
+  for (const decisionId of changes.flags ?? []) {
+    if (!open.has(decisionId)) continue;
+    ratifyFlag(store, groupId, decisionId, { actorId: disposition?.by ?? ORCHESTRATION_ACTOR, via: "group-acceptance",
+      commandId: `orca-auto-test-changes-${record.tip}`, at: new Date(store.now()).toISOString(),
+      note: disposition?.note ?? `the accepted tip ${record.tip} no longer holds this change` });
+  }
+}
 
 export type TestChangeDecision = { accept: true; round: ReviewRound } | { accept: false; roundNo: number | null; blockers: string[] };
 
@@ -95,6 +125,7 @@ export function writeTestChangeDisposition(store: ControlStore, groupId: string,
   const accepted = { ...record!, result: changes.pendingResult, testChanges: { ...rest, disposition: { ...disposition, tip: expect.tip, digest: expect.digest, at: store.now() } } };
   writeGroupBody(store, groupId, JSON.stringify({ ...body, [field]: accepted }));
   recordActivity(store, { groupId, kind: field === "acceptance" ? "group-acceptance" : "delivered-acceptance", body: { ...accepted, ...(decision === undefined ? {} : { decision }) } });
+  closeTestChangeFlags(store, groupId);
   return accepted;
 }
 
@@ -165,5 +196,7 @@ export function settleTestChanges(store: ControlStore, groupId: string, field: T
       return;
     }
   }
-  if (field === "acceptance") applyReviewTestChangeDecision(store, groupId);
+  if (field !== "acceptance") return;
+  applyReviewTestChangeDecision(store, groupId);
+  closeTestChangeFlags(store, groupId);
 }

@@ -1,5 +1,10 @@
 import type { AdmissionGate } from "./admissionGate.js";
 import { isGroupArchived } from "./archivedMark.js";
+import { isDirGroup } from "./dirGroup.js";
+import { isMultiGroup } from "./multiGroup.js";
+import { reviewRequired } from "./requirementReviewRecord.js";
+import { TEST_CHANGE_FLAG_SOURCE } from "./testChangeApproval.js";
+import { isDirFlowGroup } from "../flow/groups.js";
 import { applyWebCommand } from "./commandLedger.js";
 import { ControlError } from "./errors.js";
 import { readOrchestrationSettings } from "./orchestration.js";
@@ -16,11 +21,19 @@ import { readRepositorySettingsBody, writeRepositorySettingsBody } from "./repos
  * an attempt that changed nothing outside `.decisions/` is "justified" (the flag is cleared as orca-auto); one that
  * changed something "restored" the criteria (cleared too); a failed judge leaves the flag red.
  */
-export const CRITERIA_REVIEW_FLAG_SOURCE = "test-change";
+export const CRITERIA_REVIEW_FLAG_SOURCE = TEST_CHANGE_FLAG_SOURCE;
 
 /** §5: on unless switched off -- the repository's own setting, else the global default, else on. */
 export function criteriaReviewEnabled(store: ControlStore, repoId: string): boolean {
   return readRepositorySettingsBody(store, repoId)?.criteriaReview ?? readOrchestrationSettings(store).criteriaReview ?? true;
+}
+
+/**
+ * Spec 2026-12-23 (one reader): the group's requirement review classifies its test changes, and the acceptance record's
+ * answer closes the flags. A folder, multi-directory or directory-flow group's acceptance scans no test change.
+ */
+export function reviewClassifiesTests(store: ControlStore, groupId: string, body: unknown): boolean {
+  return reviewRequired(store, groupId, body) && !isDirGroup(store, groupId) && !isMultiGroup(store, groupId) && !isDirFlowGroup(store, groupId);
 }
 
 export interface CriteriaReviewCandidate {
@@ -35,7 +48,8 @@ function groupBody(store: ControlStore, groupId: string): Record<string, unknown
 }
 
 /**
- * The red `test-change` flags a reviewer may judge: on a run of a task, in a group that is not archived, whose
+ * The red `test-change` flags a reviewer may judge: on a run of a task, in a group that is not archived and whose
+ * requirement review does not already classify test changes, whose
  * repository has the reviewer on. A flag raised on a criteria-review debug group's own landing is the person's (§7a.5:
  * no loop). `isOpen` answers whether the judge for a source already exists (one per flagged run).
  */
@@ -45,7 +59,7 @@ export function criteriaReviewCandidates(store: ControlStore, isOpen: (source: S
     const groupId = String(row.group_id), runId = row.run_id === null ? null : String(row.run_id);
     if (runId === null || isGroupArchived(store, groupId)) continue;
     const body = groupBody(store, groupId);
-    if (body === null) continue;
+    if (body === null || reviewClassifiesTests(store, groupId, body)) continue;
     let mark: ReturnType<typeof readSystemDebugMark>;
     try { mark = readSystemDebugMark(body); } catch { continue; }
     // A judge is never judged (§7a.5); a model review can change no test (checks spec 2026-10-22 §6.1 step 4).

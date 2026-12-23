@@ -249,7 +249,7 @@ describe("a group is accepted on its final tip before it is done (tester follow-
       await untilDeadline(driver, () => group(t).acceptance !== undefined || group(t).status === "done");
       expect(group(t).acceptance).toMatchObject({
         result: "test-change-pending",
-        testChanges: { paths: ["scripts/check-tests.mjs"], weakeningSignals: ["check-script-changed:scripts/check-tests.mjs"], pendingResult: "passed" },
+        testChanges: { paths: ["scripts/check-tests.mjs"], weakeningSignals: ["fewer-failing-exits:scripts/check-tests.mjs:1->0"], pendingResult: "passed", flags: [`${runId}/orca-criteria`] },
       });
       expect(t.body(runId).drive.criteriaBase).toEqual({ result: "failed", command: "node scripts/check-tests.mjs" });
       expect(listFlaggedDecisions(t.h.store, "g")).toEqual([expect.objectContaining({ decisionId: `${runId}/orca-criteria`, state: "flagged" })]);

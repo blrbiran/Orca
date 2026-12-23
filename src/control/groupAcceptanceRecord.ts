@@ -26,6 +26,9 @@ export interface AcceptanceTestChanges {
   paths: string[];
   weakeningSignals: string[];
   digest: string;
+  /** Spec 2026-12-23: the open `test-change` flags the scan read (an answer closes them), and each path's landing base. */
+  flags?: string[];
+  since?: Record<string, string>;
   /** The test-change scan failed: acceptance fails closed rather than treating "could not read" as "no change". */
   error?: string;
   pendingResult?: Exclude<GroupAcceptanceResult, "test-change-pending">;
