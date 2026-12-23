@@ -6,7 +6,7 @@ Every `orca orchestration` command. Ids: a full id, a unique prefix, or (project
 
 ## `orca orchestration show`
 
-how many groups run at once, how many hold a slot now, and every other `orchestration set` value as it applies (`unset` names those at their default)
+how many groups run at once, how many hold a slot now, and every other `orchestration set` value as it applies (`unset` names those with no stored value -- never set, or cleared -- so the built-in default applies)
 
 - What it does: reads from the panel (no write).
 - Who may: open over the socket (a flag marked human-only still needs a person token).

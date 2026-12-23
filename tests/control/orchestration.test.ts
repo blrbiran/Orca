@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { resolveGroupSelections } from "../../src/control/agentFreeze.js";
 import { replenishStartWakes } from "../../src/control/executionDriver.js";
-import { ORCHESTRATION_ACTOR, readGroupOrchestration, writeOrchestrationSettings } from "../../src/control/orchestration.js";
+import { ORCHESTRATION_ACTOR, orchestrationRevision, readGroupOrchestration, writeOrchestrationSettings } from "../../src/control/orchestration.js";
+import { orchestrationView } from "../../src/control/orchestrationView.js";
 import { CRITERIA_REVIEW_TOKEN_BUDGET, isFailoverGroup } from "../../src/control/systemDebug.js";
 import { readArchivedPlan, readBudgetProposal } from "../../src/control/queries.js";
 import { WebControlService } from "../../src/control/webService.js";
@@ -186,6 +187,32 @@ describe("running-group cap (kanban spec §3.2)", () => {
       expect(setCap(h, service, 2)).toMatchObject({ result: { revision: 1 } });
       const stale = service.setOrchestrationSettings(h.rawCommand("cap-stale", 0, "set-orchestration-settings", { kind: "orchestration" }, { maxRunningGroups: 5 }) as never);
       expect(stale).toMatchObject({ error: { code: "revision-conflict" } });
+    } finally { await h.dispose(); }
+  });
+
+  it("a cleared setting is stored as never set, and orchestration show names both under unset (#787)", async () => {
+    const h = await webFixture(profileSnapshot(), [{ taskId: "a" }]); try {
+      const service = new WebControlService(h.deps);
+      const set = (payload: object) => service.setOrchestrationSettings(h.rawCommand(`set-${++sequence}`, orchestrationRevision(h.store),
+        "set-orchestration-settings", { kind: "orchestration" }, payload as never) as never);
+      const body = () => JSON.parse(String(h.store.db.prepare("SELECT body FROM orchestration_settings").get()!.body)) as object;
+      const topUp = { tokens: 9, activeMs: 8, attempts: 7, sessions: 6 };
+      expect(setCap(h, service, 5)).toMatchObject({ result: { maxRunningGroups: 5 } });
+      const before = body(), names = orchestrationView(h.store).unset;
+      set({ agentTopUpCap: topUp, quotaWait: ["codex", "codex", "a"], orphanReclaimTtl: 7, orphanHoldAdd: ["g2", "g1"] });
+      expect(body()).toEqual({ ...before, agentTopUpCap: topUp, quotaWait: ["a", "codex"], orphanReclaim: { ttlDays: 7, hold: ["g1", "g2"] } });
+      expect(orchestrationView(h.store).unset).toEqual(names.filter((name) => !["agentTopUpCap", "quotaWait", "orphanReclaimDays"].includes(name)));
+      // A payload that carries one field keeps the rest.
+      set({ orphanHoldRemove: ["g1", "g2"] });
+      expect(body()).toEqual({ ...before, agentTopUpCap: topUp, quotaWait: ["a", "codex"], orphanReclaim: { ttlDays: 7 } });
+      // mutation: drop agentTopUpCap or quotaWait from `settled` -> the cleared value stays in the body, red
+      set({ agentTopUpCap: null, quotaWait: [] });
+      expect(body()).toEqual({ ...before, orphanReclaim: { ttlDays: 7 } });
+      expect(set({ agentTopUpCap: null, quotaWait: [] })).toMatchObject({ error: { code: "no-op-command" } });
+      // An empty failover order is a value (failover off), not a cleared one.
+      set({ failoverOrder: [] });
+      expect(body()).toMatchObject({ failoverOrder: [] });
+      expect(orchestrationView(h.store).unset).not.toContain("failoverOrder");
     } finally { await h.dispose(); }
   });
 
