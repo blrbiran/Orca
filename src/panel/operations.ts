@@ -2513,7 +2513,7 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "acknowledge",
               "type": "string",
-              "summary": "charge-remaining-grant|charge-observed-floor: settle a single call's unknown usage (a requirement, estimate or flow call) by charging its remaining grant, then retry (--run only; an agent may send it without a person token, tester follow-up E §8; a requirement or estimate call's charge above 250,000 tokens needs one (C-1); refused to a run Orca dispatched); charge-observed-floor charges instead the floor ccloop observed, marked approximate (a requirement or estimate call with a finite remainder and a known floor; never a flow call)"
+              "summary": "charge-remaining-grant|charge-observed-floor: settle a single call's unknown usage (a requirement, review, goal judge, quota probe or flow call, blocked or closed by a stop) by charging its remaining grant, then retry (--run only; an agent may send it without a person token, tester follow-up E §8; outside a flow a charge above 250,000 tokens needs one (C-1); refused to a run Orca dispatched); charge-observed-floor charges instead the floor ccloop observed, marked approximate (a requirement or estimate call with a finite remainder and a known floor; never a flow call)"
             }
           ],
           "summary": "resume a run (--run) or a group (--group) blocked for a reason other than a terminal failure",

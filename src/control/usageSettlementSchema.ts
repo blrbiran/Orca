@@ -50,14 +50,14 @@ export const singleCallUsageLowerBoundSchema = z.object({ tokens: safeInteger.po
  * Same spec §9 R1, R4: the marker a single call's settlement leaves on its run (`singleCallSettlement`), the remaining-grant
  * method of spec 2026-10-13 §A without the task-shaped fields. `disposition`: the call was completed as failed by its
  * purpose, interrupted because its round, draft or estimate had moved (R2), or `stopped`: a stop had already closed it
- * (code review S1).
+ * (code review S1). `blockedReason` null: the stop closed it in flight, before any block (spec 2026-12-23 D3).
  */
 // Tester follow-up F §2 (#116, ledger C3): `observed-floor` -- the call's observed floor (usageLowerBound, never null then)
 // was charged instead of its remaining grant, as the soft path books it (approximateUsage.ts bookCallFloor).
 export const singleCallSettlementSchema = z.object({
   method: z.enum(["remaining-grant", "observed-floor"]), ...settlerFields, at: safeInteger,
   groupId: idSchema, runId: idSchema, highWater: safeInteger, charged: amountSchema,
-  usageLowerBound: singleCallUsageLowerBoundSchema.nullable(), blockedReason: z.string().min(1), disposition: z.enum(["completed", "interrupted", "stopped"]),
+  usageLowerBound: singleCallUsageLowerBoundSchema.nullable(), blockedReason: z.string().min(1).nullable(), disposition: z.enum(["completed", "interrupted", "stopped"]),
 }).strict().refine(v => v.method !== "observed-floor" || v.usageLowerBound !== null, "observed-floor-unknown");
 export type SingleCallSettlement = z.infer<typeof singleCallSettlementSchema>;
 

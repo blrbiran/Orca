@@ -26,7 +26,7 @@ import {
   type SplitPlanFile,
 } from "./requirementSplit.js";
 import { assertCallUsageBooked, closeSingleCall, insertSingleCallRun, verifyStoppedSingleCall, type StoppedSingleCallRun } from "./singleCallLedger.js";
-import { singleCallClaimRowOf } from "./singleCall.js";
+import { singleCallClaimRowOf, USAGE_UNKNOWN_REASONS } from "./singleCall.js";
 import type { SingleCallHandler, SingleCallPrepareDeps, SingleCallRecordFacts, SingleCallRequest, SingleCallRunRow } from "./singleCallPurposes.js";
 import { writeCanonicalRecord } from "./snapshot.js";
 import { applyGoalPaths, goalPathsOutsideTargets, goalPathsToProbe } from "./splitImpliedPaths.js";
@@ -94,8 +94,8 @@ function upsertOutbox(store: ControlStore, id: string, kind: OutboxKind, body: u
  * N1 spec §5.2 and DR14: claim the call the group is waiting for, in the wake handler's transaction. A grant that no
  * longer fits the remaining limit is not claimed: the round or draft waits with requirement-budget-exhausted. Nor is
  * any call claimed while the ledger's usage is unknown (final review finding 3): its settlement could never book, so
- * the call would be paid for and lost; the round or draft waits with requirement-usage-unknown. As on a plan group
- * (webDispatch.ts "usage-unknown"), version 1 has no command that clears unknown usage, so that wait is final.
+ * the call would be paid for and lost; the round or draft waits with requirement-usage-unknown until the unknown usage is
+ * settled (recovery-retry with an acknowledged charge, singleCallSettlement.ts), which queues this claim again.
  */
 export function claimRequirementCallInTransaction(store: ControlStore, groupId: string, at: number = Date.now()): "claimed" | "nothing" | "waiting" | "held" | "capped" {
   const outcome = claimOrWait(store, groupId, at);
@@ -454,7 +454,7 @@ export const CLARIFY_HANDLER: SingleCallHandler = {
     settleRequirementCallInTransaction(store, run, commitTerminal, (inner, group, target, settled) => recordClarify(inner, group, target, settled, rawOutput, failure, failureDetailOf(facts), callQuotaOf(failure, facts, inner.now())));
   },
   blockedRunFields: keptFailureCause,
-  usageUnknownReason: "requirement-usage-unknown",
+  usageUnknownReason: USAGE_UNKNOWN_REASONS.clarify,
 };
 
 /** What Ce of a split judged, before its transaction: the parsed output, its expansion and every reason (spec §8.2-§8.4). */
@@ -592,5 +592,5 @@ export const SPLIT_HANDLER: SingleCallHandler = {
     settleRequirementCallInTransaction(store, run, commitTerminal, (inner, group, target, settled) => recordSplit(inner, group, target, settled, evaluation as SplitEvaluation, failure, failureDetailOf(facts), callQuotaOf(failure, facts, inner.now())));
   },
   blockedRunFields: keptFailureCause,
-  usageUnknownReason: "requirement-usage-unknown",
+  usageUnknownReason: USAGE_UNKNOWN_REASONS.split,
 };

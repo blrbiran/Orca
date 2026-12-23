@@ -3326,6 +3326,8 @@ export const enErrors: Record<string, string> = {
   "no-change-judge-failed": "Orca's goal judge call failed ({{detail}}), so nobody decided whether the unchanged tree meets the goal. Accept it as no change, or reopen it with a note.",
   "no-change-judge-unfunded": "The group cannot fund the goal judge ({{detail}}), so nobody decided whether the unchanged tree meets the goal. Accept it as no change, or reopen it with a note.",
   "no-change-judge-usage-unknown": "The goal judge call's usage is unknown; charge the call's grant to settle it.",
+  "requirement-review-usage-unknown": "The requirement review call's usage is unknown; charge the call's grant to settle it, then the review ends and can be run again.",
+  "quota-probe-usage-unknown": "The quota check call's usage is unknown; charge the call's grant to settle it.",
   "no-change-judge-base-missing": "The run's base commit is missing, so the goal judge could not be asked.",
   "no-change-not-met": "The goal judge said the goal is not met, but the re-run could not start ({{detail}}). Reopen it with a note, or accept it as no change.",
   // Worker-lost recovery spec 2026-11-12 §5.2-§5.5: a run whose ccloop worker is gone or cannot be checked.

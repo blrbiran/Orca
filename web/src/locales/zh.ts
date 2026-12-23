@@ -3192,6 +3192,8 @@ export const zhErrors: Record<string, string> = {
   "no-change-judge-failed": "Orca 的目标评判调用失败了（{{detail}}），没有人判断未改动的代码是否已满足目标。可以按无改动接受，或者写一句说明后撤销并重跑。",
   "no-change-judge-unfunded": "这个组的额度付不起目标评判（{{detail}}），没有人判断未改动的代码是否已满足目标。可以按无改动接受，或者写一句说明后撤销并重跑。",
   "no-change-judge-usage-unknown": "这次目标评判调用的用量未知；按它的额度记账即可结算。",
+  "requirement-review-usage-unknown": "这次需求复核调用的用量未知；按它的额度记账即可结算，之后本轮复核结束，可以重新复核。",
+  "quota-probe-usage-unknown": "这次额度探测调用的用量未知；按它的额度记账即可结算。",
   "no-change-judge-base-missing": "这次运行的基线提交不见了，无法询问目标评判。",
   "no-change-not-met": "目标评判认为目标还没满足，但重跑没能开始（{{detail}}）。写一句说明后撤销并重跑，或者按无改动接受。",
   // Worker-lost recovery spec 2026-11-12 §5.2-§5.5：见 en.ts。

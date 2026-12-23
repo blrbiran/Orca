@@ -147,7 +147,7 @@ describe("saved requirement-review failure evidence (#777)", { timeout: 180_000 
       expect.soft(runView(w, runId)).toMatchObject({ state: "blocked", blockedReason: "requirement-review-usage-unknown:codex-exit-error", failureCause: runCause });
       expect(w.t.body(runId)).not.toHaveProperty("singleCallSettlement");
       const recovery = readControlRecovery(w.t.h.store, "epoch");
-      expect(recovery.blockedCalls?.find((row) => row.runId === runId)).toMatchObject({ next: `orca recovery retry --run ${runId}` });
+      expect(recovery.blockedCalls?.find((row) => row.runId === runId)).toMatchObject({ next: `orca recovery retry --run ${runId} --acknowledge charge-remaining-grant` });
       expect(recovery.terminalRuns?.find((row) => row.runId === runId)).toBeUndefined();
       expect(w.t.h.store.db.prepare("SELECT 1 FROM outbox WHERE id=?").get(`single-call-result:g:${runId}`)).toBeUndefined();
     });

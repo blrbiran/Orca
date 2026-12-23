@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { withCommandContext } from "../../src/control/commandClient.js";
 import { ControlError } from "../../src/control/errors.js";
 import { readDraft, writeRound } from "../../src/control/requirementRecords.js";
-import { SETTLEABLE_USAGE_UNKNOWN_REASONS, settleableSingleCallBlock } from "../../src/control/singleCall.js";
+import { settleableSingleCallBlock, SINGLE_CALL_PURPOSES, USAGE_UNKNOWN_REASONS } from "../../src/control/singleCall.js";
 import { settleSingleCallUsageInTransaction } from "../../src/control/singleCallSettlement.js";
 import { observedFloorOf } from "../../src/control/settleUnknownUsage.js";
 import { singleCallHandler } from "../../src/control/singleCallPurposes.js";
@@ -250,7 +250,9 @@ describe("what the settlement refuses, by name (§9 R1; Rule 9: one criterion pe
     } finally { await x.dispose(); }
   });
 
-  it("a blocked call whose usage is known after all is refused run-usage-not-unknown", async () => {
+  // Spec 2026-12-23 D3 (was: refused `run-usage-not-unknown`): known usage is not a settlement's, by the one predicate. The
+  // charge is refused, and the plain retry collects the call again instead of asking for an acknowledgement.
+  it("a blocked call whose usage is known after all is not charged; the plain retry resumes it", async () => {
     const x = await requirementHarness({ answers: [{ purpose: "clarify", ...STALLED }] });
     try {
       await x.until(() => x.runs()[0]?.state === "blocked");
@@ -258,7 +260,11 @@ describe("what the settlement refuses, by name (§9 R1; Rule 9: one criterion pe
       const body = JSON.parse(String(x.store.db.prepare("SELECT body FROM runs WHERE id=?").get(blocked.runId)!.body)) as Record<string, unknown>;
       x.store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify({ ...body, unknown: { work: false, handoff: false } }), blocked.runId);
       const command = retry(x, blocked.runId, "charge-remaining-grant");
-      expect(await refusal(asOwner(command, () => x.service.recoveryRetry(command as never)))).toMatchObject({ code: "run-usage-not-unknown" });
+      expect(await refusal(asOwner(command, () => x.service.recoveryRetry(command as never)))).toMatchObject({ code: "run-usage-not-settleable", message: "not-single-call-usage-unknown" });
+      expect(x.group().used.tokens).toBe(0);
+      const plain = retry(x, blocked.runId);
+      expect(await asOwner(plain, () => x.service.recoveryRetry(plain as never))).toMatchObject({ result: { resolved: true } });
+      expect(x.runs()[0]!.state).toBe("accepted");
     } finally { await x.dispose(); }
   });
 
@@ -292,15 +298,18 @@ describe("a call a stop closed (re-review S2', m-a, m-b)", () => {
     } finally { await x.dispose(); }
   });
 
-  it("refuses a requirement call a stop closed once its group no longer clarifies", async () => {
+  // Spec 2026-12-23 D3 amendment (was: refused `group-not-clarifying`, which left the flag set for good): `clarifying`
+  // decides only whether a wake is queued, not whether the charge is admitted.
+  it("a requirement call a stop closed is still charged once its group no longer clarifies, and wakes nothing", async () => {
     const x = await requirementHarness({ answers: [{ purpose: "clarify", ...STALLED }] });
     try {
       const closed = await stopAndClose(x, () => x.round(1).state === "interrupted");
       const body = JSON.parse(String(x.store.db.prepare("SELECT body FROM groups WHERE id='r'").get()!.body)) as Record<string, unknown>;
       x.store.db.prepare("UPDATE groups SET body=? WHERE id='r'").run(JSON.stringify({ ...body, status: "draft" }));
       const command = retry(x, closed.runId, "charge-remaining-grant");
-      expect(await refusal(asOwner(command, () => x.service.recoveryRetry(command as never)))).toMatchObject({ code: "run-usage-not-settleable", message: "group-not-clarifying" });
-      expect(x.runs()[0]).toMatchObject({ unknown: { work: true } });
+      expect(await refusal(asOwner(command, () => x.service.recoveryRetry(command as never)))).toMatchObject({ code: "succeeded" });
+      expect(x.runs()[0]).toMatchObject({ unknown: { work: false }, singleCallSettlement: { disposition: "stopped" } });
+      expect(x.store.db.prepare("SELECT 1 FROM scheduler_wakes WHERE id LIKE '%usage-settled%'").get()).toBeUndefined();
     } finally { await x.dispose(); }
   });
 
@@ -347,16 +356,28 @@ describe("a call whose round moved on is settled through the interrupt path (§9
 // ERRATUM (session 43913afc, flow call settlement spec 2026-11-01): flow calls are now settleable by the flow reason
 // (tests/flow/flowCallSettlement.test.ts). These criteria still hold as written -- a flow call carrying the requirement
 // reason, and a flow purpose without `flowCall`, are not settleable -- but the title's "out of scope" no longer does.
-describe("which runs are settleable (§9 R1: flow calls are out of scope)", () => {
-  const blocked = (fields: Record<string, unknown>) => ({ phase: "single-call", state: "blocked", drive: { blockedAt: "C", blockedReason: "requirement-usage-unknown:omp-stalled" }, ...fields });
+// Spec 2026-12-23 group dead ends D3: the table was partial (`clarify`, `split`), which is what left the other purposes with
+// no exit. It is total now, and the predicate reads the run's facts: unknown usage, and blocked at C by its own reason or closed.
+describe("which runs are settleable (spec 2026-12-23 D3)", () => {
+  const blocked = (fields: Record<string, unknown>) => ({ phase: "single-call", state: "blocked", unknown: { work: true, handoff: false }, drive: { blockedAt: "C", blockedReason: "requirement-usage-unknown:omp-stalled" }, ...fields });
   it("names the same reason as each purpose's driver step writes", () => {
-    for (const [purpose, reason] of Object.entries(SETTLEABLE_USAGE_UNKNOWN_REASONS)) expect(singleCallHandler(purpose as never).usageUnknownReason, purpose).toBe(reason);
-    expect(Object.keys(SETTLEABLE_USAGE_UNKNOWN_REASONS).sort()).toEqual(["clarify", "split"]);
+    for (const purpose of SINGLE_CALL_PURPOSES) {
+      const handler = singleCallHandler(purpose), reason = USAGE_UNKNOWN_REASONS[purpose];
+      expect(handler.usageUnknownReason, purpose).toBe(reason);
+      expect(handler.completeInTransaction, purpose).toBeTypeOf("function");
+      expect(settleableSingleCallBlock(blocked({ purpose, drive: { blockedAt: "C", blockedReason: `${reason}:omp-stalled` } })), purpose).toMatchObject({ failure: "omp-stalled", closed: false });
+      expect(settleableSingleCallBlock(blocked({ purpose, drive: { blockedAt: "C", blockedReason: "single-call-record-invalid" } })), purpose).toBeNull();
+      expect(settleableSingleCallBlock(blocked({ purpose, drive: { blockedAt: "B", blockedReason: reason } })), purpose).toBeNull();
+      // Closed by a stop, whatever it was doing: unknown usage alone decides.
+      expect(settleableSingleCallBlock(blocked({ purpose, state: "settled-restartable", drive: { blockedAt: null, blockedReason: null } })), purpose).toMatchObject({ closed: true, reason });
+      expect(settleableSingleCallBlock(blocked({ purpose, state: "settled-restartable", unknown: { work: false, handoff: false } })), purpose).toBeNull();
+      expect(settleableSingleCallBlock(blocked({ purpose, state: "accepted", drive: { blockedAt: null, blockedReason: null } })), purpose).toBeNull();
+    }
   });
-  it("a requirement clarify call is; a flow clarify call and a flow purpose's call are not", () => {
+  it("a clarify call blocked by the other family's reason (requirement or flow) is not", () => {
     expect(settleableSingleCallBlock(blocked({ purpose: "clarify" }))).toMatchObject({ failure: "omp-stalled" });
     expect(settleableSingleCallBlock(blocked({ purpose: "clarify", flowCall: { executionId: "e" } }))).toBeNull();
-    expect(settleableSingleCallBlock(blocked({ purpose: "flow-draft", drive: { blockedAt: "C", blockedReason: "flow-call-usage-unknown:omp-stalled" } }))).toBeNull();
+    expect(settleableSingleCallBlock(blocked({ purpose: "flow-draft", flowCall: { executionId: "e" } }))).toBeNull();
   });
 });
 

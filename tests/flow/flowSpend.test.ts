@@ -182,7 +182,10 @@ describe("spend: only the tool's numbers (gaps §10, G9)", { timeout: 60_000 }, 
       childRun(t.w, childGroupIdOf(t.flowRunId, "write", 1), "child-run-x", 5_000, true);
       const v = view(t.w, t.flowRunId);
       const outline = step(v, "outline").executions[0]!.spend;
-      expect(outline).toEqual({ tokens: 1_300, unknownReason: "partial: 1 runs unknown", ...NONE, runs: [{ runId: invalid, purpose: "flow-draft", tokens: null }, { runId: valid, purpose: "flow-draft", tokens: 1_300 }] });
+      // Spec 2026-12-23 group dead ends D3: a closed call's unknown usage is settleable with or without a block reason, so
+      // its charge is offered (this one was closed before any block, and was offered nothing).
+      const charge = { groupId: expect.any(String), revision: expect.any(Number), tokens: expect.any(Number), usageLowerBound: null };
+      expect(outline).toEqual({ tokens: 1_300, unknownReason: "partial: 1 runs unknown", ...NONE, runs: [{ runId: invalid, purpose: "flow-draft", tokens: null, charge }, { runId: valid, purpose: "flow-draft", tokens: 1_300 }] });
       expect(step(v, "write").spend).toMatchObject({ tokens: 42_000, unknownReason: "partial: 1 runs unknown" });
       expect(v.spend).toMatchObject({ tokens: 1_300 + 42_000, unknownReason: "partial: 2 runs unknown", ...NONE });
       // Every run of the execution unknown: no number at all, with the tool's reason.

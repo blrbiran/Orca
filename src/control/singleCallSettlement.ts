@@ -24,8 +24,8 @@ import type { ControlStore } from "./store.js";
  * recovery-retry with `acknowledge: "charge-remaining-grant"`: the call's remaining grant is charged (D2, never a silent
  * zero, D1), the group's usage-unknown flag is recomputed (R3), and the call is completed as failed by its purpose's own
  * core -- so its purpose's retry rule applies -- or interrupted when its round or draft moved on (R2).
- * Requirement clarify/split only; flow calls are out of scope (R1). (The estimate's settlement left with the estimate,
- * spec 2026-12-21 D1.)
+ * Every purpose, by one predicate (settleableSingleCallBlock; spec 2026-12-23 group dead ends D3). (The estimate's
+ * settlement left with the estimate, spec 2026-12-21 D1.)
  * ERRATUM (session 43913afc, flow call settlement spec 2026-11-01 §3, human ruling 「同意顺序」): flow calls are now in scope.
  * Their target is the execution (or plan, or feedback intake) that asked: the flow handler's own core drops a result the
  * target no longer waits on, so a flow call is never "moved" here; one a stop closed is charged only, with no wake.
@@ -67,9 +67,8 @@ export function settleSingleCallUsageInTransaction(
   if (store.db.prepare("SELECT seq FROM usage_events WHERE run_id=? AND seq>?").get(run.runId, run.highWater)) throw new ControlError("run-usage-pending");
   if (!run.unknown.work && !run.unknown.handoff) throw new ControlError("run-usage-not-unknown");
   const { failure } = block, handler = singleCallHandler(block.purpose);
-  // Re-review m-b: a requirement call closed by a stop is settled only while its group still clarifies (the summary offers
-  // it only then, and the wake it queues is a clarifying group's).
-  const flow = isFlowCallRun(run);
+  // A requirement's own call: its round or draft may have moved on.
+  const flow = isFlowCallRun(run), requirement = !flow && (block.purpose === "clarify" || block.purpose === "split");
   if (observed) {
     // Tester follow-up F §2: flow calls are unchanged (their pool is finite and the soft path never books them,
     // approximateUsage.ts); a finite remainder only; and only with ccloop's floor on the blocked call (the soft path's source).
@@ -77,12 +76,11 @@ export function settleSingleCallUsageInTransaction(
     if (run.remaining.work.tokens === null) throw new ControlError("run-usage-not-settleable", "unlimited-remainder");
     if (run.singleCallUsageLowerBound === undefined) throw new ControlError("run-usage-not-settleable", "observed-floor-unknown");
   }
-  if (block.closed && !flow && (group as { status?: string }).status !== "clarifying") throw new ControlError("run-usage-not-settleable", "group-not-clarifying");
   if (!block.closed && handler.evaluate !== undefined && input.evaluation === undefined) throw new ControlError("run-usage-not-settleable", "evaluation-missing");
-  const moved = !block.closed && !flow && requirementCallTargetMoved(store, run);
+  const moved = !block.closed && requirement && requirementCallTargetMoved(store, run);
   // A single call's grant is work-only (verifyStoppedSingleCall), so its whole remainder is the work bucket's.
   let charged = amountSchema.parse(run.remaining.work);
-  // C-1: a requirement call's charge is bounded; anything larger is a person's decision, and the refusal names
+  // C-1: a call's charge is bounded; anything larger is a person's decision, and the refusal names
   // the amount. Flow calls keep their own pool and the prior settlement rule (tester follow-up E §8).
   if (!observed && !flow && principal.startsWith("agent:") && charged.tokens > LARGE_SETTLEMENT_TOKENS) {
     throw new ControlError("run-usage-not-settleable", `large-charge-needs-person:${charged.tokens}`);
@@ -90,13 +88,13 @@ export function settleSingleCallUsageInTransaction(
   // A stop already gave the grant back (interruptRequirementCall / releaseCommitment): the charge books `used` only.
   if (observed) {
     // As the soft path books it (bookCallFloor): only what the floor adds to the call's booked usage, marked approximate.
-    const tokens = bookCallFloor(store, run, group, { floorTokens: run.singleCallUsageLowerBound!.tokens, reason: run.drive!.blockedReason!, at: input.at, releaseReserved: !block.closed });
+    const tokens = bookCallFloor(store, run, group, { floorTokens: run.singleCallUsageLowerBound!.tokens, reason: block.reason, at: input.at, releaseReserved: !block.closed });
     charged = { ...zero(), tokens };
   } else chargeRunRemainder(store, run, group, { work: charged, handoff: amountSchema.parse(run.remaining.handoff) }, { unmetered: false, releaseReserved: !block.closed, at: input.at, basis: "remaining-grant" });
   const disposition = block.closed ? "stopped" : moved ? "interrupted" : "completed";
   const marker = singleCallSettlementSchema.parse({
     method: observed ? "observed-floor" : "remaining-grant", commandId: input.commandId, principal, at: input.at, groupId: run.groupId, runId: run.runId, highWater: run.highWater,
-    charged, usageLowerBound: run.singleCallUsageLowerBound ?? null, blockedReason: run.drive!.blockedReason, disposition,
+    charged, usageLowerBound: run.singleCallUsageLowerBound ?? null, blockedReason: run.drive?.blockedReason ?? null, disposition,
   });
   run.singleCallSettlement = marker;
   saveRun(store, run);
@@ -109,7 +107,8 @@ export function settleSingleCallUsageInTransaction(
     // Its round or draft was interrupted by the stop; a round or draft re-queued since and parked on the flag is woken
     // (a stopped group keeps the wake pending until the stop is lifted, claimOrWait "held").
     // A flow call a stop closed has told its execution already (interruptFlowCall); a stopped flow run takes no wake.
-    if (!flow) queueRequirementCall(store, run.groupId, `usage-settled-${run.runId}`);
+    // Only a clarifying group has one; which call held its flag does not matter.
+    if ((group as { status?: string }).status === "clarifying") queueRequirementCall(store, run.groupId, `usage-settled-${run.runId}`);
   } else {
     // Back to `accepted`, the state stepCSingleCall left the run in before it blocked it; then its Ce, as the driver runs it.
     resumeBlockedDriverRun(store, run.runId);
@@ -123,7 +122,7 @@ export function settleSingleCallUsageInTransaction(
       // Review I1 (session 3ba26002): the record's facts as the blocked run kept them (a requirement call's blockedRunFields),
       // so the purpose judges the settled call as the driver would have -- a quota failure is not retried, its detail kept.
       const cause = run.drive?.failureCause;
-      const facts = cause === undefined ? undefined : { outcome: "failed" as const, failureCause: { cause: cause.cause, detail: cause.detail } };
+      const facts = { outcome: "failed" as const, failureCause: cause === undefined ? null : { cause: cause.cause, detail: cause.detail }, errorCode: failure };
       handler.completeInTransaction!(store, readRun(store, run.runId) as SingleCallRun, handler.evaluate === undefined ? null : input.evaluation, commitTerminal, failure, facts);
     }
   }

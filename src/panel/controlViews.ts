@@ -43,7 +43,7 @@ import { landingWatchOf, watchHasNothingLeft } from "../control/landingWatchReco
 import { allowancesOf } from "../control/groupAllowances.js";
 import type { ExecutionPort } from "../control/executionPort.js";
 import { z } from "zod";
-import { retiredEstimateIdentity, SINGLE_CALL_SETTLE_ACKNOWLEDGE, settleableSingleCallBlock, singleCallPurposeOf } from "../control/singleCall.js";
+import { retiredEstimateIdentity, runRetryCommand, settleableSingleCallBlock, singleCallPurposeOf } from "../control/singleCall.js";
 import { approximateCommandId } from "../control/softLoopSince.js";
 import { hasValidUsageSettlement, runEvidenceMissing, settlementProof, releasedSettlementCheckpoint } from "../control/usageSettlement.js";
 import { usageSettlementSchema, singleCallSettlementSchema, singleCallUsageLowerBoundSchema } from "../control/usageSettlementSchema.js";
@@ -780,7 +780,8 @@ function blockedRequirementRun(store: ControlStore, groupId: string, clarifying:
   const { runId, run } = pick;
   // Spec 2026-10-27 single-call unknown usage §9 R1, R6: a call blocked on unknown usage is retried by charging its
   // remaining grant; the view names that amount and ccloop's lower bound before the person confirms.
-  const charge = settleableSingleCallBlock(run as never) === null ? {}
+  const block = settleableSingleCallBlock(run as never);
+  const charge = block === null ? {}
     : { blockedRunCharge: { tokens: run.remaining?.work?.tokens ?? 0, usageLowerBound: run.singleCallUsageLowerBound?.tokens ?? null } };
   // Plan follow-up B, T10: a call blocked on its agent names the verb that re-selects it (the brief, requirement show).
   // Tester follow-up J (#308): a call blocked at B' (a launch no worker claimed, an inspection that stayed unknown) is
@@ -788,7 +789,7 @@ function blockedRequirementRun(store: ControlStore, groupId: string, clarifying:
   // Tester follow-up J (#299): so does a call whose model the provider does not serve.
   const next = run.state === "blocked" && (blockedOnRequirementAgent(run.drive?.blockedAt, run.drive?.blockedReason) || run.drive?.failureCause?.cause === MODEL_UNAVAILABLE_CAUSE) ? { next: requirementSetAgentCommand(groupId) }
     : run.state === "blocked" && run.drive?.blockedAt === "B'" ? { next: recoveryRetryCommand(runId) } : {};
-  return { blockedRun: { runId, reason: run.drive?.blockedReason ?? null, ...next }, ...charge };
+  return { blockedRun: { runId, reason: run.drive?.blockedReason ?? block?.reason ?? null, ...next }, ...charge };
 }
 
 /** N1 spec §11.2: a requirement's state in one line (the summary); null round/draft fields before the first of each. */
@@ -2702,7 +2703,7 @@ function readControlRecoveryScoped(store: ControlStore, epoch: string, options: 
   const reviewFixStops = reviewFixStopRows(store, unmarked);
   const deferredWakes = deferredWakeRows(store);
   const blockedRuns = blockedRunRows(store, unreadable);
-  const blockedCalls = blockedCallRows(store, unreadable);
+  const blockedCalls = blockedCallRows(store, unreadable, unmarked);
   const capBlocked = capBlockedRows(store);
   const outboxRows = undeliveredHandoffRows(store);
   const handoffOutbox = options.all === true ? outboxRows : outboxRows.filter((row) => row.delivery !== "finished");
@@ -2776,21 +2777,30 @@ function blockedRunRows(store: ControlStore, unreadable: ReadonlySet<string>): A
  * Tester follow-up J (#308): every current single call (a requirement's clarify, split or review, a flow call)
  * the driver blocked where recovery-retry resumes it, with that command -- a split whose worker never started sat blocked
  * while `recovery list` was empty. A call blocked on unknown usage is settled, not resumed, so its command names the
- * acknowledgement; its charge is shown where the requirement is (requirement show).
+ * acknowledgement; its charge is shown where the requirement is (requirement show). So is one a stop closed with its usage
+ * unknown (spec 2026-12-23 D3): inactive, but it holds its group's dispatch. Those are read only in the unarchived groups
+ * whose ledger says so.
  */
-function blockedCallRows(store: ControlStore, unreadable: ReadonlySet<string>): Array<{ groupId: string; runId: string; purpose: string; blockedAt: string; reason: string | null; next: string }> {
+function blockedCallRows(store: ControlStore, unreadable: ReadonlySet<string>, unmarked: UnmarkedGroups): Array<{ groupId: string; runId: string; purpose: string; blockedAt: string; reason: string | null; next: string }> {
   const out: Array<{ groupId: string; runId: string; purpose: string; blockedAt: string; reason: string | null; next: string }> = [];
-  for (const row of store.db.prepare("SELECT id,body FROM runs WHERE active=1 ORDER BY rowid").all()) {
+  const held = unmarked.rows("rowid").filter(({ body }) => {
+    try { const group = JSON.parse(body) as { ledger?: { usageUnknown?: unknown } }; return group.ledger?.usageUnknown === true && terminalKindOf(group) === null; } catch { return false; }
+  }).map(({ id }) => id);
+  const rows = [...store.db.prepare("SELECT id,active,body FROM runs WHERE active=1 ORDER BY rowid").all(),
+    ...(held.length === 0 ? [] : store.db.prepare("SELECT id,active,body FROM runs WHERE active=0 AND group_id IN (SELECT value FROM json_each(?)) AND json_valid(body) AND json_extract(body,'$.phase')='single-call' ORDER BY rowid").all(JSON.stringify(held)))];
+  for (const row of rows) {
     if (unreadable.has(String(row.id))) continue;
     const run = parseJson(row.body, `run-invalid:${String(row.id)}`) as { runId?: unknown; groupId?: unknown; phase?: unknown; purpose?: unknown; state?: unknown; drive?: { blockedAt?: unknown; blockedReason?: unknown; outcome?: unknown } };
     if (run.phase !== "single-call" || typeof run.runId !== "string" || run.runId !== String(row.id) || typeof run.groupId !== "string") continue;
-    if (!resumableBlockedRun(run)) continue;
+    const active = Number(row.active) === 1;
+    if (active && !resumableBlockedRun(run)) continue;
     // A purpose this Orca does not know is the run view's to refuse; this list skips it rather than fail every row.
-    let purpose: string, settleable: boolean;
-    try { purpose = singleCallPurposeOf(run)!; settleable = settleableSingleCallBlock(run as never) !== null; } catch { continue; }
-    out.push({ groupId: run.groupId, runId: run.runId, purpose, blockedAt: String(run.drive!.blockedAt),
-      reason: typeof run.drive?.blockedReason === "string" ? run.drive.blockedReason.slice(0, 200) : null,
-      next: settleable ? `${recoveryRetryCommand(run.runId)} --acknowledge ${SINGLE_CALL_SETTLE_ACKNOWLEDGE}` : recoveryRetryCommand(run.runId) });
+    let purpose: string, block: ReturnType<typeof settleableSingleCallBlock>;
+    try { purpose = singleCallPurposeOf(run)!; block = settleableSingleCallBlock(run as never); } catch { continue; }
+    if (!active && block === null) continue;
+    out.push({ groupId: run.groupId, runId: run.runId, purpose, blockedAt: typeof run.drive?.blockedAt === "string" ? run.drive.blockedAt : "stopped",
+      reason: typeof run.drive?.blockedReason === "string" ? run.drive.blockedReason.slice(0, 200) : block?.reason ?? null,
+      next: runRetryCommand(run as never, run.runId) });
   }
   return out;
 }
