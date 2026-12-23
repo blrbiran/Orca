@@ -5,10 +5,12 @@ import { recordActivity } from "./activity.js";
 import { groupRepoId } from "./dirGroup.js";
 import { ControlError } from "./errors.js";
 import { readConfirmedTaskExecution } from "./executionSnapshot.js";
+import { failJudge, setJudgeState } from "./groupCallEnd.js";
 import { boundedGroupGrant, claimGroupSingleCallInTransaction, completeGroupSingleCallInTransaction } from "./groupSingleCall.js";
 import { completeNoChangeInTransaction, cutUtf8, noChangeExplanationOf } from "./noChange.js";
 import { readWork, saveWork } from "./queries.js";
 import { noChangeJudgeWorkItemId, reopenNoChangeTaskInTransaction } from "./reopenTask.js";
+import { USAGE_UNKNOWN_REASONS } from "./singleCall.js";
 import type { SingleCallHandler, SingleCallRunRow } from "./singleCallPurposes.js";
 import { readCanonicalRecord } from "./snapshot.js";
 import { QUIET_GIT } from "./workspace.js";
@@ -31,7 +33,7 @@ export const NO_CHANGE_JUDGE_MAX_OUTPUT_TOKENS = 2_000;
 /** The base tree's listing is cut at this many paths; the task's own files' contents at this many bytes in all. */
 export const JUDGE_BASE_MAX_PATHS = 2_000;
 export const JUDGE_BASE_MAX_BYTES = 100_000;
-export const NO_CHANGE_JUDGE_USAGE_UNKNOWN = "no-change-judge-usage-unknown";
+export const NO_CHANGE_JUDGE_USAGE_UNKNOWN = USAGE_UNKNOWN_REASONS["no-change-judge"];
 export const NO_CHANGE_FINDING_MAX_BYTES = 2048;
 
 export type JudgeVerdict = "met" | "not-met" | "cannot-judge";
@@ -85,13 +87,6 @@ const readRunJson = (store: ControlStore, runId: string): WorkRunBody => {
   return JSON.parse(String(row.body));
 };
 const writeRunJson = (store: ControlStore, run: WorkRunBody): void => { store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify(run), run.runId); };
-/** The judge's state on the task's work run (driveRecord noChangeJudge), and its block reason when it waits for a person. */
-export function setJudgeState(store: ControlStore, workRunId: string, judge: { runId: string | null; state: "pending" | "met" | "not-met" | "cannot-judge" | "failed" | "unfunded"; finding?: string }, blockedReason?: string | null): void {
-  const run = readRunJson(store, workRunId);
-  run.drive = { ...run.drive!, noChangeJudge: judge, ...(blockedReason === undefined ? {} : { blockedReason }) };
-  writeRunJson(store, run);
-}
-
 /**
  * The claim, in the caller's transaction (the settle of the task's work run): on the task's frozen work agent and the work
  * run's execution profile, funded by the group within its remainder. `unfunded` names why it could not be funded.
@@ -209,10 +204,8 @@ export const NO_CHANGE_JUDGE_HANDLER: SingleCallHandler = {
     const answer: JudgeSettled = isJudgeSettled(settled) ? settled : { ...classifyJudgeOutput(settled), explanation: null, source: null };
     const judgeRun = readRunJson(store, runRow.runId);
     writeRunJson(store, { ...judgeRun, ...{ judgeVerdict: { verdict: answer.verdict, finding: answer.finding, failure } } } as WorkRunBody);
-    // A call that failed names its code on the task's run and waits for a person (reopen, or accept as no change).
     if (failure !== null) {
-      setJudgeState(store, workRunId, { runId: runRow.runId, state: "failed", finding: answer.finding }, `no-change-judge-failed:${failure}`);
-      recordActivity(store, { groupId: runRow.groupId, taskId, runId: workRunId, kind: "no-change-judged", body: { judgeRunId: runRow.runId, verdict: "failed", finding: answer.finding } });
+      failJudge(store, { groupId: runRow.groupId, taskId, workRunId, runId: runRow.runId, code: failure, finding: answer.finding });
       return;
     }
     if (answer.verdict === "met" && answer.source !== null) {

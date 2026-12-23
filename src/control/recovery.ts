@@ -1,3 +1,4 @@
+import { endLeftBehindGroupCalls } from "./groupCallEnd.js";
 import type { ControlStore } from "./store.js";
 import type { ExecutionPort } from "./executionPort.js";
 import { reconcileStart, deliverSchedulerWakes, type WakeHandlers } from "./dispatch.js";
@@ -124,6 +125,7 @@ export async function recoverControl(store:ControlStore,port:ExecutionPort,wakes
   try{await cleanupCommittedRun(store,input.runId,input.sourceDir);}catch{note("cleanup-unresolved",input.runId);}
  }
  healEmptyShutdownIntents(store);
+ endLeftBehindGroupCalls(store);
  for(const item of runtimeReasons()){reasons.set(JSON.stringify(item),item);if(item.runId!==null)blocked.add(item.runId);}
  const after=[...reasons.values()].sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
  // The overview's projection cursor must move with a recovered group obligation.

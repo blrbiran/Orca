@@ -21,10 +21,13 @@ import { gitOk, isAncestor, refTip } from "./integrationGit.js";
 import { readGroupIntegration } from "./integrationScheme.js";
 import { appendConfirmedTaskInTransaction } from "./groupTaskAppend.js";
 import { readArchivedContract, readArchivedPlan, readBudgetProposal } from "./queries.js";
+import { endRoundFailed, noteGroup, saveReview, settledReview, unpreparedSummary } from "./groupCallEnd.js";
+export { noteGroup, saveReview, settledReview } from "./groupCallEnd.js";
 import { boundedGroupGrant, claimGroupSingleCallInTransaction, completeGroupSingleCallInTransaction, interruptGroupSingleCall, readGroupCallContract } from "./groupSingleCall.js";
 import { readRun, saveRun } from "./budget.js";
 import { boundedFailureCauseOf, isMaxOutputTokensReviewFailure, keptFailureCause } from "./singleCallFailure.js";
 import { MAX_OUTPUT_TOKENS_SUMMARY_MARKER } from "../shared/reviewFailureEvidence.js";
+import { USAGE_UNKNOWN_REASONS } from "./singleCall.js";
 import { closeSingleCall } from "./singleCallLedger.js";
 import { dirTargetRepoId, isMultiGroup, multiDirOf, type FrozenMultiDir } from "./multiGroup.js";
 import { targetShapeOk } from "./requirementOverview.js";
@@ -95,7 +98,7 @@ function reaskLine(reason: string): string {
   return typeof decoded === "string" && decoded.length > 0 && Buffer.byteLength(decoded, "utf8") <= REVIEW_REASON_PATH_BYTES
     ? `${text} The refused path was ${singleLineJsonString(decoded)}.` : text;
 }
-export const REQUIREMENT_REVIEW_USAGE_UNKNOWN = "requirement-review-usage-unknown";
+export const REQUIREMENT_REVIEW_USAGE_UNKNOWN = USAGE_UNKNOWN_REASONS["requirement-review"];
 export const MAX_AUTO_FIX_ROUNDS = 2;
 
 export const requirementReviewResponseSchema: Readonly<Record<string, unknown>> = Object.freeze({
@@ -536,12 +539,6 @@ export function groupBaseCommit(store: ControlStore, groupId: string): string {
   throw new ControlError("recovery-blocked", "requirement-review-base-missing");
 }
 
-export function saveReview(store: ControlStore, groupId: string, review: RequirementReview): void {
-  const body = JSON.parse(String(store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId)!.body)) as Record<string, unknown>;
-  body.requirementReview = review;
-  writeGroupBody(store, groupId, JSON.stringify(body));
-}
-
 const workItemOf = (roundNo: number): string => `requirement-review-r${roundNo}`;
 const tasksDone = (store: ControlStore, groupId: string): boolean => {
   const tasks = store.db.prepare("SELECT body FROM work_items WHERE group_id=?").all(groupId)
@@ -622,7 +619,7 @@ export async function reviewRequirements(deps: ReviewPassDeps): Promise<boolean>
       let tip: string, tips: Record<string, string> | undefined;
       if (noted) {
         const found = await workTips(deps, groupId, body);
-        if (found === null) { deps.write(() => endRoundFailed(store, groupId, "", `the work branch orca/${groupId} is gone`)); moved = true; continue; }
+        if (found === null) { deps.write(() => endRoundFailed(store, groupId, { tip: "", runId: null, summary: `the work branch orca/${groupId} is gone` })); moved = true; continue; }
         ({ tip, tips } = found);
         claiming = { tip };
       } else {
@@ -675,7 +672,7 @@ export async function reviewRequirements(deps: ReviewPassDeps): Promise<boolean>
           ended = deps.write(() => {
             const current = reviewOf(JSON.parse(String(store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId)!.body)));
             if (!roundDue(store, groupId, current)) return false;
-            endRoundFailed(store, groupId, tip, summary);
+            endRoundFailed(store, groupId, { tip, runId: null, summary: cutUtf8(summary, 500) });
             return true;
           });
           if (ended) moved = true;
@@ -689,32 +686,6 @@ export async function reviewRequirements(deps: ReviewPassDeps): Promise<boolean>
     } finally { if (!threw) clearGroupFailure(store, "requirement review", groupId); }
   }
   return moved;
-}
-
-/** #337 §5.1: a folder (dir) or multi-directory group -- reviewed like any other, and a review that did not pass ends `noted`. */
-export function noteGroup(store: ControlStore, groupId: string): boolean {
-  return isDirGroup(store, groupId) || isMultiGroup(store, groupId);
-}
-
-/**
- * #337 §5.1 (human: 「不要卡在」, ruling 2): the one mapping from a review that did not pass to `noted`, for a folder or
- * multi-directory group (the predicate is the group's kind, never the record's why). Every site that saves `not-passed`
- * applies it before both its saveReview and its recordActivity. A repository group's review is returned as it is.
- */
-export function settledReview(store: ControlStore, groupId: string, review: RequirementReview): RequirementReview {
-  return review.state === "not-passed" && noteGroup(store, groupId) ? { ...review, state: "noted" } : review;
-}
-
-/** #337 §5.6: a round with no call (a work branch gone, a claim no retry changes), `failed`; the review ends as settledReview says. */
-function endRoundFailed(store: ControlStore, groupId: string, tip: string, summary: string): void {
-  const current = reviewOf(JSON.parse(String(store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId)!.body))) ?? { state: "pending" as const, rounds: [], autoFixRounds: 0 };
-  const roundNo = current.rounds.length + 1;
-  const round: ReviewRound = { roundNo, tip, runId: null, at: store.now(), result: "failed", criteria: [], summary: cutUtf8(summary, 500),
-    ...(current.rerun === undefined ? {} : { note: current.rerun.note }) };
-  const { rerun: _rerun, why: _why, ...rest } = current;
-  const next = settledReview(store, groupId, { ...rest, rounds: [...current.rounds, round], state: "not-passed", why: "failed" });
-  saveReview(store, groupId, next);
-  recordActivity(store, { groupId, kind: "requirement-review", body: { roundNo, result: "failed", tip, state: next.state } });
 }
 
 /**
@@ -738,25 +709,19 @@ async function workTips(deps: ReviewPassDeps, groupId: string, body: unknown): P
 }
 
 /**
- * The run a review call left stuck before ccloop was given it (its prompt was never built), or null. `active`: the run
- * is still active and blocked at A2, so the close also gives its grant back; inactive, a stop already settled it.
+ * The active run a review call left blocked at A2 before ccloop was given it (its prompt was never built), or null: the
+ * driver waits for a person there. An active run in any other state -- resumed by a `recovery retry`, say -- may still be
+ * prepared, and is left to the driver. (One a stop settled ended its round in the stop's own transaction, groupCallEnd.ts.)
  */
 type UnpreparedRun = { runId: string; groupId: string; requirementReview?: { tip?: unknown }; state: string; failureCode?: string | null;
   unknown: { work: boolean; handoff: boolean }; remaining: { work: Amount; handoff: Amount }; executionId?: string | null;
   drive?: { blockedAt?: string | null; blockedReason?: string | null; prepared?: boolean } };
-function unpreparedReviewRun(store: ControlStore, groupId: string, roundNo: number): { run: UnpreparedRun; active: boolean } | null {
-  // Tester #350: the round's latest run, active or not. One settled by a stop (a pause, a handoff, any settlement before
-  // #334) is inactive but never prepared all the same, and nothing else will move the review.
-  const row = store.db.prepare("SELECT active, body FROM runs WHERE group_id=? AND work_item_id=? ORDER BY rowid DESC LIMIT 1").get(groupId, workItemOf(roundNo));
+function unpreparedReviewRun(store: ControlStore, groupId: string, roundNo: number): UnpreparedRun | null {
+  const row = store.db.prepare("SELECT body FROM runs WHERE group_id=? AND work_item_id=? AND active=1 ORDER BY rowid DESC LIMIT 1").get(groupId, workItemOf(roundNo));
   if (row === undefined) return null;
-  const run = JSON.parse(String(row.body)) as UnpreparedRun, active = Number(row.active) === 1;
+  const run = JSON.parse(String(row.body)) as UnpreparedRun;
   if (run.drive?.prepared === true || (run.executionId ?? null) !== null) return null;
-  // It can no longer advance. Active: blocked at A2, the driver waits for a person; an active run in any other state --
-  // resumed by a `recovery retry`, say -- may still be prepared, and is left to the driver. Inactive: settled
-  // `settled-restartable`, which only a settlement that proved the run never started writes -- from whichever state a stop
-  // found it in (blocked at A2 or A1, resumed to start-pending, still starting), so blockedAt proves nothing there. Any
-  // other settlement (unrecoverable, failed) proved nothing about the provider and is left alone.
-  return (active ? run.state === "blocked" && run.drive?.blockedAt === "A2" : run.state === "settled-restartable") ? { run, active } : null;
+  return run.state === "blocked" && run.drive?.blockedAt === "A2" ? run : null;
 }
 
 /**
@@ -772,26 +737,12 @@ function closeUnpreparedReview(deps: ReviewPassDeps, groupId: string, review: Re
   if (unpreparedReviewRun(store, groupId, roundNo) === null) return false;
   return deps.write(() => {
     const current = reviewOf(JSON.parse(String(store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId)!.body)));
-    const found = current?.state === "reviewing" && current.rounds.length + 1 === roundNo ? unpreparedReviewRun(store, groupId, roundNo) : null;
-    if (current === null || found === null) return false;
-    const { run } = found;
-    const reason = run.drive?.blockedReason ?? `the run was ${run.state} before it was prepared`;
-    // Tester #350: a run a stop already settled keeps its settlement -- that stop gave its grant back and made it inactive;
-    // releasing the grant again would count it twice. Only the round is closed. It deliberately writes no
-    // `single-call-result` receipt: its only readers are the replay guards of a call's result settlement
-    // (groupSingleCall.ts and its siblings), which run on an active run that has an execution.
-    if (found.active) {
-      saveRun(store, { ...run, state: "failed-before-provider", failureCode: "requirement-review-prepare-failed", unknown: { work: false, handoff: false } } as never);
-      interruptGroupSingleCall(store, run as never);
-      closeSingleCall(store, run.runId, { id: `single-call-result:${groupId}:${run.runId}`, kind: "single-call-result", body: { groupId, runId: run.runId } });
-    }
-    const tip = typeof run.requirementReview?.tip === "string" ? run.requirementReview.tip : "";
-    const round: ReviewRound = { roundNo, tip, runId: run.runId, at: store.now(), result: "failed", criteria: [],
-      summary: `review could not be prepared: ${cutUtf8(reason, 500)}`, ...(current.rerun === undefined ? {} : { note: current.rerun.note }) };
-    const { rerun: _rerun, why: _why, ...rest } = current;
-    const next = settledReview(store, groupId, { ...rest, rounds: [...current.rounds, round], state: "not-passed", why: "failed" });
-    saveReview(store, groupId, next);
-    recordActivity(store, { groupId, kind: "requirement-review", body: { roundNo, result: "failed", tip, state: next.state } });
+    const run = current?.state === "reviewing" && current.rounds.length + 1 === roundNo ? unpreparedReviewRun(store, groupId, roundNo) : null;
+    if (run === null) return false;
+    saveRun(store, { ...run, state: "failed-before-provider", failureCode: "requirement-review-prepare-failed", unknown: { work: false, handoff: false } } as never);
+    interruptGroupSingleCall(store, run as never);
+    closeSingleCall(store, run.runId, { id: `single-call-result:${groupId}:${run.runId}`, kind: "single-call-result", body: { groupId, runId: run.runId } });
+    endRoundFailed(store, groupId, { tip: typeof run.requirementReview?.tip === "string" ? run.requirementReview.tip : "", runId: run.runId, summary: unpreparedSummary(run) });
     return true;
   });
 }

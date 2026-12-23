@@ -18,7 +18,7 @@ export const CRITERIA = [{ id: "AC1", text: "a.txt says hello" }, { id: "AC2", t
  * `answer` (fixtures/singleCallAnswers.ts). `requirement: false` leaves the block off; `followupG: false` strips the marker.
  */
 // Tester #377: `criteria` replaces the clarification's acceptance criteria (CRITERIA by default).
-export async function reviewWorld(options: { tasks?: WebFixtureTask[]; requirement?: boolean; followupG?: boolean; answer?: (call: SingleCallSeen) => SingleCallAnswer; harness?: HarnessOptions;
+export async function reviewWorld(options: { tasks?: WebFixtureTask[]; requirement?: boolean; followupG?: boolean; answer?: (call: SingleCallSeen) => SingleCallAnswer | "pending"; harness?: HarnessOptions;
   criteria?: Array<{ id: string; text: string }> } = {}) {
   const t = await driverHarness(options.tasks ?? [{ taskId: "a" }, { taskId: "b" }], options.harness ?? {});
   const limit = readWebGroup(t.h.store, "g").ledger.groupLimit;

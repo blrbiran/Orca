@@ -78,8 +78,8 @@ describe("a requirement review that cannot be prepared (#334)", () => {
  * any stop that settled the run) left the never-prepared review run settled and inactive -- and the review in `reviewing`
  * for good, with no exit (review-accept / rerun / fix need `not-passed`). Runs settled before #334 are stuck the same way.
  * The run's facts did not change: it never prepared, so it never reached a provider. A review round whose latest run
- * never prepared and can no longer advance is closed as #334 closes it; one that may still advance, or may have reached
- * a provider, is left alone.
+ * can no longer advance is closed (since spec 2026-12-23 D3 in the stop's own transaction); one that may still advance is
+ * left alone.
  */
 const reviewDeps = (w: Awaited<ReturnType<typeof reviewWorld>>) => ({ store: w.t.h.store, resolveRepository: w.t.deps.resolveRepository, write: <T>(action: () => T) => w.t.h.store.transaction(action) });
 const runRow = (w: Awaited<ReturnType<typeof reviewWorld>>, runId: string) => {
@@ -117,7 +117,7 @@ describe("a never-prepared review run that was settled before the review pass cl
       expect(runRow(w, runId)).toMatchObject({ active: 0, body: { state: "settled-restartable", executionId: null, drive: { blockedAt: "A2", prepared: false } } });
       const settled = reserved();
       expect(whileReviewing - settled).toBe(600_000);
-      // mutation: select only `active=1` rows again -> the review stays `reviewing` and the driver never gets here, red
+      // mutation: drop endStoppedGroupCall from the stop (stopIntent.ts) -> the review stays `reviewing`, red
       await w.t.until(w.driver, () => w.review()?.state !== "reviewing", 20);
       expect(w.review()).toMatchObject({ state: "not-passed", why: "failed",
         rounds: [expect.objectContaining({ roundNo: 1, runId, result: "failed", summary: expect.stringContaining(PREPARE_FAILURE) })] });
@@ -133,7 +133,7 @@ describe("a never-prepared review run that was settled before the review pass cl
     } finally { await w.t.h.dispose(); }
   }, 240000);
 
-  it("leaves alone a review run that may still advance, or may have reached a provider", async () => {
+  it("leaves alone a review run that may still advance; one a stop settled ends its round, prepared or not", async () => {
     const w = await reviewWorld();
     try {
       const runId = await claimedReview(w);
@@ -147,32 +147,14 @@ describe("a never-prepared review run that was settled before the review pass cl
       // mutation: qualify any active run (drop the active branch's blocked-at-A2 check) -> closed, red
       expect(w.review()).toMatchObject({ state: "reviewing", rounds: [] });
       expect(runRow(w, runId).active).toBe(1);
-      // Settled and inactive, but its prompt was built: it may have been handed to ccloop, so it is not closed as unprepared.
+      // Spec 2026-12-23 D3 (was: left `reviewing` when its prompt was built, with nothing left to end it): settled by a stop,
+      // it can no longer answer, so the round ends -- named as stopped, not as unprepared.
       blockRun(w.t.deps, runId, "A2", PREPARE_FAILURE, { prepared: true });
       w.t.h.store.transaction(() => settleNeverStartedRunInTransaction(w.t.h.store, "g", runId));
       expect(runRow(w, runId)).toMatchObject({ active: 0, body: { state: "settled-restartable", drive: { blockedAt: "A2", prepared: true } } });
+      expect(w.review()).toMatchObject({ state: "not-passed", rounds: [{ runId, result: "failed", summary: expect.stringContaining("stopped") }] });
       await passes();
-      // mutation: drop the `prepared !== true` check -> the round is closed `failed`, red
-      expect(w.review()).toMatchObject({ state: "reviewing", rounds: [] });
-      // Likewise a run that has an execution (it was given to ccloop), whatever its drive says.
-      w.t.h.store.transaction(() => {
-        const body = { ...runRow(w, runId).body, executionId: "execution-350" };
-        body.drive = { ...body.drive, prepared: false };
-        w.t.h.store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify(body), runId);
-      });
-      await passes();
-      // mutation: drop the `executionId` check -> the round is closed `failed`, red
-      expect(w.review()).toMatchObject({ state: "reviewing", rounds: [] });
-      // Review of #350: settled by an unrecoverable stop, never prepared by its drive record. Only `settled-restartable` is
-      // written by the paths that proved the run never started; an unrecoverable stop proved nothing, so it is left alone.
-      w.t.h.store.transaction(() => {
-        const body = { ...runRow(w, runId).body, executionId: null, state: "settled-unrecoverable" };
-        w.t.h.store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify(body), runId);
-      });
-      expect(runRow(w, runId)).toMatchObject({ active: 0, body: { state: "settled-unrecoverable", executionId: null, drive: { prepared: false } } });
-      await passes();
-      // mutation: accept every terminal run state on the inactive branch (isTerminalRunState) -> closed `failed`, red
-      expect(w.review()).toMatchObject({ state: "reviewing", rounds: [] });
+      expect(w.review()!.rounds).toHaveLength(1);
       expect(w.calls).toEqual([]);
     } finally { await w.t.h.dispose(); }
   }, 240000);
@@ -203,7 +185,7 @@ describe("a never-prepared review run that was settled before the review pass cl
       expect(runRow(w, runId).body.drive?.blockedAt ?? null).not.toBe("A2");
       const settled = (groupBody(w).reserved as { tokens: number }).tokens;
       for (let i = 0; i < 3; i += 1) await reviewRequirements(reviewDeps(w));
-      // mutation: require `blockedAt === "A2"` on the inactive branch too -> the review stays `reviewing`, red
+      // mutation: drop endStoppedGroupCall from the stop -> the review stays `reviewing`, red
       expect(w.review()).toMatchObject({ state: "not-passed", why: "failed",
         rounds: [expect.objectContaining({ roundNo: 1, runId, result: "failed", summary: expect.stringContaining("review could not be prepared") })] });
       expect((groupBody(w).reserved as { tokens: number }).tokens).toBe(settled);

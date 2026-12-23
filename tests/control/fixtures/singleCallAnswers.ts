@@ -11,6 +11,8 @@ export interface SingleCallSeen { runId: string; purpose: string; prompt: string
 export interface SingleCallAnswer {
   outcome: "complete" | "aborted" | "failed"; output?: unknown; tokens?: number | null; errorCode?: string;
   failureCause?: { cause: string; detail: string | null };
+  /** ccloop's observed floor of a call that reported no usage. */
+  usageLowerBound?: { tokens: number };
 }
 
 const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
@@ -32,9 +34,10 @@ export function withReviewEvidenceFields(output: unknown): unknown {
 /**
  * Tester follow-up G plan Task 2: the synthetic ccloop answers a group's own single calls (the goal judge, the requirement
  * review) through `answer`, once per run, exactly as tests/control/quotaRestProbe.test.ts answers its probe inline; loop
- * work goes to the harness's port as before. `calls` lists every single call the driver collected, in order.
+ * work goes to the harness's port as before. `calls` lists every single call the driver collected, in order. `pending`: the
+ * call is still running, and is asked for again at the next collect.
  */
-export function answerSingleCalls(t: DriverHarness, answer: (call: SingleCallSeen) => SingleCallAnswer): { calls: SingleCallSeen[] } {
+export function answerSingleCalls(t: DriverHarness, answer: (call: SingleCallSeen) => SingleCallAnswer | "pending"): { calls: SingleCallSeen[] } {
   const calls: SingleCallSeen[] = [];
   const byRun = new Map<string, SingleCallAnswer>();
   const evidence = new Map<string, Buffer>();
@@ -48,8 +51,10 @@ export function answerSingleCalls(t: DriverHarness, answer: (call: SingleCallSee
     if (given === undefined) {
       const run = JSON.parse(String(t.h.store.db.prepare("SELECT body FROM runs WHERE id=?").get(claim.runId)!.body)) as { purpose?: string };
       const seen = { runId: claim.runId, purpose: String(run.purpose), prompt: work.prompt, responseSchema: work.responseSchema as Record<string, unknown> };
+      const answered = answer(seen);
+      if (answered === "pending") return { events: [], candidate: null, terminal: null };
       calls.push(seen);
-      given = answer(seen);
+      given = answered;
       if (seen.purpose === "requirement-review") given = { ...given, output: withReviewEvidenceFields(given.output) };
       byRun.set(claim.runId, given);
     }
@@ -59,7 +64,7 @@ export function answerSingleCalls(t: DriverHarness, answer: (call: SingleCallSee
     const outputRef = given.outcome === "complete" ? put(`output-${claim.runId}`, canonicalBytes(given.output ?? {})) : null;
     const record = { schema: "ccloop-single-call-record-v1", promptSha256: sha(Buffer.from(work.prompt, "utf8")), responseSchemaSha256: sha256Canonical(work.responseSchema),
       outcome: given.outcome, outputRef, errorCode: given.errorCode ?? (given.outcome === "failed" ? "codex-exit-error" : null),
-      ...(given.failureCause === undefined ? {} : { failureCause: given.failureCause }) };
+      ...(given.failureCause === undefined ? {} : { failureCause: given.failureCause }), ...(given.usageLowerBound === undefined ? {} : { usageLowerBound: given.usageLowerBound }) };
     const executionId = `execution-${claim.runId}`;
     const candidate: Candidate = { groupId: claim.groupId, workItemId: claim.workItemId, taskId: claim.taskId, runId: claim.runId, generation: claim.generation,
       graphVersion: claim.graphVersion, targetVersion: claim.targetVersion, checkpointId: `candidate-${claim.runId}`, usageHighWater: 1,
