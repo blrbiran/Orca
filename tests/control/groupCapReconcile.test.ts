@@ -2,7 +2,7 @@
 // re-decided by the claim's own funding calculation on every driver pass. It continues by itself when a sibling returns its
 // reservation (#717, no limit change); a person is asked only when nothing can return budget, and then with one limit that
 // continues every parked task (#718).
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readStartEnvelope, replenishStartWakes } from "../../src/control/executionDriver.js";
 import { readGroup, readWork, saveGroup, saveWork } from "../../src/control/queries.js";
 import { readControlGroup, readControlRecovery, readGroupSummary } from "../../src/panel/controlViews.js";
@@ -12,6 +12,7 @@ import { REGISTRY } from "../../src/commands/registry.js";
 import { withCommandContext } from "../../src/control/commandClient.js";
 import { installControlReadCounters } from "./fixtures/controlReadCounters.js";
 import { readWebGroup } from "../../src/control/webService.js";
+import { freshClaimWaitsForParked } from "../../src/control/fundedAllowance.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { groupCapWait, reconcileParkedWork } from "../../src/control/usagePause.js";
 import type { StartEnvelope } from "../../src/control/executionPort.js";
@@ -323,7 +324,24 @@ describe("group-cap waits re-decided by funding (#717 #718)", { timeout: 300_000
       expect(readWork(t.h.store, "g", "b").grant.handoff.tokens).toBeGreaterThanOrEqual(1);
       const limit = readGroup(t.h.store, "g").limit;
       // mutation: drop the endedRunActive hold -> c is claimed, red
-      expect(await deliverScheduledStart(t.dispatch, "g")).toEqual({ kind: "blocked", reason: "parked-work-first" });
+      const router = t.dispatch.profileRouter!, resolve = vi.fn(router.resolve);
+      expect(await deliverScheduledStart({ ...t.dispatch, profileRouter: { ...router, resolve } }, "g")).toEqual({ kind: "blocked", reason: "parked-work-first" });
+      // mutation: hold it only inside the claim transaction -> the agent is probed for a claim that cannot happen, red
+      expect(resolve).not.toHaveBeenCalled();
+      // A continuation is parked work itself, so it never waits for it.
+      const c = readWork(t.h.store, "g", "c"), at = t.h.store.now();
+      expect(freshClaimWaitsForParked(t.h.store, "g", "c", at)).toBe(true);
+      t.h.store.transaction(() => saveWork(t.h.store, "g", { ...c, allowancePredecessorRunId: runB } as never));
+      // mutation: drop the continuation exemption -> true, red
+      expect(freshClaimWaitsForParked(t.h.store, "g", "c", at)).toBe(false);
+      t.h.store.transaction(() => saveWork(t.h.store, "g", c));
+      // The same wait of a ready continuation, before a pass parks it, asks for nothing either.
+      const parked = readWork(t.h.store, "g", "a"), { groupCapStop: _stop, ...lifted } = parked as typeof parked & { groupCapStop?: unknown };
+      t.h.store.transaction(() => saveWork(t.h.store, "g", { ...lifted, status: "ready" } as never));
+      // mutation: give the ready wait its `next` back -> red
+      expect(readControlRecovery(t.h.store, "epoch").ceilingStops).toEqual([expect.objectContaining({ taskId: "a", next: [],
+        alternatives: [expect.stringContaining("orca task accept-attempt g a ")], detail: expect.stringContaining("There is nothing to do") })]);
+      t.h.store.transaction(() => saveWork(t.h.store, "g", parked));
       await release();
       expect(t.body(runB).state).toBe("settled");
       // The settle kicks the pump before the next pass revives a.
