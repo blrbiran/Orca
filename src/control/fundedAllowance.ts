@@ -200,8 +200,8 @@ export interface FundedDecision {allowance:ClaimAllowance|null;workItemId:string
  /** Group dimensions in which this candidate does not fit. */
  dimensions?: Dimension[]}
 export interface FundedDecisionOptions {
- /** A display-only preview of an unconfirmed group: relax that group's status/proposal gates and subtract `extraReserved`. */
- previewGroupId?: string; extraReserved?: Amount;
+ /** A display-only preview of an unconfirmed group: relax that group's status/proposal gates. */
+ previewGroupId?: string;
  /**
   * #717/#718 (spec 2026-12-18-funding-derived-cap-wait-design.md D2): also evaluate tasks parked at the group cap
   * (`blocked` with `groupCapStop`, no active run) exactly as ready ones, to learn which of them the decision would fund.
@@ -293,7 +293,6 @@ function fundingGroups(store: ControlStore, at: number, options: FundedDecisionO
   const held = add(group.used, group.reserved);
   // A reconciliation waiting for live reservations has priority over any new claim.
   if (expectationModelApplies(group)) held.tokens += reconcileWaitTokens(store, id);
-  if (previewing) held.tokens += options.extraReserved?.tokens ?? 0;
   const caps = readCapStatuses(groupRepoIdOf(group as unknown as Record<string, unknown>));
   const candidates: FundingCandidate[] = [], skipped = new Map<string, FundingSkip>();
   const fundingGroup: FundingGroup = { id, limit: budgetAmountSchema.parse(group.limit), held, caps, candidates, skipped, previewing, hasParked: false };
@@ -451,9 +450,9 @@ export function jointFunding(store: ControlStore, at: number, options: FundedDec
 /** Display-only: what a claim would fund each task at the current group limit. */
 export interface FundingPreviewRow { taskId:string; authoredTokens:number|null; fundableTokens:number|null; reason:string|null; minimumTokens?:number; expectation?:boolean; taskCapTokens?:number; warning?:"budget-slice-zero" }
 /**
- * Issue #212: the authored work allocation is a request, not a grant. For an editable proposal the goal-review allocation
- * is pre-subtracted (confirmation will reserve it); for a confirmed proposal the stored reservation already says so, and
- * this is exactly the claim-time calculation.
+ * Issue #212: the authored work allocation is a request, not a grant. The group's stored reservation holds the goal-review
+ * allocation from the draft on (planImport.ts writes it, and every proposal edit keeps it), so this is the claim-time calculation
+ * before confirmation too.
  */
 export function fundingPreview(store:ControlStore,groupId:string,at:number):FundingPreviewRow[] {
  // Tester #291 (follow-up J): decideFundedAllowance answers task-budget-unavailable for every task or group it skips, so a
@@ -464,11 +463,6 @@ export function fundingPreview(store:ControlStore,groupId:string,at:number):Fund
   :store.db.prepare("SELECT id FROM recovery_blockers WHERE group_id=?").get(groupId)?"recovery-blocked":null;
  const taskReason=(work:{workItemId:string;status:string}):string|null=>groupReason??(["done","completed"].includes(work.status)?"task-done"
   :store.db.prepare("SELECT id FROM runs WHERE group_id=? AND work_item_id=? AND active=1").get(groupId,work.workItemId)||work.status==="active"?"task-active":null);
- let extraReserved=zero();
- if(store.db.prepare("SELECT group_id FROM budget_proposals WHERE group_id=?").get(groupId)){
-  const proposal=readBudgetProposal(store,groupId);
-  if((proposal as {state?:string}).state!=="confirmed")for(const a of proposal.allocations)if(a.ownerKind==="goal-review")extraReserved=add(extraReserved,amountSchema.parse(a.amount));
- }
  let solution: ReturnType<typeof jointFunding> | undefined;
  return allWork(store,groupId).sort((a,b)=>a.workItemId<b.workItemId?-1:a.workItemId>b.workItemId?1:0).flatMap(work=>{
   if(work.kind!=="task"||work.taskId===null)return [];
@@ -480,7 +474,7 @@ export function fundingPreview(store:ControlStore,groupId:string,at:number):Fund
   const cap=taskCapTokens===null?{}:{taskCapTokens};
   const named=taskReason(work);
   if(named!==null)return [{taskId:work.taskId,authoredTokens:authored.tokens,fundableTokens:null,reason:named,...(expectation?{expectation}:{}),...cap}];
-  solution??=jointFunding(store,at,{previewGroupId:groupId,extraReserved});
+  solution??=jointFunding(store,at,{previewGroupId:groupId});
   const { funded, refused }=solution.of(groupId),fallback=solution.fallback;
   const decision:FundedDecision=funded.get(work.workItemId)??refused.get(work.workItemId)??{allowance:null,workItemId:work.workItemId,reason:fallback};
   // The claim's generic skip reason still names the task's real state where the preview can see it (#291).

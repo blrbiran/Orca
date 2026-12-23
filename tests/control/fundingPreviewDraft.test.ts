@@ -4,7 +4,7 @@
 // were then funded and ran in parallel. A task waiting for a dependency is named as such, not as a missing budget.
 import { describe, expect, it } from "vitest";
 import { fundingPreview } from "../../src/control/fundedAllowance.js";
-import { readGroup, saveGroup } from "../../src/control/queries.js";
+import { readBudgetProposal, readGroup, saveGroup } from "../../src/control/queries.js";
 import { profileSnapshot, webFixture } from "./fixtures/web.js";
 
 describe("the funding preview of a group not yet confirmed (tester follow-up I, seat K)", () => {
@@ -19,6 +19,36 @@ describe("the funding preview of a group not yet confirmed (tester follow-up I, 
       // mutation K-D5: the preview's eligible statuses without draft -> every row task-budget-unavailable, red
       expect(rows.map((row) => [row.taskId, row.reason])).toEqual([["a", null], ["b", null], ["c", "dependencies-pending"]]);
       expect(rows.filter((row) => row.reason === null).every((row) => typeof row.fundableTokens === "number" && row.fundableTokens > 0)).toBe(true);
+    } finally { await h.dispose(); }
+  });
+
+  // Fan-out acceptance 2026-12-24: the draft preview took the goal-review allocation off twice (the draft's reservation already
+  // holds it), so it offered two tasks 330000 and a third nothing, and the first claims were 220000 for each of three.
+  it("offers the draft tasks the ceilings the first claims then get", async () => {
+    const { WebControlService } = await import("../../src/control/webService.js");
+    const { replenishStartWakes } = await import("../../src/control/executionDriver.js");
+    const { deliverScheduledStart } = await import("../../src/control/webDispatch.js");
+    const h = await webFixture(profileSnapshot(), ["a", "b", "c"].map((taskId) => ({ taskId, tokenBudget: null })), { tokenPolicy: "optional-v1", modelVersion: "followup-g" });
+    try {
+      const service = new WebControlService(h.deps);
+      const proposal = readBudgetProposal(h.store, "g");
+      const review = proposal.allocations.find((a) => a.ownerKind === "goal-review")!.amount.tokens!;
+      expect(review).toBeGreaterThan(0);
+      const edited = service.editProposal(h.command("proposal-edit", { baseProposalVersion: proposal.proposalVersion, operations: [], proposedGroupLimit: { ...proposal.groupLimit, tokens: 4_000_000 } }));
+      expect(edited).toMatchObject({ result: { kind: "proposal-edited" } });
+      const offered = Object.fromEntries(fundingPreview(h.store, "g", Date.now()).map((row) => [row.taskId, row.fundableTokens]));
+      await service.confirm(h.command("confirm", await h.confirmPayload()));
+      await service.start(h.command("start", {}));
+      const claimed: Record<string, number> = {};
+      for (let i = 0; i < 3; i++) {
+        if (i > 0) replenishStartWakes({ store: h.store, admissionGate: h.deps.admissionGate });
+        const run = await deliverScheduledStart({ store: h.store, profileRouter: h.deps.profileRouter, admissionGate: h.deps.admissionGate }, "g");
+        if (run.kind !== "claimed") throw new Error(JSON.stringify(run));
+        const body = JSON.parse(String(h.store.db.prepare("SELECT body FROM runs WHERE id=?").get(run.runId)!.body));
+        claimed[body.taskId] = body.liveCeiling.tokens;
+      }
+      // mutation: hold the goal-review allocation beside the draft's reservation -> each offer is review/3 short, red
+      expect(offered).toEqual(claimed);
     } finally { await h.dispose(); }
   });
 });

@@ -151,8 +151,6 @@ it("shows the grant a claim would fund, not the authored request (#212)",async()
   {taskId:"a",authoredTokens:600_000,fundableTokens:159_529,reason:null},
   {taskId:"b",authoredTokens:600_000,fundableTokens:159_529,reason:null},
  ]);
- h.store.transaction(()=>{const group=readGroup(h.store,"g");group.reserved={...group.reserved,tokens:0};saveGroup(h.store,group);});
- expect(funded.decideFundedAllowance(h.store,"g","a",0,{previewGroupId:"g",extraReserved:amount(1_000_000)}).allowance?.grant.work.tokens).toBe(159_529);
 });
 import { readGroup, readWork, saveGroup, saveWork } from "../../src/control/queries.js";
 import { inheritedWorkUsage } from "../../src/control/fundedAllowance.js";
