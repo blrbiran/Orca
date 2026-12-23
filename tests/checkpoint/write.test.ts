@@ -3,6 +3,7 @@ import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { describeLevel } from "../../src/checkpoint/schema.js";
 import { writeCheckpoint } from "../../src/checkpoint/write.js";
 import { git } from "../../src/scheduler/gitExec.js";
 import { isolateChainEnv } from "../helpers/chainEnv.js";
@@ -18,6 +19,26 @@ const write = (s: { repo: string; transcriptPath: string; draftPath: string }) =
 
 describe("writeCheckpoint (D spec 5 step 2, 9 item 1)", () => {
   isolateChainEnv();
+
+  // Spec 2026-12-20, correction of 2026-12-23. Mutation: drop windowAssumedFrom from write.ts's record or from describeLevel -> red.
+  it("records and prints which model an assumed window came from", async () => {
+    const s = await checkpointSession(400_000, { next: ["go on"] });
+    const dev = await mkdtemp(join(tmpdir(), "orca-level-"));
+    await writeFile(join(dev, "level.json"), JSON.stringify({ windows: { "claude-opus-5-5": 1_000_000 } }));
+    const transcript = await readFile(s.transcriptPath, "utf8");
+    await writeFile(s.transcriptPath, transcript.replaceAll("claude-opus-5[1m]", "claude-opus-5-6"));
+    const before = process.env.ORCA_DEV_DIR;
+    process.env.ORCA_DEV_DIR = dev;
+    try {
+      await write(s);
+    } finally {
+      if (before === undefined) delete process.env.ORCA_DEV_DIR;
+      else process.env.ORCA_DEV_DIR = before;
+    }
+    const { level } = JSON.parse(await readFile(join(s.repo, FILE), "utf8"));
+    expect(level).toMatchObject({ windowTokens: 1_000_000, windowAssumedFrom: "claude-opus-5-5" });
+    expect(describeLevel(level)).toContain("of 1000000 assumed from claude-opus-5-5 (T1");
+  });
 
   // C1. Mutation: commit the file again -> HEAD moves and the porcelain listing changes, red.
   it("writes what the code measured into the store, 0600 in a 0700 directory, and commits nothing", async () => {
