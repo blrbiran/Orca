@@ -1158,8 +1158,8 @@ export const setOrchestrationSettingsPayloadSchema = z.object({ maxRunningGroups
   // Retry work top-up spec 2026-11-06 §2 "The cap": what an agent may add to one group's tasks by retry-task `work`, summed
   // per group; null = agents may not top up (the default); omitted keeps the stored value.
   agentTopUpCap: amountSchema.nullable().optional(),
-  // Tester #174: a criteria-review judge's work-token grant over a contract with no token ceiling (default 200000, never
-  // set); omitted keeps the stored value. A spend amount: a person token on the socket (humanOnly.ts SOCKET_TIER).
+  // Tester #174: a criteria-review judge's work-token grant over a contract with no token ceiling (never set:
+  // CRITERIA_REVIEW_TOKEN_BUDGET, systemDebug.ts); omitted keeps the stored value. A spend amount: a person token on the socket (humanOnly.ts SOCKET_TIER).
   criteriaReviewTokens: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),
   // Tester #560: the daily record prune (absent: unchanged; never set: on).
   recordPrune: z.boolean().optional(),

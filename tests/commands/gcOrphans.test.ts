@@ -91,6 +91,24 @@ describe("orca gc --orphans (#670)", { timeout: 180_000 }, () => {
     expect(text.stdout).toContain("automatic reclaim: on, 30 days; last pass: never");
   });
 
+  it("a dry run that plans nothing says what would plan it and when the automatic pass may first delete", async () => {
+    const w = await world(true);
+    const db = new DatabaseSync(join(w.state, "control.sqlite"));
+    try {
+      db.prepare("INSERT INTO meta(key,value) VALUES ('orphanReclaimAuto',?)").run(JSON.stringify({ seen: {
+        "g-later": { firstSeenAt: Date.parse("2026-12-25T00:00:00Z"), passes: 1 }, "g-gone": { firstSeenAt: Date.parse("2026-12-20T12:00:00Z"), passes: 1 } } }));
+    } finally { db.close(); }
+    const out = await run(w, ["gc", "--orphans", "--older-than", "3650"]);
+    expect(out.code, out.stderr).toBe(0);
+    expect(out.stdout).toContain("kept by reason: too-recent 1");
+    // mutation: print next only when a group is planned -> red
+    expect(out.stdout).toContain("next: the too-recent groups are newer than --older-than; a smaller --older-than plans them");
+    // mutation: take the first seen entry instead of the soonest -> g-later, red
+    expect(out.stdout).toContain("earliest: group g-gone from 2027-01-19;");
+    // The advice holds: with a smaller age the same store plans the group.
+    expect((await run(w, ["gc", "--orphans", "--older-than", "0"])).stdout).toContain("would delete group g-gone");
+  });
+
   // Mutation (fall back to the CLI's own projects file) -> the dry run plans against ORCA_PROJECTS_FILE, red.
   it("refuses a dry run when no file-mode panel recorded its registry", async () => {
     const w = await world(false);

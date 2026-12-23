@@ -160,12 +160,12 @@ export const META_ROWS: CommandDef[] = [
     positionals: [], flags: [{ name: "artifact", type: "string", summary: "a release directory (default: the current one)" }], access: "panel-local",
     mapsTo: { kind: "local", load: async () => (await import("../local/release.js")).runReleaseVerify },
     exitCodes: { 0: "every file matches", 1: "a file is missing or changed, or no artifact was named" },
-    examples: ["orca release verify", "orca release verify --artifact ~/.orca/panel/releases/<name>"], format: () => "",
+    examples: ["orca release verify", "orca release verify --artifact <name>"], format: () => "",
   },
   {
     domain: "release", action: "use", summary: "snapshot the control store, point the deploy slot at a verified artifact (keeps the displaced one as previous), and restart a running panel on it with that release's own panel restart",
     positionals: [], flags: [
-      { name: "artifact", type: "string", required: true, summary: "a release directory, or newest|current|previous (newest: the one packaged last)" },
+      { name: "artifact", type: "string", required: true, summary: "a release name as release list prints it, a directory path, or newest|current|previous (newest: the one packaged last)" },
       { name: "skip-store-snapshot", type: "boolean", summary: "switch without the store snapshot the switch otherwise takes first (a full disk, a store too damaged to copy)" },
       { name: "no-restart", type: "boolean", summary: "switch only; the running panel keeps its release until orca panel restart" },
     ], access: "panel-local",

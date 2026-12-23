@@ -6,7 +6,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { applyArtifactReclaim, dryRunArtifactReclaim, scanContentSync, type ArtifactItem, type ArtifactReclaimResult } from "./artifactReclaim.js";
 import { gcControl, GcRefusal, type GcItem, type GcResult, type GcSkip, type GcWorktreeEntry } from "./gc.js";
 import { runDirectories } from "./diskUsage.js";
-import { ORPHAN_RECLAIM_META_PREFIX, readAutoState } from "./orphanMeta.js";
+import { ORPHAN_RECLAIM_META_PREFIX, readAutoState, reclaimDue } from "./orphanMeta.js";
 import { readOrchestrationSettings } from "./orchestration.js";
 import { DAY_MS, orphanKeysOf, planOrphanReclaim, type OrphanFkRow, type OrphanPlan, type OrphanPlannedGroup, type OrphanSkip } from "./orphanReclaim.js";
 import { exportAndDeleteOrphanRows, ORPHAN_EXPORT_DIR } from "./orphanRows.js";
@@ -78,7 +78,9 @@ export interface OrphanGcResult {
   /** N4: hold entries that name no group (accepted, reported). */
   holdMissing: string[];
   /** Slice B: the automatic pass as the dry run reads it (absent on an apply's answer). */
-  auto?: { ttlDays: number | "off"; lastPass: { completedAt: number; deleted: number; note: string | null } | null; open: boolean; failure: { at: number; code: string } | null };
+  auto?: { ttlDays: number | "off"; lastPass: { completedAt: number; deleted: number; note: string | null } | null; open: boolean; failure: { at: number; code: string } | null;
+    /** The orphan the automatic pass may delete first, and from when; null when it is off or has seen none. */
+    earliest?: { groupId: string; at: number } | null };
 }
 
 /** The registry the panel booted with (R2.1, R3.1); null when no file-mode panel ever recorded one. */
@@ -308,7 +310,7 @@ export async function dryRunOrphansAt(stateDirPath: string, options: OrphanGcOpt
       artifactSelection(db, full.artifacts?.planned ?? []));
     const state = readAutoState(db);
     const auto = { ttlDays: settings.ttlDays, lastPass: state.lastPass === null ? null : { completedAt: state.lastPass.completedAt, deleted: state.lastPass.deleted, note: state.lastPass.note },
-      open: state.open !== null, failure: state.failure };
+      open: state.open !== null, failure: state.failure, earliest: reclaimDue(state, settings.ttlDays)[0] ?? null };
     return { ...resultOf(true, registry, full, readOrphanLog(db).at(-1) ?? null), ifPlan, holdMissing: holdMissingOf(db, settings.hold), auto };
   } finally { db.close(); }
 }

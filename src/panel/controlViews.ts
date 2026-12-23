@@ -2099,12 +2099,11 @@ function runViewBuilder(store: ControlStore, groupId: string, graphVersion: numb
       const requirement = (requirementGroup ??= readRequirementGroup(store, groupId)).requirement;
       if (run.taskId !== null || run.estimateId !== null || run.claimOrdinal !== null || run.handoffProfile !== null || run.purpose === undefined
         || !/^(round|draft)-[1-9]\d*$/.test(run.workItemId) || run.executionProfile.workKind !== "budget-estimate") return blocked(`run-requirement-identity:${runId}`);
-      // Tester #604: `requirement set-agent` re-freezes the slot for later calls; a call no longer active may have run on a
-      // slot set-agent replaced (kept in priorAgentSlots), and reads as that history. An active call holds the current slot.
-      const onSlot = (slot: typeof requirement.agentSlot) => run.configHash === slot.configHash
-        && canonicalBytes(run.agent).compare(canonicalBytes(slot.selection)) === 0;
-      const slots = Number(row.active) === 1 ? [requirement.agentSlot] : [requirement.agentSlot, ...(requirement.priorAgentSlots ?? [])];
-      if (!sameBinding(run.executionProfile, requirement.profile, "budget-estimate") || !slots.some(onSlot)) return blocked(`run-requirement-agent:${runId}`);
+      // Tester #604, #766: `requirement set-agent` re-freezes the slot for later calls, so only an active call must hold the
+      // current one. A call that ended names the agent it was frozen with; the group keeps no second list to check it by.
+      const onSlot = run.configHash === requirement.agentSlot.configHash
+        && canonicalBytes(run.agent).compare(canonicalBytes(requirement.agentSlot.selection)) === 0;
+      if (!sameBinding(run.executionProfile, requirement.profile, "budget-estimate") || (Number(row.active) === 1 && !onSlot)) return blocked(`run-requirement-agent:${runId}`);
       profile = profileView(run.executionProfile);
     } else if (run.phase === "estimate") {
       // Spec 2026-12-21-retire-estimate-history-forecast-design.md D2 (review B3): a retired estimate's run is checked by

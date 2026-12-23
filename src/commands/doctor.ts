@@ -237,14 +237,13 @@ export async function orphanGroupsCheck(ctx: CheckContext): Promise<StatusCheck>
 async function orphanReclaimDates(stateDir: string): Promise<string> {
   try {
     const { DatabaseSync } = await import("node:sqlite");
-    const { readAutoState } = await import("../control/orphanMeta.js");
+    const { readAutoState, reclaimDue } = await import("../control/orphanMeta.js");
     const { orphanSettingsOf } = await import("../control/orphanGc.js");
     const db = new DatabaseSync(join(stateDir, "control.sqlite"), { readOnly: true });
     try {
       const ttl = orphanSettingsOf(db as never).ttlDays;
       if (ttl === "off") return "; automatic reclaim is off";
-      const due = Object.entries(readAutoState(db).seen).map(([groupId, seen]) => ({ groupId, at: seen.firstSeenAt + ttl * 86_400_000 }))
-        .sort((a, b) => a.at - b.at);
+      const due = reclaimDue(readAutoState(db), ttl);
       if (due.length === 0) return "";
       const shown = due.slice(0, 3);
       const listed = shown.map((entry) => `${storageIdentifier(entry.groupId)} from ${isoTime(entry.at).slice(0, 10)}`).join(", ");

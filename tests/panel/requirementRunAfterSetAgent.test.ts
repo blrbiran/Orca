@@ -26,13 +26,18 @@ describe("a requirement call settled before set-agent stays readable (#604)", ()
       // mutation: compare a settled call with the current slot only -> recovery-blocked run-requirement-agent, red
       const entry = readRunEntry(x.store, "e", runId);
       expect(entry.run).toMatchObject({ runId, phase: "single-call", purpose: "clarify", agent: { model: "fixture-model" } });
-      // mutation: skip recording the replaced slot -> the read above refuses, red
-      expect(readRequirementGroup(x.store, "r").requirement.priorAgentSlots?.map((slot) => slot.selection.model)).toEqual(["fixture-model"]);
-      // Still a guard: a settled call on an agent the requirement never had is named by its reason. Read-degrade spec
-      // 2026-12-19 (human-approved rule, criterion changed): a read names it as the run's unreadable entry, no longer a 423.
+      // Tester #766: the group keeps no list of replaced slots, so a group whose agent was changed before #604 reads the same.
+      expect(readRequirementGroup(x.store, "r").requirement).not.toHaveProperty("priorAgentSlots");
+      // Still a guard (criterion changed with #766, human-approved 2026-12-23): an ACTIVE call must hold the current slot.
+      // mutation: drop the active check -> the entry reads, red
       const row = x.store.db.prepare("SELECT body FROM runs WHERE id=?").get(runId) as { body: string };
+      x.store.db.prepare("UPDATE runs SET active=1, body=json_set(body,'$.state','accepted') WHERE id=?").run(runId);
+      expect(readRunEntry(x.store, "e", runId)).toMatchObject({ unreadable: { runId, reason: `run-requirement-agent:${runId}` } });
+      x.store.db.prepare("UPDATE runs SET active=0, body=? WHERE id=?").run(row.body, runId);
+      expect(readRunEntry(x.store, "e", runId)).toHaveProperty("run");
+      // And a settled call bound to another profile is not this requirement's, whatever its agent.
       const body = JSON.parse(row.body);
-      body.agent = { ...body.agent, model: "never-frozen" };
+      body.executionProfile = { ...body.executionProfile, profileId: "never-bound" };
       x.store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify(body), runId);
       expect(readRunEntry(x.store, "e", runId)).toMatchObject({ unreadable: { runId, reason: `run-requirement-agent:${runId}` } });
     } finally { await x.dispose(); }

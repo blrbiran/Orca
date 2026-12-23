@@ -195,7 +195,11 @@ export function formatOrphanGc(result: OrphanGcResult, preview?: { stateDir: str
   if (result.auto !== undefined) {
     const auto = result.auto;
     const last = auto.lastPass === null ? "never" : `${isoTime(auto.lastPass.completedAt)}, ${auto.lastPass.deleted} deleted${auto.lastPass.note === null ? "" : ` (${auto.lastPass.note})`}`;
-    lines.push(`  automatic reclaim: ${auto.ttlDays === "off" ? "off (orca orchestration set --orphan-reclaim <days>)" : `on, ${auto.ttlDays} days`}; last pass: ${last}${auto.open ? "; a pass is open" : ""}${auto.failure === null ? "" : `; last failure: ${auto.failure.code}`}`);
+    lines.push(`  automatic reclaim: ${auto.ttlDays === "off" ? "off (orca orchestration set --orphan-reclaim <days>)" : `on, ${auto.ttlDays} days`}${auto.earliest == null ? "" : `; earliest: group ${auto.earliest.groupId} from ${isoTime(auto.earliest.at).slice(0, 10)}`}; last pass: ${last}${auto.open ? "; a pass is open" : ""}${auto.failure === null ? "" : `; last failure: ${auto.failure.code}`}`);
+  }
+  // Tester #670: a dry run that plans nothing says what would, as the artifacts section does (artifactNext).
+  if (result.dryRun && result.groups.length === 0 && result.skippedByReason.some((entry) => entry.reason === "too-recent")) {
+    lines.push("  next: the too-recent groups are newer than --older-than; a smaller --older-than plans them (--older-than 0 sets no age floor)");
   }
   if (result.holdMissing.length > 0) lines.push(`  holds naming no group: ${result.holdMissing.join(", ")}`);
   if (result.dryRun && result.groups.length > 0 && result.ifPlan !== undefined && preview !== undefined) {

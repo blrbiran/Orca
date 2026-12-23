@@ -5,7 +5,7 @@ import { chmodSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempS
 import { runStoreBackup, runStoreRemove } from "../../src/commands/local/store.js";
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { buildReleaseArtifact, currentRelease, entryOfCurrentRelease, listReleases, readActivation, shareUnchangedFiles, switchCurrentRelease, verifyReleaseArtifact } from "../../src/service/release.js";
 import { newestRelease } from "../../src/service/releaseRetention.js";
 import { openControlStore } from "../../src/control/store.js";
@@ -494,6 +494,28 @@ describe("release use takes the store snapshot a rollback needs (#725)", () => {
     const w = await world();
     expect((await w.run(w.a.dir)).body.current).toBe(w.a.dir);
     expect((await w.run("newest")).body.current).toBe(w.b.dir);
+  });
+
+  // Tester #769: what `release list` prints is what `--artifact` takes, in use and verify alike.
+  it("--artifact takes a listed name, a word or a path; an unknown name says where names come from", async () => {
+    const w = await world();
+    const { runReleaseList, runReleaseVerify } = await import("../../src/commands/local/release.js");
+    const call = async (fn: typeof runReleaseVerify, json: boolean, flags: Record<string, unknown>) => {
+      const out: string[] = [];
+      await fn({ global: { json }, flags, positionals: {} } as never, { stdout: (text: string) => out.push(text), stderr: () => {}, env: w.env, cwd: w.checkout } as never);
+      return out.join("");
+    };
+    const names = (await call(runReleaseList, false, {})).split("\n").filter((line) => line !== "").map((line) => line.replace(/^\* /, "").trim());
+    expect(names.sort()).toEqual([basename(w.a.dir), basename(w.b.dir)].sort());
+    const verified = async (artifact: string) => JSON.parse(await call(runReleaseVerify, true, { artifact })).body.artifact;
+    // mutation: read a bare name against the working directory -> release-manifest-missing, red
+    expect(await verified(basename(w.a.dir))).toBe(w.a.dir);
+    expect(await verified(w.a.dir)).toBe(w.a.dir);
+    expect(await verified("newest")).toBe(w.b.dir);
+    expect((await w.run(basename(w.a.dir))).body.current).toBe(w.a.dir);
+    expect(await verified("current")).toBe(w.a.dir);
+    await expect(verified("no-such-release")).rejects.toMatchObject({ code: "release-manifest-missing", message: expect.stringContaining("orca release list") });
+    await expect(verified("previous")).rejects.toMatchObject({ code: "release-none-current" });
   });
 
   it("a snapshot that fails refuses the switch and leaves current as it was", async () => {

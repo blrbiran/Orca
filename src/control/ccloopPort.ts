@@ -164,8 +164,9 @@ const NAMED_REFUSALS=new Set(["agent-installation-missing","agent-context-unsupp
 type NamedRefusal=typeof NAMED_REFUSALS extends Set<infer T>?T:never;
 /** A capabilities call's failure: one of ccloop's named refusals is rethrown under its own name, anything else as it was. */
 function named(error:unknown):unknown {
- const code=peerErrorCode(error);
- return code!==null&&NAMED_REFUSALS.has(code as NamedRefusal)?new ControlError(code as NamedRefusal,(error as ControlError).detail):error;
+ // Tester #773: the detail is ccloop's text after its code -- never `<exit>:<code>: ` again, which the message already leads with.
+ const failure=peerFailure(error);
+ return failure!==null&&failure.code!==null&&NAMED_REFUSALS.has(failure.code as NamedRefusal)?new ControlError(failure.code as NamedRefusal,failure.detail===""?undefined:failure.detail):error;
 }
 
 function regularAbsolute(path:string,code:NonDurableControlErrorCode,executable=false):string {

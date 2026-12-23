@@ -259,10 +259,11 @@ describe("production ccloop execution port",()=>{
     await expect((await fixture("protocol-2")).port.listAgents()).rejects.toThrow("control-response-invalid");
   });
   it("rethrows ccloop's named refusals of a selection or table under their own names, and any other exit as a peer exit (agent selection spec §7)",async()=>{
+    // Tester #773: the code once, and never `<exit>:<code>` inside the detail. mutation: pass the raw detail on -> red
     for(const code of ["agent-installation-missing","agent-context-unsupported","agent-selection-invalid","agent-version-drift","agents-table-invalid"]){
-      await expect((await fixture("ok",{refuse:`${code}: detail`})).port.resolveAgent({agent:"codex"})).rejects.toMatchObject({name:"ControlError",code});
+      await expect((await fixture("ok",{refuse:`${code}: detail`})).port.resolveAgent({agent:"codex"})).rejects.toMatchObject({name:"ControlError",code,detail:"detail",message:`${code}:detail`});
     }
-    await expect((await fixture("ok",{refuse:"agents-table-invalid"})).port.listAgents()).rejects.toMatchObject({code:"agents-table-invalid"});
+    await expect((await fixture("ok",{refuse:"agents-table-invalid"})).port.listAgents()).rejects.toMatchObject({code:"agents-table-invalid",message:"agents-table-invalid"});
     // Plan P15 (real ccloop T5): a named refusal that is not about the selection or table (exit 2) and an unnamed
     // failure (exit 1) both stay peer exits, carrying ccloop's exit code and stderr.
     await expect((await fixture("ok",{refuse:"control-protocol-unsupported"})).port.resolveAgent({agent:"codex"})).rejects.toMatchObject({code:"control-peer-exit",detail:"2:control-protocol-unsupported"});

@@ -4761,7 +4761,7 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "criteria-review-tokens",
               "type": "integer",
-              "summary": "the work tokens a criteria-review judge gets when the flagged task's contract has no token ceiling (default 200000; a person's setting)"
+              "summary": "the work tokens a criteria-review judge gets when the flagged task's contract has no token ceiling (default 1000000; a person's setting)"
             },
             {
               "name": "record-prune",

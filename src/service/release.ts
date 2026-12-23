@@ -196,7 +196,7 @@ function packagedSchemaVersion(checkout: string): number {
  */
 export function verifyReleaseArtifact(dir: string): ArtifactManifest {
   const file = join(dir, "manifest.json");
-  if (!existsSync(file)) throw new ServiceRejection("release-manifest-missing", `${file} does not exist`);
+  if (!existsSync(file)) throw new ServiceRejection("release-manifest-missing", `${file} does not exist, so ${dir} is not a release artifact; orca release list names the releases, and --artifact takes one of those names, newest|current|previous, or a directory path`);
   const manifest = JSON.parse(readFileSync(file, "utf8")) as ArtifactManifest;
   if (manifest.schema !== ARTIFACT_SCHEMA) throw new ServiceRejection("release-manifest-invalid", `${file}: unknown schema`);
   for (const [rel, hash] of Object.entries(manifest.files)) {
@@ -414,6 +414,18 @@ const pointAt = (releaseRoot: string, name: string, target: string): void => {
 // A plain pointer file rather than a symlink: a release root copied between machines or backed up by a tool that does
 // not preserve symlinks keeps working, and "which build is current" stays one file a person can read.
 
+
+/**
+ * Tester #769: the one reading of `--artifact`, for every release command. `newest` is the retention rule's own order
+ * (one-build spec 2026-12-20 D3), `current` and `previous` are the pointers, a bare name is a release under the root as
+ * `release list` prints it, and anything written as a path (`./name`, `/dir/name`) is that directory. Null when a word
+ * names nothing yet; a name or path that is no artifact is the verification's to refuse.
+ */
+export function resolveReleaseRef(releaseRoot: string, ref: string): string | null {
+  if (ref === "newest") return newestRelease(releaseRoot);
+  if (ref === "current" || ref === "previous") { const link = join(releaseRoot, ref); return existsSync(link) ? readTarget(link) : null; }
+  return ref !== "" && basename(ref) === ref && !ref.startsWith(".") ? join(releaseRoot, ref) : resolve(ref);
+}
 
 /** Every release artifact under the root, newest first by the `builtAt` in its directory name. */
 export function listReleases(releaseRoot: string): Array<{ dir: string; name: string; current: boolean }> {
