@@ -370,4 +370,25 @@ describe("group-cap waits re-decided by funding (#717 #718)", { timeout: 300_000
       if (ending === "settled") await driver.round();
     } finally { await release(); await t.h.dispose(); }
   });
+
+  it.each(["older model", "unverified predecessor"] as const)("parked work no pass revives (%s) holds no fresh task, while a sibling lands or after", async (why) => {
+    const { t, driver, runB, release } = await landedBesideParked(1);
+    try {
+      expect(freshClaimWaitsForParked(t.h.store, "g", "c", t.h.store.now())).toBe(true);
+      if (why === "older model") t.h.store.db.prepare("UPDATE groups SET body=json_remove(body,'$.modelVersion') WHERE id='g'").run();
+      else t.h.store.db.prepare("UPDATE work_items SET body=json_remove(body,'$.allowancePredecessorRunId') WHERE group_id='g' AND id='a'").run();
+      expect(t.body(runB).state).toBe("landed");
+      // mutation: hold for any parked task while an ended run is active -> true, red
+      expect(freshClaimWaitsForParked(t.h.store, "g", "c", t.h.store.now())).toBe(false);
+      await release();
+      // The limit now covers a, and still no pass revives it.
+      // mutation: fund parked work whatever the group's model or predecessor -> c is held forever, red
+      setLimit(t, 10 * M);
+      t.h.store.transaction(() => reconcileParkedWork(t.h.store, t.h.store.now()));
+      expect(work(t, "a").status).toBe("blocked");
+      const claimed = await deliverScheduledStart(t.dispatch, "g") as { runId: string };
+      expect(t.body(claimed.runId)?.taskId).toBe("c");
+      await driver.stop();
+    } finally { await release(); await t.h.dispose(); }
+  });
 });

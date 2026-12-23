@@ -44,6 +44,10 @@ export function hasTokenPolicy(store:ControlStore,groupId:string):boolean {
  if((ceiling===null&&(!policy||policy.tokens!==null))||(policy?.mode==="optional-v1"&&policy.tokens!==ceiling))throw new ControlError("recovery-blocked","token-policy-identity");
  return policy?.mode==="optional-v1";
 }
+/** The groups whose tasks parked at the group cap are re-decided by funding: only there can a parked task continue by itself. */
+export function usesParkedFunding(store: ControlStore, groupId: string, group: unknown): boolean {
+ return expectationModelApplies(group) && hasTokenPolicy(store, groupId);
+}
 /** Task accounting is recorded separately from its group's current authored ceiling. */
 export function hasOptionalTaskPolicy(store:ControlStore,groupId:string,workItemId:string):boolean {
  const row=store.db.prepare("SELECT mode FROM token_policies WHERE group_id=? AND work_item_id=?").get(groupId,workItemId);
@@ -248,14 +252,15 @@ export function decideFundedAllowance(store:ControlStore,groupId:string,workId:s
  * True while the group has parked work and either an ended run still has to settle or the funding covers a parked task now
  * (the next pass revives it). It cannot last: an ended run settles, or is `blocked` and then no longer counts as ended;
  * once none is left, parked work that the returned budget does not fund holds nothing. Continuations are never held.
+ * Parked work the calculation does not evaluate or skips is not revived by returned budget, so it holds nothing either.
  */
 export function freshClaimWaitsForParked(store: ControlStore, groupId: string, workItemId: string, at: number): boolean {
  if ((readWork(store, groupId, workItemId) as { allowancePredecessorRunId?: string }).allowancePredecessorRunId !== undefined) return false;
  const parked = allWork(store, groupId).filter(work => work.kind === "task" && work.status === "blocked" && (work as { groupCapStop?: unknown }).groupCapStop !== undefined);
  if (parked.length === 0) return false;
- if (endedRunActive(store, groupId)) return true;
- const { funded } = jointFunding(store, at, { includeParked: true }).of(groupId);
- return parked.some(work => funded.has(work.workItemId));
+ const { funded, refused } = jointFunding(store, at, { includeParked: true }).of(groupId);
+ return parked.some(work => funded.has(work.workItemId))
+  || parked.some(work => refused.has(work.workItemId)) && endedRunActive(store, groupId);
 }
 
 type Dimension = keyof BudgetAmount;
@@ -305,7 +310,7 @@ function fundingGroups(store: ControlStore, at: number, options: FundedDecisionO
    const parked = work.kind === "task" && work.status === "blocked" && state.groupCapStop !== undefined;
    if (parked) fundingGroup.hasParked = true;
    if (work.kind !== "task" || (!eligible.includes(work.status) && !(options.includeParked === true && parked)) || store.db.prepare("SELECT id FROM runs WHERE group_id=? AND work_item_id=? AND active=1").get(id, work.workItemId)) continue;
-   if (parked && (!expectationModelApplies(group) || !hasTokenPolicy(store, id) || groupCeilingPredecessor(store, id, work) === null)) {
+   if (parked && (!usesParkedFunding(store, id, group) || groupCeilingPredecessor(store, id, work) === null)) {
     skipped.set(work.workItemId, "continuation-unverified");
     continue;
    }

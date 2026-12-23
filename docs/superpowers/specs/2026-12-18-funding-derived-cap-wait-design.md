@@ -131,3 +131,7 @@ driver pass, took the budget, the parked task stayed parked, and a person was as
   or the funding covers a parked task that the next pass will revive (`freshClaimWaitsForParked`).
 - It ends: an ended run settles or becomes `blocked`, which does not count as ended; parked work the return does not fund then
   holds nothing. A reconciliation counts as an ended run, so it delays fresh tasks of a group with parked work until it ends.
+
+Parked work the calculation does not evaluate or skips (an older model, no verified predecessor, a multi-directory group, a spent
+grant) holds no fresh task, not even while a sibling lands: no returned budget revives it. The group condition is one predicate,
+`usesParkedFunding`, for the calculation and the reconciliation.

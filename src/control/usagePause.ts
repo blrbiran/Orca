@@ -20,8 +20,7 @@ import { PAUSE_LINE_MULTIPLE, pauseLineFor, taskExpectation } from "./expectatio
 import { refuseClarifying } from "./requirementRecords.js";
 import { commandSuccess, readStopIntent } from "./stopIntent.js";
 import { continueRestartsFresh, USAGE_PAUSE_FRESH_START } from "./driveRecord.js";
-import { CONTINUATION_MIN_TOKENS, exhaustedDimensions, groupCeilingPredecessor, groupForecast, hasOptionalTaskPolicy, hasTokenPolicy, inheritedWorkUsage, jointFunding, workLineage } from "./fundedAllowance.js";
-import { expectationModelApplies } from "./expectationModel.js";
+import { CONTINUATION_MIN_TOKENS, exhaustedDimensions, groupCeilingPredecessor, groupForecast, hasOptionalTaskPolicy, inheritedWorkUsage, jointFunding, usesParkedFunding, workLineage } from "./fundedAllowance.js";
 import { allWork } from "./queries.js";
 import { reconcileWaitTokens } from "./liveCeiling.js";
 import { retryFundingOf } from "./retryFunding.js";
@@ -346,10 +345,6 @@ export function applyUsagePauseDecide(deps: { store: ControlStore; admissionGate
  * group the calculation does not evaluate (stopped, stop intent, recovery-blocked, usage unknown, archived) is left as it is.
  * Call inside a transaction. No candidate rows: no funding work at all.
  */
-function usesParkedFunding(store: ControlStore, groupId: string, group: ReturnType<typeof readGroup>): boolean {
-  return expectationModelApplies(group) && hasTokenPolicy(store, groupId);
-}
-
 export function reconcileParkedWork(store: ControlStore, at: number, onlyGroupId?: string): { revived: string[]; parked: string[] } {
   const revived: string[] = [], parked: string[] = [];
   const groupIds = store.db.prepare("SELECT DISTINCT group_id FROM work_items WHERE (json_extract(body,'$.status')='blocked' AND json_extract(body,'$.groupCapStop') IS NOT NULL)"
