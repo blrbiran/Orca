@@ -91,7 +91,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
   - D9 已合入且验证通过的任务，快照缺 submodule 或 LFS 内容也算 `done`（以前这类仓库的任务永远停在 `blocked`）；`recoverable` 仍为 false，工作目录保留。旧版本已经停住的任务不自动改。
   - 门里红出来的老竞态一并修掉：`git worktree` 命令撞上别处正在新建的工作树会失败并把 run 停住，现在短暂重试（以前登记成负载抖动，见 `known-load-flakes.md`）。
   - 判据改写：关机相关的 5 处改用没有 claim 证据的 run；`ladderSettleFold` 改用自报 `partial` 的候选；`fundedAllowance` 的承诺量读取次数 3→1（#718 的性能改动后判据没跟上，main 上本来就红）；D3、D4 各自改写的见 spec 与提交说明。
-  - 验证：最后一版代码整门 5,363＋1,071 过、5 跳、0 失败；前一版延后的 121 个文件直接补跑 1,919 过／9 跳，最后一版（只多了竞态修复）的延后文件另行补跑，退出码见提交 `docs(handoff): record the dead-ends batch`。变异 120 余条在 `git clone --local` 副本见红，最后只剩 1 条存活（重复防护，保留）。独立评审两次（spec 一次，D4＋D9 实现一次），意见都已落实。跳过的是 `realSmoke` 类与 `ccloopProtocol.integration`、`driverSkillsReal`、`correctionExport` 各自的条件用例。
+  - 验证：最后一版代码跑过两次整门，**没有一次拿到 exit 0**：第一次 5,363＋1,071 全过，但跑的时候改了 handoff，门按规则不作数；第二次在负载 95 下红 1 条（`panelSocketE2e` C3，已登记的负载形状），`--rerun-failed` 3/3 过。延后的 57 个文件直接补跑 726 过／9 跳、exit 0。变异 120 余条在 `git clone --local` 副本见红，最后只剩 1 条存活（重复防护，保留）。独立评审两次（spec 一次，D4＋D9 实现一次），意见都已落实。跳过的是 `realSmoke` 类与 `ccloopProtocol.integration`、`driverSkillsReal`、`correctionExport` 各自的条件用例。
   - 测试者台账 12-23 19:31 新增 #781–#794 共 14 条，**本批没有处理**，分诊见 §4.0。
   - **刻意没做**：有 token 上限的组里，冻结的 run 若同时「用量未知」又「快照不完整」，仍只能归档该组（提示会写明）；要做得先定义新的结算处置。
   - 清理：103 个旧工作树先归档再不带 force 移除，153 支已合入分支用 `-d` 删除。归档与分支提交号清单在 `/Users/biran/code/skills/orca/orca_archived_files/worktrees-20261223/`（未提交的改动另存成各分支上的 `wip(archive): …` 提交）。磁盘没有明显腾出（APFS 共享块）。
