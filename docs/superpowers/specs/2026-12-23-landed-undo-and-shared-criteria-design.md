@@ -1,0 +1,113 @@
+# Orca writes the undo of landed work; shared criteria say who owes what
+
+Orca session `df795fb6` (interactive), 2026-12-23. Base: Orca `f3351d758`. Tester issue #785.
+Supersedes `2026-10-18-control-run-decisions-design.md` §2 (3) and §5 for every landing made after this change. The human
+approved overturning that ruling on 2026-12-23 (「都按你的建议走」, answering a recommendation that named it).
+
+## 1. Problem
+
+A decision an agent reports is refused, and waits for a person, when its `undo.how` does not look like a command or name a
+file. Since squash landing (#720) one task is one commit carrying `Orca-Run: <runId>`, and `revertLandingCommand`
+(`src/control/landingMessage.ts`) already prints the exact command that undoes it. So the gate asks a model for something
+Orca knows, checks the answer by its spelling, and hands the failures to a person who can do nothing useful with them:
+
+- The check does not measure truth. Measured with `undoHowIsExecutable` at the base: "email already sent, see src/mail.ts",
+  "production rows deleted, ask ops/dba" and "and/or" pass; "None needed." and #785's sentence fail.
+- The group is done, landed and reviewed, and `orca status` still says one group needs a person (#785).
+
+The second half of #785 is what made the agent write such an entry. A criterion traced by several tasks is copied whole into
+each task's success condition. `cli-wiring` was told in its goal not to touch README and in its criteria that README must
+document the commands. Of 77 criteria in ten recorded multi-task drafts, 25 were shared and 16 of those by tasks with
+different write sets, so this is ordinary, not a drafting mistake to refuse.
+
+## 2. Invariants
+
+- I1. No decision an agent reports makes a person act. It is a record of a choice in work that already landed.
+- I2. Every agent decision line in the ledger has an `undo.how` that Orca wrote from facts it holds, and it is true for the
+  way that run landed.
+- I3. Nothing an agent reported is dropped silently: its own undo text and every malformed entry stay readable.
+- I4. A landing never fails or waits because of a decision entry (unchanged).
+- I5. The ledger's own validation (`validateLine`) is unchanged for every other writer.
+
+## 3. The undo
+
+`normalizeAgentEntry` takes a required `undo: LandedUndo` in place of the agent's:
+
+| how the run landed | `undo` Orca writes |
+|---|---|
+| one landing commit (D, R, operator acceptance) | `how` = `revertLandingCommand(groupId, runId)` |
+| several directories written | `how` = "in each directory the task wrote (`a`, `b`): " + the same command |
+| nothing changed, with the controller's measured proof | `kind: "no-change"`, `proof`, `how` = "nothing to undo: the task changed no file" |
+| nothing changed, no proof | `how` = "nothing to undo: the task changed no file (`git diff --stat <base> <attempt>` prints nothing)" |
+| a `dir` flow group (folder, no git target) | whatever is true for a copied-back folder: see §3.1 |
+
+The reconciler's own entries are undone with the landing they are part of, so they carry the landed run's command.
+`cost` and `blast_radius` keep the agent's strings when it gave non-empty ones; otherwise "one revert of this task's landing"
+and "this task's landed changes". An entry with no `undo` at all is therefore complete.
+
+The agent's own `undo.how` is kept as one `evidence` string, `agent's undo note: <text>`. The schema does not change, so older
+readers still read the line. It is useful where a revert is not the whole story (a migration already run, a mail sent).
+`debugPlan` prints it on its own line, and says that the undo command reverts the whole task, not one choice in it.
+
+### 3.1 `dir` flow groups
+
+Their decisions go to `flow_decisions`. The work branch lives in Orca's own copy and the files are copied back to the folder.
+The undo must say what a person can do there. If the copy-back keeps a restore point, name the command that uses it;
+otherwise name the work branch commit and say the folder itself is restored by hand.
+
+## 4. Malformed entries
+
+An entry that is not an object, has an unknown `kind` or `scope`, lacks a required field, or fails with its batch is still
+stored in `pending_decisions` in the landing's transaction, but settled at once: `allowed`, by `orca`, with the reason
+kept. It stays in the decision list with its text and reason and is never counted as waiting. No new state is added.
+Work already landed; what is wrong is the form of a note about it, and no person can repair that better than the note's text.
+
+## 5. Rows already waiting
+
+Rows written before this change stay `pending` (no migration). `approve-pending-decision` accepts `undoHow` as optional; when
+absent Orca writes the undo of §3 for the row's run. The CLI's `--undo-how` becomes optional, and the panel's row loses its
+input box: one click approves. An explicit `undoHow` still passes the gate as before. The approve/reject verbs, the
+`tier0Pending` counts and the attention row stay for these rows and can be removed once no store holds one; that removal
+is recorded in the handoff, not done here.
+
+## 6. Shared criteria
+
+`withTracedCriteria` learns which other tasks of the draft trace each criterion:
+
+```text
+Acceptance criteria this task traces:
+- AC3: <text>
+- AC10 (shared with docs, cli-e2e-tests): <text>
+
+A criterion marked shared is met by those tasks together, and is judged as a whole after all of them land. This task owes the
+part its own goal and the success condition above describe. The rest belongs to the tasks named, which write:
+- docs: README.md, test/audit-readme.test.js
+Do not write those paths, and do not treat a missing part of theirs as a failure of this task or as a decision to report.
+```
+
+- The path list holds at most 10 paths per task and 10 tasks; what is cut is counted ("and 4 more").
+- Paths this task may itself write are left out of the list, so the text never contradicts `targetPaths`.
+- A criterion traced by one task keeps today's text byte for byte, as does a task with no shared criterion.
+- Both expansions use it (`loopOf`, `loopOfMulti`; the multi form names `dir/path`).
+- The final requirement review still judges every criterion in full. That is where a part nobody delivered is caught.
+
+Refusing such drafts (the tester's option A) is rejected: 16 of 25 shared criteria would be handed back for a redraft that
+costs a model call and gives the reviewer nothing it does not already check. Teaching the agent the `no-change` shape (option C)
+is unnecessary: the agent no longer writes the undo.
+
+## 7. Failing observations first
+
+1. An entry with #785's undo text lands: a ledger line exists whose `undo.how` is the revert command, its evidence holds
+   the agent's text, no pending row, group card `pendingDecisions` 0 and `needsYou` false. Red at the base.
+2. The command in the landed line, run in a clone on the group branch, restores the tree before the landing (except
+   `.decisions/`). Checked for D, R and operator acceptance.
+3. An entry with no `undo`; an entry claiming `no-change` without proof: both written, neither pending.
+4. An entry with an unknown `kind`: listed as allowed with its reason; nothing waits.
+5. A row stored `pending` by the old code: approve with no `undoHow` writes the line.
+6. The #785 draft expands to the text of §6 for `cli-wiring`; a draft without shared criteria is byte-identical to the base.
+
+## 8. Not done here
+
+- ccloop's instruction still asks for `undo`. Removing it means a ccloop release and a repin; Orca ignores the field's shape
+  meanwhile. Do it with the next repin.
+- `undoHowIsExecutable` keeps its rule for corrections, `orca dev correct` and the development ledger.
