@@ -345,16 +345,17 @@ describe("an integration conflict, materialised and approved (integration spec Â
       expect(code(await w.resolve())).toBe("applied");
       let stopping = false;
       const asked: unknown[] = [];
-      w.setResolveAgent(async (groupId, selection) => { asked.push([groupId, selection, w.record().resolution!.spawning]); stopping = asked.length === 1; });
+      w.setResolveAgent(async (groupId, selection) => { asked.push([groupId, selection, w.record().resolution!.spawnSeq ?? 0]); stopping = asked.length === 1; });
       await w.pass({ stopped: () => stopping });
       // mutation: drop the stop check after the await -> spawned, red
       expect(w.calls).toEqual([]);
-      expect(w.record()).toMatchObject({ state: "resolving", resolution: { spawning: false, pid: null } });
+      expect(w.record()).toMatchObject({ state: "resolving", resolution: { pid: null } });
       stopping = false;
       expect(await w.pass()).toBe(true);
       expect(w.calls).toHaveLength(1);
       const { selection } = groupBody(w.store).reconcileSlot as { selection: unknown };
-      expect(asked).toEqual([["g", selection, false], ["g", selection, false]]);
+      expect(asked).toEqual([["g", selection, 0], ["g", selection, 0]]); // the spawn number moves in the write that marks it
+      expect(w.record().resolution!.spawnSeq).toBe(1);
     } finally { await w.dispose(); }
   });
 
