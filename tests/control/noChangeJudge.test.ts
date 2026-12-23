@@ -1,3 +1,5 @@
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readArtifact } from "../../src/control/archive.js";
 import { withCommandContext } from "../../src/control/commandClient.js";
@@ -6,7 +8,7 @@ import { reopenEligibility } from "../../src/control/reopenTask.js";
 import { readWebGroup } from "../../src/control/webService.js";
 import { replenishStartWakes } from "../../src/control/executionDriver.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
-import { driverHarness } from "./fixtures/driverHarness.js";
+import { driverHarness, git } from "./fixtures/driverHarness.js";
 import { answerSingleCalls, type SingleCallAnswer } from "./fixtures/singleCallAnswers.js";
 
 /**
@@ -58,6 +60,20 @@ describe("the goal judge decides a command-verified no-change run (tester follow
       expect(rowsOf(t, "no-change-completed")).toEqual([expect.objectContaining({ runId: first, decidedBy: "judge", ordinal: 1, judge: expect.objectContaining({ finding: "already implemented in base.txt" }) })]);
       expect(t.body(first).drive.noChangeJudge).toMatchObject({ state: "met" });
       expect(t.body(first).drive.blockedReason).toBeNull();
+    } finally { await t.h.dispose(); }
+  }, 60000);
+
+  // Group dead ends spec 2026-12-23 D9: the snapshot of a repository with an unresolved LFS pointer is never whole.
+  it("is asked, and completes the task, where the snapshot misses evidence", async () => {
+    const { t, first, calls, driver } = await judged([{ outcome: "complete", output: { verdict: "met", finding: "already there" } }], { beforeConfirm: (h) => {
+      const repo = join(h.root, "repo");
+      writeFileSync(join(repo, "model.bin"), `version https://git-lfs.github.com/spec/v1\noid sha256:${"a".repeat(64)}\nsize 12345\n`);
+      git(repo, "add", "model.bin"); git(repo, "commit", "-qm", "add an LFS pointer");
+    } });
+    try {
+      await t.until(driver, () => workOf(t).status === "done");
+      expect(calls.map((c) => c.purpose)).toEqual(["no-change-judge"]);
+      expect(t.body(first)).toMatchObject({ recoverable: false, drive: { noChangeJudge: { state: "met" } } });
     } finally { await t.h.dispose(); }
   }, 60000);
 

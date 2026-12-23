@@ -6,7 +6,7 @@ import { groupRepoId } from "./dirGroup.js";
 import { ControlError } from "./errors.js";
 import { readConfirmedTaskExecution } from "./executionSnapshot.js";
 import { boundedGroupGrant, claimGroupSingleCallInTransaction, completeGroupSingleCallInTransaction } from "./groupSingleCall.js";
-import { completeNoChangeInTransaction, cutUtf8, noChangeExplanationOf } from "./noChange.js";
+import { completeNoChangeInTransaction, cutUtf8, noChangeExplanationOf, workFinished } from "./noChange.js";
 import { readWork, saveWork } from "./queries.js";
 import { noChangeJudgeWorkItemId, reopenNoChangeTaskInTransaction } from "./reopenTask.js";
 import type { SingleCallHandler, SingleCallRunRow } from "./singleCallPurposes.js";
@@ -120,7 +120,7 @@ export function claimNoChangeJudgeInTransaction(store: ControlStore, input: { gr
 export function routeNoChangeJudgeInTransaction(store: ControlStore, input: { groupId: string; taskId: string; runId: string; at: number }): boolean {
   const work = readWork(store, input.groupId, input.taskId) as unknown as { status: string; lineageRunIds?: string[]; noChangeRerun?: { fromRunId?: string } };
   const run = readRunJson(store, input.runId) as WorkRunBody & { recoverable?: boolean };
-  if (work.status !== "blocked" || run.recoverable !== true) return false;
+  if (work.status !== "blocked" || !workFinished(run)) return false;
   const rerunOf = work.noChangeRerun?.fromRunId;
   if (typeof rerunOf === "string" && rerunOf !== input.runId && (work.lineageRunIds ?? []).includes(rerunOf)) {
     setJudgeState(store, input.runId, { runId: null, state: "not-met" }, "no-change-twice");

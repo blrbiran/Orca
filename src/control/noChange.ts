@@ -100,6 +100,14 @@ export function recordNoChangeCompletionInTransaction(store: ControlStore, input
 }
 
 /**
+ * Group dead ends spec 2026-12-23 D9: whether a settled run's work ended, which is not whether it can be continued from. A
+ * repository with a submodule or an unresolved LFS pointer never yields a continuable snapshot, however the run ended.
+ */
+export function workFinished(run: { recoverable?: unknown; drive?: { outcome?: unknown } | null }): boolean {
+  return run.recoverable === true || run.drive?.outcome === "succeeded";
+}
+
+/**
  * Spec §10.1, in the caller's transaction, once the no-change acceptance row for `runId` is written: the task blocked on
  * its settled no-change run becomes done (the goal judge said `met`, or a person or an orchestrating agent accepted it as
  * no change). The invariants are repairAcceptedWork's -- the run is settled and continuable (or it succeeded, group dead ends spec 2026-12-23 D9), it is the task's current
@@ -114,7 +122,7 @@ export function completeNoChangeInTransaction(store: ControlStore, input: {
   const run = row === undefined ? null : JSON.parse(String(row.body)) as { state: string; recoverable: boolean; targetVersion: number; graphVersion: number; drive?: Record<string, unknown> };
   const work = readWork(store, input.groupId, input.taskId) as unknown as { status: string; currentRunId?: string | null; targetVersion: number };
   const group = JSON.parse(String(store.db.prepare("SELECT body FROM groups WHERE id=?").get(input.groupId)!.body)) as { graphVersion: number };
-  if (run === null || run.state !== "settled" || (run.recoverable !== true && run.drive?.outcome !== "succeeded") || run.drive === undefined || work.currentRunId !== input.runId
+  if (run === null || run.state !== "settled" || !workFinished(run) || run.drive === undefined || work.currentRunId !== input.runId
     || work.targetVersion !== run.targetVersion || group.graphVersion !== run.graphVersion) throw new ControlError("recovery-blocked", "no-change-invariant");
   run.drive = { ...run.drive, blockedReason: null };
   store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify(run), input.runId);
