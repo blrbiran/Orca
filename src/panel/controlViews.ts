@@ -56,6 +56,7 @@ import type { RunMemoryView } from "../memory/memoryState.js";
 import { terminalClosureEvidenceMissing, validTerminalClosure } from "../control/terminalRunClosure.js";
 import { ControlError, nonDurableControlErrorClassifications } from "../control/errors.js";
 import { groupStopState, unresolvedStopRetryable } from "../control/stopIntent.js";
+import { unrecoverableStopReason } from "../control/handoffRequest.js";
 import { readProjectionChanges, readProjectionState } from "../control/projectionJournal.js";
 import { effectiveTaskLabels, readTaskLabelState } from "../control/labels.js";
 import { choosePlanByLabels, loopPlanDefinition } from "../control/loopPlans.js";
@@ -971,6 +972,10 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
     const held = work?.status === "held" && body.stopped !== true && heldRow !== undefined && run !== undefined && run !== null
       ? heldTaskOf(groupId, taskId, run as never, Number(heldRow.active)) : null;
     if (held !== null) { firstFailure = { taskId, cause: "task-held", next: held.next[0]! }; break; }
+    // Group dead ends spec 2026-12-23 D4: so does a task whose run a handoff stop left with nothing to continue from.
+    const stoppedTask = work?.status === "blocked" && body.stopped !== true && heldRow !== undefined && run !== undefined && run !== null
+      ? stoppedTaskOf(store, groupId, taskId, run as never, Number(heldRow.active)) : null;
+    if (stoppedTask !== null) { firstFailure = { taskId, cause: stoppedTask.reason.slice(0, 200), next: stoppedTask.next[0]! }; break; }
     const cause = runCause ?? (work?.status === "blocked" ? "task-blocked" : null);
     // Tester #229 (plan 2026-11-10 follow-up B, T1): a run blocked at a step other than C is not a ccloop failure (task
     // retry refuses it); recovery-retry resumes it in place, so the failure names that command.
@@ -2708,12 +2713,13 @@ function readControlRecoveryScoped(store: ControlStore, epoch: string, options: 
   const handoffOutbox = options.all === true ? outboxRows : outboxRows.filter((row) => row.delivery !== "finished");
   const finishedHidden = outboxRows.length - handoffOutbox.length;
   const heldTasks = heldTaskRows(store, unmarked);
+  const stoppedTasks = stoppedTaskRows(store, unmarked);
   const ceilingStops = ceilingStopRows(store, unmarked);
   const unresolvedRuns = unresolvedRunRows(store, unreadable);
   const integrationBlocked = integrationBlockedRows(store, unmarked);
   const failedRounds = failedRoundRows(store, unmarked);
   const dispatchObligations = store.dispatchObligations.length === 0 ? {} : { dispatchObligations: store.dispatchObligations };
-  const view = { schema: "orca-control-recovery-v1" as const, epoch, dispatchBlocked: store.dispatchBlocked, ...dispatchObligations, blockers: blockerRows(store), ...(terminalRuns.length === 0 ? {} : { terminalRuns }), ...(reviewFixStops.length === 0 ? {} : { reviewFixStops }), ...(deferredWakes.length === 0 ? {} : { deferredWakes }), ...(blockedRuns.length === 0 ? {} : { blockedRuns }), ...(blockedCalls.length === 0 ? {} : { blockedCalls }), ...(capBlocked.length === 0 ? {} : { capBlocked }), ...(handoffOutbox.length === 0 ? {} : { handoffOutbox }), ...(finishedHidden === 0 ? {} : { finishedHidden }), ...(heldTasks.length === 0 ? {} : { heldTasks }), ...(ceilingStops.length === 0 ? {} : { ceilingStops }), ...(unresolvedRuns.length === 0 ? {} : { unresolvedRuns }), ...(integrationBlocked.length === 0 ? {} : { integrationBlocked }), ...(failedRounds.length === 0 ? {} : { failedRounds }) };
+  const view = { schema: "orca-control-recovery-v1" as const, epoch, dispatchBlocked: store.dispatchBlocked, ...dispatchObligations, blockers: blockerRows(store), ...(terminalRuns.length === 0 ? {} : { terminalRuns }), ...(reviewFixStops.length === 0 ? {} : { reviewFixStops }), ...(deferredWakes.length === 0 ? {} : { deferredWakes }), ...(blockedRuns.length === 0 ? {} : { blockedRuns }), ...(blockedCalls.length === 0 ? {} : { blockedCalls }), ...(capBlocked.length === 0 ? {} : { capBlocked }), ...(handoffOutbox.length === 0 ? {} : { handoffOutbox }), ...(finishedHidden === 0 ? {} : { finishedHidden }), ...(heldTasks.length === 0 ? {} : { heldTasks }), ...(stoppedTasks.length === 0 ? {} : { stoppedTasks }), ...(ceilingStops.length === 0 ? {} : { ceilingStops }), ...(unresolvedRuns.length === 0 ? {} : { unresolvedRuns }), ...(integrationBlocked.length === 0 ? {} : { integrationBlocked }), ...(failedRounds.length === 0 ? {} : { failedRounds }) };
   const parsed = recoveryViewSchema.safeParse(view);
   if (!parsed.success) return blocked(`recovery-view:${parsed.error.issues[0]?.message ?? "invalid"}`);
   return parsed.data;
@@ -2865,6 +2871,44 @@ export function heldTaskOf(groupId: string, taskId: string, run: { state?: unkno
   if (active !== 0 || run.state !== "settled-recoverable") return null;
   const continuable = run.recoverable === true && typeof run.checkpointId === "string";
   return { continuable, next: [...(continuable ? [`orca task continue ${groupId} ${taskId}`] : []), `orca task retry ${groupId} ${taskId}`] };
+}
+
+/**
+ * Group dead ends spec 2026-12-23 D4: a task blocked behind a run a handoff stop settled unrecoverable, and the one command
+ * that moves it. `task retry` starts it again once its usage is known; unknown usage is settled first; where `settle-usage`
+ * can never take the run (its checkpoint is incomplete too), only archiving the group ends it. The admission itself
+ * decides, so the advice is never a command that is refused for the run's own state; a refusal that passes (a stop being
+ * placed, a reserve to raise) keeps the settlement as the advice.
+ */
+function stoppedTaskOf(store: ControlStore, groupId: string, taskId: string, run: z.infer<typeof persistedRunSchema>, active: number): { reason: string; next: string[] } | null {
+  if (active !== 0 || run.state !== "settled-unrecoverable") return null;
+  const reason = unrecoverableStopReason(store, groupId, run.runId);
+  if (reason === null) return null;
+  const pending = store.db.prepare("SELECT 1 FROM usage_events WHERE run_id=? AND seq>?").get(run.runId, run.highWater) !== undefined;
+  if (!pending && !run.unknown.work && !run.unknown.handoff) return { reason, next: [`orca task retry ${groupId} ${taskId}`] };
+  let settleable = true;
+  try { settlementAdmission(store, run as never); } catch (error) {
+    if (!(error instanceof ControlError)) throw error;
+    settleable = error.code !== "run-usage-not-settleable" && error.code !== "run-usage-pending";
+  }
+  if (!settleable) return { reason, next: [`orca group archive ${groupId}`] };
+  const acknowledge = settlementAcknowledgeFor(run as never), command = `orca task settle-usage ${groupId} ${taskId} --acknowledge ${acknowledge}`;
+  return { reason, next: [acknowledge === "release-unmetered" ? asPerson(command) : command] };
+}
+
+function stoppedTaskRows(store: ControlStore, unmarked: UnmarkedGroups): NonNullable<RecoveryViewV1["stoppedTasks"]> {
+  const out: NonNullable<RecoveryViewV1["stoppedTasks"]> = [];
+  const rows = store.db.prepare("SELECT w.group_id,w.id,w.body,r.id AS run_id,r.body AS run_body,r.active FROM work_items w JOIN runs r ON r.id=json_extract(w.body,'$.currentRunId')"
+    + " WHERE w.group_id IN (SELECT value FROM json_each(?)) AND json_valid(w.body) AND json_extract(w.body,'$.status')='blocked' AND r.active=0 AND json_valid(r.body)"
+    + " AND json_extract(r.body,'$.state')='settled-unrecoverable' AND NOT EXISTS (SELECT 1 FROM stop_intents s WHERE s.group_id=w.group_id) ORDER BY w.group_id,w.id").all(unmarked.ids);
+  for (const row of rows) {
+    const groupId = String(row.group_id), runId = String(row.run_id);
+    const work = parseJson(row.body, `work-invalid:${String(row.id)}`) as { kind?: unknown; taskId?: unknown };
+    if (work.kind !== "task" || typeof work.taskId !== "string") continue;
+    const stopped = stoppedTaskOf(store, groupId, work.taskId, parseJson(row.run_body, `run-invalid:${runId}`) as never, Number(row.active));
+    if (stopped !== null) out.push({ groupId, taskId: work.taskId, runId, ...stopped });
+  }
+  return out;
 }
 
 /**

@@ -81,3 +81,16 @@ export function latestRequestForRun(store: ControlStore, groupId: string, runId:
   const row = store.db.prepare("SELECT id FROM handoff_requests WHERE group_id=? AND run_id=? ORDER BY rowid DESC LIMIT 1").get(groupId, runId);
   return row ? readHandoffRequest(store, groupId, String(row.id)).request : null;
 }
+
+/** The failure code of a handoff request closed because a person abandoned its run (stopIntent.ts settleAbandonedRunInTransaction). */
+export const RUN_ABANDONED_CODE = "run-abandoned";
+
+/**
+ * Group dead ends spec 2026-12-23 D4: why a handoff stop left this run nothing to continue from (`missing:submodule:<path>`,
+ * `unresolved-requests`, ...), or null when its newest request does not say so. It proves the stop of a run a retry starts
+ * again (retryTask.ts, retryGrant.ts); a run a person abandoned has its own proof (abandonRun.ts abandonedRun).
+ */
+export function unrecoverableStopReason(store: ControlStore, groupId: string, runId: string): string | null {
+  const request = latestRequestForRun(store, groupId, runId);
+  return request?.state === "settled-unrecoverable" && request.failureCode !== RUN_ABANDONED_CODE ? request.failureCode : null;
+}
