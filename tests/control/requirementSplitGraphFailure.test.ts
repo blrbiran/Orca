@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { latestDraft, readDraft } from "../../src/control/requirementRecords.js";
+import { readRequirementView } from "../../src/panel/controlViews.js";
+import { SPLIT_REASON_MEANINGS } from "../../src/shared/splitReasonMeaning.js";
 import { requirementHarness } from "./fixtures/requirementHarness.js";
 import { VALID_SPLIT } from "./fixtures/requirementOutputs.js";
 
@@ -50,5 +52,18 @@ describe("a split whose layers code cannot compute (issue 89)", () => {
       await x.until(() => readDraft(x.store, "r", 3).state === "failed");
       expect(x.service.archiveGroup(x.command("archive-group", {}))).toMatchObject({ result: { kind: "archived", groupId: "r" } });
     } finally { graphFails.on = false; await x.dispose(); }
+  });
+
+  it("the requirement view says what each hand-back code means, and leaves out one that is already a message (#784)", async () => {
+    const untraced = { ...VALID_SPLIT, tasks: VALID_SPLIT.tasks.map((task) => ({ ...task, traces: ["AC1"] })) };
+    const x = await requirementHarness({ answers: [{ purpose: "split", output: untraced }, { purpose: "split", output: VALID_SPLIT }], startAt: "split" });
+    try {
+      await x.until(() => readDraft(x.store, "r", 1).state === "invalid" && latestDraft(x.store, "r")?.state === "awaiting-review");
+      const [first, second] = readRequirementView(x.store, "e", "r").drafts;
+      expect(first!.reasons).toEqual(["untraced:AC2"]);
+      // mutation: return `shown` instead of `explained` for a draft without layers -> red
+      expect(first!.reasonMeanings).toEqual({ "untraced:AC2": SPLIT_REASON_MEANINGS.untraced });
+      expect(second).not.toHaveProperty("reasonMeanings");
+    } finally { await x.dispose(); }
   });
 });

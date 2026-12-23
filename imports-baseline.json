@@ -153,7 +153,7 @@
     "src/service/command.ts -> src/commands/status.ts"
   ],
   "webTypeGraph": {
-    "srcFiles": 68
+    "srcFiles": 70
   },
   "boundaries": [
     "control-imports-panel src/control/webProtocol.ts -> src/panel/operations.ts"

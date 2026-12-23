@@ -3,16 +3,14 @@
  * (#720), so Orca knows this and no agent is asked. Every string here passes validateLine's executable check.
  */
 import { flowGroupOf } from "../flow/groups.js";
-import type { NoChangeProof } from "../ledger/schema.js";
 import { dirWorkspaceOf } from "./dirGroup.js";
 import type { FrozenDirWorkspace } from "./dirWorkspace.js";
 import type { DriverRun } from "./driverCore.js";
 import { revertLandingCommand, runTrailer } from "./landingMessage.js";
 import { multiDirOf } from "./multiGroup.js";
 import { readGroup } from "./queries.js";
+import type { LandedUndo } from "./runLedger.js";
 import type { ControlStore } from "./store.js";
-
-export interface LandedUndo { readonly how: string; readonly noChange?: NoChangeProof }
 
 const inRepository = (groupId: string, runId: string): string =>
   `on the branch that holds this work (orca/${groupId}, or the branch it was delivered to): ${revertLandingCommand(groupId, runId)}`;

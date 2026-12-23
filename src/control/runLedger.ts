@@ -3,11 +3,10 @@ import { dirname, join } from "node:path";
 import { z } from "zod";
 import { validateLine } from "../ledger/validateLine.js";
 import { DECISION_KINDS, DECISION_SCOPES } from "../ledger/types.js";
-import type { DecisionEvent } from "../ledger/schema.js";
+import type { DecisionEvent, NoChangeProof } from "../ledger/schema.js";
 import { appendEvents } from "../ledger/writer.js";
 import { ccloopEvidence } from "../scheduler/ledgerWiring.js";
 import type { ReportedDecisions } from "./reportedDecisions.js";
-import type { LandedUndo } from "./landedUndo.js";
 
 export const agentDecisionId = (ledgerRun: string, entryIndex: number): string => `${ledgerRun}/agent-${entryIndex}`;
 export const pendingIdOf = (ledgerRun: string, entryIndex: number): string => `pending-${ledgerRun}-${entryIndex}`;
@@ -32,6 +31,9 @@ export interface PendingEntry {
   at: string;
   evidence: string[];
 }
+
+/** How a landed entry is undone; landedUndo.ts writes it. */
+export interface LandedUndo { readonly how: string; readonly noChange?: NoChangeProof }
 
 export interface NormalizeCtx {
   ledgerRun: string;
