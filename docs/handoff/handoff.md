@@ -89,6 +89,9 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
   - D5 解冲突前先问 agent 版本，CLI 自动升级不再拒掉它。D7 重试的解冲突仍守一次一个。
   - D6 等一个已归档、没做完的前置组 ⇒ 「需要你」，给出 `undepend`／`unarchive`。D8 安装记录被改的 run 写明先恢复原记录再重试。
   - D9 已合入且验证通过的任务，快照缺 submodule 或 LFS 内容也算 `done`（以前这类仓库的任务永远停在 `blocked`）；`recoverable` 仍为 false，工作目录保留。旧版本已经停住的任务不自动改。
+  - 门里红出来的老竞态一并修掉：`git worktree` 命令撞上别处正在新建的工作树会失败并把 run 停住，现在短暂重试（以前登记成负载抖动，见 `known-load-flakes.md`）。
+  - 判据改写：关机相关的 5 处改用没有 claim 证据的 run；`ladderSettleFold` 改用自报 `partial` 的候选；`fundedAllowance` 的承诺量读取次数 3→1（#718 的性能改动后判据没跟上，main 上本来就红）；D3、D4 各自改写的见 spec 与提交说明。
+  - 验证：整门在 `9ebcf94` 上 3,824＋1,071 过、1 红（就是上面那个竞态，单跑过）；它延后的 121 个文件直接补跑全过。竞态修复后重跑受影响的门，结果见本节末的提交说明。变异约 135 条在 `git clone --local` 副本见红，剩 1 条是重复防护。独立评审两次（spec 一次，D4＋D9 实现一次），意见都已落实。
   - **刻意没做**：有 token 上限的组里，冻结的 run 若同时「用量未知」又「快照不完整」，仍只能归档该组（提示会写明）；要做得先定义新的结算处置。
   - 清理：103 个旧工作树先归档再不带 force 移除，153 支已合入分支用 `-d` 删除。归档与分支提交号清单在 `/Users/biran/code/skills/orca/orca_archived_files/worktrees-20261223/`（未提交的改动另存成各分支上的 `wip(archive): …` 提交）。磁盘没有明显腾出（APFS 共享块）。
 - **本会话犯过的错**：ccmem 有一次把红测试快进了 main（随即修好）；Orca 小项第一次门其实 exit 1，被误报为通过（oracle 快照没跟上帮助文字，已改并整门重跑）。都是没看退出码。

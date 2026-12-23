@@ -83,6 +83,8 @@ web 测试默认超时现为 15 s（`web/vite.config.ts`），上表 web 两条�
 
 ### 已修、不再豁免的（再红就当新问题查）
 
+- **`fatal: failed to read …/worktrees/<名>/commondir`（`handoffE2E*`、`executionDriverE2E` 等多处登记过）—— 已查清（2026-12-23，会话 `e9fcad69`；修复主题行 `fix(git): a worktree command that meets one being created asks again`）**：是产品竞态，不是负载。`git worktree` 的每个子命令都先读仓库里所有工作树的管理文件，撞上别的进程正在新建的那个就直接退出（此时还没改任何东西），真实 run 会因此停住等人。现在 `gitExec.ts` 只对这一种报错短暂重试。
+
 - **`handoffE2EResume` H5 `expected 2 to be 1` —— 已查清（2026-12-09 第八轮，会话 `20e64d09`；修复主题行 `test(control): hold b 60 s in H5 so the stop reaches it mid-execute, and name a lost premise (#644 round eight)`，在分支 `fix/644-r8-h5` 上做、已合入 main）**：根因是 harness 时间窗，和上面 H2／C3 同一类。b 的 execute 只 hold 20 s，负载高时 stop 到达 b 之前 hold 已经用完。本轮之前的树（历史锚点 `b7bf4100`）同样会红：三份并发跑时 1/3 红。修法：`LANDING_STOP_HOLD_MS` 改为 60 s，并加前提检查，再用完会报 premise lost。证据在 `/private/tmp/claude-501/s/957305457100/scratchpad/h5/`（会话 scratchpad，清理前要留就拷走）。
 
 - **`handoffE2E` H2／`agentSelectionE2E` C3 —— 已查清（会话 `9ec98639`，2026-10-21，修复主题行 `test(control): hold parallel predecessors 30 s so one stop reaches all three mid-execute, and name a lost premise`）**：根因是 harness 时间窗，不是产品。driver 逐个派发三个 run、逐个投递 handoff 请求；实测（负载 20–30）首个进 execute 到最后一个 3.2–5.5 s、最后一次投递再晚 0.6–1.0 s，原 8 s execute 只剩 1.6–3.8 s；负载再高就用完 ⇒ 首个 predecessor 跑完 execute、进 verify／落地（spec §3「stop 前已完成」），产生 `expected 1 to be +0`、`[8,8,4]`、「three requests to settle recoverable」超时三种形态。clone 里用 `wrapPort` 推迟第三次 accept 9 s 可确定复现。修法：hold 改 `PARALLEL_STOP_HOLD_MS`＝30 s，并加 `parallelStopPremise`——再用完会报「premise lost: …」。`commondir` 那一形态（n＝1）不属此机制，未复现，仍登记。

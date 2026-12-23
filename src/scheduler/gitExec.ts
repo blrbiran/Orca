@@ -1,4 +1,5 @@
 import { execFile, spawn } from "node:child_process";
+import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
@@ -24,8 +25,20 @@ const execFileAsync = promisify(execFile);
  * would make a task id with a `;` in it a command.
  */
 export async function git(repo: string, args: string[], options: GitOptions = {}): Promise<string> {
-  return (await runGit(repo, args, options, "utf8")) as string;
+  for (let wait = 50; ; wait *= 2) {
+    try { return (await runGit(repo, args, options, "utf8")) as string; } catch (error) {
+      if (wait > 400 || !args.includes("worktree") || !HALF_WRITTEN_WORKTREE.test(String((error as { stderr?: unknown }).stderr))) throw error;
+    }
+    await sleep(wait);
+  }
 }
+
+/**
+ * Every `git worktree` command first reads the administrative files of all the repository's worktrees, and dies on those of
+ * one that another process is creating at that moment. It has changed nothing by then, so it is asked again, for under a
+ * second; files a crash left half-written stay an error.
+ */
+const HALF_WRITTEN_WORKTREE = /failed to read \S*worktrees\/.*commondir/;
 
 /** As `git`, but stdout as the raw bytes git wrote: a path that is not valid UTF-8 survives (N1 Task 11 review). */
 export async function gitBytes(repo: string, args: string[], options: GitOptions = {}): Promise<Buffer> {
