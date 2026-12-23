@@ -218,7 +218,7 @@ export function expectationLines(source: { workItems?: Array<{ taskId: string; l
   });
 }
 
-type BudgetState = { hardCapTokens: number | null; usagePause: { usedTokens: number; expectationTokens: number | null; line: number; restartsFresh?: true } | null; usageStopped: { principal: string } | null; groupCapStop: { observedTokens: number } | null; budgetWaitDetail?: string; groupHasClaimableTask?: boolean; next?: string[]; raiseScope?: "parked-tasks" | "group-forecast" };
+type BudgetState = { hardCapTokens: number | null; usagePause: { usedTokens: number; expectationTokens: number | null; line: number; restartsFresh?: true } | null; usageStopped: { principal: string } | null; groupCapStop: { observedTokens: number } | null; budgetWaitDetail?: string; groupHasClaimableTask?: boolean; next?: string[]; alternatives?: string[]; raiseScope?: "parked-tasks" | "group-forecast" };
 /**
  * Tester follow-up G spec §2.3-§2.5 (plan O6): what waits on a person or an orchestrating agent in an expectation-model
  * group, with the command that answers it; a hard cap is named so the operator knows the task has no pause line.
@@ -249,7 +249,7 @@ export function budgetStateLines(source: { workItems?: Array<{ taskId: string; b
       ...(s.groupHasClaimableTask === true ? ["  note: the group's other ready tasks can continue meanwhile"] : []));
     // #668: the commands are the server's (controlViews.ts budgetWaitOf), the same the brief's first failure names; a
     // wait after a live-ceiling stop includes taking the stopped run's attempt (no more tokens).
-    return [...lines, ...answerLines(s.next ?? []).map((line) => `  ${line.trimStart()}`)];
+    return [...lines, ...answerLines(s.next ?? []).map((line) => `  ${line.trimStart()}`), ...(s.alternatives ?? []).map((command) => `  or: ${command}`)];
   });
 }
 /**

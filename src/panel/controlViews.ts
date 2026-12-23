@@ -1858,6 +1858,7 @@ function budgetStateView(store: ControlStore, groupId: string, body: Record<stri
     ...(body.usageStopped === undefined ? {} : { groupHasClaimableTask: nextClaimableTask(store, groupId) !== null }),
     ...(exits === null ? {} : { ceilingStop: { runId: exits.runId, next: exits.next } }),
     ...(wait === null || wait.next.length === 0 ? {} : { next: wait.next }),
+    ...(wait?.alternatives === undefined ? {} : { alternatives: wait.alternatives }),
     ...(wait?.raiseScope === undefined ? {} : { raiseScope: wait.raiseScope }),
     ...(wait?.detail === undefined ? {} : { budgetWaitDetail: wait.detail }),
     ...(wait?.fundingWait === undefined ? {} : { fundingWait: wait.fundingWait }),
@@ -1866,10 +1867,11 @@ function budgetStateView(store: ControlStore, groupId: string, body: Record<stri
 
 /** The next actions for group show, group brief and the board. */
 export function budgetWaitOf(store: ControlStore, groupId: string, taskId: string, work: Record<string, unknown> | undefined, exits?: CeilingStopExits | null):
-  { cause: BudgetWaitCause; next: string[]; detail?: string; raiseScope?: "parked-tasks" | "group-forecast"; fundingWait?: NonNullable<WorkItemViewV1["budgetState"]>["fundingWait"] } | null {
+  { cause: BudgetWaitCause; next: string[]; alternatives?: string[]; detail?: string; raiseScope?: "parked-tasks" | "group-forecast"; fundingWait?: NonNullable<WorkItemViewV1["budgetState"]>["fundingWait"] } | null {
   if (work?.status === "ready" && typeof work.allowancePredecessorRunId === "string") {
     const stopped = exits === undefined ? ceilingStopExits(store, groupId, work) : exits;
     return stopped === null ? null : { cause: stopped.readyFunding?.cause ?? "grant-exhausted", next: stopped.next,
+      ...(stopped.alternatives === undefined ? {} : { alternatives: stopped.alternatives }),
       ...(stopped.detail === undefined ? {} : { detail: stopped.detail }),
       ...(stopped.readyFunding?.fundingWait === undefined ? {} : { fundingWait: stopped.readyFunding.fundingWait }) };
   }
@@ -1883,7 +1885,7 @@ export function budgetWaitOf(store: ControlStore, groupId: string, taskId: strin
     `orca task decide-usage ${groupId} ${taskId} --decision stop`, ...accept] };
   const wait = capWait();
   const action = groupCapAction(wait);
-  return { cause, next: action === null ? accept : [action, ...accept],
+  return { cause, ...(cause === "group-cap-waiting" ? { next: [], ...(accept.length === 0 ? {} : { alternatives: accept }) } : { next: action === null ? accept : [action, ...accept] }),
     ...(wait?.detail === undefined ? {} : { detail: wait.detail }),
     ...(wait?.raiseScope == null ? {} : { raiseScope: wait.raiseScope }) };
 }
@@ -2962,8 +2964,8 @@ function ceilingStopRows(store: ControlStore, unmarked: UnmarkedGroups): NonNull
     const work = parseJson(row.body, `work-invalid:${String(row.id)}`) as Record<string, unknown>;
     const exits = ceilingStopExits(store, groupId, work);
     if (exits !== null) {
-      const { runId, cause, next, detail, readyFunding } = exits;
-      out.push({ groupId, taskId: String(work.taskId), runId, cause, next, ...(detail === undefined ? {} : { detail }),
+      const { runId, cause, next, alternatives, detail, readyFunding } = exits;
+      out.push({ groupId, taskId: String(work.taskId), runId, cause, next, ...(alternatives === undefined ? {} : { alternatives }), ...(detail === undefined ? {} : { detail }),
         ...(readyFunding?.fundingWait === undefined ? {} : { fundingWait: readyFunding.fundingWait }) });
     }
   }

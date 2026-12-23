@@ -2195,6 +2195,8 @@ export const workItemViewSchema = z
       // #668: the commands that answer a blocked task's budget wait, first one first -- the card's firstFailure next and
       // alternatives come from the same derivation (controlViews.ts budgetWaitOf). Absent with no wait.
       next: z.array(nonemptyString).min(1).optional(),
+      // Beside a group-cap wait that ends by itself (no `next`): what a person may do instead. Absent otherwise.
+      alternatives: z.array(nonemptyString).min(1).optional(),
       // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4: beside a group-cap raise in `next`, what it pays for --
       // `group-forecast` (at least the group's forecast: expected to finish the group) or `parked-tasks` (only the parked
       // tasks continue). Absent otherwise.
@@ -2748,7 +2750,8 @@ export const recoveryViewSchema = z
     // outside any stop, with the command that moves it. Absent when none.
     stoppedTasks: z.array(z.object({ groupId: idSchema, taskId: idSchema, runId: idSchema, reason: nonemptyString, next: z.array(nonemptyString).min(1) }).strict()).optional(),
     // #478 §5.4: a task waiting after a live-ceiling stop (group cap or pause line), with every way on. Absent when none.
-    ceilingStops: z.array(z.object({ groupId: idSchema, taskId: idSchema, runId: idSchema, cause: z.enum(["group", "pause-line"]), next: z.array(nonemptyString), detail: nonemptyString.optional(),
+    // A wait that ends by itself has no `next`; what a person may do instead is in `alternatives`.
+    ceilingStops: z.array(z.object({ groupId: idSchema, taskId: idSchema, runId: idSchema, cause: z.enum(["group", "pause-line"]), next: z.array(nonemptyString), alternatives: z.array(nonemptyString).min(1).optional(), detail: nonemptyString.optional(),
       fundingWait: continuationFundingWaitSchema.optional() }).strict()).optional(),
     // Stuck-runs spec 2026-11-17 S4 (third bullet): a run a stop could not end -- its handoff request's outcome is unknown
     // (handoff-unresolved) or ccloop did not stop it within the grace after an abandon (abandon-unresolved) -- still active.

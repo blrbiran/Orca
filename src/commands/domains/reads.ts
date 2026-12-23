@@ -118,7 +118,7 @@ function recoveryList(body: unknown): string {
   const { reviewFixStops, heldTasks, stoppedTasks, ceilingStops, unresolvedRuns, integrationBlocked, finishedHidden, ...rest } = (body ?? {}) as { reviewFixStops?: Array<{ groupId: string; taskId: string; runId: string; reason: string; next: string[] }>;
     heldTasks?: Array<{ groupId: string; taskId: string; runId: string; continuable: boolean; next: string[] }>;
     stoppedTasks?: Array<{ groupId: string; taskId: string; runId: string; reason: string; next: string[] }>;
-    ceilingStops?: Array<{ groupId: string; taskId: string; runId: string; cause: string; next: string[]; detail?: string }>;
+    ceilingStops?: Array<{ groupId: string; taskId: string; runId: string; cause: string; next: string[]; alternatives?: string[]; detail?: string }>;
     unresolvedRuns?: Array<{ groupId: string; taskId: string; runId: string; code: string; next: string[] }>;
     integrationBlocked?: Array<{ groupId: string; delivery: string; reason: string; next: string }>; finishedHidden?: number };
   // Group dead ends spec 2026-12-23 D8: a row's note is a whole sentence, which the generic one-line item would cut.
@@ -166,6 +166,7 @@ function recoveryList(body: unknown): string {
       lines.push(`  - ${row.groupId} ${row.taskId}: run ${row.runId} stopped at the live ceiling (${row.cause === "group" ? "the group's token limit" : "its pause line"}) and waits`);
       if (row.detail !== undefined) lines.push(`    ${row.detail}`);
       for (const command of row.next) lines.push(`    next: ${command}`);
+      for (const command of row.alternatives ?? []) lines.push(`    or: ${command}`);
     }
   }
   // Stuck-runs spec S4 (third bullet), S2: a run a stop could not end, still running, in whole lines as a held task's.

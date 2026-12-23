@@ -4,10 +4,11 @@
 // continues every parked task (#718).
 import { describe, expect, it } from "vitest";
 import { readStartEnvelope, replenishStartWakes } from "../../src/control/executionDriver.js";
-import { readGroup, readWork, saveWork } from "../../src/control/queries.js";
+import { readGroup, readWork, saveGroup, saveWork } from "../../src/control/queries.js";
 import { readControlGroup, readControlRecovery, readGroupSummary } from "../../src/panel/controlViews.js";
 import { readControlOverview } from "../../src/panel/controlOverview.js";
 import { budgetStateLines } from "../../src/commands/domains/verbs.js";
+import { REGISTRY } from "../../src/commands/registry.js";
 import { withCommandContext } from "../../src/control/commandClient.js";
 import { installControlReadCounters } from "./fixtures/controlReadCounters.js";
 import { readWebGroup } from "../../src/control/webService.js";
@@ -59,6 +60,27 @@ describe("group-cap waits re-decided by funding (#717 #718)", { timeout: 300_000
       // mutation: treat every wait as `limit` in groupCapWait -> state "limit", red
       expect(groupCapWait(t.h.store, "g")).toMatchObject({ taskIds: ["a"], state: "releasable", next: null });
       expect(readGroupSummary(t.h.store, "g").card?.firstFailure?.cause).not.toBe("group-cap-reached");
+      // Nothing is asked for: accepting the attempt is offered as an alternative, never as the next step.
+      const accept = expect.stringContaining(`orca task accept-attempt g a --run ${runA}`);
+      const stop = readControlRecovery(t.h.store, "epoch").ceilingStops!;
+      // mutation: list accept-attempt in `next` of a wait that ends by itself -> red in each of the two views
+      expect(stop).toEqual([expect.objectContaining({ taskId: "a", next: [], alternatives: [accept], detail: expect.stringContaining("There is nothing to do") })]);
+      const view = readControlGroup(t.h.store, "epoch", "g");
+      const state = view.workItems.find(item => item.taskId === "a")!.budgetState!;
+      expect(state).toMatchObject({ alternatives: [accept], ceilingStop: { next: [] } });
+      expect(state).not.toHaveProperty("next");
+      const recoveryText = REGISTRY.find(def => def.domain === "recovery" && def.action === "list")!.format({ ceilingStops: stop });
+      // mutation: drop either printer's alternatives line -> red
+      for (const text of [budgetStateLines(view).join("\n"), recoveryText]) {
+        expect(text).toContain("There is nothing to do");
+        expect(text).toContain("  or: orca task accept-attempt g a ");
+        expect(text).not.toContain("next: ");
+      }
+      // mutation: drop the stopped branch of the releasable detail -> red
+      const running = readGroup(t.h.store, "g");
+      t.h.store.transaction(() => saveGroup(t.h.store, { ...running, stopped: true }));
+      expect(groupCapWait(t.h.store, "g")!.detail).toContain("once it is resumed");
+      t.h.store.transaction(() => saveGroup(t.h.store, running));
       const limitBefore = readGroup(t.h.store, "g").limit;
       // b finishes cheaply and gives its reservation back.
       knobs.holding!.delete("b");

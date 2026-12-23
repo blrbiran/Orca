@@ -192,6 +192,8 @@ export interface CeilingStopExits {
   runId: string;
   cause: "group" | "pause-line";
   next: string[];
+  /** What a person may do instead while the wait ends by itself (`next` is then empty); absent otherwise. */
+  alternatives?: string[];
   accept: string | null;
   detail?: string;
   readyFunding?: ReadyFundingWait;
@@ -221,6 +223,9 @@ function readCeilingStopExits(store: ControlStore, groupId: string, taskId: stri
   const accept = !current || row.superseded !== 0 || isMultiGroup(store, groupId) || isDirGroup(store, groupId) || isFlowChildGroup(store, groupId)
     ? null : asPerson(`orca task accept-attempt ${groupId} ${taskId} --run ${runId} --note '<why the attempt is enough>'`);
   const acceptance = accept === null ? [] : [accept];
+  // A wait that returned budget ends by itself asks nobody: accepting the attempt is then an alternative, not the next step.
+  const waysOn = (cause: ReadyFundingWait["cause"] | null, action: string | null): Pick<CeilingStopExits, "next" | "alternatives"> => cause !== "group-cap-waiting"
+    ? { next: action === null ? acceptance : [action, ...acceptance] } : { next: [], ...(accept === null ? {} : { alternatives: acceptance }) };
   if (work.status === "ready") {
     if (predecessor !== runId) return null;
     if (!current || row.superseded !== 0) {
@@ -240,12 +245,11 @@ function readCeilingStopExits(store: ControlStore, groupId: string, taskId: stri
     }
     const readyFunding = readyContinuationFunding(store, groupId, workItemId, group, funding);
     return readyFunding === null ? null : { runId, cause, accept, readyFunding, detail: readyFunding.detail,
-      next: readyFunding.next === undefined ? acceptance : [readyFunding.next, ...acceptance] };
+      ...waysOn(readyFunding.cause, readyFunding.next ?? null) };
   }
   if (cap?.runId === runId) {
     const wait = groupCapWait(store, groupId);
-    const action = groupCapAction(wait);
-    return { runId, cause, accept, next: action === null ? acceptance : [action, ...acceptance], ...(wait?.detail === undefined ? {} : { detail: wait.detail }) };
+    return { runId, cause, accept, ...waysOn(wait?.state === "releasable" || wait?.state === "continues" ? "group-cap-waiting" : null, groupCapAction(wait)), ...(wait?.detail === undefined ? {} : { detail: wait.detail }) };
   }
   if (pause?.runId !== runId) return null;
   return { runId, cause, accept, next: [`orca task decide-usage ${groupId} ${taskId} --decision continue`, ...acceptance] };
@@ -412,7 +416,7 @@ function readyContinuationFunding(store: ControlStore, groupId: string, workItem
   const limit = budgetAmountSchema.parse(group.limit);
   const required = allocation.requiredLimit;
   if (dimensions.every(d => group.reserved[d] > 0 && required[d]! - limit[d]! <= group.reserved[d]) && hasLiveBudgetHolders(store, groupId)) {
-    return { cause: "group-cap-waiting", fundingWait, detail: `${groupDetail} Other work still holds budget. Orca will recheck when it settles.` };
+    return { cause: "group-cap-waiting", fundingWait, detail: `${groupDetail} Other work still holds budget. There is nothing to do: Orca will recheck when it settles.` };
   }
   // Keep any dimension that did not refuse this task at its existing limit. A change can admit earlier work too.
   const needed = { ...limit, ...Object.fromEntries(dimensions.map(d => [d, required[d]])) };
@@ -460,14 +464,17 @@ function readGroupCapWait(store: ControlStore, groupId: string, at: number): Gro
   const ids = parked.map(row => String(row.id));
   const noRaise = (state: Exclude<GroupCapWait["state"], "limit">, detail: string, requiredLimit: BudgetAmount | null = null): GroupCapWait =>
     ({ taskIds, state, detail, requiredLimit, forecastLimit: null, raiseScope: null, next: null });
-  if (reconcileWaitTokens(store, groupId) > 0 || hasLiveBudgetHolders(store, groupId)) return noRaise("releasable", "Other work still holds budget. Orca will recheck funding when that work settles.");
   const group = readGroup(store, groupId);
+  if (reconcileWaitTokens(store, groupId) > 0 || hasLiveBudgetHolders(store, groupId)) return noRaise("releasable",
+    // A stopped group's parked work is not re-decided (reconcileParkedWork), so it does not go on by itself.
+    group.stopped || readStopIntent(store, groupId) !== null ? "Other work still holds budget, and the group is stopped. Orca will recheck funding once it is resumed."
+      : "Other work still holds budget. There is nothing to do: Orca will recheck funding when that work settles.");
   if (!usesParkedFunding(store, groupId, group)) return noRaise("unknown", "This older group has a recorded ceiling stop, but Orca could not verify a limit that resumes it.");
   const funding = readJointFunding(store, "parked", at);
   if (funding === null || !funding.evaluated.has(groupId)) return noRaise("unknown", "Funding could not be verified. Check the group’s stop, recovery, or usage state.");
   const mine = funding.of(groupId), required = mine.requiredLimit;
   const allFunded = (funded: { has(id: string): boolean }): boolean => ids.every(id => funded.has(id));
-  if (allFunded(mine.funded)) return noRaise("continues", "Current funding covers the parked tasks. Orca will continue them on the next driver pass.", required);
+  if (allFunded(mine.funded)) return noRaise("continues", "Current funding covers the parked tasks. There is nothing to do: Orca will continue them on the next driver pass.", required);
   const skipped = ids.map(id => mine.skipped.get(id)).find(reason => reason !== undefined);
   if (skipped !== undefined) {
     const explanation = { "dependencies-pending": "a dependency is still pending", "usage-unknown": "usage is not fully known", "grant-exhausted": "a task’s own grant is exhausted", "continuation-unverified": "there is no verified ceiling-stop predecessor", "multi-dir-continuation-unsupported": "multi-directory continuations are not supported" }[skipped];
