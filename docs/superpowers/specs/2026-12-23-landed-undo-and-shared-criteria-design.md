@@ -111,3 +111,49 @@ is unnecessary: the agent no longer writes the undo.
 - ccloop's instruction still asks for `undo`. Removing it means a ccloop release and a repin; Orca ignores the field's shape
   meanwhile. Do it with the next repin.
 - `undoHowIsExecutable` keeps its rule for corrections, `orca dev correct` and the development ledger.
+
+# Revision 1 (independent review, 2026-12-23)
+
+Where this section and an earlier one disagree, this section wins.
+
+- **R1 the target kind decides, per directory (§3, §3.1).** A repository is undone by the revert command. A folder (a dir group, a
+  `dir` member of a multi group, a `dir` flow group) has no worktree a revert could run in, and no restore point: its earlier
+  content exists only in the vault. Its undo takes this task's change out of the vault and applies it in reverse in the folder:
+  `v="${ORCA_VAULT_DIR:-$HOME/.orca/vault}/<vaultId>.git"; c=$(git --git-dir="$v" log -1 --format=%H --grep='^Orca-Run: <run>$' orca/<group>);
+  git --git-dir="$v" diff --binary "$c" "$c^" -- . ':(exclude).decisions' | GIT_CEILING_DIRECTORIES="$(dirname "$(pwd -P)")" git apply`.
+  It refuses, changing nothing, when a file it must change was changed since.
+- **R2 the text says where.** Repository: "on the branch that holds this work (`orca/<g>`, or the branch it was delivered to): " + the
+  command. Several directories: each written one is named (work commits only, never a ledger-only commit), even when just one was
+  written and it is not the primary, because the ledger line then sits in another repository.
+- **R3 the ledger line goes with the revert.** The landing commit holds the run's `.decisions/` file, so reverting it on the group
+  branch removes the line. That is right: the decision is no longer in force. History keeps it.
+- **R4 the whole `undo` object is built by Orca**, so a missing one is complete. I3 covers the agent's undo note and entries that cannot
+  be written; the agent's `ev`, `id`, `at`, `run` and `evidence` are still replaced, as before.
+- **R5 nothing new waits, at all (replaces §4's list of cases).** The only downgrade in `validateLine` is an undo that is not
+  executable, and Orca's is. What remains refused is malformed, so every entry a landing inserts is settled as it is inserted:
+  stored `approved` with `allowed: { by: "orca", via: "landing", at, commandId: null, allowanceId: null }`. An entry staged by the
+  build before this one and landed by this one is settled the same way. Consequence: approve and reject are refused on such a
+  row as already settled.
+- **R6 §5 is cut.** Old waiting rows keep today's approve form. "Allow this one" on the same row already clears it with one
+  click and no undo text, so a second way is not worth code. Approve, reject and their counts can be deleted once no store holds a
+  waiting row.
+- **R7 the text of §6** no longer forbids writing (v4 plans allow off-plan writes) and no longer lets a verifier excuse a gap:
+
+  ```text
+  Acceptance criteria this task traces:
+  - AC3: <text>
+  - AC10 (shared with docs, cli-e2e-tests): <text>
+
+  A criterion marked "shared with" is met by those tasks together, once all of them have landed. This task's own part is judged in
+  full: whatever its goal, the success condition above or its target paths call for is this task's, and its absence is a failure.
+  The rest is theirs, and a part missing there is not this task's failure:
+  - docs writes README.md, test/audit-readme.test.js
+  ```
+
+  A path of theirs that this task's own targets cover is left out of the list; a wider one of theirs stays.
+- **R8 a stored multi draft keeps the text its reviewer read.** Accept re-expanded a draft and compared the texts, falling back to
+  no criteria at all. It now takes each task's success condition from the stored plan, so the contract equals the plan for a draft
+  of any age and the comparison is gone. Failing observation: a stored draft with the old text of a shared criterion, accepted
+  by this build, gives contracts equal to its plan.
+- **R9 observations added**: every form of the undo passes `validateLine`; the repository command works on the group branch and
+  on a branch the group was merged or squashed into; the folder command restores the folder, and refuses after a later edit.

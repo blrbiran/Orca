@@ -55,3 +55,24 @@ the issues name.
 ## 6. Documents
 
 `skills/orca-control/references/output-and-exit-codes.md` and `docs/cli.md` state I1 and I2 and name the stream commands.
+
+# Revision 1 (independent review, 2026-12-23)
+
+Where this section and an earlier one disagree, this section wins.
+
+- **R1 exit codes.** `LocalResult.exitCode` overrides the code derived from the status. With a non-zero code the text (or body) is
+  printed even under `--quiet`. A panel error or a cancelled prompt is a `LocalResult` with the panel's status and its exit
+  code (2, 130); it is not thrown. `EntryRejection` stays the way to refuse usage (exit 1).
+- **R2 no way around the exit.** A result handler gets no stdout. Code that writes `process.stdout` itself (`local/devTools.ts`,
+  `decision validate|metrics|compact-reviews`, `plan preview`) is converted: over MCP those writes went into the protocol stream. A test
+  scans the sources of non-stream handlers for `process.stdout` and `console.log`.
+- **R3 scope.** Every registry entry that is not `stream`. `orca panel`, `orca user` and `orca mcp` are process arms, not commands; an
+  uncaught error stays exit 3 with stderr. `help` is exempt from `--quiet`.
+- **R4 streams** are `proposal edit`, the `dev` hook and chain commands, and `control get|send`. `agent init|show|refresh` are results.
+- **R5 changes to list for users**: a refusal under `--json` prints its envelope on stdout (it printed nothing); `decision metrics --json`
+  is wrapped in the envelope; `store restore --dry-run` prints text without `--json`. The `store scrub` line of §4 was wrong and is
+  dropped: status 500 with exit 1 exists already.
+- **R6 the registry walk** has one fixture per result command and fails when an entry has none. Help examples: the command must
+  appear in each example, not start it.
+- **R7** shapes other tools parse stay: `release build|use` bodies (`scripts/drill-release-ab.mts`). `auth login` prints its code on
+  stderr as progress; `tests/commands/authLogin.test.ts` changes with it.
