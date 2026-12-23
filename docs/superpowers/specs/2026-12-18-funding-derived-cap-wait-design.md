@@ -119,3 +119,15 @@ evaluation uses `jointFunding` itself; claim eligibility unchanged. 5 D1 predica
 8 reader list → readers keep the stored marker; only the ask readers change (§2 D4). 9 retry/continue/accept regressions →
 avoided (marker kept). 10 releasable definition → working runs and reconcile waits only; `neededTokens` defined as a limit.
 11 minors: `--limit` flag used; stopped groups are not evaluated (marker stays until resume); D7 migration not needed.
+
+## Correction 1 (2026-12-24, fan-out acceptance; base `9a5d0ef05`)
+
+I6 ("ordinary fresh-task order unchanged") let new work overtake a parked continuation. A run returns its unused ceiling when
+its execution ends and its handoff reserve only at its settle; a fresh claim in between, or between the settle and the next
+driver pass, took the budget, the parked task stayed parked, and a person was asked.
+
+- I8 Budget a sibling returns goes to the group's parked continuations before any fresh task: while the group has parked work,
+  a fresh claim waits (its start wake stays pending, `parked-work-first`) as long as an ended run of the group has not settled,
+  or the funding covers a parked task that the next pass will revive (`freshClaimWaitsForParked`).
+- It ends: an ended run settles or becomes `blocked`, which does not count as ended; parked work the return does not fund then
+  holds nothing. A reconciliation counts as an ended run, so it delays fresh tasks of a group with parked work until it ends.

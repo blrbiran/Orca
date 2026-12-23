@@ -3,7 +3,7 @@
 // reservation (#717, no limit change); a person is asked only when nothing can return budget, and then with one limit that
 // continues every parked task (#718).
 import { describe, expect, it } from "vitest";
-import { readStartEnvelope } from "../../src/control/executionDriver.js";
+import { readStartEnvelope, replenishStartWakes } from "../../src/control/executionDriver.js";
 import { readGroup, readWork, saveWork } from "../../src/control/queries.js";
 import { readControlGroup, readControlRecovery, readGroupSummary } from "../../src/panel/controlViews.js";
 import { readControlOverview } from "../../src/panel/controlOverview.js";
@@ -263,5 +263,71 @@ describe("group-cap waits re-decided by funding (#717 #718)", { timeout: 300_000
       expect((await deliverScheduledStart(t.dispatch, "g")).kind).not.toBe("claimed");
       await driver.stop();
     } finally { await t.h.dispose(); }
+  });
+
+  // Fan-out acceptance 2026-12-24: b landed, its unused ceiling came back but not yet its handoff reserve, and a fresh task
+  // took what was free; the parked one stayed parked although the whole return funded it, and a person was asked for a raise.
+  /** a parked at the cap, b landed with its settle held, c ready and unclaimed; the limit is `short` tokens under a's continuation. */
+  async function landedBesideParked(short: number) {
+    const knobs: Knobs = { exhausted: new Set(["a"]), workTokens: new Map(), holding: new Set(["b"]) };
+    const t = await harness(["a", "b", "c"], 3 * M, knobs);
+    const driver = t.driver();
+    const runA = await t.claim(), runB = await t.claim();
+    knobs.workTokens.set("a", t.body(runA).liveCeiling.tokens);
+    await settled(t, driver, runA, "settled-recoverable");
+    let release!: () => void, entered!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; }), atSettle = new Promise<void>(resolve => { entered = resolve; });
+    t.deps.beforeSettle = async id => { if (id === runB) { entered(); await held; } };
+    // b uses its whole ceiling, so its handoff reserve is all it still has to give back.
+    knobs.workTokens.set("b", t.body(runB).liveCeiling.tokens);
+    knobs.holding!.delete("b");
+    let landing!: Promise<boolean>, inSettle = false;
+    for (let i = 0; i < 400 && !inSettle; i++) {
+      landing = driver.round();
+      inSettle = await Promise.race([landing.then(() => false), atSettle.then(() => true)]);
+    }
+    expect(t.body(runB).state).toBe("landed");
+    const group = readGroup(t.h.store, "g");
+    setLimit(t, group.used.tokens + group.reserved.tokens + M + readWork(t.h.store, "g", "a").grant.handoff.tokens - short);
+    expect([work(t, "a").status, work(t, "c").status]).toEqual(["blocked", "ready"]);
+    replenishStartWakes({ store: t.h.store, admissionGate: t.h.deps.admissionGate });
+    return { t, driver, runB, release: async () => { release(); await landing; } };
+  }
+
+  it("a fresh task does not take the budget a landed sibling is still returning to a parked one", async () => {
+    const { t, driver, runB, release } = await landedBesideParked(1);
+    try {
+      // b's handoff reserve, still held, is what a is short of.
+      expect(readWork(t.h.store, "g", "b").grant.handoff.tokens).toBeGreaterThanOrEqual(1);
+      const limit = readGroup(t.h.store, "g").limit;
+      // mutation: drop the endedRunActive hold -> c is claimed, red
+      expect(await deliverScheduledStart(t.dispatch, "g")).toEqual({ kind: "blocked", reason: "parked-work-first" });
+      await release();
+      expect(t.body(runB).state).toBe("settled");
+      // The settle kicks the pump before the next pass revives a.
+      // mutation: drop the funded-parked hold -> c is claimed here, red
+      expect(work(t, "a").status).toBe("blocked");
+      expect(await deliverScheduledStart(t.dispatch, "g")).toEqual({ kind: "blocked", reason: "parked-work-first" });
+      await driver.round();
+      expect(work(t, "a").status).toBe("ready");
+      const claimed = await deliverScheduledStart(t.dispatch, "g") as { runId: string };
+      expect(t.body(claimed.runId).taskId).toBe("a");
+      expect(t.body(claimed.runId).liveCeiling.tokens).toBeGreaterThanOrEqual(M);
+      expect(readGroup(t.h.store, "g").limit).toEqual(limit);
+    } finally { await release(); await t.h.dispose(); }
+  });
+
+  it.each(["settled", "blocked"] as const)("parked work no return can fund lets a fresh task go once the landed sibling is %s", async (ending) => {
+    const { t, driver, runB, release } = await landedBesideParked(900_000);
+    try {
+      expect(await deliverScheduledStart(t.dispatch, "g")).toEqual({ kind: "blocked", reason: "parked-work-first" });
+      if (ending === "settled") await release();
+      // mutation: count a blocked run (it waits for a person) as still returning budget -> c never starts, red
+      else t.h.store.db.prepare("UPDATE runs SET body=json_set(body,'$.state','blocked','$.drive.blockedAt','E','$.drive.blockedReason','test') WHERE id=?").run(runB);
+      expect(work(t, "a").status).toBe("blocked");
+      const claimed = await deliverScheduledStart(t.dispatch, "g") as { runId: string };
+      expect(t.body(claimed.runId)?.taskId).toBe("c");
+      if (ending === "settled") await driver.round();
+    } finally { await release(); await t.h.dispose(); }
   });
 });

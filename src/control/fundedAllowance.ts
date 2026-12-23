@@ -3,7 +3,7 @@ import { expectationModelApplies, groupTaskExpectations, hardCapOf, previewCostR
 import { isCriteriaReviewGroup } from "./systemDebugMark.js";
 import { costReferenceOf } from "./estimateHistory.js";
 import { FORECAST_FINISHED, forecastNeed, NO_USE, type ForecastReference, type ForecastTask, type GroupForecast, type TaskUse } from "./costForecast.js";
-import { reconcileWaitTokens } from "./liveCeiling.js";
+import { endedRunActive, reconcileWaitTokens } from "./liveCeiling.js";
 import {readCanonicalRecord} from "./snapshot.js";
 import {savedRecoverySchema,savedResultAdmissionSchema,recoveryPolicyAuthoritySchema} from "./savedResultProtocol.js";
 import {lineageWorkUsage,settlementArtifact,settlementSame} from "./usageSettlement.js";
@@ -239,6 +239,23 @@ export function decideFundedAllowance(store:ControlStore,groupId:string,workId:s
  const result=jointFunding(store,at,options),{funded,refused}=result.of(groupId),fallback=result.fallback;
  if(workId!==null)return funded.get(workId)??refused.get(workId)??{allowance:null,workItemId:workId,reason:fallback};
  return funded.values().next().value??[...refused.values()].at(-1)??{allowance:null,workItemId:null,reason:fallback};
+}
+
+/**
+ * Invariant: budget a sibling returns goes to the group's parked continuations before any fresh task. A run gives back its
+ * unused ceiling when its execution ends but its handoff reserve only when it settles, so a fresh claim between the two (or
+ * between the settle and the driver pass that revives the parked task) would take the budget and a person would be asked.
+ * True while the group has parked work and either an ended run still has to settle or the funding covers a parked task now
+ * (the next pass revives it). It cannot last: an ended run settles, or is `blocked` and then no longer counts as ended;
+ * once none is left, parked work that the returned budget does not fund holds nothing. Continuations are never held.
+ */
+export function freshClaimWaitsForParked(store: ControlStore, groupId: string, workItemId: string, at: number): boolean {
+ if ((readWork(store, groupId, workItemId) as { allowancePredecessorRunId?: string }).allowancePredecessorRunId !== undefined) return false;
+ const parked = allWork(store, groupId).filter(work => work.kind === "task" && work.status === "blocked" && (work as { groupCapStop?: unknown }).groupCapStop !== undefined);
+ if (parked.length === 0) return false;
+ if (endedRunActive(store, groupId)) return true;
+ const { funded } = jointFunding(store, at, { includeParked: true }).of(groupId);
+ return parked.some(work => funded.has(work.workItemId));
 }
 
 type Dimension = keyof BudgetAmount;

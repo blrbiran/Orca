@@ -2,7 +2,7 @@ import { dependencyReady } from "./dependencyReady.js";
 import {hasSavedOrdinaryRetryAuthorization} from "./savedResultNoDispatch.js";
 import { groupRepoIdOf } from "./usageLedger.js";
 import { queueStartForSlot, readGroupOrchestration, recordStarted } from "./orchestration.js";
-import { allocateFundedAllowance, decideFundedAllowance, hasTokenPolicy, persistFundedAllowance, verifyAttemptPredecessor, readVerifiedLegacyNoStartHold, type ClaimAllowance, type FundedAllowance } from "./fundedAllowance.js";
+import { allocateFundedAllowance, decideFundedAllowance, freshClaimWaitsForParked, hasTokenPolicy, persistFundedAllowance, verifyAttemptPredecessor, readVerifiedLegacyNoStartHold, type ClaimAllowance, type FundedAllowance } from "./fundedAllowance.js";
 import { tokenProofCovers } from "./tokenPolicy.js";
 import { add, releaseCommitment, runGroupCommitment, setAllocationStates, subtract, syncWebBudget } from "./budget.js";
 import { validateRetryGrantSource } from "./retryGrant.js";
@@ -269,7 +269,9 @@ export async function deliverScheduledStart(deps: WebDispatchDeps, groupId: stri
     // A capped claim is not probed (the agent is asked nothing while the group only waits on a cap). Read-only: the gate
     // in the transaction below decides; with no probe there is no await in between, so it reads what this read did.
     const optionalPolicy=hasTokenPolicy(store,groupId);
-    const precapped = optionalPolicy?decideFundedAllowance(store,groupId,null,at).allowance===null:claimCapBlocking(store, groupId, claimGrantTokens(store, groupId, wake), at) !== null;
+    const first=optionalPolicy?decideFundedAllowance(store,groupId,null,at):undefined;
+    // Nor is a fresh claim that waits for the group's parked work.
+    const precapped = first!==undefined?first.allowance===null||freshClaimWaitsForParked(store,groupId,first.workItemId!,at):claimCapBlocking(store, groupId, claimGrantTokens(store, groupId, wake), at) !== null;
     const features=optionalPolicy&&!precapped?await profileRouter.resolve("task",snapshot.profiles.worker.profileId,snapshot.profiles.worker.profileHash).port.readFeatures?.():undefined;
     let blocked = false;let observations:ScopedObservation[]=[];
     if (!precapped) try {
@@ -319,6 +321,7 @@ export async function deliverScheduledStart(deps: WebDispatchDeps, groupId: stri
         return {kind:"blocked" as const,reason:decision.reason};
       }
       if(decision?.workItemId)work.workItemId=decision.workItemId;
+      if(decision&&freshClaimWaitsForParked(store,groupId,work.workItemId,claimAt))return {kind:"blocked" as const,reason:"parked-work-first"};
       if(optionalPolicy)clearSpendCapBlock(store,groupId,"start");
       if(allowance){const selection=frozenWorkAgent(readWork(store,groupId,work.workItemId)).agent;
         if(observations.some(({observation,role})=>observation.resolution&&canonicalBytes(observation.resolution.selection).equals(canonicalBytes(selection))&&probeBlocksDispatch(observation,snapshot.budgetMode,role==="work"?allowance.grant.work.tokens:observation.observed.handoffExecution==="mechanical-in-run-v1"?null:allowance.grant.handoff.tokens,role)))return capabilityRefusal();
