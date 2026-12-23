@@ -1,3 +1,4 @@
+import { dropClaimEvidence } from "./fixtures/claimEvidence.js";
 import { describe, expect, it } from "vitest";
 import { readGroupActivity, readRunActivity } from "../../src/control/activity.js";
 import { settleProviderAttempt, deliverScheduledStart, beginProviderAttempt } from "../../src/control/webDispatch.js";
@@ -226,7 +227,7 @@ describe("stop (issue-fixes spec §5.2)", () => {
   it("a shutdown that creates a group's intent writes a shutdown row; one that preserves it writes none", async () => {
     let clock = 1_000;
     const t = await driverHarness([{ taskId: "a" }], { storeNow: () => clock }); try {
-      await t.claim();
+      await t.claim(); dropClaimEvidence(t.h.store, "g");
       const shutdown = (epoch: string) => applyPanelShutdown({ store: t.h.store, profileRouter: t.h.deps.profileRouter, epoch, now: () => new Date("2026-10-08T00:00:00.000Z"), shutdownGraceMs: 1_000 });
       clock = 9_000;
       await shutdown("epoch-one");

@@ -83,6 +83,8 @@ export function fakeCcloopPort(input: {
   liveCeilingStop?: (workItemId: string, envelope: StartEnvelope) => ExecutionReport["liveCeilingStop"];
   /** Tester follow-up I (seat L): the evidence a terminal candidate names missing (ccloop's `missing`), e.g. a run stopped mid-execute. */
   candidateMissing?: (workItemId: string) => string[];
+  /** What a succeeded run's candidate says of itself; `complete` by default. */
+  candidateResult?: (workItemId: string) => "complete" | "partial";
   /**
    * #478 (Orca spec 2026-11-25-ceiling-stop-keeps-work-design.md §5.1; ccloop handoff.ts buildHandoffPacket): a terminal
    * that also reports `liveCeilingStop` carries ccloop's continuation of a resumable stop in its handoff packet --
@@ -225,7 +227,7 @@ export function fakeCcloopPort(input: {
     const candidate: Candidate = {
       groupId: claim.groupId, workItemId: claim.workItemId, taskId: claim.taskId, runId: claim.runId, generation: claim.generation,
       graphVersion: claim.graphVersion, targetVersion: claim.targetVersion, checkpointId: `candidate-${claim.runId}`, usageHighWater,
-      result: outcome === "succeeded" ? "complete" : "partial", artifacts: [...continuationRefs], snapshot: null, missing: variant === "stoppable-missing" ? ["evidence-lost"] : stop.terminal ? input.candidateMissing?.(claim.workItemId) ?? [] : [], unresolvedRequestIds,
+      result: outcome === "succeeded" ? input.candidateResult?.(claim.workItemId) ?? "complete" : "partial", artifacts: [...continuationRefs], snapshot: null, missing: variant === "stoppable-missing" ? ["evidence-lost"] : stop.terminal ? input.candidateMissing?.(claim.workItemId) ?? [] : [], unresolvedRequestIds,
       stopProof: { executionId, generation: claim.generation, isolated: true, source: stopSource(claim.runId, executionId, claim.generation) },
       terminalOutcome: stop.terminal ? outcome : "executing", handoff: put(`handoff-${claim.runId}`, Buffer.from(JSON.stringify(handoffPacket))),
     };

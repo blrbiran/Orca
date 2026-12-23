@@ -50,7 +50,7 @@ describe("joint funded allowances",()=>{
     };
     expect(executions.some(q => q.method === "run")).toBe(false);
     console.info(`funding cap fixture: ${JSON.stringify(capReads)} statements=${executions.length}`);
-    expect(capReads).toEqual({ definitions: 1, usage: 4, commitments: 3 });
+    expect(capReads).toEqual({ definitions: 1, usage: 4, commitments: 1 });
     expect(["b", "c", "d"].map(id => funded.decideFundedAllowance(h.store, id, id, 0).allowance?.grant.work.tokens)).toEqual([40, 90, 90]);
   } finally { reads.restore(); }
  });

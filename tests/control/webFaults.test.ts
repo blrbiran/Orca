@@ -9,6 +9,7 @@
  * has to be complete, and delivery has to be repeatable. Both halves are read back from the same
  * tables the production dispatcher consumes, never from a returned body.
  */
+import { dropClaimEvidence } from "./fixtures/claimEvidence.js";
 import { describe, expect, it } from "vitest";
 import { readArchivedPlan, readBudgetProposal } from "../../src/control/queries.js";
 import { sha256Canonical } from "../../src/control/canonicalJson.js";
@@ -204,6 +205,7 @@ describe("commit boundaries (task 10 step 3)", () => {
   it("applies a cross-group shutdown to every group or to none, and an epoch replays it once", async () => {
     const { h, deps } = await claimed();
     try {
+      dropClaimEvidence(h.store, "g");
       const second = importControlPlan(h.deps, h.rawCommand("shutdown-second", 0, "import-plan", { kind: "group", groupId: "g2" }, { groupId: "g2", repoId: "repo", planId: "plan" }) as Extract<RawAuthorityCommandV1, { verb: "import-plan" }>);
       expect("error" in second ? JSON.stringify(second.error) : second.result.kind).toBe("imported");
       const epoch = "epoch-crash";

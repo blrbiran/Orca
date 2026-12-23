@@ -26,7 +26,7 @@ type Mode = "succeed" | "partial" | "settle-throws";
 async function ladderWorld(mode: Mode) {
   const t = await driverHarness([{ taskId: "a" }], {
     behaviour: (id) => id === "a" ? "failed" : "succeed",
-    ...(mode === "partial" ? { candidateMissing: (id: string) => id === "debug" ? ["evidence/lost"] : [] } : {}),
+    ...(mode === "partial" ? { candidateResult: (id: string) => id === "debug" ? "partial" as const : "complete" as const } : {}),
   });
   const limit = readWebGroup(t.h.store, "g").ledger.groupLimit;
   const raised = t.service.setLimit(t.h.command("set-limit", { limit: { ...limit, attempts: limit.attempts + 10, sessions: limit.sessions + 10 } }));

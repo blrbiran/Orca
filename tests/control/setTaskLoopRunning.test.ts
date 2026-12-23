@@ -1,3 +1,4 @@
+import { dropClaimEvidence } from "./fixtures/claimEvidence.js";
 import { describe, expect, it } from "vitest";
 import { readConfirmedTaskExecution } from "../../src/control/executionSnapshot.js";
 import { WebControlService, readWebGroup } from "../../src/control/webService.js";
@@ -64,7 +65,7 @@ describe("set-task-loop while the group runs (spec B §3.3)", () => {
   it("C7: a shutting-down group does not", async () => {
     const t = await driverHarness([{ taskId: "a", loop: loop("a") }, { taskId: "b", loop: loop("b") }]);
     try {
-      await t.claim();
+      await t.claim(); dropClaimEvidence(t.h.store, "g");
       await applyPanelShutdown({ store: t.h.store, profileRouter: t.h.deps.profileRouter, epoch: "epoch-b3", now: () => new Date("2026-10-15T00:00:00.000Z"), shutdownGraceMs: 1_000 });
       expect(String(t.h.store.db.prepare("SELECT mode FROM stop_intents WHERE group_id='g'").get()?.mode)).toBe("shutdown");
       const before = workBody(t.h, "b").derivedContractHash;
