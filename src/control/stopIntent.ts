@@ -13,7 +13,7 @@ import { ceilingStopWait } from "./usagePause.js";
 import { applyWebCommand, updateRevision, type WebCommandContext } from "./commandLedger.js";
 import { canonicalBytes, sha256Canonical } from "./canonicalJson.js";
 import { blocked, hasObservedUsage, readGroupBody, readRun, releaseCommitment, runGroupCommitment, same, setAllocationStates, type GroupBody } from "./budget.js";
-import { latestRequestForRun, parseStored, readHandoffRequest, readRunBody, SETTLED_STATES, type HandoffRequestBody, type RunBody } from "./handoffRequest.js";
+import { latestRequestForRun, parseStored, readHandoffRequest, readRunBody, RUN_ABANDONED_CODE, SETTLED_STATES, type HandoffRequestBody, type RunBody } from "./handoffRequest.js";
 export { latestRequestForRun, readHandoffRequest, readRunBody, type HandoffRequestBody, type RunBody } from "./handoffRequest.js";
 import { ControlError } from "./errors.js";
 import { clearSpendCapBlock } from "./spendCaps.js";
@@ -89,7 +89,6 @@ const OPEN_STATES = ["request-pending", "latched", "collecting"];
 /** An outcome-unknown request still owns its run, so a later stop joins it rather than opening a second one. */
 export const ADOPTABLE_STATES = [...OPEN_STATES, "outcome-unknown"];
 /** abandonRun.ts RUN_ABANDONED (not imported: abandonRun.ts imports this module): an abandoned run's and its request's code. */
-const RUN_ABANDONED_CODE = "run-abandoned";
 
 const flowStopMarkerSchema = z
   .object({

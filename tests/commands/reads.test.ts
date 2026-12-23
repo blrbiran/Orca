@@ -205,6 +205,27 @@ describe("recovery list prints a held task's commands (stuck-runs S4)", () => {
   });
 });
 
+// Group dead ends spec 2026-12-23 D4: a task whose stopped run left nothing to continue from, whole lines as a held task's;
+// where archiving is the only way out, the line says so.
+describe("recovery list prints a stopped task's command (dead ends D4)", () => {
+  it("names the task, its run, the reason and the command, and marks archiving as the only way", async () => {
+    const body = { schema: "orca-control-recovery-v1", epoch: "e", dispatchBlocked: false, blockers: [],
+      stoppedTasks: [{ groupId: "g1", taskId: "a", runId: "run-1", reason: "missing:submodule:vendor", next: ["orca task retry g1 a"] },
+        { groupId: "g2", taskId: "b", runId: "run-2", reason: "usage-unsettled;missing:submodule:vendor", next: ["orca group archive g2"] }] };
+    const p = await fakePanel({ "GET recovery": { status: 200, body } });
+    const out = await cli(["recovery", "list"], p.dir);
+    expect(out.code, out.stderr).toBe(0);
+    expect(out.stdout).toBe([
+      "schema: orca-control-recovery-v1", "epoch: e", "dispatchBlocked: false", "blockers: (none)",
+      "stoppedTasks:",
+      "  - g1 a: run run-1 stopped with nothing to continue from: missing:submodule:vendor",
+      "    next: orca task retry g1 a",
+      "  - g2 b: run run-2 stopped with nothing to continue from: usage-unsettled;missing:submodule:vendor",
+      "    next: orca group archive g2   (the only way out: its usage is unknown and cannot be settled)",
+    ].join("\n") + "\n");
+  });
+});
+
 // Tester #434: a delivery the record says was refused prints as whole lines with the command that retries it, the same
 // shape a held task's row takes; every other field prints as before.
 describe("recovery list prints a refused delivery (tester #434)", () => {

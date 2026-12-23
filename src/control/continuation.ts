@@ -315,7 +315,10 @@ export function applyResumeFromHandoff(deps: ContinuationDeps, command: ResumeFr
         // Live transcript spec §10.5.1 (plan D4): a flow-placed stop is lifted only by the flow's own resume.
         if (intent?.flowStop !== undefined) throw new ControlError("flow-pause-resume-via-flow", groupId);
         if (intent?.mode === "pause") throw new ControlError("stop-mode-conflict");
-        if (groupStopState(store, groupId) !== "handoff-complete") throw new ControlError("group-state-invalid");
+        // Group dead ends spec 2026-12-23 D4: a partial stop is finished too -- a run it left without a usable checkpoint is
+        // started again by task retry. Each selection is still checked below, so such a run is never continued.
+        const stop = groupStopState(store, groupId);
+        if (stop !== "handoff-complete" && stop !== "handoff-partial") throw new ControlError("group-state-invalid");
         const group = readGroupBody(store, groupId);
         const registrations = command.payload.selections
           .map(({ operatorNote, ...selection }) => registerContinuation(store, groupId, selection, context.nextCommandRevision, operatorNote));

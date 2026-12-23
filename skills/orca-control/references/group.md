@@ -129,7 +129,7 @@ stop: running tasks hand off and stop
 
 ## `orca group resume-handoff <group> [--continue <continue>] [--note <note>] [--note-scope <note-scope>]`
 
-resume after a completed handoff; --continue <task> continues that task from its checkpoint
+resume after a finished handoff stop (a partial one too: a task it left nothing to continue from is then retried with `orca task retry`); --continue <task> continues that task from its checkpoint
 
 - What it does: sends control verb `resume-from-handoff`.
 - Who may: open over the socket (a flag marked human-only still needs a person token).

@@ -218,7 +218,14 @@ describe("D9 does not erase other frozen runs", () => {
       expect(latestRequestForRun(t.h.store, "g", otherRunId!)).toEqual(other);
       expect(groupStopState(t.h.store, "g")).toBe(silentOther ? "handoff-pending" : "handoff-partial");
       if (!silentOther) expect(readWebGroup(t.h.store, "g").ledger.usageUnknown).toBe(true);
-      expect(await t.service.resumeFromHandoff(t.h.command("resume-from-handoff", { selections: [] }))).toHaveProperty("error");
+      // Rewritten 2026-12-23 (group dead ends spec D4): both used to refuse the resume. A stop still settling does; a partial
+      // one is finished, so it is lifted -- and the other run's unknown usage still blocks: its ledger mark and its retry.
+      const resumed = await t.service.resumeFromHandoff(t.h.command("resume-from-handoff", { selections: [] }));
+      if (silentOther) { expect(resumed).toHaveProperty("error.code", "group-state-invalid"); return; }
+      expect(resumed).not.toHaveProperty("error");
+      expect(readWebGroup(t.h.store, "g").ledger.usageUnknown).toBe(true);
+      expect(latestRequestForRun(t.h.store, "g", otherRunId!)).toEqual(other);
+      expect(t.service.retryTask(t.h.command("retry-task", { taskId: "b" }))).toHaveProperty("error.message", "task-not-retryable:usage-unknown");
     } finally { await t.h.dispose(); }
   });
 });

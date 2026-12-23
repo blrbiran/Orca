@@ -45,18 +45,30 @@ export function retryTaskOpen(view: GroupViewV1): boolean {
 export const shownWorkStatus = (item: Pick<WorkItemViewV1, "status" | "category">): WorkItemViewV1["status"] =>
   item.category === "blocked" && item.status !== "held" ? "blocked" : item.status;
 
+/**
+ * Group dead ends spec 2026-12-23 D4: a handoff stop settled this run with nothing to continue from, so its task is retried
+ * whatever the run's outcome (the server's rule, handoffRequest.ts unrecoverableStopReason).
+ */
+export function stoppedUnrecoverable(view: Pick<GroupViewV1, "handoffRequests">, run: RunViewV1): boolean {
+  return run.state === "settled-unrecoverable"
+    && view.handoffRequests.some(request => request.runId === run.runId && request.state === "settled-unrecoverable" && request.failureCode !== "run-abandoned");
+}
+
 /** UI qualification uses only exposed server facts; immutable proof and pending event validation remain server-side. */
 export function retryRunOpen(view: GroupViewV1, run: RunViewV1): boolean {
-  if (!retryTaskOpen(view) || (!hasFailureOutcome(run)&&!run.savedResultOrdinaryRetry) || run.taskId === null) return false;
+  const stopped = stoppedUnrecoverable(view, run);
+  if (!retryTaskOpen(view) || (!hasFailureOutcome(run)&&!stopped&&!run.savedResultOrdinaryRetry) || run.taskId === null) return false;
   const work = view.workItems.find(item => item.taskId === run.taskId);
   if (work && (work.currentRunId !== run.runId || work.pendingRunId != null)) return false;
   if (run.unknownUsageSettlement && !run.unknownUsageSettlement.settlement) return false;
   if (view.handoffRequests.some(request => request.runId === run.runId && ["request-pending", "latched", "collecting", "outcome-unknown"].includes(request.state))) return false;
   if(run.savedResultOrdinaryRetry&&run.state==="settled-restartable")return work?.status==="ready"&&!view.ledger.usageUnknown;
   if (run.state === "blocked") return true;
-  if (!work || work.pendingRunId !== null || view.ledger.usageUnknown) return false;
   const allocations = view.allocations.filter(item => item.ownerKind === "task" && item.ownerId === run.taskId);
   const allocated = (state: "held" | "terminal"): boolean => ["work", "handoff"].every(bucket => allocations.some(item => item.bucket === bucket && item.state === state));
+  // Its own usage is known (above); another run's unknown usage only makes the new run wait, so it does not hide the retry.
+  if (stopped) return work?.status === "blocked" && allocated("terminal");
+  if (!work || work.pendingRunId !== null || view.ledger.usageUnknown) return false;
   if (run.state === "settled-recoverable") return work.status === "held" && allocated("held")
     && view.handoffRequests.some(request => request.runId === run.runId && request.state === "settled-recoverable")
     && view.checkpoints.some(checkpoint => checkpoint.runId === run.runId && checkpoint.state === "complete" && checkpoint.snapshotHash !== null);

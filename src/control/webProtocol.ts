@@ -2741,6 +2741,9 @@ export const recoveryViewSchema = z
     capBlocked: z.array(z.object({ groupId: idSchema, scope: nonemptyString, period: nonemptyString, capTokens: z.number().int().nonnegative(), grantTokens: z.number().int().nonnegative().nullable(), next: nonemptyString }).strict()).optional(),
     // Stuck-runs spec 2026-11-17 S4: a task held behind a run a handoff stopped, outside any stop, with the commands that move it. Absent when none.
     heldTasks: z.array(z.object({ groupId: idSchema, taskId: idSchema, runId: idSchema, continuable: z.boolean(), next: z.array(nonemptyString).min(1) }).strict()).optional(),
+    // Group dead ends spec 2026-12-23 D4: a task blocked behind a run a handoff stop settled with nothing to continue from,
+    // outside any stop, with the command that moves it. Absent when none.
+    stoppedTasks: z.array(z.object({ groupId: idSchema, taskId: idSchema, runId: idSchema, reason: nonemptyString, next: z.array(nonemptyString).min(1) }).strict()).optional(),
     // #478 §5.4: a task waiting after a live-ceiling stop (group cap or pause line), with every way on. Absent when none.
     ceilingStops: z.array(z.object({ groupId: idSchema, taskId: idSchema, runId: idSchema, cause: z.enum(["group", "pause-line"]), next: z.array(nonemptyString), detail: nonemptyString.optional(),
       fundingWait: continuationFundingWaitSchema.optional() }).strict()).optional(),
@@ -2958,7 +2961,10 @@ const commandResultSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("usage-settled"), taskId: idSchema, runId: idSchema, generation: positiveSafeInteger, charged: z.object({ work: amountSchema.extend({ tokens: amountSchema.shape.tokens.nullable() }).strict(), handoff: amountSchema }).strict(), at: safeInteger, method: z.enum(["remaining-grant", "owner-acknowledged-unmetered", "approximate-floor", "known-zero", "observed-floor"]) }).strict(),
   // Tester follow-up E §8: `nextRun`, what the new run starts with, when an explicit retry in a group with no token limit
   // gave it fresh attempts and active time (absent otherwise, so every other receipt is as it was).
-  z.object({ kind: z.literal("task-retried"), taskId: idSchema, fromRunId: idSchema, nextRun: z.object({ attempts: safeInteger, activeMs: safeInteger, because: z.enum(["no-token-limit", "worker-lost"]).optional() }).strict().optional() }).strict(),
+  z.object({ kind: z.literal("task-retried"), taskId: idSchema, fromRunId: idSchema, nextRun: z.object({ attempts: safeInteger, activeMs: safeInteger, because: z.enum(["no-token-limit", "worker-lost"]).optional() }).strict().optional(),
+    // Group dead ends spec 2026-12-23 D4: the attempt a handoff stop left with nothing to continue from (`reason`): its work is
+    // not carried over to the new run. Absent on every other retry.
+    discardedAttempt: z.object({ runId: idSchema, outcome: nonemptyString.nullable(), reason: nonemptyString }).strict().optional() }).strict(),
   // Tester follow-up G spec §1.4: a no-change task reopened; its next run carries the note.
   z.object({ kind: z.literal("task-reopened"), taskId: idSchema, fromRunId: idSchema }).strict(),
   // Tester follow-up G spec §10.1: a stopped no-change task accepted as done.

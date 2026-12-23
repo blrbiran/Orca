@@ -3502,7 +3502,7 @@ export const OPERATIONS: OperationSurface = {
               "summary": "next-attempt (default) or remaining-attempts"
             }
           ],
-          "summary": "resume after a completed handoff; --continue <task> continues that task from its checkpoint",
+          "summary": "resume after a finished handoff stop (a partial one too: a task it left nothing to continue from is then retried with `orca task retry`); --continue <task> continues that task from its checkpoint",
           "examples": []
         }
       ]

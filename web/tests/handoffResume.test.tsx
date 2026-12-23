@@ -92,14 +92,27 @@ describe("continuing after a handoff-stop (handoff delivery C-4, I-4)", () => {
     expect(onCommand).toHaveBeenCalledWith({ verb: "resume-from-handoff", groupId: "g", expectedRevision: 6, payload: { selections: [] } });
   });
 
+  // Rewritten 2026-12-23 (group dead ends spec D4): it used to include handoff-partial, whose only way out was archiving. A
+  // partial stop is finished, and resume-from-handoff accepts it, so only a stop still settling offers no resume.
   it("offers no resume at all while the handoff has not completed", () => {
-    for (const stopState of ["handoff-pending", "handoff-partial"] as const) {
-      render(<ControlGroupView focus={{ kind: "group", groupId: "g", region: "dispatch", taskId: null, runId: null }} view={view(stopState, [completed], [checkpoint("run-a", "a", "complete")])}
-        config={config} uncertain={[]} drafts={{}} onDraft={vi.fn()} onCommand={vi.fn()} />);
-      expect(screen.queryByRole("button", { name: "Resume (no continuation)" })).toBeNull();
-      expect(screen.queryByRole("button", { name: /^Continue/ })).toBeNull();
-      cleanup();
-    }
+    render(<ControlGroupView focus={{ kind: "group", groupId: "g", region: "dispatch", taskId: null, runId: null }} view={view("handoff-pending", [completed], [checkpoint("run-a", "a", "complete")])}
+      config={config} uncertain={[]} drafts={{}} onDraft={vi.fn()} onCommand={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Resume (no continuation)" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Continue/ })).toBeNull();
+  });
+
+  it("offers both resumes and the note after a partial handoff, and the batch leaves the unrecoverable run out", () => {
+    const lost = run({ runId: "run-c", taskId: "c", state: "settled-unrecoverable", failureCode: "missing:submodule:vendor", continuable: false });
+    const onCommand = vi.fn();
+    render(<ControlGroupView focus={{ kind: "group", groupId: "g", region: "dispatch", taskId: null, runId: null }} view={view("handoff-partial", [completed, handedOff, lost], [checkpoint("run-a", "a", "complete"), checkpoint("run-b", "b", "partial"), checkpoint("run-c", "c", "partial")])}
+      config={config} uncertain={[]} drafts={{}} onDraft={vi.fn()} onCommand={onCommand} />);
+    expect(screen.getByRole("textbox", { name: "Note for the continued run (optional)" })).toBeTruthy();
+    expect(screen.getByText(/^Resume without continuation clears/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Resume (no continuation)" }));
+    expect(onCommand).toHaveBeenLastCalledWith({ verb: "resume-from-handoff", groupId: "g", expectedRevision: 6, payload: { selections: [] } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue selected tasks (1)" }));
+    expect(onCommand).toHaveBeenLastCalledWith({ verb: "resume-from-handoff", groupId: "g", expectedRevision: 6,
+      payload: { selections: [{ taskId: "b", predecessorRunId: "run-b", checkpointId: "cp-b" }] } });
   });
 });
 

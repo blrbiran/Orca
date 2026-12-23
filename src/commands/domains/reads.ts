@@ -115,8 +115,9 @@ function countNoticeLines(pair: CountPair): string[] {
  * lines, since its row (two commands) is longer than the generic one-line item, which is cut at 160 characters.
  */
 function recoveryList(body: unknown): string {
-  const { reviewFixStops, heldTasks, ceilingStops, unresolvedRuns, integrationBlocked, finishedHidden, ...rest } = (body ?? {}) as { reviewFixStops?: Array<{ groupId: string; taskId: string; runId: string; reason: string; next: string[] }>;
+  const { reviewFixStops, heldTasks, stoppedTasks, ceilingStops, unresolvedRuns, integrationBlocked, finishedHidden, ...rest } = (body ?? {}) as { reviewFixStops?: Array<{ groupId: string; taskId: string; runId: string; reason: string; next: string[] }>;
     heldTasks?: Array<{ groupId: string; taskId: string; runId: string; continuable: boolean; next: string[] }>;
+    stoppedTasks?: Array<{ groupId: string; taskId: string; runId: string; reason: string; next: string[] }>;
     ceilingStops?: Array<{ groupId: string; taskId: string; runId: string; cause: string; next: string[]; detail?: string }>;
     unresolvedRuns?: Array<{ groupId: string; taskId: string; runId: string; code: string; next: string[] }>;
     integrationBlocked?: Array<{ groupId: string; delivery: string; reason: string; next: string }>; finishedHidden?: number };
@@ -148,6 +149,14 @@ function recoveryList(body: unknown): string {
     for (const row of heldTasks) {
       lines.push(`  - ${row.groupId} ${row.taskId}: held after run ${row.runId} stopped${row.continuable ? " (its checkpoint can be continued)" : ""}`);
       for (const command of row.next) lines.push(`    next: ${command}`);
+    }
+  }
+  // Dead ends spec 2026-12-23 D4: a task whose stopped run left nothing to continue from, in whole lines as a held task's.
+  if (stoppedTasks !== undefined) {
+    lines.push("stoppedTasks:");
+    for (const row of stoppedTasks) {
+      lines.push(`  - ${row.groupId} ${row.taskId}: run ${row.runId} stopped with nothing to continue from: ${row.reason}`);
+      for (const command of row.next) lines.push(`    next: ${command}${command.startsWith("orca group archive ") ? "   (the only way out: its usage is unknown and cannot be settled)" : ""}`);
     }
   }
   // #478 §5.4: a task waiting after a live-ceiling stop, with every way on, in whole lines as a held task's.

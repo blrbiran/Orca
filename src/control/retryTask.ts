@@ -39,7 +39,7 @@ import {
   ADOPTABLE_STATES, commandSuccess, groupCommandTarget, readRunBody, readStopIntent,
   saveRunBody,
 } from "./stopIntent.js";
-import { latestRequestForRun } from "./handoffRequest.js";
+import { latestRequestForRun, unrecoverableStopReason } from "./handoffRequest.js";
 
 /**
  * Issue fixes spec §4.2(2) (human ruling H2): a task whose current run ccloop ended failed is started again. In one
@@ -297,7 +297,16 @@ export function applyRetryTask(deps: RetryTaskDeps, command: RetryTaskCommand): 
         // allocations terminal (stopIntent.ts settleAbandonedRunInTransaction), as a closed run's are; its retry is a fresh run.
         const abandoned = !live && run.state === "settled-failed" && run.recoverable === false && abandonedRun(run) && work.status === "blocked"
           && allocations.length === 2 && allocations.every(a => a.state === "terminal") && closedGrantMatches;
-        if ((!live || run.state !== "blocked") && !held && !heldReleased && !released && !closed && !abandoned && !ceilingReady) throw new ControlError("task-not-retryable", `run-state:${run.state}`);
+        // Group dead ends spec 2026-12-23 D4: a handoff stop settled this run with nothing to continue from (a submodule, an LFS
+        // pointer, ...); its remainder is released already, as an abandoned run's is, and its retry is a fresh run. Unknown usage
+        // is refused by its own name first: under the optional policy it leaves the allocations `unknown`, not `terminal`.
+        const stopReason = !live && run.state === "settled-unrecoverable" ? unrecoverableStopReason(store, groupId, runId) : null;
+        if (stopReason !== null && (run.unknown.work || run.unknown.handoff)) throw new ControlError("task-not-retryable", "usage-unknown");
+        const unrecoverable = stopReason !== null && work.status === "blocked"
+          && allocations.length === 2 && allocations.every(a => a.state === "terminal") && closedGrantMatches;
+        // The run's own settlement gave its remainder back: a retry of any of these must not release it a second time.
+        const alreadyReleased = released || closed || abandoned || unrecoverable;
+        if ((!live || run.state !== "blocked") && !held && !heldReleased && !alreadyReleased && !ceilingReady) throw new ControlError("task-not-retryable", `run-state:${run.state}`);
         const drive = run.drive as DriveRecord | undefined;
         // Tester #229 (plan 2026-11-10 follow-up B, T1): a run blocked at another step is resumed in place by recovery-retry
         // (its block is not a ccloop failure); the refusal names that command.
@@ -307,8 +316,10 @@ export function applyRetryTask(deps: RetryTaskDeps, command: RetryTaskCommand): 
         // Tester #267: blocked at C before ccloop stated any outcome (its collect failed), recovery-retry collects it again.
         // Stuck-runs spec S3: a held run was stopped by a handoff, often mid-work with no outcome; its retry is a fresh run
         // and its checkpoint is left unused (task continue is the other way out), so its outcome is not asked.
+        // Nor is an unrecoverable one's (dead ends spec D4): a succeeded attempt that never landed is discarded, and the receipt says so.
         // D5 (salvage narrow fix): a run Orca's own bound stopped (outcome succeeded, out-of-bounds) is retried as a failed one is.
-        if (!held && !heldReleased && !isBoundStoppedRun(run as never) && (drive.outcome === null || drive.outcome === "succeeded")) throw new ControlError("task-not-retryable", `outcome:${drive.outcome ?? "none"}${live && drive.outcome === null ? `:${recoveryRetryCommand(runId)}` : ""}`);
+        if (!held && !heldReleased && !unrecoverable && !isBoundStoppedRun(run as never) && (drive.outcome === null || drive.outcome === "succeeded")) throw new ControlError("task-not-retryable", `outcome:${drive.outcome ?? "none"}${live && drive.outcome === null ? `:${recoveryRetryCommand(runId)}` : ""}`);
+        const discarded = unrecoverable ? { discardedAttempt: { runId, outcome: drive.outcome, reason: stopReason! } } : {};
         const observed = command.payload.allowObservedPaths === true ? drive.pathPolicyMisses : null;
         if (command.payload.allowanceId !== undefined && command.payload.allowObservedPaths !== true) throw new ControlError("observed-paths-invalid", "allowance-id-needs-observed-paths");
         if (command.payload.allowObservedPaths === true) {
@@ -380,7 +391,7 @@ export function applyRetryTask(deps: RetryTaskDeps, command: RetryTaskCommand): 
           let left=remainingBudget(authored,inherited);
           if(dimensions.some(d=>left[d]===0))throw new ControlError("task-not-retryable",authoredBudgetExhausted(groupId,taskId,authored,inherited,left));
           const personAuthority=incoming===null?false:authorizeWorkTopUp(store,groupId,command.commandId,incoming,'retry-top-up');
-          if(!released && !closed && !abandoned && !ceilingReady){saveRunBody(store,{...run,state:"settled-failed",recoverable:false,drive:{...drive,cleanedUp:false}},false);if(!heldReleased)releaseCommitment(store,groupId,runGroupCommitment(run));}
+          if(run.state!=="settled-failed" && !ceilingReady){saveRunBody(store,{...run,state:"settled-failed",recoverable:false,drive:{...drive,cleanedUp:false}},false);if(!heldReleased && !alreadyReleased)releaseCommitment(store,groupId,runGroupCommitment(run));}
           let freshStart:Amount|null=null;
           if(want!==null){
             // Never more than the group's own non-token limits leave the claim (decideFundedAllowance, fundingReleased), read
@@ -419,10 +430,10 @@ export function applyRetryTask(deps: RetryTaskDeps, command: RetryTaskCommand): 
           // The receipt says what the new run starts with when the fresh-start rule applied (the CLI prints it).
           // Tester follow-up I (seat L; dogfood g-28d9b560): and why it is fresh -- the group has no token limit, or (in any
           // group) the run lost its worker -- so the CLI line never says "no token limit" of a group that has one.
-          return commandSuccess(context,{kind:"task-retried",taskId,fromRunId:runId,...(want===null?{}:{nextRun:{attempts:left.attempts,activeMs:left.activeMs,because:unlimitedWant!==null?"no-token-limit":"worker-lost"}})});
+          return commandSuccess(context,{kind:"task-retried",taskId,fromRunId:runId,...discarded,...(want===null?{}:{nextRun:{attempts:left.attempts,activeMs:left.activeMs,because:unlimitedWant!==null?"no-token-limit":"worker-lost"}})});
         }
-        const retrying = held || released || closed || abandoned || work.retryGrantSourceRunId !== undefined || allocations.some(a => a.state === "continuing");
-        const grant = both(retrying ? run.grant : work.grant), remaining = released || closed || abandoned ? { tokens: 0, activeMs: 0, attempts: 0, sessions: 0 } : runGroupCommitment(run);
+        const retrying = held || alreadyReleased || work.retryGrantSourceRunId !== undefined || allocations.some(a => a.state === "continuing");
+        const grant = both(retrying ? run.grant : work.grant), remaining = alreadyReleased ? { tokens: 0, activeMs: 0, attempts: 0, sessions: 0 } : runGroupCommitment(run);
         const reserve = readBudgetProposal(store, groupId).explicitUnallocatedReserve;
         for (const d of dimensions) {
           if(reserve[d]===null)continue;
@@ -432,8 +443,8 @@ export function applyRetryTask(deps: RetryTaskDeps, command: RetryTaskCommand): 
         // Retry work top-up spec 2026-11-06 §2 "Scope": this branch re-grants the failed run's full grant; it takes no top-up.
         if (incoming !== null) throw new ControlError("retry-top-up-unsupported", "finite-legacy");
         // Effect 1: the run alone moves; `remaining` stays on it (the view checks remaining == max(grant - cumulative, 0)).
-        if (!released && !closed && !abandoned) saveRunBody(store, { ...run, state: "settled-failed", recoverable: false, drive: { ...drive, cleanedUp: false } }, false);
-        if (!released && !closed && !abandoned) releaseCommitment(store, groupId, remaining);
+        if (run.state !== "settled-failed") saveRunBody(store, { ...run, state: "settled-failed", recoverable: false, drive: { ...drive, cleanedUp: false } }, false);
+        if (!alreadyReleased) releaseCommitment(store, groupId, remaining);
         reserveCommitment(store, groupId, grant);
         // Effect 2.
         work.status = "ready";
@@ -452,7 +463,7 @@ export function applyRetryTask(deps: RetryTaskDeps, command: RetryTaskCommand): 
         recordActivity(store, { groupId, taskId, runId, kind: "task-retried", body: { fromRunId: runId, ...afterBody, ...(switched === null ? {} : { agent: switched }) } });
         if (observed !== null && observed !== undefined) deps.applyObservedPaths!(store, groupId, taskId, runId, observed, command.commandId, command.payload.allowanceId !== undefined ? `allowance:${command.payload.allowanceId}` : commandPrincipalFor(command.commandId) ?? command.actorId);
         deps.beforeCommit?.();
-        return commandSuccess(context, { kind: "task-retried", taskId, fromRunId: runId });
+        return commandSuccess(context, { kind: "task-retried", taskId, fromRunId: runId, ...discarded });
       },
     }).body;
   } finally { release?.(); }

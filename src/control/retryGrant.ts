@@ -6,7 +6,7 @@ import { readArchivedPlan, readBudgetProposal } from "./queries.js";
 import { idSchema } from "./schema.js";
 import { readCanonicalRecord } from "./snapshot.js";
 import { readObservedPathChain } from "./observedPathAmendment.js";
-import { latestRequestForRun } from "./handoffRequest.js";
+import { latestRequestForRun, unrecoverableStopReason } from "./handoffRequest.js";
 import type { ControlStore } from "./store.js";
 import { hasValidUsageSettlement, settlementSame } from "./usageSettlement.js";
 import { dispatchEnvelopeSchema } from "./webProtocol.js";
@@ -61,7 +61,11 @@ export function validateRetryGrantSource(store: ControlStore, groupId: string, s
     // recoverable settle with the checkpoint it recorded (retryTask.ts), and that is a retry source too.
     const stoppedHeld = source.drive?.outcome === null && typeof source.checkpointId === "string"
       && latestRequestForRun(store, groupId, String(sourceId))?.state === "settled-recoverable";
-    if (Number(rows[index]!.active) !== 0 || source.state !== "settled-failed" || (source.drive?.outcome == null && !stoppedHeld) || source.drive.outcome === "succeeded"
+    // Group dead ends spec 2026-12-23 D4: so is a run a handoff stop settled with nothing to continue from, whatever its
+    // outcome -- none (stopped mid-work), or succeeded with a change that never landed.
+    const ended = (source.drive?.outcome != null && source.drive.outcome !== "succeeded") || stoppedHeld
+      || (source.drive !== undefined && unrecoverableStopReason(store, groupId, String(sourceId)) !== null);
+    if (Number(rows[index]!.active) !== 0 || source.state !== "settled-failed" || !ended
       || source.unknown.work || source.unknown.handoff || !settlementSame(work.grant, source.grant)) bad("source-state");
     if (source.usageSettlement !== undefined && !hasValidUsageSettlement(store, source)) bad("settlement");
     for (const bucket of ["work", "handoff"] as const) {
