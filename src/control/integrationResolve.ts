@@ -261,6 +261,9 @@ export async function advanceIntegrationResolution(deps: IntegrationDeps, groupI
   });
   // The approval refused a group without checks, and confirmed contracts do not change.
   if ("refused" in synthesized) throw new ControlError(synthesized.refused);
+  // As stepR (group dead ends spec 2026-12-23 D5): before the write that marks the spawn, and a stop meanwhile ends it here.
+  await resolving.resolution.resolveAgent(groupId, slot.selection);
+  if (deps.stopped() || deps.admissionGate?.draining === true) return false;
   await rm(workdir, { recursive: true, force: true });
   setResolution(deps, groupId, key, { spawning: true, pid: null, outcome: null, attemptSha: null, spawnSeq: (record.spawnSeq ?? 0) + 1 });
   const plan: PlanFile = { targetRepo: record.copyPath, ccloopBin: resolving.resolution.ccloopBin, runsDir: record.runsDir, workBranch: `orca/${groupId}`, policy: "local-merge", ledgerMode: "out-of-repo", tasks: [] };

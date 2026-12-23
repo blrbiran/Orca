@@ -10,6 +10,8 @@ import { initialLanding } from "../../src/control/multiLandingRecord.js";
 import { readArchivedPlan, readBudgetProposal } from "../../src/control/queries.js";
 import { WebControlService } from "../../src/control/webService.js";
 import { ensureWorkBranch, unsetInheritedGitEnv } from "../../src/control/workspace.js";
+import { readProjectionChanges, readProjectionState } from "../../src/control/projectionJournal.js";
+import { groupNeedsYou } from "../../src/panel/controlOverview.js";
 import { readGroupSummary } from "../../src/panel/controlViews.js";
 import { profileSnapshot, webFixture } from "./fixtures/web.js";
 
@@ -295,5 +297,61 @@ describe("ensureWorkBranch's start point (kanban spec §9a.1)", () => {
       expect(await ensureWorkBranch(repo, "e")).toBe(head);
       expect(await ensureWorkBranch(repo, "d", null)).toBe(tip);
     } finally { await rm(repo, { recursive: true, force: true }); }
+  });
+});
+
+// Group dead ends spec 2026-12-23 D6: the edge onto an archived, unfinished group is refused, but archiving the group after
+// the edge left its dependent waiting for ever, with nothing saying a person had to act.
+describe("a prerequisite archived before it was done (group dead ends spec D6)", () => {
+  const terminal = (h: H, service: WebControlService, verb: "archive-group" | "unarchive-group", groupId: string) => {
+    const command = h.rawCommand(`${verb}-${++sequence}`, revisionOf(h, groupId), verb, { kind: "group", groupId }, {}) as never;
+    return code(verb === "archive-group" ? service.archiveGroup(command) : service.unarchiveGroup(command));
+  };
+  /** The groups a reader polling from `since` is told to read again. */
+  const changedSince = (h: H, since: number) => readProjectionChanges(h.store, since).groups.map((group) => group.groupId).sort();
+  const problem = { code: "group-prerequisite-archived:p", why: "group-prerequisite-archived", next: ["orca group undepend g --on p", "orca group unarchive p"] };
+
+  it("the waiting group needs the person, names both ways on, and a poller hears of it; each way on clears it", async () => {
+    const h = await webFixture(profileSnapshot(), [{ taskId: "a" }]); try {
+      const service = new WebControlService(h.deps);
+      h.importDeferred("p");
+      edge(h, service, "add-group-dependency", "g", "p");
+      await confirm(h, service, "g");
+      // Waiting for a group that can still finish is not a problem.
+      expect([readGroupSummary(h.store, "g").groupProblems, groupNeedsYou(h.store, "g")]).toEqual([undefined, false]);
+      let since = readProjectionState(h.store).changeSeq;
+      expect(terminal(h, service, "archive-group", "p")).toBeNull();
+      const summary = readGroupSummary(h.store, "g");
+      expect(summary.orchestration).toMatchObject({ state: "waiting-prerequisite", waitingFor: ["p"] });
+      expect([summary.groupProblem, summary.groupProblems]).toEqual([problem, [problem]]);
+      expect(groupNeedsYou(h.store, "g")).toBe(true);
+      // mutation: drop dependentsOf from applyArchiveGroup's write -> ["p"], red
+      expect(changedSince(h, since)).toEqual(["g", "p"]);
+      since = readProjectionState(h.store).changeSeq;
+      expect(terminal(h, service, "unarchive-group", "p")).toBeNull();
+      expect([readGroupSummary(h.store, "g").groupProblems, groupNeedsYou(h.store, "g")]).toEqual([undefined, false]);
+      // mutation: drop dependentsOf from removeTerminalMark's write -> ["p"], red
+      expect(changedSince(h, since)).toEqual(["g", "p"]);
+      expect(terminal(h, service, "archive-group", "p")).toBeNull();
+      expect(code(edge(h, service, "remove-group-dependency", "g", "p"))).toBeNull();
+      expect([readGroupSummary(h.store, "g").groupProblems, groupNeedsYou(h.store, "g")]).toEqual([undefined, false]);
+      expect(await service.autoStart()).toEqual({ started: ["g"], refused: [] });
+    } finally { await h.dispose(); }
+  });
+
+  it("an archived prerequisite whose work is done is met, and is no problem while another one is still waited for", async () => {
+    const h = await webFixture(profileSnapshot(), [{ taskId: "a" }]); try {
+      const service = new WebControlService(h.deps);
+      h.importDeferred("p"); h.importDeferred("q");
+      setBody(h, "p", { ...body(h, "p"), integration: { ...newGroupIntegration(LOCAL)!, frozen: true, lastIntegrated: "c".repeat(40), integratedCommit: "c".repeat(40) } });
+      edge(h, service, "add-group-dependency", "g", "p");
+      edge(h, service, "add-group-dependency", "g", "q");
+      await confirm(h, service, "g");
+      finishTasks(h, "p");
+      expect(terminal(h, service, "archive-group", "p")).toBeNull();
+      // mutation: name every archived prerequisite instead of the unmet ones -> p is a problem, red
+      expect(readGroupSummary(h.store, "g").orchestration).toMatchObject({ waitingFor: ["q"] });
+      expect([readGroupSummary(h.store, "g").groupProblems, groupNeedsYou(h.store, "g")]).toEqual([undefined, false]);
+    } finally { await h.dispose(); }
   });
 });

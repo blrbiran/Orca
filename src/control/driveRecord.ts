@@ -392,6 +392,16 @@ export function recoveryRetryCommand(runId: string): string {
   return `orca recovery retry --run ${runId}`;
 }
 
+/**
+ * Group dead ends spec 2026-12-23 D8: a run ccloop refused -- at accept, or at its landing's conflict resolution -- because
+ * its frozen installation was edited since (configDir, kind or kind settings). The retry alone blocks it again, and Orca
+ * never re-freezes it: configDir decides which account pays. So the retry command comes with the step before it.
+ */
+export function installationChangedBlock(reason: unknown): boolean {
+  return typeof reason === "string" && /^(?:accept|reconcile)-refused:(?:\d+:)?control-config-hash-mismatch(?::|$)/.test(reason);
+}
+export const INSTALLATION_CHANGED_NOTE = "the agents table no longer matches the installation this run was frozen with (its configDir, kind or kind settings were edited): restore that installation's previous record, keep the new one under another id, then retry";
+
 /** Tester #265: the command that retries a task allowing only the paths its blocked run reported (run show prints the same). */
 export function allowObservedPathsCommand(groupId: string, taskId: string): string {
   return `orca task retry ${groupId} ${taskId} --allow-observed-paths`;

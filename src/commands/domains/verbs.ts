@@ -14,7 +14,7 @@ import { isoTime, text } from "./format.js";
 import { phaseEndBudgetLines, phaseEndOfRuns, type UsageRun } from "./usageLines.js";
 import { groupUsageDetailLines, type UsageDetailLine } from "./usageDetailLines.js";
 import { usedRatio } from "../../shared/taskCost.js";
-import { USAGE_PAUSE_FRESH_START } from "../../control/driveRecord.js";
+import { INSTALLATION_CHANGED_NOTE, USAGE_PAUSE_FRESH_START, installationChangedBlock, recoveryRetryCommand } from "../../control/driveRecord.js";
 
 export const GROUP: PositionalDef = { name: "group", summary: "a group id or a unique prefix", required: true };
 export const TASK: PositionalDef = { name: "task", summary: "a task id or a unique prefix", required: true };
@@ -747,6 +747,14 @@ export function workerLostLines(runs: ReadonlyArray<EmptyResultRun & { failureCa
   });
 }
 
+/** Group dead ends spec 2026-12-23 D8: a run its edited installation blocks, with the step that has to come before the retry. */
+export function installationChangedLines(runs: readonly EmptyResultRun[]): string[] {
+  return runs.filter((run) => installationChangedBlock(run.blockedReason)).flatMap((run) => [
+    `task ${String(run.taskId ?? "?")}: run ${String(run.runId ?? "?")}'s installation was edited after the run was frozen with it`,
+    `  ${INSTALLATION_CHANGED_NOTE}`, `  next: ${recoveryRetryCommand(String(run.runId ?? "?"))}`,
+  ]);
+}
+
 /**
  * Tester #349 (human's ruling, session 4389b15f, 2026-11-18): a Codex session ccloop could not delete keeps the run's
  * prompt in its private rollout; `run show` names it with the command that deletes it (the Web run view says the same).
@@ -799,6 +807,7 @@ export function formatWithUnestimated(body: unknown): string {
   return withLines(text(body), [...(count > 0 ? [`execution: ${count} task run${count === 1 ? "" : "s"} in progress`] : []),
     ...emptyResultLines(runs.filter((run) => current.has(run.runId))),
     ...workerLostLines(runs.filter((run) => current.has(run.runId))),
+    ...installationChangedLines(runs.filter((run) => current.has(run.runId))),
     ...(typeof groupId === "string" ? noChangeLines(groupId, (b as { workItems?: NoChangeItem[] } | null)?.workItems ?? [], runs.filter((run) => current.has(run.runId))) : []),
     ...(typeof groupId === "string" && b !== null ? unestimatedLines(groupId, b) : []),
     ...(b === null ? [] : softCeilingLines(b)),

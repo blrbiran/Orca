@@ -82,10 +82,11 @@ async function world(scheme: IntegrationScheme, options: { requiredChecks?: stri
     (opts.onSpawn as (pid: number) => void)(process.pid);
     return new Promise<never>(() => undefined);
   };
+  let resolveAgent = async (_groupId: string, _selection: unknown): Promise<void> => undefined;
   const reconciling = new Map<string, Promise<void>>();
   const deps = (extra: Partial<IntegrationDeps> = {}): IntegrationDeps => ({
     store: h.store, roots, admissionGate: h.deps.admissionGate, repoPathOf: () => repo, now: () => 1_000_000, ghBin: "/nonexistent/gh", stopped: () => false,
-    resolution: { ccloopBin: "/nonexistent/ccloop", agentsTablePath: "/nonexistent/agents.json", reconciling, runTask: (...args) => runTask(...args) }, ...extra,
+    resolution: { ccloopBin: "/nonexistent/ccloop", agentsTablePath: "/nonexistent/agents.json", reconciling, runTask: (...args) => runTask(...args), resolveAgent: (...args) => resolveAgent(...args) }, ...extra,
   });
   const land = (files: Record<string, string>) => commitOn(repo, "refs/heads/orca/g", files, "land");
   const person = (files: Record<string, string>) => commitOn(repo, "refs/heads/main", files, "person");
@@ -100,6 +101,7 @@ async function world(scheme: IntegrationScheme, options: { requiredChecks?: stri
     resolve: () => service.resolveIntegrationConflict(h.command("resolve-integration-conflict", {})),
     copyOf: (attempt: number) => join(roots.workspacesRoot, `integration-conflict-g-${attempt}`),
     setRunTask: (next: typeof runTask) => { runTask = next; },
+    setResolveAgent: (next: typeof resolveAgent) => { resolveAgent = next; },
     /** The spawned resolution's terminal loop state, as ccloop writes it (the stand-in run never does). */
     loopState: async (state: Record<string, unknown>) => {
       const resolution = record(h.store).resolution!;
@@ -333,6 +335,27 @@ describe("an integration conflict, materialised and approved (integration spec Â
         { state: "conflict", reason: "integration-conflict" }, { state: "resolving", reason: null },
         { state: "conflict", reason: "integration-resolution-spawn:no ccloop here" },
       ]);
+    } finally { await w.dispose(); }
+  });
+
+  it("resolves the frozen agent before the spawn is marked, and a stop meanwhile spawns nothing (group dead ends spec D5)", async () => {
+    const w = await world(LOCAL_MERGE); try {
+      await conflicted(w);
+      w.raise(10_000_000);
+      expect(code(await w.resolve())).toBe("applied");
+      let stopping = false;
+      const asked: unknown[] = [];
+      w.setResolveAgent(async (groupId, selection) => { asked.push([groupId, selection, w.record().resolution!.spawnSeq ?? 0]); stopping = asked.length === 1; });
+      await w.pass({ stopped: () => stopping });
+      // mutation: drop the stop check after the await -> spawned, red
+      expect(w.calls).toEqual([]);
+      expect(w.record()).toMatchObject({ state: "resolving", resolution: { pid: null } });
+      stopping = false;
+      expect(await w.pass()).toBe(true);
+      expect(w.calls).toHaveLength(1);
+      const { selection } = groupBody(w.store).reconcileSlot as { selection: unknown };
+      expect(asked).toEqual([["g", selection, 0], ["g", selection, 0]]); // the spawn number moves in the write that marks it
+      expect(w.record().resolution!.spawnSeq).toBe(1);
     } finally { await w.dispose(); }
   });
 

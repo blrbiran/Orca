@@ -1,7 +1,7 @@
 import { PROJECTED_ATTEMPTS } from "../control/runAttemptAccounting.js";
 import { asPerson } from "../control/asPerson.js";
 import { autoConfirmView } from "../control/autoConfirm.js";
-import { acceptanceAnswers, acceptanceTestChangeAnswers, deliveredAcceptanceAnswers, hasWorkFixable, leftToPerson, reviewAnswers } from "../control/groupProblemAnswers.js";
+import { acceptanceAnswers, acceptanceTestChangeAnswers, archivedPrerequisiteAnswers, deliveredAcceptanceAnswers, hasWorkFixable, leftToPerson, reviewAnswers } from "../control/groupProblemAnswers.js";
 import {validSavedNoDispatch} from "../control/savedResultNoDispatch.js";
 import { flowGroupOf, flowRoleSql } from "../flow/groups.js";
 import {savedDispatchSchema,recoveryOfSchema,savedRecoverySchema,savedSourceSchema} from "../control/savedResultProtocol.js";
@@ -22,7 +22,7 @@ import { denySiblingClaims, derivedPhaseTimeoutMs, frozenAllocationShape, offPla
 import { frozenWorkAgent, resolveGroupSelections } from "../control/agentFreeze.js";
 import { runAgentAgrees } from "../control/agentSwitch.js";
 import { installationRests, type InstallationRest } from "../control/quotaRest.js";
-import { allowObservedPathsCommand, continueRestartsFresh, isTerminallyFailedRun, MODEL_UNAVAILABLE_CAUSE, OUT_OF_BOUNDS_BLOCK, USAGE_PAUSE_FRESH_START, modelUnavailableCommand, recoveryRetryCommand, repairableCeilingBlock, requirementSetAgentCommand, resumableBlockedRun, retryAfterCommand } from "../control/driveRecord.js";
+import { INSTALLATION_CHANGED_NOTE, allowObservedPathsCommand, continueRestartsFresh, installationChangedBlock, isTerminallyFailedRun, MODEL_UNAVAILABLE_CAUSE, OUT_OF_BOUNDS_BLOCK, USAGE_PAUSE_FRESH_START, modelUnavailableCommand, recoveryRetryCommand, repairableCeilingBlock, requirementSetAgentCommand, resumableBlockedRun, retryAfterCommand } from "../control/driveRecord.js";
 import { blockedOnRequirementAgent } from "../control/estimatorCompatibility.js";
 import { descriptorProvenance, frozenSlotOf, resolveSelection, slotLayers } from "../control/agentSelection.js";
 import { readAgentPreferences } from "../control/agentPreferences.js";
@@ -87,7 +87,7 @@ import { integrationChosen, readGroupIntegration } from "../control/integrationS
 import { workingTreeWaitingFor } from "../control/workingTreeDelivery.js";
 import { historyAcceptanceRecordSchema, historySatisfied } from "../control/historyAcceptance.js";
 import { readSchedule } from "../control/schedules/store.js";
-import { archivedMarkOf, terminalKindOf, type TerminalKind } from "../control/archivedMark.js";
+import { archivedMarkOf, isGroupArchived, terminalKindOf, type TerminalKind } from "../control/archivedMark.js";
 import { storedGroupStateSchema, taskHistoryCardSchema, type TaskHistoryCard } from "../contracts/taskHistoryProtocol.js";
 import { terminalCountKey } from "../control/terminalCounts.js";
 import { indexedOpenMembershipIds, membershipIds, openMembershipKind, openMembershipMarkSql, type MembershipRead } from "../control/groupMembershipProjection.js";
@@ -996,7 +996,7 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
       const red = acceptRedAlternative(groupId, taskId, runId as string, failingCommand, required);
       if (red !== undefined) checkExit.alternatives.push(red);
     }
-    if (cause !== null) { firstFailure = { taskId, cause: cause.slice(0, 200), ...(failingCommand === undefined ? {} : { failingCommand }), ...(resumable ? { next: recoveryRetryCommand(runId as string) } : checkExit ?? (sibling !== null ? { next: retryAfterCommand(groupId, taskId, sibling) } : pathPolicy ? { next: allowObservedPathsCommand(groupId, taskId) } : modelUnavailable ? { next: modelUnavailableCommand(groupId, taskId) } : {})) }; break; }
+    if (cause !== null) { firstFailure = { taskId, cause: cause.slice(0, 200), ...(failingCommand === undefined ? {} : { failingCommand }), ...(resumable ? { next: recoveryRetryCommand(runId as string), ...(installationChangedBlock(cause) ? { note: INSTALLATION_CHANGED_NOTE } : {}) } : checkExit ?? (sibling !== null ? { next: retryAfterCommand(groupId, taskId, sibling) } : pathPolicy ? { next: allowObservedPathsCommand(groupId, taskId) } : modelUnavailable ? { next: modelUnavailableCommand(groupId, taskId) } : {})) }; break; }
   }
   const findings = listFlagsInvolving(store, groupId).filter((row) => row.state === "flagged");
   const major = findings.filter((row) => row.severity === "major").length;
@@ -1045,10 +1045,15 @@ export type GroupProblem = { code: string; why: string; next: string[] };
  * pass (or whose fix stopped) -- the same records the overview's needs-you rule reads (controlOverview.ts). #668: this
  * is the one derivation; the summary's `groupProblem` is the first entry, `groupProblems` all of them, and the CLI
  * (`group show`, `group brief`) only renders them. A review folded into a test-change answer is not listed twice.
- * The store is read only for a stopped review fix; `groupProblemsFrom` is the rest, from the group body alone.
+ * The store is read only for a stopped review fix and for what the group waits for; `groupProblemsFrom` is the rest, from
+ * the group body alone. Group dead ends spec 2026-12-23 D6: `waitingFor` is the unmet prerequisites of a group waiting to
+ * start (empty otherwise, so no other group reads anything more); an archived one takes no new work, so it is never met.
+ * Orca does not drop the edge by itself: it cannot know whether the missing work is needed.
  */
-function groupProblemsOf(store: ControlStore, groupId: string, body: unknown): GroupProblem[] {
-  return groupProblemsFrom(groupId, body, terminalExhaustedReviewFix(store, groupId, reviewOf(body)));
+function groupProblemsOf(store: ControlStore, groupId: string, body: unknown, waitingFor: readonly string[]): GroupProblem[] {
+  return [...groupProblemsFrom(groupId, body, terminalExhaustedReviewFix(store, groupId, reviewOf(body))),
+    ...waitingFor.filter((prerequisite) => isGroupArchived(store, prerequisite)).map((prerequisite) => ({ code: `group-prerequisite-archived:${prerequisite}`,
+      why: "group-prerequisite-archived", next: archivedPrerequisiteAnswers(groupId, prerequisite) }))];
 }
 
 export function groupProblemsFrom(groupId: string, body: unknown, exhaustedFix: ReturnType<typeof terminalExhaustedReviewFix>): GroupProblem[] {
@@ -1308,7 +1313,7 @@ function readGroupSummaryScoped(store: ControlStore, groupId: string, snapshot?:
     // Tester #359 (#377 layer 4): the same problem as a group-level fact beside the card's firstFailure (which stays the
     // tasks' own), so the brief, the card and `orca status` see a review that did not pass on a group whose tasks are done.
     // #668: every group problem, in the order a person answers them; `groupProblem` stays the first for older readers.
-    ...((problems) => problems.length === 0 ? {} : { groupProblem: problems[0]!, groupProblems: problems })(groupProblemsOf(store, groupId, body)),
+    ...((problems) => problems.length === 0 ? {} : { groupProblem: problems[0]!, groupProblems: problems })(groupProblemsOf(store, groupId, body, orchestration?.waitingFor ?? [])),
     // Tester follow-up G §6.3 (#189): what this group lets through, with who, how, when and from which request.
     ...(allowancesOf(body).length === 0 ? {} : { allowances: allowancesOf(body) }),
     ...(landingWatch === null ? {} : { landingWatch: {
@@ -2754,8 +2759,8 @@ function deferredWakeRows(store: ControlStore): Array<{ groupId: string; kind: s
  * command that resumes it. Such a run has no recovery blocker row, so `recovery list` said nothing while its task sat
  * blocked (half an hour in the dogfood run); the group summary counts the same runs in recoveryBlockerCount.
  */
-function blockedRunRows(store: ControlStore, unreadable: ReadonlySet<string>): Array<{ groupId: string; taskId: string; runId: string; blockedAt: string; reason: string | null; next: string }> {
-  const out: Array<{ groupId: string; taskId: string; runId: string; blockedAt: string; reason: string | null; next: string }> = [];
+function blockedRunRows(store: ControlStore, unreadable: ReadonlySet<string>): Array<{ groupId: string; taskId: string; runId: string; blockedAt: string; reason: string | null; next: string; note?: string }> {
+  const out: ReturnType<typeof blockedRunRows> = [];
   // Two indexed arms merged in rowid order (#644 §9.5): one OR across both made SQLite scan every run ever written.
   const rows = [
     ...store.db.prepare("SELECT rowid AS seq,id,body,active FROM runs WHERE active=1").all(),
@@ -2767,7 +2772,8 @@ function blockedRunRows(store: ControlStore, unreadable: ReadonlySet<string>): A
     if (run.phase !== "work" || typeof run.runId !== "string" || run.runId !== String(row.id) || typeof run.groupId !== "string" || typeof run.taskId !== "string") continue;
     if (!(Number(row.active) === 1 && resumableBlockedRun(run)) && !repairableCeilingBlock(run, Number(row.active))) continue;
     out.push({ groupId: run.groupId, taskId: run.taskId, runId: run.runId, blockedAt: String(run.drive!.blockedAt),
-      reason: typeof run.drive?.blockedReason === "string" ? run.drive.blockedReason.slice(0, 200) : null, next: recoveryRetryCommand(run.runId) });
+      reason: typeof run.drive?.blockedReason === "string" ? run.drive.blockedReason.slice(0, 200) : null, next: recoveryRetryCommand(run.runId),
+      ...(installationChangedBlock(run.drive?.blockedReason) ? { note: INSTALLATION_CHANGED_NOTE } : {}) });
   }
   return out;
 }
@@ -2778,8 +2784,8 @@ function blockedRunRows(store: ControlStore, unreadable: ReadonlySet<string>): A
  * while `recovery list` was empty. A call blocked on unknown usage is settled, not resumed, so its command names the
  * acknowledgement; its charge is shown where the requirement is (requirement show).
  */
-function blockedCallRows(store: ControlStore, unreadable: ReadonlySet<string>): Array<{ groupId: string; runId: string; purpose: string; blockedAt: string; reason: string | null; next: string }> {
-  const out: Array<{ groupId: string; runId: string; purpose: string; blockedAt: string; reason: string | null; next: string }> = [];
+function blockedCallRows(store: ControlStore, unreadable: ReadonlySet<string>): Array<{ groupId: string; runId: string; purpose: string; blockedAt: string; reason: string | null; next: string; note?: string }> {
+  const out: ReturnType<typeof blockedCallRows> = [];
   for (const row of store.db.prepare("SELECT id,body FROM runs WHERE active=1 ORDER BY rowid").all()) {
     if (unreadable.has(String(row.id))) continue;
     const run = parseJson(row.body, `run-invalid:${String(row.id)}`) as { runId?: unknown; groupId?: unknown; phase?: unknown; purpose?: unknown; state?: unknown; drive?: { blockedAt?: unknown; blockedReason?: unknown; outcome?: unknown } };
@@ -2790,7 +2796,8 @@ function blockedCallRows(store: ControlStore, unreadable: ReadonlySet<string>): 
     try { purpose = singleCallPurposeOf(run)!; settleable = settleableSingleCallBlock(run as never) !== null; } catch { continue; }
     out.push({ groupId: run.groupId, runId: run.runId, purpose, blockedAt: String(run.drive!.blockedAt),
       reason: typeof run.drive?.blockedReason === "string" ? run.drive.blockedReason.slice(0, 200) : null,
-      next: settleable ? `${recoveryRetryCommand(run.runId)} --acknowledge ${SINGLE_CALL_SETTLE_ACKNOWLEDGE}` : recoveryRetryCommand(run.runId) });
+      next: settleable ? `${recoveryRetryCommand(run.runId)} --acknowledge ${SINGLE_CALL_SETTLE_ACKNOWLEDGE}` : recoveryRetryCommand(run.runId),
+      ...(installationChangedBlock(run.drive?.blockedReason) ? { note: INSTALLATION_CHANGED_NOTE } : {}) });
   }
   return out;
 }

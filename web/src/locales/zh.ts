@@ -3157,6 +3157,8 @@ export const zhErrors: Record<string, string> = {
   "inspect-unknown": "多次检查后 ccloop 仍说不清这个运行是否还活着；ccloop 能回答后再重试运行。",
   "launch-never-claimed": "ccloop 多次拉起这个运行的 worker，都没有真正开始，所以什么都没跑。确认 agent 能启动后再重试运行。",
   "accept-refused": "ccloop 拒绝接受这个运行：{{detail}}",
+  "reconcile-refused": "ccloop 拒绝运行解决这次落地冲突的 agent：{{detail}}",
+  "group-prerequisite-archived": "这个组在等组 {{detail}}，而那个组在完成前已归档，会永远等下去。移除这条依赖，或取消归档那个组。",
   "candidate-without-terminal": "ccloop 停止了这个运行，但没有最终报告，所以无法结算。",
   "terminal": "ccloop 结束了这个运行，但没有成功（结果 {{detail}}）。",
   // Issue fixes spec §4.2(1): ccloop's failure reasons, matched by their prefix up to the first ':' (the rest is evidence).
@@ -3208,6 +3210,7 @@ export const zhCcloopErrors: Record<string, string> = {
   "omp-single-call-unavailable": "omp 无法用所选模型完成这次单次调用（{{detail}}）。",
   "omp-stalled": "模型的输出流没有动静，调用被停下了（stalled）。",
   "agent-config-invalid": "这个 agent 的配置无效（{{detail}}）。",
+  "control-config-hash-mismatch": "agents 表里的安装记录与这个运行冻结时的不一致：configDir、kind 或该 kind 的设置被改过。恢复这个安装原来的记录，把新的记录放到另一个 id 下，然后运行 orca recovery retry --run <run>。",
   "single-call-unsupported": "这个 agent 不能做单次调用（澄清、拆分、复核），请换一个 agent。",
   "single-call-output-invalid": "模型的回答不是这次调用要求的 JSON。",
   // Spec 2026-10-15 §5 (plan issues 9, 10).

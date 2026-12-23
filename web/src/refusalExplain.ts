@@ -48,6 +48,8 @@ export function explainRunReason(reason: string): string | null {
   const entry = errorEntry(prefix);
   if (entry === undefined) return null;
   if (PEER_PREFIXES.has(prefix)) { const { code, detail } = peerExitReason(rest); return fillEntry(entry, { message: reason, status: "", detail: explainCcloopCode(code, detail) }); }
+  // A refused `ccloop run --agents` (driverLanding.ts step R): ccloop's code alone, with no exit number before it.
+  if (prefix === "reconcile-refused") { const { code, detail } = codeAndDetail(rest); return fillEntry(entry, { message: reason, status: "", detail: explainCcloopCode(code, detail) }); }
   if (USAGE_UNKNOWN.has(prefix) && rest !== "") {
     const words = explainBesideCode(rest), base = fillEntry(entry, { message: reason, status: "", detail: "" }); // the reason (with its code) is shown beside this
     return words === null ? base : `${base} ${words}`;

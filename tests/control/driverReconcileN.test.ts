@@ -20,7 +20,7 @@ const LANDED = ["landed", "settled"];
 // driver deviation, Task 6 fix round 1, m3). Rounds 50 ms apart for at most 20 s.
 const untilDeadline = driverWait({ deadlineMs: DRIVER_WAIT_MS, order: "sleep-first" });
 
-async function harness(tasks: readonly WebFixtureTask[], files: (id: string) => Record<string, string>, reconcile: { files: Record<string, string>; holdMs?: number }) {
+async function harness(tasks: readonly WebFixtureTask[], files: (id: string) => Record<string, string>, reconcile: { files: Record<string, string>; holdMs?: number; status?: string }) {
   const t = await driverHarness(tasks, { files });
   // Rewritten for agent selection (2026-09-26, human ruling: "同意修改几个仓库的现有test"): adapted to the agent selection wire -- the ExecutionPort surface is resolveAgent/listAgents, claims and work items carry a frozen `agent`, envelopes are protocol 2, the reconcile table is `agentsTablePath`; what the criterion encodes is unchanged.
   await writeFile(t.deps.agentsTablePath, JSON.stringify({ status: "succeeded", spent: 7, holdMs: 0, ...reconcile }));
@@ -165,6 +165,59 @@ describe("the spawn key after a spawn that died unbooked (controller ruling D-SP
       expect(t.bookings()).toContain(`reconcile-usage:${runId}:spawn-3`);
       // 10 + 10 for the two tasks, 7 for the one reconciliation spawn this driver made (the seeded rows book nothing).
       expect(readWebGroup(t.h.store, "g").used.tokens).toBe(27);
+    } finally { await t.h.dispose(); }
+  });
+});
+
+// Group dead ends spec 2026-12-23 D7: `recovery retry` puts a run blocked at R straight back to `reconciling`. Step R then
+// spawned it at once, beside a sibling's resolution and from a tip that was already stale; both were paid for.
+describe("a retried reconciliation keeps one at a time (group dead ends spec D7)", { timeout: loadScaledMs(90_000) }, () => {
+  const alive = (line: string): boolean => { try { process.kill(Number(line.split(" ")[1]), 0); return true; } catch { return false; } };
+
+  it("queues behind a sibling's running reconciliation instead of spawning beside it", async () => {
+    const t = await harness(threeShared, shared, { files: { "shared.txt": "a\nb\nd\n" }, status: "failed" }); try {
+      const ids = [await t.claim(), await t.claim(), await t.claim()];
+      const driver = t.driver();
+      await untilDeadline(driver, () => ids.some((id) => t.body(id).state === "blocked"));
+      const retried = ids.find((id) => t.body(id).state === "blocked")!;
+      expect(t.body(retried).drive).toMatchObject({ blockedAt: "R", blockedReason: "reconcile-terminal:failed" });
+      const release = `${t.deps.agentsTablePath}.release`;
+      await writeFile(t.deps.agentsTablePath, JSON.stringify({ status: "succeeded", spent: 7, holdUntil: release, files: { "shared.txt": "a\nb\nd\n" } }));
+      await untilDeadline(driver, () => ids.some((id) => id !== retried && t.body(id).state === "reconciling" && t.body(id).drive.reconcile?.pid != null));
+      expect("error" in await t.service.recoveryRetry(t.h.runCommand("recovery-retry", retried, { scope: "run", runId: retried }))).toBe(false);
+      let live = 0;
+      for (let i = 0; i < 20; i += 1) { await driver.round(); await new Promise((resolve) => setTimeout(resolve, 50)); live = Math.max(live, t.spawns().filter(alive).length); }
+      // mutation: drop groupHasReconcilingRun from step R's check -> 2, red
+      expect(live).toBe(1);
+      expect(t.body(retried)).toMatchObject({ state: "collected", drive: { reconcile: null } });
+      await writeFile(release, "");
+      await untilDeadline(driver, () => ids.every((id) => [...LANDED, "blocked"].includes(t.body(id).state)));
+      expect(ids.map((id) => t.body(id).state).every((state) => LANDED.includes(state))).toBe(true);
+      expect(t.spawns()).toHaveLength(3);
+      // Both of the retried run's spawns are booked, under two keys, and the sibling's one.
+      expect(t.bookings().filter((key) => key.startsWith(`reconcile-usage:${retried}:`))).toEqual([1, 2].map((n) => `reconcile-usage:${retried}:spawn-${n}`));
+      expect(t.bookings()).toHaveLength(3);
+    } finally { await t.h.dispose(); }
+  });
+
+  it("starts from the group branch as it is now, not from the tip the failed one was built on", async () => {
+    const t = await harness(threeShared.slice(0, 2), shared, { files: { "shared.txt": "a\nb\n" }, status: "failed" }); try {
+      const ids = [await t.claim(), await t.claim()];
+      const driver = t.driver();
+      await untilDeadline(driver, () => ids.some((id) => t.body(id).state === "blocked"));
+      const retried = ids.find((id) => t.body(id).state === "blocked")!;
+      git(t.repo, "checkout", "-q", "orca/g");
+      await writeFile(`${t.repo}/person.txt`, "a person's own\n");
+      git(t.repo, "add", "person.txt"); git(t.repo, "commit", "-qm", "by hand");
+      const moved = git(t.repo, "rev-parse", "HEAD");
+      git(t.repo, "checkout", "-q", "main");
+      await writeFile(t.deps.agentsTablePath, JSON.stringify({ status: "succeeded", spent: 7, holdMs: 0, files: { "shared.txt": "a\nb\n" } }));
+      expect("error" in await t.service.recoveryRetry(t.h.runCommand("recovery-retry", retried, { scope: "run", runId: retried }))).toBe(false);
+      await untilDeadline(driver, () => [...LANDED, "blocked"].includes(t.body(retried).state));
+      expect(LANDED).toContain(t.body(retried).state);
+      expect(git(t.repo, "rev-parse", `${t.body(retried).drive.landedCommit}^1`)).toBe(moved);
+      // mutation: drop the tip comparison from step R's check -> 3 (one paid for on the stale tip), red
+      expect(t.spawns()).toHaveLength(2);
     } finally { await t.h.dispose(); }
   });
 });

@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import type { ControlRuntime } from "../../src/panel/controlAssembly.js";
-import { ccloopWorlds, g, realBinary, startGroup, until, workRuns } from "./fixtures/ccloopWorld.js";
+import { ccloopWorlds, g, raw, realBinary, startGroup, until, workRuns } from "./fixtures/ccloopWorld.js";
 import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
@@ -94,6 +94,55 @@ describe.skipIf(!realBinary)("an agent CLI upgraded in place under a confirmed g
       expect({ a: workItem(runtime, "a").configHash, b: workItem(runtime, "b").configHash }).toEqual(frozen);
       // What ran is on record: a under the old version, b under the new one, both under the hashes frozen before.
       expect(sealedConfigs(runtime).map((config) => config.installation.version).sort()).toEqual(["1.0.0-before", "1.0.1-after"]);
+    } finally { await w.teardown(); }
+  });
+
+  const recorded = (table: string): string => (JSON.parse(readFileSync(table, "utf8")) as { installations: { codex: { version: string } } }).installations.codex.version;
+
+  // Group dead ends spec 2026-12-23 D5: `ccloop run --agents` is not a control call, so the port's own answer to a drift
+  // never reached it and the run blocked at R (`reconcile-refused:agent-version-drift`) until a person refreshed the table.
+  it("resolves a landing conflict on the CLI that upgraded after both tasks were accepted, with no command from a person", async () => {
+    const { w, upgrade } = await upgradable(
+      [{ taskId: "a", targetPaths: ["shared.txt"] }, { taskId: "b", targetPaths: ["shared.txt"] }],
+      { a: { files: { "shared.txt": "A\n" }, delayMs: { execute: 6_000 } }, b: { files: { "shared.txt": "B\n" }, delayMs: { execute: 6_000 } },
+        "reconcile-a-b": { files: { "shared.txt": "A\nB\n" } }, "reconcile-b-a": { files: { "shared.txt": "A\nB\n" } } },
+    );
+    const runtime = await w.boot(); try {
+      await startGroup(runtime, w.repoId, 10_000_000);
+      runtime.startPump(50);
+      await until(() => workRuns(runtime).filter((run) => run.body.state === "accepted").length === 2, 60_000, "both tasks to be accepted");
+      upgrade(); // the accepted runs go on; the reconciliation is the next thing that meets the new version
+      await until(() => workRuns(runtime).every((run) => ["blocked", "settled"].includes(run.body.state)), 180_000, "both runs to end");
+      // mutation: drop the resolveFrozenAgent call in step R -> one run blocked at R, red
+      expect(workRuns(runtime).map((run) => [run.body.state, run.body.drive.blockedReason ?? null])).toEqual([["settled", null], ["settled", null]]);
+      expect(g(w.repo, "show", "refs/heads/orca/g:shared.txt")).toBe("A\nB");
+      expect(recorded(w.table)).toBe("1.0.1-after");
+    } finally { await w.teardown(); }
+  });
+
+  it("resolves a conflict with the target branch on the CLI that upgraded after the task was accepted", async () => {
+    const { w, upgrade } = await upgradable(
+      [{ taskId: "a", targetPaths: ["shared.txt"], verifierType: "command" }],
+      { a: { files: { "shared.txt": "A\n" }, delayMs: { execute: 3_000 } }, "integrate-g-1": { files: { "shared.txt": "M\nA\n" } } },
+    );
+    const runtime = await w.boot(); try {
+      await startGroup(runtime, w.repoId, 10_000_000, async () => {
+        const scheme = await runtime.service.setGroupIntegration(raw(runtime, "scheme", "set-group-integration", { integration: { delivery: "local", trigger: "task", method: "merge", target: "main" } }));
+        expect("error" in scheme ? scheme.error : "set").toBe("set");
+      });
+      runtime.startPump(50);
+      await until(() => workRuns(runtime).some((run) => run.body.state === "accepted"), 60_000, "the task to be accepted");
+      upgrade();
+      // The person's own line 1 lands on main while the task runs, so its integration conflicts.
+      writeFileSync(join(w.repo, "shared.txt"), "M\n");
+      g(w.repo, "add", "shared.txt"); g(w.repo, "commit", "-qm", "person"); g(w.repo, "checkout", "-q", "--detach");
+      const integration = () => JSON.parse(String(runtime.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body)).integration as Record<string, any>;
+      const over = () => integration().lastIntegrated !== null || Number(integration().conflict?.attempt ?? 0) > 1;
+      await until(over, 180_000, "the integration, or a refused resolution's next attempt");
+      // mutation: drop the resolveAgent call in advanceIntegrationResolution -> integration-resolution-spawn, red
+      expect([integration().lastIntegrated !== null, integration().reason]).toEqual([true, null]);
+      expect(g(w.repo, "show", "main:shared.txt")).toBe("M\nA");
+      expect(recorded(w.table)).toBe("1.0.1-after");
     } finally { await w.teardown(); }
   });
 });

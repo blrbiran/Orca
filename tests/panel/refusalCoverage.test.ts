@@ -54,6 +54,9 @@ const VIEW_REASONS = [
   "out-of-bounds", "single-call-record-invalid", "single-call-prompt-mismatch", "settle-incomplete",
   // Tester follow-up J (#308): stepBPrime's block after LAUNCH_RELAUNCH_LIMIT re-issued accepts no worker claimed.
   "launch-never-claimed",
+  // Group dead ends spec 2026-12-23 D6, D8: the overview row of a group problem (controlViews.ts groupProblemsOf), and a
+  // reconciliation `ccloop run --agents` refused (driverLanding.ts step R).
+  "group-prerequisite-archived", "reconcile-refused",
   // Dir-requirements spec §6.5, §9.3: a dir group with no work branch in its vault.
   "dir-base-missing",
   // Debug task plan Task 8: the reproduce-first check (debug-repro:<reason>).
@@ -129,7 +132,7 @@ describe("refusal coverage in both languages (panel i18n spec §6.4; spec 2026-1
 
   // ccloop error codes spec (2026-10-15) §4.7: the ccloop codes an operator can act on, held to both languages as VIEW_REASONS is.
   const CCLOOP_CODES = ["omp-model-catalog-unavailable", "omp-model-catalog-invalid", "omp-single-call-cap-exceeded", "omp-single-call-unavailable",
-    "agent-config-invalid", "single-call-unsupported", "single-call-output-invalid"];
+    "agent-config-invalid", "single-call-unsupported", "single-call-output-invalid", "control-config-hash-mismatch"];
   it("has an en and a zh ccloop entry for every CCLOOP_CODES code, the same codes in both, each interpolating only {{detail}}", () => {
     for (const table of [enCcloopErrors, zhCcloopErrors]) expect(CCLOOP_CODES.filter((code) => !has(table, code))).toEqual([]);
     expect(Object.keys(enCcloopErrors).sort()).toEqual(Object.keys(zhCcloopErrors).sort());

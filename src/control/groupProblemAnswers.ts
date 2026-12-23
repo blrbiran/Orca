@@ -54,6 +54,11 @@ export function reviewAnswers(groupId: string, why: string | undefined, left: Re
   return [...plan, ...amend, accept, rerun];
 }
 
+/** Group dead ends spec 2026-12-23 D6: an archived, unfinished prerequisite is waited for no longer, or taken up again. */
+export function archivedPrerequisiteAnswers(groupId: string, prerequisite: string): string[] {
+  return [`orca group undepend ${groupId} --on ${prerequisite}`, `orca group unarchive ${prerequisite}`];
+}
+
 /** Follow-up E §5 (#241): a failed acceptance is rechecked; only command failures are waivable, never a measured test-count shortfall. */
 export function acceptanceAnswers(groupId: string, shortfall = false, waiverNote = "why"): string[] {
   const recheck = `orca group recheck ${groupId}`;

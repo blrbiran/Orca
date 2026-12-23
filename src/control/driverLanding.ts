@@ -45,7 +45,8 @@ import { alternateGitDirOf } from "./worktreeGitGuard.js";
 import type { PostMergeCheckRecord, ReconcileRecord } from "./driveRecord.js";
 import type { ControlStore } from "./store.js";
 import type { PlanFile, PlanTask } from "../scheduler/planFile.js";
-import type { FrozenSlot } from "./agentSelection.js";
+import type { AgentSelection, FrozenSlot } from "./agentSelection.js";
+import { readFrozenSnapshot } from "./webDispatch.js";
 import type { PostMergeCheck } from "./driverCore.js";
 // #644 R8-2: declared in driverCore.ts (outside the driver's import cycle); re-exported for existing importers.
 export type { PostMergeCheck } from "./driverCore.js";
@@ -926,6 +927,20 @@ export function recordReconcileUsage(deps: ExecutionDriverDeps, groupId: string,
 }
 
 /**
+ * Group dead ends spec 2026-12-23 D5: `ccloop run --agents` is not a control call, so it never reaches the port's answer to
+ * `agent-version-drift` (ccloopPort.ts: re-probe, record the installed version, ask once more), and an agent CLI that
+ * updated itself refused every resolution until a person refreshed the table. So the port is asked about the frozen
+ * selection first. Its failure decides nothing: `ccloop run` gives the authoritative refusal. Callers ask BEFORE the write
+ * that marks the spawn -- a process that dies during the probe would otherwise leave a spawn nobody can account for.
+ */
+export async function resolveFrozenAgent(deps: Pick<ExecutionDriverDeps, "store" | "router">, groupId: string, selection: AgentSelection): Promise<void> {
+  try {
+    const worker = readFrozenSnapshot(deps.store, groupId).profiles.worker;
+    await deps.router.resolve("task", worker.profileId, worker.profileHash).port.resolveAgent(selection);
+  } catch { /* ccloop run answers */ }
+}
+
+/**
  * R (spec §5.3(6)-(7)). The reconciliation `ccloop run` is never awaited inside a round: it runs in
  * the background and every round looks at its loop state. Its process id is recorded as soon as it
  * exists, so a restarted driver waits on it instead of starting a second one.
@@ -957,13 +972,31 @@ export async function stepR(deps: ExecutionDriverDeps, runId: string, context: D
     blockRun(deps, runId, "R", "reconcile-agent-unfrozen");
     return true;
   }
+  let targetRepo: string;
+  try { targetRepo = deps.resolveRepository(groupRepoId(store, run.groupId)); }
+  catch { blockRun(deps, runId, "R", "repository-path"); return true; }
+  // Asked only when the spawn can be funded now: one that waits for funds comes back here every round.
+  if (reconcileFunding(store, run.groupId, record.tokenBudget) === "funded") {
+    await resolveFrozenAgent(deps, run.groupId, reconcileSlot.selection);
+    if (context.stopped || deps.admissionGate?.draining) return false;
+  }
   await rm(workdir, { recursive: true, force: true });
+  const tip = await revParse(targetRepo, workBranchRef(run.groupId));
   // Follow-up H: funded in the write that marks the spawn, so nothing claimed or raised in between is counted twice; in an
   // expectation-model group the marked spawn is held in the group's reserve until its spend is booked. A reconciliation
   // the running ceilings hold the funds for waits, marked so claims leave its budget aside (reconcileWaitTokens).
   const funding = write(deps, () => {
-    const answer = reconcileFunding(store, run.groupId, record.tokenBudget);
     const current = readDriverRun(store, runId);
+    // Group dead ends spec 2026-12-23 D7: a person's retry puts a run blocked at R straight back here, past step D's
+    // one-at-a-time gate (N2), and its conflict may have been built on a tip that has moved since. Either way it goes
+    // back to D, which queues it and builds the conflict again, instead of paying for a resolution that cannot land.
+    if (tip !== record.old || groupHasReconcilingRun(store, run.groupId, runId)) {
+      current.state = "collected";
+      current.drive = { ...current.drive!, reconcile: null };
+      saveDriverRun(store, current);
+      return { answer: "requeued" as const, moved: true };
+    }
+    const answer = reconcileFunding(store, run.groupId, record.tokenBudget);
     const { fundingWait, ...rest } = current.drive!.reconcile!;
     if (answer === "wait") {
       if (fundingWait !== undefined) return { answer, moved: false };
@@ -978,7 +1011,7 @@ export async function stepR(deps: ExecutionDriverDeps, runId: string, context: D
     return { answer, moved: true };
   });
   if (funding.answer === "short") { blockRun(deps, runId, "R", "reconcile-budget"); return true; }
-  if (funding.answer === "wait") return funding.moved;
+  if (funding.answer !== "funded") return funding.moved;
   const setRecord = (patch: Partial<ReconcileRecord>): void => write(deps, () => {
     const current = readDriverRun(store, runId);
     current.drive = { ...current.drive!, reconcile: { ...current.drive!.reconcile!, ...patch } };

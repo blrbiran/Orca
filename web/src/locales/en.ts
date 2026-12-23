@@ -3286,6 +3286,9 @@ export const enErrors: Record<string, string> = {
   // Tester follow-up J (#308): ccloop launched the run's worker and none ever claimed it, even after Orca asked again.
   "launch-never-claimed": "ccloop started this run's worker several times and none of them began, so nothing ran. Check the agent can start, then choose \"Retry run\".",
   "accept-refused": "ccloop refused to accept this run: {{detail}}",
+  // Group dead ends spec 2026-12-23 D8, D6.
+  "reconcile-refused": "ccloop refused to run the agent that resolves this run's landing conflict: {{detail}}",
+  "group-prerequisite-archived": "This group waits for group {{detail}}, which was archived before its work was done, so it would wait forever. Remove the dependency, or unarchive that group.",
   "candidate-without-terminal": "ccloop stopped this run without a final report, so it cannot be settled.",
   "terminal": "ccloop finished this run without success (outcome {{detail}}).",
   // Issue fixes spec §4.2(1): ccloop's failure reasons, matched by their prefix up to the first ':' (the rest is evidence).
@@ -3343,6 +3346,7 @@ export const enCcloopErrors: Record<string, string> = {
   // Spec 2026-10-27 single-call unknown usage §9 R5: omp's (or ccloop's) stream watchdog stopped a call that went silent.
   "omp-stalled": "The model's stream went silent and the call was stopped (stalled).",
   "agent-config-invalid": "The agent's configuration is not valid ({{detail}}).",
+  "control-config-hash-mismatch": "The agents table no longer matches the installation this run was frozen with: its configDir, kind or kind settings were edited. Restore that installation's previous record, keep the new one under another id, then run orca recovery retry --run <run>.",
   "single-call-unsupported": "This agent cannot make single calls (clarify, split, review); choose another agent.",
   "single-call-output-invalid": "The model's answer was not the JSON this call asked for.",
   // Spec 2026-10-15 §5 (plan issues 9, 10).
