@@ -76,3 +76,22 @@ Where this section and an earlier one disagree, this section wins.
   appear in each example, not start it.
 - **R7** shapes other tools parse stay: `release build|use` bodies (`scripts/drill-release-ab.mts`). `auth login` prints its code on
   stderr as progress; `tests/commands/authLogin.test.ts` changes with it.
+
+# Correction 1 (implementation, 2026-12-23, branch feat/1223-cli-exit, base ff1648146)
+
+What the spec left open, as built:
+
+- **C1 answer or refusal.** A body that names no error, returned with an explicit `exitCode`, is the command's answer: its text goes to
+  stdout (`store scrub`'s status 500, `decision metrics`' exit 6). A body with a named error keeps the stderr error line, with
+  `exitCode` as its code (130 for a cancelled login). A panel error needs no `exitCode`: its status already gives 2.
+- **C2 findings on stderr.** `decision validate` and `plan preview` keep one stderr line per finding, and `agent show` passes ccloop's
+  stderr through; the same facts are in the `--json` body. `decision metrics` keeps its timing on stderr.
+- **C3 one refusal line.** `rejected: <code>: …` (`decision metrics`, `decision compact-reviews`), `orca agents: …`, `orca agent: …`,
+  `orca metrics: --repo …` and `orca compact-reviews: --repo …` are now `orca: <code>: …` like every refusal, exit 1 as before. The agent
+  commands' code is `agents-refused`.
+- **C4 two crashes are answers.** Ctrl-C at `orca login`'s password is `person-login-cancelled`, exit 130 (it was a stack, exit 3). A panel
+  refusal of a read inside a local command (`PanelAnswer`) is the panel's answer, exit 2 (it was exit 3).
+- **C5 `dev checkpoint`, `resume`, `correct`, `check-append-only`** are streams beside the hook and chain commands of R4; the list is pinned in
+  `tests/commands/resultWalk.test.ts`.
+- **C6 examples.** Four commands show a step first (`orca requirement show g1   # lists the candidates`). R6's rule is therefore: an example
+  contains its command, or is a commented step directly before one that does.
