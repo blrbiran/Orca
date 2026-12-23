@@ -209,3 +209,14 @@ A person's or a judge's no-change decision likewise accepts a settled run that e
 Not changed: `repairAcceptedWork`, which serves only runs from before the driver; tasks an older version left blocked.
 
 **Red observation.** Repository with a submodule, one task, no stop: the change lands and the task is `done`.
+
+### D4 and D9 after a second independent review (2026-12-23)
+
+- **D4.** Another ended run's unknown usage refuses this retry (`usage-unknown`), as it does for held and released runs: the
+  group claims nothing while it lasts, so an accepted retry only waited out of sight. Every stopped task's row, and the
+  card, then name the command that ends that usage, or archiving where nothing can.
+- **D9.** "Missing" is any evidence the checkpoint names, not only submodules and LFS pointers: a lost log does not undo a
+  landing. A flow's effect step that succeeded and changed no file is finished under the same rule.
+- **Known and left.** A run that ended `succeeded` whose checkpoint is `partial` and names nothing missing keeps its task
+  `blocked`. The review found one possible cause in ccloop by reading (a handoff deadline just before the settle); it has not
+  been observed.

@@ -342,7 +342,7 @@ export function applyRetryTask(deps: RetryTaskDeps, command: RetryTaskCommand): 
         // The new run is claimed at the task's current grant (after a continuation, the continuation's), so the net new
         // reservation is grant - remainder in each dimension; it must fit the group's unallocated reserve.
         // Controller ruling 2026-10-09: new inactive M3 admissions also require every historical group run's usage to be known.
-        if ((held || heldReleased || released) && groupUsageUnknown(store, groupId)) {
+        if ((held || heldReleased || released || unrecoverable) && groupUsageUnknown(store, groupId)) {
           const pending = store.db.prepare("SELECT 1 FROM usage_events e JOIN runs r ON r.id=e.run_id WHERE r.group_id=? AND e.seq>json_extract(r.body,'$.highWater') LIMIT 1").get(groupId);
           throw new ControlError("task-not-retryable", pending ? "usage-pending" : "usage-unknown");
         }

@@ -295,15 +295,34 @@ describe("the partial-stop retry's proof", { timeout: 60_000 }, () => {
     } finally { await t.h.dispose(); }
   });
 
-  it("another run's unknown usage does not refuse it: the new run waits for that usage instead", async () => {
-    const t = await harness("optional-v1", (id) => id === "b" ? "stoppable-usage-unknown" : "stoppable", { tasks: [{ taskId: "a" }, { taskId: "b" }] }); try {
-      const ids = [await t.claim(), await t.claim()], driver = t.driver();
-      await t.until(driver, () => ids.every((id) => t.body(id).state === "accepted"));
-      await stopAll(t, driver, ids);
-      expect(await resume(t)).not.toHaveProperty("error");
-      expect(rows(t)!.map((row) => row.next)).toEqual([["orca task retry g a"], ["orca group archive g"]]);
+  // Independent review (2026-12-23): the retry was taken and then waited, unseen, for the other run's usage.
+  const pair = async (b: FakeBehaviour, prepare: ((root: string) => void) | undefined, a: FakeBehaviour = "stoppable") => {
+    const t = await harness("optional-v1", (id) => id === "b" ? b : a, { tasks: [{ taskId: "a" }, { taskId: "b" }], ...(prepare === undefined ? {} : { prepare }) });
+    const ids = [await t.claim(), await t.claim()], driver = t.driver();
+    await t.until(driver, () => ids.every((id) => t.body(id).state === "accepted"));
+    await stopAll(t, driver, ids);
+    expect(await resume(t)).not.toHaveProperty("error");
+    return { t, ids, driver };
+  };
+  it("another ended run's unknown usage refuses the retry, and every row and the card name what ends that", async () => {
+    const { t } = await pair("stoppable-usage-unknown", undefined); try {
+      expect(retry(t, "a")).toHaveProperty("error.message", "task-not-retryable:usage-unknown");
+      expect(rows(t)!.map((row) => [row.taskId, row.next])).toEqual([["a", ["orca group archive g"]], ["b", ["orca group archive g"]]]);
+      expect(failure(t)).toMatchObject({ taskId: "a", next: "orca group archive g" });
+    } finally { await t.h.dispose(); }
+  });
+
+  it("where that usage can be settled, settling it lets the retry through and a new run is claimed", async () => {
+    // Only a's checkpoint is incomplete; b's is whole, so its unknown usage can be charged.
+    const { t, ids, driver } = await pair("stoppable-usage-unknown", () => {}, "stoppable-missing"); try {
+      const command = "orca task settle-usage g b --acknowledge charge-remaining-grant";
+      expect(retry(t, "a")).toHaveProperty("error.message", "task-not-retryable:usage-unknown");
+      expect(rows(t)!.map((row) => [row.taskId, row.next])).toEqual([["a", [command]], ["b", [command]]]);
+      expect(failure(t)).toMatchObject({ taskId: "a", next: command });
+      expect(await settle(t, ids[1]!, t.h.command("settle-unknown-usage" as never, { taskId: "b", runId: ids[1]!, generation: 1, acknowledge: "charge-remaining-grant" } as never))).not.toHaveProperty("error");
+      expect(rows(t)!.find((row) => row.taskId === "a")!.next).toEqual(["orca task retry g a"]);
       expect(retry(t, "a")).not.toHaveProperty("error");
-      expect(rows(t)!.map((row) => row.taskId)).toEqual(["b"]);
+      expect(await claimNext(t, driver)).not.toBe(ids[0]);
     } finally { await t.h.dispose(); }
   });
 

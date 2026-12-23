@@ -98,7 +98,7 @@ describe("the driver-backed child port (§6.2)", () => {
   // The driver leaves its work item blocked (D14). Only an effect step's child reads that as finished with no files;
   // any other step's output is its files, so an empty result there is not an output and the child stays unsettled. Each
   // other fact is one the driver's own "completed" rests on: without it the run is not finished, whatever the step.
-  type Empty = { recoverable: boolean; result: string; outcome: string; landedCommit: string | null; workStatus: string };
+  type Empty = { recoverable: boolean; result: string; outcome: string; landedCommit: string | null; workStatus: string; missing?: string[] };
   const EMPTY: Empty = { recoverable: true, result: "complete", outcome: "succeeded", landedCommit: null, workStatus: "blocked" };
   async function settledEmpty(h: Awaited<ReturnType<typeof webFixture>>, groupId: string, e: Empty = EMPTY): Promise<void> {
     const runId = `run-${groupId}`;
@@ -106,7 +106,7 @@ describe("the driver-backed child port (§6.2)", () => {
     h.store.db.prepare("INSERT INTO runs VALUES (?,?,?,1,0,?)").run(runId, groupId, String(work.id), JSON.stringify({
       runId, groupId, phase: "work", state: "settled", recoverable: e.recoverable, checkpointId: `cp-${runId}`, drive: { outcome: e.outcome, landedCommit: e.landedCommit },
     }));
-    h.store.db.prepare("INSERT INTO checkpoints VALUES (?,?,?,?)").run(`cp-${runId}`, runId, "h", JSON.stringify({ result: e.result }));
+    h.store.db.prepare("INSERT INTO checkpoints VALUES (?,?,?,?)").run(`cp-${runId}`, runId, "h", JSON.stringify({ result: e.result, missing: e.missing ?? [] }));
     h.store.db.prepare("UPDATE work_items SET body=? WHERE group_id=?").run(JSON.stringify({ ...JSON.parse(String(work.body)), status: e.workStatus, currentRunId: runId }), groupId);
     const source = await writeArtifact(h.store, `report-${runId}`, Buffer.from(JSON.stringify({ flow: { effect: { remoteId: "draft-7" } } })));
     h.store.db.prepare("INSERT INTO outbox VALUES (?, 'report', ?, 0)").run(`report:${runId}`, JSON.stringify({ source }));
@@ -124,6 +124,20 @@ describe("the driver-backed child port (§6.2)", () => {
       await settledEmpty(h, effect.childGroupId);
       expect(await port.status(request.childGroupId)).toEqual({ state: "running" });
       expect(await port.status(effect.childGroupId)).toEqual({ state: "landed", commit: null, spentTokens: 0, flow: { effect: { remoteId: "draft-7" } } });
+    } finally { await h.dispose(); }
+  });
+
+  // Group dead ends spec 2026-12-23 D9.
+  it("an effect child's empty result whose checkpoint misses evidence is a finished step; one that failed is not", async () => {
+    const { h, port, request } = await world(); try {
+      const status = async (stepKey: string, change: Partial<Empty>) => {
+        const child = effectChild(request, stepKey);
+        await port.open(child);
+        await settledEmpty(h, child.childGroupId, { ...EMPTY, recoverable: false, result: "partial", missing: ["run.log"], ...change });
+        return port.status(child.childGroupId);
+      };
+      expect(await status("missing", {})).not.toEqual({ state: "running" });
+      expect(await status("failed", { outcome: "failed" })).toEqual({ state: "running" });
     } finally { await h.dispose(); }
   });
 

@@ -2894,15 +2894,15 @@ export function heldTaskOf(groupId: string, taskId: string, run: { state?: unkno
  * Group dead ends spec 2026-12-23 D4: a task blocked behind a run a handoff stop settled unrecoverable, and the one command
  * that moves it. `task retry` starts it again once its usage is known; unknown usage is settled first; where `settle-usage`
  * can never take the run (its checkpoint is incomplete too), only archiving the group ends it. The admission itself
- * decides, so the advice is never a command that is refused for the run's own state; a refusal that passes (a stop being
- * placed, a reserve to raise) keeps the settlement as the advice.
+ * decides, so a refusal that passes (a stop being placed, a reserve to raise) keeps the settlement as the advice. Another ended
+ * run's unknown usage holds the whole group, so its command is the advice for every such task.
  */
 function stoppedTaskOf(store: ControlStore, groupId: string, taskId: string, run: z.infer<typeof persistedRunSchema>, active: number): { reason: string; next: string[] } | null {
   if (active !== 0 || run.state !== "settled-unrecoverable") return null;
   const reason = unrecoverableStopReason(store, groupId, run.runId);
   if (reason === null) return null;
   const pending = store.db.prepare("SELECT 1 FROM usage_events WHERE run_id=? AND seq>?").get(run.runId, run.highWater) !== undefined;
-  if (!pending && !run.unknown.work && !run.unknown.handoff) return { reason, next: [`orca task retry ${groupId} ${taskId}`] };
+  if (!pending && !run.unknown.work && !run.unknown.handoff) return { reason, next: usageHolderNext(store, groupId) ?? [`orca task retry ${groupId} ${taskId}`] };
   let settleable = true;
   try { settlementAdmission(store, run as never); } catch (error) {
     if (!(error instanceof ControlError)) throw error;
@@ -2911,6 +2911,18 @@ function stoppedTaskOf(store: ControlStore, groupId: string, taskId: string, run
   if (!settleable) return { reason, next: [`orca group archive ${groupId}`] };
   const acknowledge = settlementAcknowledgeFor(run as never), command = `orca task settle-usage ${groupId} ${taskId} --acknowledge ${acknowledge}`;
   return { reason, next: [acknowledge === "release-unmetered" ? asPerson(command) : command] };
+}
+
+/**
+ * The command that ends the unknown usage of an ended run of this group, null when none has any: while one does, the group
+ * claims nothing and `task retry` is refused, so it comes first, whichever task is asked about.
+ */
+function usageHolderNext(store: ControlStore, groupId: string): string[] | null {
+  const row = store.db.prepare("SELECT id,body FROM runs WHERE group_id=? AND active=0 AND json_valid(body) AND (json_extract(body,'$.unknown.work')=1 OR json_extract(body,'$.unknown.handoff')=1) ORDER BY rowid LIMIT 1").get(groupId);
+  if (row === undefined) return null;
+  const holder = parseJson(row.body, `run-invalid:${String(row.id)}`) as z.infer<typeof persistedRunSchema>;
+  if (settleableSingleCallBlock(holder as never) !== null) return [runRetryCommand(holder as never, holder.runId)];
+  return typeof holder.taskId === "string" ? stoppedTaskOf(store, groupId, holder.taskId, holder, 0)?.next ?? null : null;
 }
 
 function stoppedTaskRows(store: ControlStore, unmarked: UnmarkedGroups): NonNullable<RecoveryViewV1["stoppedTasks"]> {

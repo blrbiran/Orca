@@ -130,10 +130,13 @@ export function childRuns(store: ControlStore, groupId: string): RunBody[] {
  * files (acceptance b37f7ce9: the draft id was never stored and the step never settled).
  */
 function effectChangedNothing(store: ControlStore, block: { effectRecordId?: string | null }, current: RunBody, work: { status?: string } | null): boolean {
-  if (typeof block.effectRecordId !== "string" || work?.status !== "blocked" || current.state !== "settled" || current.recoverable !== true) return false;
+  if (typeof block.effectRecordId !== "string" || work?.status !== "blocked" || current.state !== "settled") return false;
   if (current.drive?.outcome !== "succeeded" || current.drive.landedCommit !== null) return false;
-  const checkpoint = current.checkpointId === undefined ? undefined : store.db.prepare("SELECT body FROM checkpoints WHERE id=? AND run_id=?").get(current.checkpointId, current.runId);
-  return checkpoint !== undefined && (JSON.parse(String(checkpoint.body)) as { result?: unknown }).result === "complete";
+  const row = current.checkpointId === undefined ? undefined : store.db.prepare("SELECT body FROM checkpoints WHERE id=? AND run_id=?").get(current.checkpointId, current.runId);
+  if (row === undefined) return false;
+  const checkpoint = JSON.parse(String(row.body)) as { result?: unknown; missing?: unknown[] };
+  // Group dead ends spec 2026-12-23 D9: missing evidence makes a checkpoint uncontinuable, not the step unfinished.
+  return (current.recoverable === true && checkpoint.result === "complete") || (checkpoint.missing?.length ?? 0) > 0;
 }
 
 async function childStatus(deps: DriverChildPortDeps, childGroupId: string): Promise<FlowChildStatus | null> {
