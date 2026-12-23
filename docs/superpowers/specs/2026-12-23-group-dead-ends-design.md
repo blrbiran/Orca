@@ -1,0 +1,146 @@
+# Groups that stop with no way on
+
+Written 2026-12-23, session `e9fcad69`, base `8717c3899`. The person asked for the old "known gaps" that leave a group
+stuck to be checked against the code and the surviving ones fixed at their cause. Three read-only audits ran each case
+with fake agents in a scratch clone. This spec covers the cases that reproduced. Cases that no longer exist are only
+struck from the handoff.
+
+## Principle
+
+A group may stop dispatching only when going on could be wrong: money spent is unknown, or evidence of what ran is
+missing. When it stops, some command must exist that ends the stop, and the advice Orca prints must name that command.
+
+## D1. A failed publication does not stop dispatch
+
+**Today.** `recoverControl` turns every undelivered `projection`, `task-handoff` or `group-handoff` row into a
+`publication-unresolved` obligation, and any obligation sets `store.dispatchBlocked` for the whole store. While the panel
+is running the same failure blocks nothing. So a lasting write failure is harmless until the next restart, and then stops
+every group. In addition `drainPending` stops at the first failing row, so one group's bad row holds back every later row.
+
+**Why the block is not needed.** The files are derived output (`projections/`, `exports/groups/`). No dispatch code reads
+them; the source is the store, and the rows stay pending until written.
+
+**Rule.**
+1. `store.dispatchBlocked` is true when some obligation other than `publication-unresolved` exists. The obligation is still
+   recorded, listed by `orca recovery list` and the Recovery page, and cleared by the pump as today.
+2. `drainPending` tries every row. A row that fails stays pending; after the last row the first failure is thrown, so
+   callers log and record `publishError` as they do now. A gate that is draining (`panel-draining`) stops the pass at once.
+3. The setter `dispatchBlocked = true` adds the bare latch when dispatch is not blocked, and keeps listed publication
+   obligations. `dispatchBlocked = false` clears everything, as today.
+4. The Overview keeps showing the problem: a store with a publication obligation but open dispatch gets the global
+   `recovery-review` step with the code `publication-unresolved`.
+
+**Supersedes** the sentence in `2026-12-22-recovery-obligations-and-judge-outcomes-design.md` that a publication failure
+with no run identity is still a block. A named correction is appended there.
+
+**Red observation.** Make the export path unwritable, settle a run, run recovery: the next task's start wake is armed and
+the obligation is listed. Two rows, the first failing: the second is delivered.
+
+## D2. A shutdown never freezes a run that restart recovery can collect
+
+**Today.** `shutdownGroup` leaves Web runs alone only when this process has an execution driver. A panel that booted once
+without a usable ccloop or agents table therefore freezes every active run on a normal stop. Nothing in that process can
+deliver the handoff it asked for, and after the next healthy boot a person has to resume each group. A run that was still
+working is stopped for no reason.
+
+**Rule.** Whether a run is frozen depends on the run: a run with Web claim evidence (`isWebWorkRun`, `isRequirementCallRun`)
+is never frozen by a shutdown. `exemptDriverRuns` is removed. Other active runs are frozen as before. Existing shutdown
+intents are not lifted automatically, because one may have replaced a person's pause; Resume still lifts them.
+
+**Red observation.** Claim a Web run, shut down with no driver, start a driver: no stop intent, and the run is collected.
+
+## D3. Every single call with unknown usage can be settled
+
+**Today.** `settleableSingleCallBlock` accepts only `clarify` and `split` (and flow calls), and only when blocked at C.
+- A `requirement-review`, `no-change-judge` or `quota-probe` call with unknown usage in a token-limited group blocks at C.
+  `orca recovery list` recommends `recovery retry --run`, which resumes the run, reads the same record and blocks again.
+- A call that a stop closed while it was still in flight (`settled-*`, unknown usage, no block) cannot be settled by any
+  command, and keeps the group's usage-unknown flag set.
+
+**Rule.** One predicate decides from facts. A single call is settleable when its usage is unknown and either
+(a) it is blocked at C with its own purpose's usage-unknown reason, or (b) it is closed (`settled-*`).
+Every purpose has a reason; the table is total over `SingleCallPurpose`, so a new purpose cannot be left out.
+
+Settlement keeps its present meaning: charge the remaining grant, or the observed floor; never zero; the acknowledgement is
+required; an agent may not charge more than 250,000 tokens of a non-flow call.
+- (a) for a group purpose: charge, resume to accepted, and let the purpose's own `completeInTransaction` finish it as failed,
+  exactly as the driver does for a call that failed with known usage. `requirementCallTargetMoved`, `queueRequirementCall`
+  and the `clarifying` condition apply to clarify and split only.
+- (b): charge `used` only, because the stop already released the reservation; no completion, since the stop already
+  interrupted the call's round, draft, review or probe. The marker's `blockedReason` is null when there was none.
+- When a stop closes a call in flight and ccloop's record carries a usage floor, the floor is kept on the run, so
+  `charge-observed-floor` works.
+
+`orca recovery list` and the group view derive their advice from the same predicate and so name the command that works.
+
+**Red observation.** Limited group, review call fails without usage: the acknowledged retry clears the flag, the review
+leaves `reviewing`, the token limit is unchanged. Clarify call stopped in flight without usage: after the stop is lifted,
+the acknowledged retry clears the flag and the next clarify call is accepted.
+
+## D4. A partial handoff stop can be lifted
+
+**Today.** When a frozen run has no usable checkpoint (a submodule, an unresolved LFS pointer, a file that changed while it
+was copied), the stop ends `handoff-partial`. `resume-from-handoff` refuses it, `task retry` is refused because the group is
+stopped, and archiving is the only way out, for the sibling tasks too.
+
+**Rule.** `handoff-partial` means the stop is finished and some run has nothing to continue from.
+1. `resume-from-handoff` accepts `handoff-partial` as well as `handoff-complete`. Each selection is still checked, so an
+   unrecoverable run cannot be selected for continuation.
+2. `task retry` accepts a current run in `settled-unrecoverable` as a fresh run when it is inactive, its task is blocked,
+   its usage is known and both allocations are terminal. The remainder is not released twice. The receipt says that the
+   earlier attempt's uncommitted work is not carried over. The usage-unknown refusal stays first.
+3. `task settle-usage` accepts a run whose unrecoverable reasons include `usage-unsettled` among others. Settling the usage
+   does not make the run recoverable when another reason remains.
+4. The web text and the resume button follow rule 1. A flow child keeps its own rule (`childPort.ts`): a flow never
+   resumes a child from a partial handoff.
+
+**Red observation.** Repository with a submodule, stop, resume with no selections: accepted. `task retry`: a new run is
+claimed, and `used` and `reserved` equal those of a retry after a known failure.
+
+## D5. Conflict resolution survives an agent CLI update
+
+**Today.** The execution port answers `agent-version-drift` by re-probing the installation, recording the new version and
+asking once more (`ccloopPort.ts` `resolveAgent`). Conflict resolution calls `ccloop run --agents` directly (`runTask`), so
+a CLI that updated itself blocks the run at R, and `recovery retry` blocks it again until someone refreshes the table.
+
+**Rule.** `runTask` takes the port's `resolveAgent` and calls it with the frozen selection before it clones or spawns. Both
+callers pass it: landing conflicts (`driverLanding.ts`) and conflicts with the target branch (`integrationResolve.ts`). A
+failure of that call other than drift does not decide anything; `ccloop run` gives the authoritative refusal.
+
+**Red observation.** Two accepted tasks conflict, the CLI's version changes before the second landing: both settle with no
+command from a person.
+
+## D6. Waiting for an archived, unfinished group is shown as needing the person
+
+**Today.** Archiving a prerequisite that is not done leaves its dependents in `waiting-prerequisite` for ever, with
+`needsYou: false`. Adding such an edge is already refused.
+
+**Rule.** A group that waits to start, and has an unmet prerequisite that is archived, has the group problem
+`group-prerequisite-archived`, naming the prerequisite; `next` is `orca group undepend <group> --on <prerequisite>`. Orca
+does not drop the edge by itself, because it cannot know whether the missing work is needed. An archived prerequisite that
+finished is met, as today. Unarchiving clears the problem.
+
+**Red observation.** Depend, confirm, archive the prerequisite: `needsYou` is true and `next` names the undepend command.
+
+## D7. A retried conflict resolution keeps one-at-a-time
+
+**Today.** Step D starts at most one resolution per group (N2). `recovery retry` of a run blocked at R puts it straight back
+to `reconciling`, so a second paid resolution can run beside a sibling's, from a tip that is already stale.
+
+**Rule.** In step R, when the next action is to spawn, and another run of the group is reconciling or the group branch is no
+longer the recorded old tip, the run returns to `collected` with its reconcile record cleared. Step D then queues it under
+N2. A finished but uncollected resolution is still collected first.
+
+**Red observation.** Three conflicting tasks, one resolution failed and retried while a sibling's runs: never two live
+resolution processes, three spawns in all.
+
+## D8. A changed installation names its way out
+
+A run refused with `control-config-hash-mismatch` means someone edited `configDir`, the kind or kind-specific fields of a
+frozen installation. Orca must not re-freeze it: `configDir` decides which account pays. The block's advice says so:
+restore the installation's previous record (keep the new one under another id), then `orca recovery retry --run <run>`.
+
+## Order and verification
+
+D1–D2, D3–D4 and D5–D8 are three separate changes with disjoint modules, integrated in that order. Each rule gets a criterion that is seen red with its branch disabled in a
+`git clone --local` copy. The affected gate and its deferred files run on the final tree.
