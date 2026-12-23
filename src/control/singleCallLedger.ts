@@ -4,9 +4,11 @@ import type { OutboxKind } from "./outboxKinds.js";
 import { z } from "zod";
 import { canonicalBytes, sha256Canonical } from "./canonicalJson.js";
 import { dimensions, zero } from "./commands.js";
+import { FAILURE_DETAIL_MAX } from "./driveRecord.js";
 import { ControlError } from "./errors.js";
 import { amountSchema } from "./schema.js";
 import { writeCanonicalRecord } from "./snapshot.js";
+import { singleCallUsageLowerBoundSchema } from "./usageSettlementSchema.js";
 import { dispatchEnvelopeSchema, type ProfileBindingV1 } from "./webProtocol.js";
 import type { FrozenSlot } from "./agentSelection.js";
 import type { ControlStore } from "./store.js";
@@ -99,3 +101,18 @@ export function closeSingleCall(store: ControlStore, runId: string, receipt: { i
   store.db.prepare("UPDATE runs SET active=0 WHERE id=?").run(runId);
   store.db.prepare("INSERT INTO outbox(id,kind,body,delivered) VALUES (?,?,?,1)").run(receipt.id, receipt.kind, canonicalBytes(receipt.body).toString("utf8"));
 }
+
+/** ccloop's record of one single call (contract: `ccloop-single-call-record-v1`). */
+export const singleCallRecordSchema = z.object({
+  schema: z.literal("ccloop-single-call-record-v1"),
+  promptSha256: z.string().regex(/^[a-f0-9]{64}$/),
+  responseSchemaSha256: z.string().regex(/^[a-f0-9]{64}$/),
+  outcome: z.enum(["complete", "aborted", "failed"]),
+  outputRef: z.object({ artifactId: z.string().min(1), hash: z.string().regex(/^[a-f0-9]{64}$/) }).strict().nullable(),
+  errorCode: z.string().min(1).nullable(),
+  // Spec 2026-10-27 single-call unknown usage §5 C2/O1: what ccloop observed of a call that did not complete (never usage).
+  usageLowerBound: singleCallUsageLowerBoundSchema.optional(),
+  // Spec 2026-11-06 quota probe §4 step 1 (R0): ccloop's typed cause of a call that did not complete -- `cause` a bounded
+  // string as runFailureCauseSchema's (a cause a newer ccloop adds is no wire break), `detail` ccloop's causeDetail head.
+  failureCause: z.object({ cause: z.string().min(1).max(64), detail: z.string().max(FAILURE_DETAIL_MAX).nullable() }).strict().optional(),
+}).strict();

@@ -15,7 +15,10 @@ import { latestRequestForRun } from "./handoffRequest.js";
 import { abandonOf, abandonSettlementOf, lowerAbandonedCeiling, RUN_ABANDONED } from "./abandonRun.js";
 import { readWorkspaceSetting } from "./repositorySettingsRecord.js";
 import { isSingleCallRun, isWebWorkRun } from "./webDispatch.js";
-import { singleCallPurposeOf } from "./singleCall.js";
+import { singleCallPurposeOf, USAGE_UNKNOWN_REASONS } from "./singleCall.js";
+import { singleCallRecordSchema } from "./singleCallLedger.js";
+import { approximateUsageApplies, bookApproximateFloorInTransaction } from "./approximateUsage.js";
+import { readArtifact } from "./archive.js";
 import { cleanupExtraWorkspace, cleanupRunWorkspace, revParse, workBranchRef } from "./workspace.js";
 import { isMultiGroup, multiPrimaryRepoId } from "./multiGroup.js";
 import { findLanding } from "./driverLanding.js";
@@ -373,7 +376,7 @@ async function deliverAndCollect(ops: HandoffOperations, deps: ExecutionDriverDe
   // Single-call estimate spec §6.5: a single call's stop always settles restartable -- its purpose's target is interrupted
   // and its unused commitment returned (terminaliseRun) -- even when the call had already finished; the output stays as
   // evidence. Never a checkpoint: there is no work to continue.
-  if (singleCallPurposeOf(run) !== null && report.candidate?.stopProof) return settleSingleCallUnderStop(deps, run, request);
+  if (singleCallPurposeOf(run) !== null && report.candidate?.stopProof) return await settleSingleCallUnderStop(deps, run, request, report.candidate);
   if (report.terminal !== null && report.candidate?.stopProof && run.state === "accepted") return ops.stepC(deps, run.runId, context);
   if (report.candidate?.stopProof) {
     deps.crash?.("H-after-candidate");
@@ -425,11 +428,25 @@ async function settleAbandonedUnderStop(ops: HandoffOperations, deps: ExecutionD
 /** The last collect failure named for each blocked run under a stop, so a failure that repeats every round is named once. */
 const lastCollectFailure = new Map<string, string>();
 
-/** N1 spec §5.1: the stop proof of a single call closes its request restartable, nothing else. */
-function settleSingleCallUnderStop(deps: ExecutionDriverDeps, run: DriverRun, request: HandoffRequestBody): boolean {
+/**
+ * N1 spec §5.1: the stop proof of a single call closes its request restartable. Spec 2026-12-23 D3: when the call's usage is
+ * unknown, ccloop's floor is booked first where step C would book it (a group with no token limit), and otherwise kept on
+ * the run for the settlement. A record that cannot be read gives no floor, and never holds the stop.
+ */
+async function settleSingleCallUnderStop(deps: ExecutionDriverDeps, run: DriverRun, request: HandoffRequestBody, candidate: Candidate): Promise<boolean> {
+  let record: unknown;
+  try { record = JSON.parse((await readArtifact(deps.store, candidate.handoff)).toString("utf8")); } catch (error) { process.stderr.write(`orca-driver: ${run.runId}: single-call record under stop: ${describeError(error)}\n`); }
+  const parsed = singleCallRecordSchema.safeParse(record);
   return write(deps, () => {
     const current = readHandoffRequest(deps.store, run.groupId, request.requestId).request;
     if (!ADOPTABLE_STATES.includes(current.state)) return false;
+    const stored = readDriverRun(deps.store, run.runId), booked = readRun(deps.store, run.runId);
+    if (parsed.success && (booked.unknown.work || booked.unknown.handoff)) {
+      const floor = parsed.data.usageLowerBound;
+      if (approximateUsageApplies(deps.store, run)) {
+        bookApproximateFloorInTransaction(deps.store, run.runId, { floorTokens: floor?.tokens ?? null, reason: stored.drive?.blockedReason ?? USAGE_UNKNOWN_REASONS[singleCallPurposeOf(run)!], at: nowMs(deps) });
+      } else if (floor !== undefined) saveDriverRun(deps.store, { ...stored, singleCallUsageLowerBound: floor } as DriverRun);
+    }
     settleHandoffRequestInTransaction(stopDeps(deps), run.groupId, request.requestId, "settled-restartable", null);
     return true;
   });

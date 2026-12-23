@@ -1,6 +1,6 @@
 import { projectedPredecessor } from "./runAttemptAccounting.js";
 import { hasValidUsageSettlement, settlementArtifact as settlementArtifactBytes } from "./usageSettlement.js";
-import { singleCallUsageLowerBoundSchema } from "./usageSettlementSchema.js";
+import { singleCallRecordSchema } from "./singleCallLedger.js";
 import { stackBaseOf } from "./groupEdges.js";
 import { replenishGroupCandidates } from "./groupScans.js";
 import { flowChildSkills, isFlowChildGroup } from "../flow/groups.js";
@@ -90,7 +90,7 @@ import { taskWrites } from "./requirementRecords.js";
 import { ingestRunHandoff, prepareRunHandoff } from "./taskHandoffs.js";
 import { noteLiveNoteDeliveries, settleLiveNotes, writeRunLiveNotes } from "./liveNotes.js";
 import { bookRejectedZeroInTransaction } from "./quotaProbeCall.js";
-import { FAILURE_DETAIL_MAX, STOP_REASON_MAX, continuableRun, landedAnywhere, type DriveMemory, type DriveRecord, type DriveStep } from "./driveRecord.js";
+import { STOP_REASON_MAX, continuableRun, landedAnywhere, type DriveMemory, type DriveRecord, type DriveStep } from "./driveRecord.js";
 import { catalogMissReason, selectorMissOf } from "./estimatorCompatibility.js";
 import type { CollectedReportEvidence, ExecutionReport, ExecutionStatus, StartEnvelope } from "./executionPort.js";
 import type { FrozenProfile } from "./profiles.js";
@@ -1551,21 +1551,6 @@ export async function stepA2SingleCall(deps: ExecutionDriverDeps, runId: string)
   });
 }
 
-
-/** ccloop's record of one single call (contract: `ccloop-single-call-record-v1`). */
-const singleCallRecordSchema = z.object({
-  schema: z.literal("ccloop-single-call-record-v1"),
-  promptSha256: z.string().regex(/^[a-f0-9]{64}$/),
-  responseSchemaSha256: z.string().regex(/^[a-f0-9]{64}$/),
-  outcome: z.enum(["complete", "aborted", "failed"]),
-  outputRef: z.object({ artifactId: z.string().min(1), hash: z.string().regex(/^[a-f0-9]{64}$/) }).strict().nullable(),
-  errorCode: z.string().min(1).nullable(),
-  // Spec 2026-10-27 single-call unknown usage §5 C2/O1: what ccloop observed of a call that did not complete (never usage).
-  usageLowerBound: singleCallUsageLowerBoundSchema.optional(),
-  // Spec 2026-11-06 quota probe §4 step 1 (R0): ccloop's typed cause of a call that did not complete -- `cause` a bounded
-  // string as runFailureCauseSchema's (a cause a newer ccloop adds is no wire break), `detail` ccloop's causeDetail head.
-  failureCause: z.object({ cause: z.string().min(1).max(64), detail: z.string().max(FAILURE_DETAIL_MAX).nullable() }).strict().optional(),
-}).strict();
 
 /**
  * Spec 2026-10-15 ccloop error codes §4.5: the record's errorCode as Orca stores it -- the part before the first `:`

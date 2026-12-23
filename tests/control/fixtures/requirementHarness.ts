@@ -35,6 +35,8 @@ export interface QueuedAnswer {
   purpose: "clarify" | "split"; output: unknown; outcome?: "complete" | "failed" | "aborted"; tokens?: number | null; errorCode?: string | null;
   /** Spec 2026-10-27 single-call unknown usage C2/O1: keys added to ccloop's record as given (the lower bound, or a key it never writes). */
   recordExtra?: Record<string, unknown>;
+  /** The record artifact's bytes, in place of the record: one that is not JSON. */
+  recordRaw?: string;
   /** Spec 2026-10-15 §6.2: the usage event's per-model breakdown (absent: none). */
   byModel?: Array<{ model: string; input: number; output: number; cacheRead: number; cacheWrite: number }>;
 }
@@ -112,7 +114,7 @@ function queuedPort(answers: QueuedAnswer[], stoppable: boolean) {
         graphVersion: claim.graphVersion, targetVersion: claim.targetVersion, checkpointId: `candidate-${claim.runId}`, usageHighWater: 1,
         result: outcome === "complete" ? "complete" : outcome === "aborted" ? "partial" : "failed", artifacts: outputRef === null ? [] : [outputRef], snapshot: null,
         missing: [], unresolvedRequestIds: [], stopProof: { executionId, generation: claim.generation, isolated: true, source: put(`stop-${claim.runId}`, Buffer.from(`stop ${executionId}`)) },
-        terminalOutcome: `single-call-${outcome}`, handoff: put(`call-${claim.runId}`, canonicalBytes(record)),
+        terminalOutcome: `single-call-${outcome}`, handoff: put(`call-${claim.runId}`, answer.recordRaw === undefined ? canonicalBytes(record) : Buffer.from(answer.recordRaw)),
       };
       return { events, candidate, terminal: null };
     },
