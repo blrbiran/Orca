@@ -2,6 +2,7 @@ import { recordActivity } from "./activity.js";
 import { applyWebCommand } from "./commandLedger.js";
 import { commandPrincipalFor, settlingPersonFor } from "./commandClient.js";
 import { ControlError } from "./errors.js";
+import { acceptanceTestChangeAnswers } from "./groupProblemAnswers.js";
 import { openFixTask, reviewCriteriaOf, saveReview } from "./requirementReview.js";
 import { readRequirementGroup, saveRequirementGroup } from "./requirementRecords.js";
 import { reviewOf, terminalExhaustedReviewFix, type RequirementReview } from "./requirementReviewRecord.js";
@@ -34,7 +35,7 @@ function notPassed(store: ControlStore, groupId: string, accept?: ReviewAcceptCo
   const review = reviewOf(body);
   // Spec 2026-12-24 rule 5: only a re-run a reader could decide on moves such a review; the acceptance's own command answers it.
   if (review?.scope === "test-changes") {
-    if (!rerun) throw new ControlError("requirement-review-not-open", "test-changes; orca group accept-test-changes answers it");
+    if (!rerun) throw new ControlError("requirement-review-not-open", `test-changes; the answer is: ${acceptanceTestChangeAnswers(groupId)[0]}`);
     if (review.state !== "noted" || !testChangeRoundPossible(store, body)) throw new ControlError("requirement-review-not-open", `${review.state}; no reader can decide its test changes`);
     return review;
   }
