@@ -44,6 +44,7 @@ export const RECORD_READ_SITES: Readonly<Record<string, ReadSite>> = {
   "src/control/orphanRows.ts": { readCanonicalRecord: 0, readStartEnvelope: 0, table: 2, classes: ["raw-sql"], why: "exports, then deletes, a reclaimed orphan group's rows whole; never parses a record" },
   "src/control/artifactReclaim.ts": { readCanonicalRecord: 0, readStartEnvelope: 0, table: 1, classes: ["holder-scan"], why: "every column is an artifact holder; pruned bodies carry the prompt's artifact keys in `names`" },
   "src/control/checks/settings.ts": { readCanonicalRecord: 0, readStartEnvelope: 0, table: 1, classes: ["raw-sql"], why: "scans a review group's rows for the model-review record kind only" },
+  "src/control/contractAmendment.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "execution snapshot record" },
   "src/control/debugClosing.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "debug input record" },
   "src/control/driverHandoff.ts": { readCanonicalRecord: 0, readStartEnvelope: 4, table: 0, classes: ["envelope-live"], why: "handoff and inspect of a live run" },
   // Ruling (#273, 2026-12-05): 「这次批准改写所有必要的判据。」 The 21st start-envelope read is the B' re-inspect of
@@ -78,7 +79,7 @@ export const RECORD_READ_SITES: Readonly<Record<string, ReadSite>> = {
   "src/control/taskAmendments.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "task amendment record" },
   "src/control/taskResultStore.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["loop-only"], why: "identity of a run with task results (loop runs only)" },
   "src/control/webDispatch.ts": { readCanonicalRecord: 3, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "execution snapshot and dispatch envelope records" },
-  "src/control/webService.ts": { readCanonicalRecord: 3, readStartEnvelope: 1, table: 0, classes: ["other-kind", "envelope-live"], why: "snapshot records and lost-worker settle of a live blocked run (3 reads: 9c314f011 retired the estimate-contract path)" },
+  "src/control/webService.ts": { readCanonicalRecord: 2, readStartEnvelope: 1, table: 0, classes: ["other-kind", "envelope-live"], why: "snapshot records and lost-worker settle of a live blocked run (2 reads: 9c314f011 retired the estimate-contract path, contractAmendment.ts took the amendment's)" },
   "src/flow/calls.ts": { readCanonicalRecord: 1, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "flow call contract record (spec Q3: its prompt is not pruned)" },
   // #644 R9-6: the two reads moved byte for byte with recordOfExecution/writeRecord into kernelBase.ts.
   "src/flow/kernelBase.ts": { readCanonicalRecord: 2, readStartEnvelope: 0, table: 0, classes: ["other-kind"], why: "flow template and output records" },

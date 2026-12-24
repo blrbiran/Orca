@@ -31,7 +31,7 @@ describe("the record read-site registry", () => {
 
   it("counts webService's direct record reads exactly (estimate-contract path retired by 9c314f011)", () => {
     const source = readFileSync(join(ROOT, "src/control/webService.ts"), "utf8");
-    expect(count(source, "readCanonicalRecord(")).toBe(3);
+    expect(count(source, "readCanonicalRecord(")).toBe(2); // 3 until 2026-12-25: the amendment writer moved to contractAmendment.ts
     expect(Object.keys(RECORD_READ_SITES)).toContain("src/control/webService.ts");
   });
 

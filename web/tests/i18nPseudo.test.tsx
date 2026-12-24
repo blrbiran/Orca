@@ -400,7 +400,8 @@ describe("every enum value has its words in both languages (spec §3.5)", () => 
     // Ruling (2026-11-21 #419/#370): 「这次批准改写所有必要的判据」 -- the shown group states `archived` and `closed` join the groupState family: 231 + 2.
     // Spec 2026-12-21 D1 (the same ruling): estimateState (9), estimateWithdrawnReason (3), complexity (4), confidence (3)
     // and ownerKind `estimate` (1) go: 234 - 20.
-    expect(ENUM_VALUES.length).toBe(214);
+    // Ruling (2026-12-25 #805/#807): 「这一轮批准改写所有必要的判据」 -- the activityKind `task-commands-corrected` adds one: 214 + 1.
+    expect(ENUM_VALUES.length).toBe(215);
   });
 
   it("in Chinese shows zh.ts's words for every value, words that differ from the English ones", async () => {
