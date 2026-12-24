@@ -129,12 +129,13 @@ describe("post-merge checks leave a record (tester follow-up E §4, #245)", { ti
 // the check is red on its first run in the landed tree only, naming either the sibling's test file or this task's own,
 // and green on the re-run. #720 (squash landing, rev 2 S1): the landing commit has one parent, so the script tells the
 // post-merge run from ccloop's own by the landing's `Orca-Attempt` trailer (absent in ccloop's run -> exit 0) and diffs
-// explicitly: the sibling's side is attempt..HEAD, the task's own is merge-base(HEAD^1, attempt)..attempt.
+// explicitly (only runs in the post-merge check's own worktree count: the landing watch of the task that landed first runs
+// the same command, and under load took the first, red run): the sibling's side is attempt..HEAD, the task's own is merge-base(HEAD^1, attempt)..attempt.
 describe("post-merge checks are judged against the task's own change (spec 2026-12-02)", { timeout: loadScaledMs(90_000) }, () => {
   const flaky = (side: "sibling" | "own") => {
     const counter = `${process.env.TMPDIR ?? "/tmp"}/orca-pm-${side}-${process.pid}-${Date.now()}`;
     const range = side === "sibling" ? "$a HEAD" : "$(git merge-base HEAD^1 $a) $a";
-    return `a=$(git log -1 --format=%B HEAD | sed -n 's/^Orca-Attempt: //p'); if [ -z "$a" ]; then exit 0; fi; n=$(( $(cat '${counter}' 2>/dev/null || echo 0) + 1 )); echo $n > '${counter}'; `
+    return `case "$PWD" in */post-merge-*) ;; *) exit 0;; esac; a=$(git log -1 --format=%B HEAD | sed -n 's/^Orca-Attempt: //p'); if [ -z "$a" ]; then exit 0; fi; n=$(( $(cat '${counter}' 2>/dev/null || echo 0) + 1 )); echo $n > '${counter}'; `
       + `if [ $n -gt 1 ]; then exit 0; fi; f=$(git diff --name-only ${range} -- tests | head -n 1); `
       + `printf 'TAP version 13\\n# Subtest: %s\\n    not ok 1 - order\\n      ---\\n      error: boom\\n      ...\\n    1..1\\nnot ok 1 - %s\\n  ---\\n  error: 1 subtest failed\\n  failureType: subtestsFailed\\n  ...\\n# tests 1\\n# pass 0\\n# fail 1\\n' "$f" "$f"; exit 1`;
   };

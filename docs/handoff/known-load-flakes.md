@@ -368,3 +368,7 @@ ccloop：`tests/runtime/codex/stalledCauseAndFloor.test.ts`「throws the stall i
 ### 会话 `20e64d09` 2026-12-09（#644 第八轮；负载最高约 95）
 
 - **新登记** `tests/control/savedResultUnmeteredLineage.test.ts` › 「admits a recovery after an interrupted, released recovery…」：30 s 超时，出现在脊柱 R8-1 合入 main 的门上（负载约 93）。同一跑另有两条时序红，`npm test -- --rerun-failed` 重跑失败文件 81/81 绿（重跑，不是门）。n＝1，个位数负载 3/3 还没做，**下次红先对照，不豁免**。
+
+### 会话 `83785f19` 2026-12-25：`driverPostMergeRecord` 不是负载 flake，已修
+
+旧条目把它记成「单跑能过」。根因在夹具：「第一次红、第二次绿」靠一个共享计数器，先落地的任务触发的落地观察（`landing-watch-*`）也跑同一条检查，负载高时抢先推进计数。同样 12 路并发，修前 48 次红 10 次，修后 0 次。**再红就当新问题查。**
