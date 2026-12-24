@@ -52,9 +52,9 @@ const args = (json = false): ParsedArgs => ({ positionals: {}, flags: {}, global
 const fixed = (level: "ok" | "warn" | "fail", subject: string, fact: string, fix?: string): Check =>
   async () => ({ level, subject, fact, ...(fix === undefined ? {} : { fix }) });
 
-/** A work-health-v2 answer (src/control/workHealth.ts), all zero unless named. */
-const health = (over: Record<string, unknown>) => ({ status: 200, body: { schema: "orca-control-work-health-v2", openGroups: 0, blocked: 0, stopped: 0,
-  refused: 0, blockers: 0, needsYou: 0, dispatchBlocked: false, confirming: [], unreadableGroups: 0, blockersIncomplete: false, ...over } });
+/** A work-health-v3 answer (src/control/workHealth.ts), all zero unless named. */
+const health = (over: Record<string, unknown>) => ({ status: 200, body: { schema: "orca-control-work-health-v3", openGroups: 0, blocked: 0, stopped: 0,
+  refused: 0, blockers: 0, needsYou: [], dispatchBlocked: false, unreadableGroups: 0, blockersIncomplete: false, ...over } });
 
 describe("orca status (spec §8)", () => {
   it("all ok: one `ok <subject>: <fact>` line per check, exit 0", async () => {
@@ -367,11 +367,11 @@ describe("orca status (spec §8)", () => {
   });
 
   // Issue #182: the service was all ok while five blocked runs waited. Work that needs a person warns, and status still
-  // exits 0 -- the check is never a fail. One-build spec 2026-12-20 D4': the facts are the panel's work-health-v2 (the
+  // exits 0 -- the check is never a fail. One-build spec 2026-12-20 D4': the facts are the panel's work-health-v3 (the
   // derivation is the panel's own, tests/panel/controlWorkHealth.test.ts); this file pins how the CLI says them.
   it("work health names blocked, stopped, refused and blocked dispatch as one warning", async () => {
     const { env } = sandbox();
-    const p = await fakePanel({ "GET work-health-v2": health({ openGroups: 2, blocked: 2, stopped: 1, refused: 1, blockers: 1, dispatchBlocked: true }) });
+    const p = await fakePanel({ "GET work-health-v3": health({ openGroups: 2, blocked: 2, stopped: 1, refused: 1, blockers: 1, dispatchBlocked: true }) });
     const check = await workHealthCheck({ env, stateDirFlag: p.dir, checkout: CHECKOUT });
     expect(check).toMatchObject({ level: "warn", subject: "work" });
     expect(check.fact).toMatch(/2 blocked tasks/);
@@ -385,28 +385,54 @@ describe("orca status (spec §8)", () => {
   // take over (the panel's `awaitingConfirm`) needs them, and the line says why and what to run.
   it("counts a draft whose automatic confirm waits for a person, with the reason and the command (#552)", async () => {
     const { env } = sandbox();
-    const p = await fakePanel({ "GET work-health-v2": health({ openGroups: 2, needsYou: 1, confirming: [{ groupId: "g-limited", reason: "limited" }] }) });
+    const p = await fakePanel({ "GET work-health-v3": health({ openGroups: 2, needsYou: [{ kind: "confirm", groupId: "g-limited", reason: "limited" }] }) });
     const check = await workHealthCheck({ env, stateDirFlag: p.dir, checkout: CHECKOUT });
     expect(check).toMatchObject({ level: "warn", subject: "work" });
     // mutation: drop the reason list -> no "(g-limited ...)", red.
     expect(check.fact).toContain("2 groups, 0 blocked tasks, 0 stopped, 0 refused persistently, 0 recovery blockers, 1 needing you (g-limited has a token limit, so Orca does not confirm it: confirm to start: orca group confirm g-limited)");
   });
 
-  it("trusts needsYou false and falls back to a non-null problem only when the flag is absent", () => {
+  // #763: "1 needing you" alone sent the person to the panel to find out which group, why, and what to run.
+  it("names each waiting group with its reason and the command that answers it, and counts the ones past five", async () => {
+    const { env } = sandbox();
+    const problem = (n: number) => ({ kind: "problem", groupId: `g${n}`, reason: `reason-${n}`, next: `orca do ${n}` });
+    const p = await fakePanel({ "GET work-health-v3": health({ openGroups: 7, needsYou: [1, 2, 3, 4, 5, 6, 7].map(problem) }) });
+    const check = await workHealthCheck({ env, stateDirFlag: p.dir, checkout: CHECKOUT });
+    // mutation: print the count alone, or every group -> red
+    expect(check.fact).toContain("7 needing you (g1 reason-1: orca do 1; g2 reason-2: orca do 2; g3 reason-3: orca do 3; g4 reason-4: orca do 4; g5 reason-5: orca do 5; 2 more: orca group list --fields needsYou,needsYouStep)");
+  });
+
+  it("takes each group's reason from the overview's row and its command from where that row's answer is derived", () => {
+    const row = { needsYou: true, groupProblems: [{ code: "other", next: ["orca other"] }, { code: "failed", next: ["orca answer", "orca second"] }], card: { firstFailure: { next: "orca task retry" } } };
     const facts = currentWorkFacts({ groups: [
-      { groupId: "explicit-false", needsYou: false, groupProblem: { code: "x" } },
-      { groupId: "null-problem", groupProblem: null },
-      { groupId: "absent-problem" },
+      { ...row, groupId: "problem", needsYouStep: { kind: "task-attention", reason: "failed" } },
+      { ...row, groupId: "task", needsYouStep: { kind: "task-attention", reason: "task-blocked" } },
+      { ...row, groupId: "landing", needsYouStep: { kind: "integration-review", reason: "conflict" } },
+      { ...row, groupId: "quiet", needsYou: false },
+      { groupId: "unread", needsYou: true },
+      { ...row, groupId: "draft", awaitingConfirm: "limited", needsYouStep: { kind: "confirm-review", reason: "limited" } },
+      { ...row, groupId: "old", archived: true },
     ] }, 0);
-    expect(facts.needsYou).toBe(0);
-    expect(currentWorkFacts({ groups: [{ groupId: "unreadable-overview", groupProblem: { code: "x" } }] }, 0).needsYou).toBe(1);
+    // mutations: match any problem instead of the row's own -> "orca other"; offer the task's command for a landing -> red
+    expect(facts.needsYou).toEqual([
+      { kind: "confirm", groupId: "draft", reason: "limited" },
+      { kind: "problem", groupId: "landing", reason: "conflict", next: "orca group brief landing" },
+      { kind: "problem", groupId: "problem", reason: "failed", next: "orca answer" },
+      { kind: "problem", groupId: "task", reason: "task-blocked", next: "orca task retry" },
+      { kind: "problem", groupId: "unread", reason: "unreadable", next: "orca group brief unread" },
+    ]);
+  });
+
+  it("does not count a finished group's blocked task", () => {
+    const facts = currentWorkFacts({ groups: [{ groupId: "a", state: "done", counts: { blocked: 1 } }, { groupId: "b", state: "running", counts: { blocked: 2 } }] }, 0);
+    expect(facts.blocked).toBe(2);
   });
 
   // Tester #551: a draft whose requirement names a full suite no task runs, in a project with none set, says so and names
   // the confirm that goes on without it (a plain confirm is refused requirement-full-suite-unset).
   it("names the suite's way on for a draft held by full-suite-unset (#551)", async () => {
     const { env } = sandbox();
-    const p = await fakePanel({ "GET work-health-v2": health({ openGroups: 1, needsYou: 1, confirming: [{ groupId: "g-suite", reason: "full-suite-unset" }] }) });
+    const p = await fakePanel({ "GET work-health-v3": health({ openGroups: 1, needsYou: [{ kind: "confirm", groupId: "g-suite", reason: "full-suite-unset" }] }) });
     const check = await workHealthCheck({ env, stateDirFlag: p.dir, checkout: CHECKOUT });
     // mutation: drop the full-suite-unset text or the --without-full-suite suffix -> red
     expect(check.fact).toContain("1 needing you (g-suite names a full suite no task runs, and this project sets no full-suite command (orca check set integration-check --command '<the suite>' --as-person): or confirm without it: orca group confirm g-suite --without-full-suite)");
@@ -422,7 +448,7 @@ describe("orca status (spec §8)", () => {
 
   it("work health is ok with nothing waiting, and unknown rather than a failure without a panel", async () => {
     const { home, env } = sandbox();
-    const p = await fakePanel({ "GET work-health-v2": health({ openGroups: 1 }) });
+    const p = await fakePanel({ "GET work-health-v3": health({ openGroups: 1 }) });
     expect(await workHealthCheck({ env, stateDirFlag: p.dir, checkout: CHECKOUT })).toMatchObject({ level: "ok" });
     const unknown = await workHealthCheck({ env, stateDirFlag: join(home, "no-panel"), checkout: CHECKOUT });
     expect(unknown).toMatchObject({ level: "warn", subject: "work" });
@@ -432,14 +458,14 @@ describe("orca status (spec §8)", () => {
 
 describe("orca status asks for the work health once (tester #399)", () => {
   useFakePanels();
-  it("the panel and work checks share one work-health-v2 read in one run, keeping both answers, and never read the summary", async () => {
+  it("the panel and work checks share one work-health-v3 read in one run, keeping both answers, and never read the summary", async () => {
     const { env } = sandbox();
-    const p = await fakePanel({ "GET work-health-v2": health({ openGroups: 1 }) });
+    const p = await fakePanel({ "GET work-health-v3": health({ openGroups: 1 }) });
     const flagged = { ...args(), global: { ...args().global, controlStateDir: p.dir } };
     const { io, out } = capture(env);
     expect(await printed(runStatus, flagged, io, [panelSocketCheck, workHealthCheck])).toBe(0);
     // mutation: drop the memo, each check requests its own -> red (2)
-    expect(p.requests.filter((request) => request.method === "GET").map((request) => request.path)).toEqual(["work-health-v2"]);
+    expect(p.requests.filter((request) => request.method === "GET").map((request) => request.path)).toEqual(["work-health-v3"]);
     expect(out()).toMatch(/^ok panel: .*\(1 current group; history not checked\)$/m);
     expect(out()).toMatch(/^ok work: 1 group, 0 blocked tasks, 0 stopped, 0 refused persistently, 0 recovery blockers, 0 needing you$/m);
   });

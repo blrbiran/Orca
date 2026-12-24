@@ -3,7 +3,7 @@ import { groupCommands } from "./groupCommands.js";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { WorkHealthV2 } from "../control/workHealth.js";
+import type { WorkHealthV3 } from "../control/workHealth.js";
 import { confirmWait } from "./confirmWait.js";
 import { answered } from "./output.js";
 import type { LocalIo, LocalResult, ParsedArgs } from "./types.js";
@@ -55,9 +55,9 @@ export async function serviceCheck(ctx: CheckContext): Promise<StatusCheck> {
 /**
  * Tester #399: the panel check and the work check both want the panel's work health; one request per run (the cache is
  * keyed on the run's context, fresh for every invocation). One-build spec 2026-12-20 D4': status and doctor read only the
- * current-work facts (`work-health-v2`); there is no older-panel fallback to the history-wide V1 facts or the summary.
+ * current-work facts (`work-health-v3`); there is no older-panel fallback to the history-wide V1 facts or the summary.
  */
-type CompactHealth = { facts: WorkHealthV2 } | { status: number };
+type CompactHealth = { facts: WorkHealthV3 } | { status: number };
 const compactRequests = new WeakMap<CheckContext, Promise<CompactHealth>>();
 
 function sharedCompactHealth(ctx: CheckContext, socketPath: string): Promise<CompactHealth> {
@@ -65,13 +65,13 @@ function sharedCompactHealth(ctx: CheckContext, socketPath: string): Promise<Com
   if (prior !== undefined) return prior;
   const request = (async () => {
     const { requestOverSocket } = await import("../entry/socketClient.js");
-    const current = await requestOverSocket({ socketPath, method: "GET", path: "work-health-v2", client: "cli", timeoutMs: 10_000, rejectIncompleteResponse: true });
+    const current = await requestOverSocket({ socketPath, method: "GET", path: "work-health-v3", client: "cli", timeoutMs: 10_000, rejectIncompleteResponse: true });
     if (current.status !== 200) return { status: current.status };
-    const { workHealthV2Schema } = await import("../control/workHealth.js");
-    const parsed = workHealthV2Schema.safeParse(current.body);
+    const { workHealthV3Schema } = await import("../control/workHealth.js");
+    const parsed = workHealthV3Schema.safeParse(current.body);
     if (parsed.success) return { facts: parsed.data };
     const { EntryRejection } = await import("../entry/envelope.js");
-    throw new EntryRejection("control-cli-response-invalid", "the panel answered 200 with an invalid work-health-v2 body");
+    throw new EntryRejection("control-cli-response-invalid", "the panel answered 200 with an invalid work-health-v3 body");
   })();
   compactRequests.set(ctx, request);
   return request;
@@ -97,11 +97,11 @@ export async function panelSocketCheck(ctx: CheckContext): Promise<StatusCheck> 
  * and scripts rely on status exiting 0 while work is stuck. Scoped work health distinguishes work state from action. */
 export async function workHealthCheck(ctx: CheckContext): Promise<StatusCheck> {
   const { discoverSocketPath } = await import("../entry/discovery.js");
-  let health: WorkHealthV2;
+  let health: WorkHealthV3;
   try {
     const socketPath = discoverSocketPath({ stateDirFlag: ctx.stateDirFlag, env: envOf(ctx) });
     const answer = await sharedCompactHealth(ctx, socketPath);
-    if (!("facts" in answer)) return { level: "warn", subject: "work", fact: `unknown: the panel answered work-health-v2 ${answer.status}`, fix: "orca panel logs" };
+    if (!("facts" in answer)) return { level: "warn", subject: "work", fact: `unknown: the panel answered work-health-v3 ${answer.status}`, fix: "orca panel logs" };
     health = answer.facts;
   } catch (error) {
     // No panel: the panel checks already say so; the work state is unknown here, not broken.
@@ -110,11 +110,19 @@ export async function workHealthCheck(ctx: CheckContext): Promise<StatusCheck> {
   return formatWorkHealth(health);
 }
 
-function formatWorkHealth(health: WorkHealthV2): StatusCheck {
-  const { openGroups, blocked, stopped, refused, blockers, needsYou, dispatchBlocked, confirming } = health;
-  const waits = confirming.map(({ groupId, reason }) => { const wait = confirmWait(groupId ?? "<groupId>", reason); return `${groupId ?? "?"} ${wait.why}: ${wait.action}: ${wait.command}`; });
-  const facts = [`${openGroups} group${openGroups === 1 ? "" : "s"}`, `${blocked} blocked task${blocked === 1 ? "" : "s"}`, `${stopped} stopped`, `${refused} refused persistently`, `${blockers} recovery blocker${blockers === 1 ? "" : "s"}`, `${needsYou} needing you${waits.length === 0 ? "" : ` (${waits.join("; ")})`}`];
-  const needing = blockers > 0 || needsYou > 0 || waits.length > 0;
+/** How many waiting groups the one status line names; the rest are counted. */
+const NAMED_GROUPS = 5;
+
+function formatWorkHealth(health: WorkHealthV3): StatusCheck {
+  const { openGroups, blocked, stopped, refused, blockers, needsYou, dispatchBlocked } = health;
+  const named = needsYou.slice(0, NAMED_GROUPS).map((need) => {
+    if (need.kind === "problem") return `${need.groupId} ${need.reason}: ${need.next}`;
+    const wait = confirmWait(need.groupId, need.reason);
+    return `${need.groupId} ${wait.why}: ${wait.action}: ${wait.command}`;
+  });
+  if (needsYou.length > named.length) named.push(`${needsYou.length - named.length} more: orca group list --fields needsYou,needsYouStep`);
+  const facts = [`${openGroups} group${openGroups === 1 ? "" : "s"}`, `${blocked} blocked task${blocked === 1 ? "" : "s"}`, `${stopped} stopped`, `${refused} refused persistently`, `${blockers} recovery blocker${blockers === 1 ? "" : "s"}`, `${needsYou.length} needing you${named.length === 0 ? "" : ` (${named.join("; ")})`}`];
+  const needing = blockers > 0 || needsYou.length > 0;
   const incomplete = health.blockersIncomplete || health.unreadableGroups > 0
     ? `; current-work inspection incomplete (${health.unreadableGroups} unreadable group${health.unreadableGroups === 1 ? "" : "s"}, recovery blockers ${health.blockersIncomplete ? "not fully verified" : "verified"})`
     : "";

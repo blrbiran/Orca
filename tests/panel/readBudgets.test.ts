@@ -110,7 +110,7 @@ describe("read budgets: what the panel and the CLI poll never grows with archive
   it.each([
     ["the Web's open-groups poll", "/api/control/open-groups"],
     ["the Web's overview poll", "/api/control/overview"],
-    ["the CLI's status read", "/api/control/work-health-v2"],
+    ["the CLI's status read", "/api/control/work-health-v3"],
   ])("%s costs the same with 12 archived groups as with 60", async (_name, path) => {
     const a = await few.read(path), b = await many.read(path);
     expect([a.status, b.status]).toEqual([200, 200]);

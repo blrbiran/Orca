@@ -9,51 +9,70 @@ const workHealthFields = {
   stopped: safeInteger,
   refused: safeInteger,
   blockers: safeInteger,
-  needsYou: safeInteger,
+  /** The groups waiting on a person, each once: why, and the command that answers it. Their number is this list's length. */
+  needsYou: z.array(z.discriminatedUnion("kind", [
+    // A draft whose automatic confirm waits for a person; the command follows from the code (commands/confirmWait.ts).
+    z.object({ kind: z.literal("confirm"), groupId: idSchema, reason: z.enum(AWAITING_CONFIRM_CODES) }).strict(),
+    z.object({ kind: z.literal("problem"), groupId: idSchema, reason: z.string().min(1), next: z.string().min(1) }).strict(),
+  ])),
   dispatchBlocked: z.boolean(),
-  confirming: z.array(z.object({ groupId: idSchema, reason: z.enum(AWAITING_CONFIRM_CODES) }).strict()),
 };
-function orderedConfirmations({ confirming }: { confirming: ReadonlyArray<{ groupId: string }> }): boolean {
-  return confirming.every((wait, index) => index === 0 || confirming[index - 1]!.groupId < wait.groupId);
+function orderedNeeds({ needsYou }: { needsYou: ReadonlyArray<{ groupId: string }> }): boolean {
+  return needsYou.every((need, index) => index === 0 || needsYou[index - 1]!.groupId < need.groupId);
 }
-const confirmationOrder = { path: ["confirming"], message: "group ids must be sorted and unique" };
 
-export const workHealthV2Schema = z.object({
-  schema: z.literal("orca-control-work-health-v2"),
+export const workHealthV3Schema = z.object({
+  schema: z.literal("orca-control-work-health-v3"),
   ...workHealthFields,
   unreadableGroups: safeInteger,
   blockersIncomplete: z.boolean(),
-}).strict().refine(orderedConfirmations, confirmationOrder);
-export type WorkHealthV2 = z.infer<typeof workHealthV2Schema>;
+}).strict().refine(orderedNeeds, { path: ["needsYou"], message: "group ids must be sorted and unique" });
+export type WorkHealthV3 = z.infer<typeof workHealthV3Schema>;
+export type NeedsYouItem = WorkHealthV3["needsYou"][number];
 
 interface HealthGroup {
-  groupId?: string;
+  groupId: string;
+  state?: string;
   archived?: boolean;
   counts?: { blocked?: number };
   stopState?: string | null;
   orchestration?: { refusal?: { persistent?: boolean } | null };
-  groupProblem?: unknown;
+  /** The overview's problem row that set `needsYou` (controlOverview.ts), and the two places a row's answer is derived. */
   needsYou?: boolean;
-  awaitingConfirm?: string;
+  needsYouStep?: { kind: string; reason: string };
+  groupProblems?: ReadonlyArray<{ code: string; next: readonly string[] }>;
+  card?: { firstFailure?: { next?: string } | null };
+  awaitingConfirm?: (typeof AWAITING_CONFIRM_CODES)[number];
 }
 
 interface HealthSummary { groups?: HealthGroup[]; dispatchBlocked?: boolean }
-/** The current-work facts `work-health-v2` carries besides its own completeness fields (one-build spec D4'). */
-export type CurrentWorkFacts = Omit<WorkHealthV2, "schema" | "confirming" | "unreadableGroups" | "blockersIncomplete"> & {
-  confirming: Array<{ groupId?: string; reason: string }>;
-};
+/** The current-work facts `work-health-v3` carries besides its own completeness fields (one-build spec D4'). */
+export type CurrentWorkFacts = Omit<WorkHealthV3, "schema" | "unreadableGroups" | "blockersIncomplete">;
+
+/**
+ * Why a group waits on a person and what answers it: the overview's own row for the reason; for the command, the group
+ * problem of that code, else -- for a task row -- the card's first failure, else the brief, which explains the rest.
+ */
+function needOf(group: HealthGroup): NeedsYouItem | null {
+  if (group.needsYou !== true) return null;
+  const { groupId } = group;
+  if (group.awaitingConfirm !== undefined) return { kind: "confirm", groupId, reason: group.awaitingConfirm };
+  const step = group.needsYouStep;
+  const problem = group.groupProblems?.find((entry) => entry.code === step?.reason);
+  const next = problem?.next[0] ?? (step?.kind === "task-attention" ? group.card?.firstFailure?.next : undefined);
+  return { kind: "problem", groupId, reason: step?.reason ?? "unreadable", next: next ?? `orca group brief ${groupId}` };
+}
 
 export function currentWorkFacts(summary: HealthSummary, blockers: number): CurrentWorkFacts {
   const open = (summary.groups ?? []).filter((group) => group.archived !== true);
   return {
     openGroups: open.length,
-    blocked: open.reduce((sum, group) => sum + (group.counts?.blocked ?? 0), 0),
+    // A finished group's task that ended blocked (a system debug task) is history (groupStatus.ts).
+    blocked: open.reduce((sum, group) => sum + (group.state === "done" ? 0 : group.counts?.blocked ?? 0), 0),
     stopped: open.filter((group) => group.stopState !== null && group.stopState !== undefined).length,
     refused: open.filter((group) => group.orchestration?.refusal?.persistent === true).length,
     blockers,
-    // #359: a group-level problem stands in only when the overview could not supply its needs-you flag.
-    needsYou: open.filter((group) => group.needsYou ?? (group.groupProblem !== undefined && group.groupProblem !== null)).length,
+    needsYou: open.flatMap((group) => needOf(group) ?? []).sort((a, b) => (a.groupId < b.groupId ? -1 : 1)),
     dispatchBlocked: summary.dispatchBlocked === true,
-    confirming: open.flatMap((group) => group.awaitingConfirm === undefined ? [] : [{ groupId: group.groupId, reason: group.awaitingConfirm }]),
   };
 }

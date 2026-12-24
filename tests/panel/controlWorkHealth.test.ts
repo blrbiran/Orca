@@ -39,13 +39,13 @@ async function setup({ epoch = "test-epoch", configured = true, indexed = false,
   const counters = trace ? installControlReadCounters(store) : undefined;
   if (counters) cleanups.push(async () => counters.restore());
   const requests: string[] = [];
-  // One-build spec D4': the CLI reads only work-health-v2; the override replaces the panel's answer to that route.
+  // One-build spec D4': the CLI reads only work-health-v3; the override replaces the panel's answer to that route.
   let override: Override;
   const app = express();
   app.use((req, res, next) => {
     const path = req.path.slice(base.length);
     requests.push(path);
-    const answer = path === "work-health-v2" ? override : undefined;
+    const answer = path === "work-health-v3" ? override : undefined;
     if (answer === undefined) return next();
     if (answer === "bad-json") { res.status(200).type("json").send("{"); return; }
     if (answer === "timeout") return;
@@ -82,9 +82,9 @@ async function setup({ epoch = "test-epoch", configured = true, indexed = false,
     setOverride: (answer: Override) => { override = answer; } };
 }
 
-const v2Empty = { schema: "orca-control-work-health-v2", openGroups: 0, blocked: 0, stopped: 0, refused: 0, blockers: 0,
-  needsYou: 0, dispatchBlocked: false, confirming: [], unreadableGroups: 0, blockersIncomplete: false };
-/** Every health-related read the CLI made: D4' allows exactly one, work-health-v2, with no history-wide fallback. */
+const v2Empty = { schema: "orca-control-work-health-v3", openGroups: 0, blocked: 0, stopped: 0, refused: 0, blockers: 0,
+  needsYou: [], dispatchBlocked: false, unreadableGroups: 0, blockersIncomplete: false };
+/** Every health-related read the CLI made: D4' allows exactly one, work-health-v3, with no history-wide fallback. */
 const healthReads = (requests: string[]) => requests.filter((path) => ["summary", "recovery"].includes(path) || path.startsWith("work-health"));
 const healthLines = (text: string) => text.split("\n").filter((line) => /^(ok|warn|fail) (work|panel):/.test(line));
 const panelFact = (h: Awaited<ReturnType<typeof setup>>, groups: number) =>
@@ -94,8 +94,8 @@ const panelFact = (h: Awaited<ReturnType<typeof setup>>, groups: number) =>
 async function statusReads(h: Awaited<ReturnType<typeof setup>>) {
   const text = await h.cli("status");
   const json = await h.cli("status", "--json");
-  expect(healthReads(text.requests)).toEqual(["work-health-v2"]);
-  expect(healthReads(json.requests)).toEqual(["work-health-v2"]);
+  expect(healthReads(text.requests)).toEqual(["work-health-v3"]);
+  expect(healthReads(json.requests)).toEqual(["work-health-v3"]);
   expect(json.stdout.trim().split("\n")).toHaveLength(1);
   const checks = JSON.parse(json.stdout).body.checks as Array<{ level: string; subject: string; fact: string }>;
   expect(checks.filter(({ subject }) => subject === "panel" || subject === "work").map(({ level, subject, fact }) => `${level} ${subject}: ${fact}`))
@@ -121,10 +121,10 @@ it("sends one current-work read and keeps complete text and JSON across ordered 
   expect(JSON.parse(summary.text).groups.map(({ groupId }: { groupId: string }) => groupId)).toEqual(["archived", "closed", "g", "z-limited"]);
   expect(JSON.parse(recovery.text).blockers).toHaveLength(4);
 
-  const compact = await h.get("work-health-v2");
+  const compact = await h.get("work-health-v3");
   expect(compact.status).toBe(200);
-  expect(JSON.parse(compact.text)).toEqual({ ...v2Empty, openGroups: 2, blockers: 2, needsYou: 2, unreadableGroups: 1,
-    confirming: [{ groupId: "g", reason: "limited" }, { groupId: "z-limited", reason: "limited" }] });
+  expect(JSON.parse(compact.text)).toEqual({ ...v2Empty, openGroups: 2, blockers: 2, unreadableGroups: 1,
+    needsYou: [{ kind: "confirm", groupId: "g", reason: "limited" }, { kind: "confirm", groupId: "z-limited", reason: "limited" }] });
   expect(Buffer.byteLength(compact.text)).toBeLessThan(Buffer.byteLength(summary.text) + Buffer.byteLength(recovery.text));
 
   const { text } = await statusReads(h);
@@ -156,13 +156,13 @@ it.each([false, true])("uses one confirmation observation per decorated response
   const counters = h.counters!;
   const defaults = h.deps.service!.deps.defaults();
   h.deps.service!.deps.defaults = () => missing ? null : defaults;
-  for (const route of ["summary", "groups", "group-list?fields=awaitingConfirm,needsYou", "open-groups", "work-health-v2"]) {
+  for (const route of ["summary", "groups", "group-list?fields=awaitingConfirm,needsYou", "open-groups", "work-health-v3"]) {
     counters.reset();
     const result = await h.get(route);
     expect(result.status, route).toBe(200);
     const body = JSON.parse(result.text);
-    if (route === "work-health-v2") {
-      expect(body).toMatchObject({ needsYou: missing ? 1 : 0, confirming: missing ? [{ groupId: "draft", reason: "defaults-missing" }] : [] });
+    if (route === "work-health-v3") {
+      expect(body).toMatchObject({ needsYou: missing ? [{ kind: "confirm", groupId: "draft", reason: "defaults-missing" }] : [] });
     } else {
       const draft = draftOf(body);
       expect(draft, route).toMatchObject({ groupId: "draft", needsYou: missing });
@@ -239,7 +239,7 @@ it("keeps earlier and global attention when a later draft fails after emitting a
   expect(initial.groups).toContainEqual(expect.objectContaining({ groupId: "late", needsYou: true }));
   expect(groupNeedsYou(store, "late", undefined, defaults)).toBe(true);
   expect(groupNeedsYou(store, "history", undefined, defaults)).toBe(false);
-  expect((await h.get("work-health-v2")).status).toBe(200);
+  expect((await h.get("work-health-v3")).status).toBe(200);
 
   expect(store.db.prepare("INSERT INTO spend_cap_blocks(group_id,body) VALUES ('late','{')").run().changes).toBe(1);
   const after = await h.get("overview");
@@ -266,11 +266,11 @@ it("leaves final attention schema refusal outside the per-group recovery boundar
   const before = await h.get("overview");
   expect(before.status).toBe(200);
   expect(JSON.parse(before.text).steps).toContainEqual(expect.objectContaining({ kind: "integration-review", reason: "repair the target", groupId: "g" }));
-  expect(JSON.parse((await h.get("work-health-v2")).text)).toMatchObject({ needsYou: 1 });
+  expect(JSON.parse((await h.get("work-health-v3")).text)).toMatchObject({ needsYou: [{ kind: "confirm", groupId: "g", reason: "limited" }] });
   block("");
   expect(groupNeedsYou(store, "g")).toBe(true);
   const overview = await h.get("overview");
-  const health = await h.get("work-health-v2");
+  const health = await h.get("work-health-v3");
   expect(overview.status).not.toBe(200);
   expect(health).toEqual(overview);
 });
@@ -357,12 +357,12 @@ it.each(modes)("keeps blockers for unreadable archives in $mode mode despite ter
     expect(JSON.parse(recovery.text).blockers.map(({ groupId, scope }: { groupId: string; scope: string }) => [groupId, scope]))
       .toEqual([["archive-plan", "group"], ["archive-proposal", "group"]]);
     counters.reset();
-    const compact = await h.get("work-health-v2");
+    const compact = await h.get("work-health-v3");
     expect(membershipQueries(counters)).toEqual(indexed ? ["indexed"] : ["live"]);
     expect(compact.status).toBe(200);
     // An unreadable archive is not a current group, but its blocker is counted and the scan says it could not be verified.
-    expect(JSON.parse(compact.text)).toEqual({ ...v2Empty, openGroups: 1, blockers, blockersIncomplete, needsYou: 1,
-      confirming: [{ groupId: "g", reason: "limited" }] });
+    expect(JSON.parse(compact.text)).toEqual({ ...v2Empty, openGroups: 1, blockers, blockersIncomplete,
+      needsYou: [{ kind: "confirm", groupId: "g", reason: "limited" }] });
     if (indexed) expect(db.prepare("SELECT id,membership FROM derived_group_membership ORDER BY id").all()).toEqual([
       { id: "archive-plan", membership: "archived" }, { id: "archive-proposal", membership: "archived" }, { id: "g", membership: "open" },
     ]);
@@ -375,7 +375,7 @@ it.each(modes)("keeps blockers for unreadable archives in $mode mode despite ter
     // Independently prove whose blocker survived: deleting the unreadable group's blocker leaves the readable archive's.
     for (const { groupId } of unreadable) {
       expect(db.prepare("DELETE FROM recovery_blockers WHERE id=?").run(groupId).changes).toBe(1);
-      const withoutUnreadableBlocker = await h.get("work-health-v2");
+      const withoutUnreadableBlocker = await h.get("work-health-v3");
       expect(withoutUnreadableBlocker.status).toBe(200);
       expect(JSON.parse(withoutUnreadableBlocker.text)).toEqual({ ...JSON.parse(compact.text), blockers: 0, blockersIncomplete: false });
       insertBlocker.run(groupId, groupId);
@@ -414,11 +414,12 @@ it.each(modes)("falls back to the review problem when overview rejects work owne
   expect(view.groups[0]).toMatchObject({ groupId: "g", groupProblem: { code: "requirement-review-not-passed:unfunded", why: "unfunded" } });
   expect(view.groups[0]).toHaveProperty("needsYou", true); // #668
   h.counters!.reset();
-  const compact = await h.get("work-health-v2");
+  const compact = await h.get("work-health-v3");
   expect(membershipQueries(h.counters!)).toEqual(indexed ? ["indexed"] : ["live"]);
   expect(compact.status).toBe(200);
   // The group whose work ownership the overview rejects stays a current group (via its review problem) and is named unreadable.
-  expect(JSON.parse(compact.text)).toEqual({ ...v2Empty, openGroups: 1, needsYou: 1, unreadableGroups: 1 });
+  expect(JSON.parse(compact.text)).toEqual({ ...v2Empty, openGroups: 1, unreadableGroups: 1,
+    needsYou: [{ kind: "problem", groupId: "g", reason: "unreadable", next: "orca group brief g" }] });
   const { text: status } = await statusReads(h);
   expect(status.code).toBe(0);
   expect(healthLines(status.stdout)[1]).toMatch(/^warn work: 1 group, .*0 recovery blockers, 1 needing you/);
@@ -470,7 +471,7 @@ it.each([
   { name: "404 with a different code", answer: { status: 404, body: { error: { code: "group-not-found" } } }, panel: "answered 404" },
   { name: "404 with no code", answer: { status: 404, body: {} }, panel: "answered 404" },
   { name: "a forged success from another schema", answer: { status: 200, body: { ...v2Empty, schema: "orca-control-work-health-v1" } }, panel: "control-cli-response-invalid" },
-  { name: "a V1 body without the V2 fields", answer: { status: 200, body: { schema: "orca-control-work-health-v2", totalGroups: 0, openGroups: 0, blocked: 0,
+  { name: "a V1 body without the V2 fields", answer: { status: 200, body: { schema: "orca-control-work-health-v3", totalGroups: 0, openGroups: 0, blocked: 0,
     stopped: 0, refused: 0, blockers: 0, needsYou: 0, dispatchBlocked: false, confirming: [] } }, panel: "control-cli-response-invalid" },
   { name: "an unsafe count", answer: { status: 200, body: { ...v2Empty, blocked: Number.MAX_SAFE_INTEGER + 1 } }, panel: "control-cli-response-invalid" },
   { name: "extra fields", answer: { status: 200, body: { ...v2Empty, groups: [] } }, panel: "control-cli-response-invalid" },
@@ -483,14 +484,14 @@ it.each([
   h.setOverride(answer);
   const result = await h.cli("status", "--json");
   expect(result.code).toBe(1);
-  expect(healthReads(result.requests)).toEqual(["work-health-v2"]);
+  expect(healthReads(result.requests)).toEqual(["work-health-v3"]);
   const checks = JSON.parse(result.stdout).body.checks;
   expect(checks).toEqual(expect.arrayContaining([
     { level: "fail", subject: "panel", fact: expect.stringContaining(panel) },
     { level: "warn", subject: "work", fact: expect.stringMatching(/^unknown[: (]/) },
   ]));
   if (typeof answer === "object" && answer.status !== 200) {
-    expect(checks).toContainEqual(expect.objectContaining({ subject: "work", fact: `unknown: the panel answered work-health-v2 ${answer.status}` }));
+    expect(checks).toContainEqual(expect.objectContaining({ subject: "work", fact: `unknown: the panel answered work-health-v3 ${answer.status}` }));
   }
 });
 
@@ -503,7 +504,7 @@ it("does not expose the compact route on the web channel", async () => {
   cleanups.push(webSocket.close);
   const summary = await overSocket(webSocket.path, "GET", base + "summary");
   expect(summary.status).toBe(200);
-  const scoped = await overSocket(webSocket.path, "GET", base + "work-health-v2");
+  const scoped = await overSocket(webSocket.path, "GET", base + "work-health-v3");
   expect(scoped.status).toBe(404);
   expect(JSON.parse(scoped.text).error.code).toBe("route-not-found");
 });
@@ -511,7 +512,7 @@ it("does not expose the compact route on the web channel", async () => {
 it("makes doctor share status's one current-work read", async () => {
   const h = await setup();
   const doctor = await h.cli("doctor");
-  expect(healthReads(doctor.requests)).toEqual(["work-health-v2"]);
+  expect(healthReads(doctor.requests)).toEqual(["work-health-v3"]);
   expect(healthLines(doctor.stdout)).toEqual([`ok panel: ${panelFact(h, 1)}`, expect.stringMatching(/^warn work: 1 group, /)]);
 });
 
@@ -538,21 +539,21 @@ it.each(modes)("scopes current-work blockers and keeps uncertainty in $mode mode
   db.prepare("UPDATE recovery_blockers SET group_id='missing' WHERE id IN ('malformed','bad-owned')").run();
   db.prepare("UPDATE groups SET body=json_set(body,'$.limit.tokens',1000000) WHERE id='g'").run();
   if (indexed) installMembership(h.store);
-  const result = await h.get("work-health-v2");
+  const result = await h.get("work-health-v3");
   expect(result.status).toBe(200);
-  expect(JSON.parse(result.text)).toMatchObject({ schema: "orca-control-work-health-v2", openGroups: 1,
-    blockers: 5, blockersIncomplete: true, unreadableGroups: 1, confirming: [{ groupId: "g", reason: "limited" }] });
+  expect(JSON.parse(result.text)).toMatchObject({ schema: "orca-control-work-health-v3", openGroups: 1,
+    blockers: 5, blockersIncomplete: true, unreadableGroups: 1, needsYou: [{ kind: "confirm", groupId: "g", reason: "limited" }] });
   expect(JSON.parse(result.text)).not.toHaveProperty("totalGroups");
   const reads = h.counters!.snapshot().executions;
   expect(reads.some(({ sql, method }) => method === "all" && (indexed ? sql.includes("FROM main.derived_group_membership AS m")
     : sql.includes("AS mark") && sql.includes("FROM groups g WHERE") && sql.includes("ORDER BY g.id")))).toBe(true);
   const status = await h.cli("status");
   expect(status.code).toBe(0);
-  expect(healthReads(status.requests)).toEqual(["work-health-v2"]);
+  expect(healthReads(status.requests)).toEqual(["work-health-v3"]);
   expect(healthLines(status.stdout)).toEqual([expect.stringContaining("1 current group"), expect.stringMatching(/warn work:.*confirm.*incomplete/i)]);
   for (const id of ["bad-plan", "bad-proposal", "flow", "missing", "global"]) {
     db.prepare("DELETE FROM recovery_blockers WHERE id=?").run(id);
-    const after = await h.get("work-health-v2");
+    const after = await h.get("work-health-v3");
     expect(JSON.parse(after.text).blockers, id).toBe(4);
     add.run(id, id === "global" ? null : id, null, id === "global" ? "global" : "group", '{"evidenceIds":[]}');
   }
@@ -566,9 +567,9 @@ it("observes defaults only once in scoped health, even when another read would d
   const value = h.deps.service!.deps.defaults();
   let calls = 0;
   h.deps.service!.deps.defaults = () => ++calls === 1 ? null : value;
-  const result = await h.get("work-health-v2");
+  const result = await h.get("work-health-v3");
   expect(result.status).toBe(200);
-  expect(JSON.parse(result.text).confirming).toEqual([{ groupId: "draft", reason: "defaults-missing" }]);
+  expect(JSON.parse(result.text).needsYou).toEqual([{ kind: "confirm", groupId: "draft", reason: "defaults-missing" }]);
   expect(calls).toBe(1);
 });
 
@@ -636,9 +637,9 @@ it.each(["spend cap", "ownerless blocker", "confirmation"] as const)("independen
     add.run("global-known", '{"evidenceIds":[]}');
     add.run("global-unreadable", "{");
   } else {
-    h.setOverride({ status: 200, body: { schema: "orca-control-work-health-v2", openGroups: 1, blocked: 0,
-      stopped: 0, refused: 0, blockers: 0, needsYou: 0, dispatchBlocked: false,
-      confirming: [{ groupId: "g", reason: "limited" }], unreadableGroups: 1, blockersIncomplete: false } });
+    h.setOverride({ status: 200, body: { schema: "orca-control-work-health-v3", openGroups: 1, blocked: 0,
+      stopped: 0, refused: 0, blockers: 0, needsYou: [{ kind: "confirm", groupId: "g", reason: "limited" }], dispatchBlocked: false,
+      unreadableGroups: 1, blockersIncomplete: false } });
   }
   const result = await h.cli("status", "--json");
   const work = JSON.parse(result.stdout).body.checks.find((check: { subject: string }) => check.subject === "work");
@@ -648,19 +649,19 @@ it.each(["spend cap", "ownerless blocker", "confirmation"] as const)("independen
     expect(work.fact).toContain("1 recovery blocker, 0 needing you");
     expect(work.fact).toContain("inspection incomplete");
   }
-  if (action === "confirmation") expect(work.fact).toContain("0 recovery blockers, 0 needing you (g has a token limit");
+  if (action === "confirmation") expect(work.fact).toContain("0 recovery blockers, 1 needing you (g has a token limit");
 });
 
 it("does not mistake an unavailable blocker scan for a healthy empty scope", async () => {
   const h = await setup();
   archive(h, "g");
-  const empty = await h.get("work-health-v2");
+  const empty = await h.get("work-health-v3");
   expect(JSON.parse(empty.text)).toMatchObject({ openGroups: 0, unreadableGroups: 0, blockers: 0, blockersIncomplete: false });
   expect(healthLines((await h.cli("status")).stdout)[1]).toMatch(/^ok work:/);
   h.store.db.prepare("INSERT INTO recovery_blockers(id,scope,code,body) VALUES ('g00','global','fixture','{\"evidenceIds\":[]}')").run();
-  expect(JSON.parse((await h.get("work-health-v2")).text)).toMatchObject({ openGroups: 0, blockers: 1, blockersIncomplete: false });
+  expect(JSON.parse((await h.get("work-health-v3")).text)).toMatchObject({ openGroups: 0, blockers: 1, blockersIncomplete: false });
   h.store.db.exec("ALTER TABLE recovery_blockers RENAME TO unavailable_blockers");
-  const incomplete = await h.get("work-health-v2");
+  const incomplete = await h.get("work-health-v3");
   expect(incomplete.status).toBe(200);
   expect(JSON.parse(incomplete.text)).toMatchObject({ openGroups: 0, blockers: 0, blockersIncomplete: true });
   const line = healthLines((await h.cli("status")).stdout)[1];
@@ -676,7 +677,7 @@ it("excludes a readable archived clarification without requiring a plan or propo
     archive(h, "archived-clarification");
     h.store.db.prepare("INSERT INTO recovery_blockers(id,group_id,scope,code,body) VALUES ('clarifying','archived-clarification','group','fixture','{\"evidenceIds\":[]}')").run();
   });
-  const result = await h.get("work-health-v2");
+  const result = await h.get("work-health-v3");
   expect(result.status).toBe(200);
   expect(JSON.parse(result.text)).toMatchObject({ openGroups: 1, blockers: 0, blockersIncomplete: false });
   expect(h.store.db.prepare("SELECT 1 FROM budget_proposals WHERE group_id='archived-clarification'").get()).toBeUndefined();
@@ -693,27 +694,41 @@ it("cold secondary corruption does not refuse the scoped read, but cannot hide a
   // corruption here is the archived group's proposal, which the history-wide summary names; the current-work read never opens it.
   const summary = await h.get("summary");
   expect(JSON.parse(summary.text)).toMatchObject({ unreadable: [{ groupId: "archive", reason: "recovery-blocked" }] });
-  const cold = await h.get("work-health-v2");
+  const cold = await h.get("work-health-v3");
   expect(cold.status).toBe(200);
   expect(JSON.parse(cold.text)).toMatchObject({ blockers: 0, blockersIncomplete: false });
   const status = await h.cli("status");
   expect(status.code).toBe(0);
-  expect(healthReads(status.requests)).toEqual(["work-health-v2"]);
+  expect(healthReads(status.requests)).toEqual(["work-health-v3"]);
   expect(healthLines(status.stdout)[0]).toBe(`ok panel: ${panelFact(h, 1)}`);
   db.prepare("INSERT INTO recovery_blockers(id,group_id,scope,code,body) VALUES ('archived','archive','group','fixture','{\"evidenceIds\":[]}')").run();
-  const withBlocker = await h.get("work-health-v2");
+  const withBlocker = await h.get("work-health-v3");
   expect(withBlocker.status).toBe(200);
   expect(JSON.parse(withBlocker.text)).toMatchObject({ blockers: 1, blockersIncomplete: true });
 });
 
 it("keeps a whole selected scope refusal distinct from incomplete blocker facts", async () => {
   const h = await setup({ epoch: "" });
-  expect((await h.get("work-health-v2")).status).toBe(423);
+  expect((await h.get("work-health-v3")).status).toBe(423);
   const cli = await h.cli("status");
   expect(cli.code).toBe(1);
-  expect(healthReads(cli.requests)).toEqual(["work-health-v2"]);
+  expect(healthReads(cli.requests)).toEqual(["work-health-v3"]);
   expect(healthLines(cli.stdout)).toEqual([
     `fail panel: ${controlSocketPath(h.store.stateDir)} answered 423`,
-    "warn work: unknown: the panel answered work-health-v2 423",
+    "warn work: unknown: the panel answered work-health-v3 423",
   ]);
+});
+
+// #763: a judge that found a test change justified landed nothing, so its task ended blocked (`empty-result`) and its done
+// group stayed "needing you". The rule is the group's, not the judge's: finished work asks for nothing.
+it.each([["running", true], ["done", false]] as const)("a blocked task of a %s group needs the person: %s", async (status, needs) => {
+  const h = await setup();
+  h.store.db.prepare("UPDATE groups SET body=json_set(body,'$.limit.tokens',NULL,'$.status',?) WHERE id='g'").run(status);
+  h.store.db.prepare("UPDATE work_items SET body=json_set(body,'$.status','blocked') WHERE group_id='g' AND id='a'").run();
+  const facts = JSON.parse((await h.get("work-health-v3")).text);
+  // mutation: drop the finished-group skip in controlOverview.ts -> the done group is listed, red
+  expect(facts).toMatchObject({ blocked: needs ? 1 : 0, needsYou: needs ? [{ kind: "problem", groupId: "g", reason: "task-blocked", next: "orca group brief g" }] : [] });
+  const summary = JSON.parse((await h.get("summary")).text).groups[0];
+  // mutation: drop it in cardFacts, or from the shown state -> a done group shows a failure, or reads blocked, red
+  expect(summary).toMatchObject({ state: needs ? "blocked" : "done", needsYou: needs, card: { firstFailure: needs ? { taskId: "a", cause: "task-blocked" } : null } });
 });

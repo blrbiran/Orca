@@ -86,13 +86,11 @@ function narrowRead(routes: Record<string, Route>, path: string): Answer | undef
     const fields = new Set(["groupId", ...(new URLSearchParams(query).get("fields") ?? "").split(",")]);
     return { status: 200, body: { ...summary, schema: GROUP_LIST_SCHEMA, groups: summary.groups.map((group: { groupId: string }) => projectGroupSummary(group, fields)) } };
   }
-  // The panel's own current-work facts (controlApi.ts work-health-v2): open groups, and blockers not of an archived one.
-  if (summary !== undefined && route === "work-health-v2") {
+  // The panel's own current-work facts (controlApi.ts work-health-v3): open groups, and blockers not of an archived one.
+  if (summary !== undefined && route === "work-health-v3") {
     const archived = new Set(summary.groups.filter((group: { archived?: boolean }) => group.archived === true).map((group: { groupId: string }) => group.groupId));
     const blockers = (recovery?.blockers ?? []).filter(({ groupId }) => groupId == null || !archived.has(groupId)).length;
-    const { confirming, ...facts } = currentWorkFacts(summary, blockers);
-    return { status: 200, body: { schema: "orca-control-work-health-v2", ...facts,
-      confirming: confirming.filter((wait): wait is { groupId: string; reason: string } => wait.groupId !== undefined).sort((a, b) => (a.groupId < b.groupId ? -1 : 1)),
+    return { status: 200, body: { schema: "orca-control-work-health-v3", ...currentWorkFacts(summary, blockers),
       unreadableGroups: (summary.unreadable ?? []).length, blockersIncomplete: false } };
   }
   if (groupIds.length === 0) return undefined;

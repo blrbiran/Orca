@@ -107,10 +107,6 @@ export function criteriaJudgeSettlement(mark: CriteriaJudgeMark | null | undefin
   }
 }
 
-export function closedJudgeWithoutVerdict(status: unknown, mark: CriteriaJudgeMark | null | undefined, hasActiveRun: () => boolean): boolean {
-  return status === "done" && criteriaJudgeSettlement(mark) === "no-verdict" && !hasActiveRun();
-}
-
 export function isCriteriaReviewGroup(group: unknown): boolean {
   return (group as { systemDebug?: { source?: { kind?: unknown } } } | null)?.systemDebug?.source?.kind === "criteria-review";
 }

@@ -100,18 +100,17 @@ describe("a not-passed requirement review is a group problem (#359)", { timeout:
   it("orca status counts a group with a group problem as work waiting on a person", async () => {
     const p = await fakePanel({
       "GET summary": { status: 200, body: { schema: "orca-control-summary-v1", groups: [
-        { groupId: "g1", counts: { blocked: 0 }, stopState: null, groupProblem: { code: "requirement-review-not-passed:unfunded", why: "unfunded", next: ["x"] } },
+        { groupId: "g1", counts: { blocked: 0 }, stopState: null, needsYou: true, needsYouStep: { kind: "task-attention", reason: "requirement-review-not-passed:unfunded" },
+          groupProblems: [{ code: "requirement-review-not-passed:unfunded", why: "unfunded", next: ["orca group review-rerun g1"] }] },
         // #222: an archived group's problem is not live work.
-        { groupId: "old", archived: true, counts: { blocked: 0 }, stopState: null, groupProblem: { code: "requirement-review-not-passed:failed", why: "failed", next: ["x"] } },
+        { groupId: "old", archived: true, counts: { blocked: 0 }, stopState: null, needsYou: true, groupProblem: { code: "requirement-review-not-passed:failed", why: "failed", next: ["x"] } },
       ] } },
       "GET recovery": { status: 200, body: { schema: "orca-control-recovery-v1", blockers: [] } },
     });
     const check = await workHealthCheck({ env: { PATH: process.env.PATH, HOME: p.dir }, stateDirFlag: p.dir, checkout: process.cwd() });
-    // mutation: drop the group-problem fallback from workHealthCheck -> red here (level ok)
     expect(check).toMatchObject({ level: "warn", subject: "work" });
-    // Ruling (2026-11-18 tester batch D review): #359 review I2 -- status counts the server's needs-you rule (groupProblem
-    // only where a panel sends no needsYou), so the fact names groups needing you, not group problems.
-    expect(check.fact).toContain("1 needing you");
+    // #359 review I2: status counts the server's needs-you rule; the group's problem supplies the command.
+    expect(check.fact).toContain("1 needing you (g1 requirement-review-not-passed:unfunded: orca group review-rerun g1)");
   });
 
   // #359 review I2: every task done and the group acceptance failed on the final tip -- a person's (recheck or waive). The

@@ -7,7 +7,7 @@ import { readControlOverview, withNeedsYouFromOverview } from "./controlOverview
 import { parseHistoryQuery, parseTaskHistoryQuery, readGroupHistory, readTaskHistory } from "./controlHistory.js";
 import { withAwaitingConfirm, type PersonConfirmCode } from "../control/autoConfirm.js";
 import { isDeepStrictEqual } from "node:util";
-import { currentWorkFacts, workHealthV2Schema } from "../control/workHealth.js";
+import { currentWorkFacts, workHealthV3Schema } from "../control/workHealth.js";
 import { GROUP_LIST_SCHEMA, groupListCurrentBody, parseGroupListFields, projectGroupSummary, terminalListRow } from "../control/webProtocol.js";
 import { readGroupDecisionsView } from "./groupDecisions.js";
 import { groupRepoId } from "../control/executionDriver.js";
@@ -756,7 +756,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
     } catch (error) { sendMappedControlError(res, error); }
   }));
 
-  if (channel === "socket") app.get("/api/control/work-health-v2", asyncRoute((_req, res) => {
+  if (channel === "socket") app.get("/api/control/work-health-v3", asyncRoute((_req, res) => {
     const view = readOnlySnapshot(deps.store, () => withReadScope(deps.store, () => {
       const cache: GroupSourceCache = new Map();
       const { summary, groupIds } = readOpenGroupSummary(deps.store, deps.epoch, null, cache, membershipMode(deps));
@@ -766,7 +766,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
       const { blockers, blockersIncomplete } = readCurrentWorkBlockers(deps.store, groupIds);
       // Group dead-ends spec 2026-12-23 D1: files that cannot be written no longer block dispatch, so they count here.
       const unwritten = deps.store.dispatchObligations.some((item) => item.reason === "publication-unresolved") ? 1 : 0;
-      return workHealthV2Schema.parse({ schema: "orca-control-work-health-v2",
+      return workHealthV3Schema.parse({ schema: "orca-control-work-health-v3",
         ...currentWorkFacts({ groups, dispatchBlocked: summary.dispatchBlocked }, blockers + unwritten), unreadableGroups: unreadable.size, blockersIncomplete });
     }));
     res.json(view);

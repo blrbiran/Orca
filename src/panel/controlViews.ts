@@ -36,8 +36,8 @@ import { dirWorkspaceOf, groupRepoId, readPlacement } from "../control/dirGroup.
 import { multiDirOf } from "../control/multiGroup.js";
 import { readMultiLanding } from "../control/multiLandingRecord.js";
 import { criteriaReviewsOf, escalationsOf } from "../control/systemDebug.js";
-import { closedJudgeWithoutVerdict, criteriaJudgeSettlement, readSystemDebugMark } from "../control/systemDebugMark.js";
-import { DEBUG_TASK_ID } from "../control/debugPlan.js";
+import { finishedGroup } from "../control/groupStatus.js";
+import { criteriaJudgeSettlement, readSystemDebugMark } from "../control/systemDebugMark.js";
 import { acceptanceOf, acceptanceProblem, countLandedTasks, deliveredAcceptanceOf, deliveredAcceptanceProblem, fullSuiteWarning } from "../control/groupAcceptanceRecord.js";
 import { landingWatchOf, watchHasNothingLeft } from "../control/landingWatchRecord.js";
 import { allowancesOf } from "../control/groupAllowances.js";
@@ -913,7 +913,7 @@ function finalCheckForCard(store: ControlStore, groupId: string, taskId: string,
   return identity.success ? readFinalRequiredCheck(store, identity.data, attempt!) : undefined;
 }
 
-function cardFacts(store: ControlStore, groupId: string, body: Record<string, unknown>, taskIds: readonly string[], snapshot: GroupReadSnapshot, proposal: BudgetProposalRecord, closedJudge: boolean) {
+function cardFacts(store: ControlStore, groupId: string, body: Record<string, unknown>, taskIds: readonly string[], snapshot: GroupReadSnapshot, proposal: BudgetProposalRecord, finished: boolean) {
   const tokens = (value: unknown): number | null => {
     const n = (value as { tokens?: unknown } | undefined)?.tokens;
     return typeof n === "number" ? n : null;
@@ -934,7 +934,7 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
       runId = work?.currentRunId;
       run = typeof runId === "string" ? decodedValue(snapshot.decodeRun(runId)) as typeof run : undefined;
     } catch { continue; }
-    if (closedJudge && taskId === DEBUG_TASK_ID) {
+    if (finished) {
       if (typeof runId === "string" && run != null && repairableCeilingBlock(run, Number(snapshot.runById.get(runId)?.active))) {
         firstFailure = { taskId, cause: "checkpoint-id-conflict", next: recoveryRetryCommand(runId) };
         break;
@@ -1200,7 +1200,7 @@ function readGroupSummaryScoped(store: ControlStore, groupId: string, snapshot?:
   // Tester #179: a judge that reached its verdict is a success, not a blocked task. The review group is done by its
   // verdict (groupDone.ts), so its completion must say so too instead of the D14-blocked judge task's `done 0/1`.
   const verdictGroup = criteriaJudgeSettlement(systemDebugMark) === "verdict";
-  const closedJudge = closedJudgeWithoutVerdict(body.status, systemDebugMark, () => readSnapshot?.runsByRowid.some(row => row.active === 1) === true);
+  const finished = finishedGroup(body.status, () => readSnapshot?.runsByRowid.some(row => row.active === 1) === true);
   const completion = tally === null ? undefined : completionOf(tally.completion.done, tally.completion.total, verdictGroup);
   const counts: (Record<WorkItemCategory, number> & { settling?: number }) | undefined = verdictGroup && archived !== null
     ? { idle: 0, running: 0, waiting: 0, blocked: 0, done: archived.plan.tasks.length }
@@ -1259,7 +1259,7 @@ function readGroupSummaryScoped(store: ControlStore, groupId: string, snapshot?:
     && tally?.allPendingBehindBlocked === true;
   const terminal = terminalKindOf(body as Record<string, unknown>);
   const settledDraft = body.status === "draft" && systemDebugMark?.settled != null;
-  const shownState = terminal ?? (settledDraft || closedJudge ? "done" : blockedOnly ? "blocked" : (body.status === "ready" || body.status === "review") && ((counts?.running ?? 0) > 0 || (counts?.settling ?? 0) > 0)
+  const shownState = terminal ?? (settledDraft || finished ? "done" : blockedOnly ? "blocked" : (body.status === "ready" || body.status === "review") && ((counts?.running ?? 0) > 0 || (counts?.settling ?? 0) > 0)
     ? "running" : body.status);
   const summary = {
     groupId,
@@ -1288,7 +1288,7 @@ function readGroupSummaryScoped(store: ControlStore, groupId: string, snapshot?:
     ...(requirementBlock ? { requirement: requirementSummaryFromSnapshot(store, groupId, readSnapshot) } : {}),
     ...(dependsOn.length === 0 ? {} : { dependsOn }),
     ...(landed ? { landed: true as const } : {}),
-    ...(archived === null ? {} : { card: cardFacts(store, groupId, body as Record<string, unknown>, planOrderTasks(archived.plan.tasks).map((task) => task.taskId), readSnapshot!, proposal!, closedJudge) }),
+    ...(archived === null ? {} : { card: cardFacts(store, groupId, body as Record<string, unknown>, planOrderTasks(archived.plan.tasks).map((task) => task.taskId), readSnapshot!, proposal!, finished) }),
     ...(orchestration === null ? {} : { orchestration }),
     ...(systemDebugMark === null ? {} : { systemDebug: { source: systemDebugMark.source, stackOn: systemDebugMark.stackOn, settled: systemDebugMark.settled,
       // Tester #419/#485: the judge's code-defined work cap, when its source task had no token ceiling; absent otherwise.

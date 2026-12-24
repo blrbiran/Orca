@@ -13,8 +13,7 @@ import { compareText, overviewSchema, type OverviewV1, type OverviewStepV1, type
 import { BUSY_WORK, budgetWaitOf, decodeRecoveryBlockerRow, readOverviewGroupSource, withoutFlowGroups, type GroupSourceCache } from "./controlViews.js";
 import { withReadScope } from "../control/readScope.js";
 import { membershipIds, type MembershipRead } from "../control/groupMembershipProjection.js";
-import { closedJudgeWithoutVerdict } from "../control/systemDebugMark.js";
-import { DEBUG_TASK_ID } from "../control/debugPlan.js";
+import { finishedGroup } from "../control/groupStatus.js";
 import { repairableCeilingBlock } from "../control/driveRecord.js";
 
 type Source = NonNullable<ReturnType<typeof readOverviewGroupSource>>;
@@ -187,10 +186,10 @@ function groupSteps(store: ControlStore, source: Source, add: Add, confirmDefaul
     // the group's Problems region, not in PROBLEM_KINDS: nothing waits on the person, and the group is not held.
     const reviewNoteCode = summary.requirementReview?.note;
     if (reviewNoteCode !== undefined) add("review-note", groupId, repoId, reviewNoteCode, groupDestination("problem"), "requirement-review-noted");
-    const closedJudge = closedJudgeWithoutVerdict(body.status, summary.systemDebug, () => runs.some(run => run.active));
+    const finished = finishedGroup(body.status, () => runs.some(run => run.active));
     for (const work of workItems) {
       const run = work.currentRunId == null ? undefined : runById.get(work.currentRunId);
-      if (closedJudge && work.taskId === DEBUG_TASK_ID) {
+      if (finished) {
         if (run !== undefined && repairableCeilingBlock(run, Number(run.active))) {
           add("recovery-review", groupId, repoId, "checkpoint-id-conflict", groupDestination("problem", work.taskId, run.runId), `run:${run.runId}`, work.taskId, run.runId);
         }
