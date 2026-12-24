@@ -17,7 +17,6 @@ import { hasOptionalTaskPolicy, validateAllowanceCheckpoint, type CeilingContinu
 import { topUpSum } from "./workTopUp.js";
 import { minTokenCeiling } from "./tokenPolicy.js";
 import { boundingCeilingOf, liveCeilingOf, refreshCeilingReserves } from "./liveCeiling.js";
-import { isCriteriaReviewGroup } from "./systemDebugMark.js";
 import { abandonOf, abandonSettlementOf, lowerAbandonedCeiling, RUN_ABANDONED } from "./abandonRun.js";
 import { raiseCeilings } from "./liveCeilingRaise.js";
 import { classifyCeilingStop, reconcileParkedWork } from "./usagePause.js";
@@ -584,12 +583,9 @@ export async function stepA2(deps: ExecutionDriverDeps, runId: string): Promise<
   // ccloop opens its attempt worktrees from repoPath's HEAD, not from `base` (spec §3.2), so the
   // contract points at this run's own workspace. The frozen derivedContractHash is unchanged.
   const policy = dispatchedPolicy(store, run, confirmed.contract.executionPolicy, (run.grant as { work: { tokens: number|null; activeMs: number; attempts: number } }).work);
-  // #763: at the plan boundary ccloop checks a finite contract budget before the live ceiling. Give the judge
-  // one runtime token bound so its exhausted attempt keeps the reported ceiling stop and checkpoint.
-  const ceilingOnly = boundingCeilingOf(run) !== null && isCriteriaReviewGroup(readGroup(store, run.groupId));
   const runtime = {
     ...confirmed.contract, context: { ...confirmed.contract.context, repoPath: workspaceOf(drive) },
-    executionPolicy: ceilingOnly ? { ...policy, tokenBudget: null } : policy,
+    executionPolicy: policy,
   };
   const prepared = await skillFilledRuntime(deps, run, targetRepo, runtime, confirmed);
   if ("blocked" in prepared) { blockRun(deps, runId, "A2", prepared.blocked); return true; }
@@ -2415,13 +2411,10 @@ export function createExecutionDriver(options: ExecutionDriverDeps): ExecutionDr
     catch (error) { if (error instanceof ControlError && error.code === "panel-draining") return progressed; throw error; }
     try { const { markGroupsDone } = await import("./groupDone.js"); if (write(deps, () => markGroupsDone(deps.store)).length > 0) progressed = true; }
     catch (error) { if (error instanceof ControlError && error.code === "panel-draining") return progressed; throw error; }
-    // Issue #419 (lifecycle): a parent that is done, archived or closed can no longer be changed by its criteria-review
-    // judges, so they converge here -- archived, or paused for an accepted run to settle first. Loaded on first use, as
-    // groupDone is: systemDebug.ts reaches back into this module, so a static import would reorder the cycle.
+    // Spec 2026-12-24: a criteria-review judge an earlier version left open is archived. Loaded on first use, as groupDone is.
     try {
-      const { convergeDerivedCriteriaReviewGroups } = await import("./criteriaReviewLifecycle.js");
-      const converged = write(deps, () => convergeDerivedCriteriaReviewGroups(deps.store, undefined, { actor: ORCHESTRATION_ACTOR }));
-      if (converged.archived.length + converged.paused.length > 0) progressed = true;
+      const { retireCriteriaJudges } = await import("./criteriaReviewLifecycle.js");
+      if (write(deps, () => retireCriteriaJudges(deps.store)).length > 0) progressed = true;
     } catch (error) { if (error instanceof ControlError && error.code === "panel-draining") return progressed; throw error; }
     // Run-outcome writeback spec 2026-11-21 §3.2: the drain scans the store, not DRIVEN, so a blocked-at-C failure is
     // queued too. A ccmem failure is a notice on the outbox row, never a failed pass or run.

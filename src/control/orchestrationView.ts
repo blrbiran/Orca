@@ -3,11 +3,10 @@ import { orchestrationRevision, readOrchestrationSettings, slotUse } from "./orc
 import { orphanSettingsOf } from "./orphanGc.js";
 import { recordPruneEnabled } from "./recordPrune.js";
 import type { ControlStore } from "./store.js";
-import { criteriaReviewTokenBudget } from "./systemDebug.js";
 import { readAgentTopUpCap } from "./workTopUp.js";
 import type { OrchestrationViewV1 } from "./webProtocol.js";
 
-const SETTABLE = ["criteriaReview", "criteriaReviewTokens", "quotaWait", "failoverOrder", "agentTopUpCap", "recordPrune", "membershipIndex", "orphanReclaimDays"] as const;
+const SETTABLE = ["criteriaReview", "quotaWait", "failoverOrder", "agentTopUpCap", "recordPrune", "membershipIndex", "orphanReclaimDays"] as const;
 
 /**
  * GET /api/control/orchestration (kanban spec 2026-10-20 §3.2; tester #772): what `orca orchestration set` can change, as
@@ -24,7 +23,6 @@ export function orchestrationView(store: ControlStore): OrchestrationViewV1 {
     schema: "orca-orchestration-v1", revision: orchestrationRevision(store), maxRunningGroups: cap, runningGroups: running,
     settings: {
       criteriaReview: criteriaReviewDefault(store),
-      criteriaReviewTokens: criteriaReviewTokenBudget(store),
       quotaWait: stored.quotaWait ?? [],
       // null: the agents table's order.
       failoverOrder: stored.failoverOrder ?? null,

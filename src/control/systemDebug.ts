@@ -2,7 +2,7 @@ import { unmarkedFilter } from "./groupMembershipProjection.js";
 import { taskContractSchema, type SchedulerControlPlanSource } from "../scheduler/planFile.js";
 import type { PartialSelection } from "./agentSelection.js";
 import { flowRoleSql } from "../flow/groups.js";
-import { isGroupArchived, terminalKindOf } from "./archivedMark.js";
+import { isGroupArchived } from "./archivedMark.js";
 import { canonicalBytes, sha256Canonical } from "./canonicalJson.js";
 import { applyWebCommand } from "./commandLedger.js";
 import { DEBUG_DEFAULT_EXECUTION_POLICY, DEBUG_DEFAULT_MAX_FILES_TOUCHED, DEBUG_REJECT_ON, DEBUG_TASK_ID, DEBUG_VERIFIER_TYPE, debugPlanId } from "./debugPlan.js";
@@ -12,28 +12,23 @@ import { groupStopped } from "./driverCore.js";
 import { ControlError } from "./errors.js";
 import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { buildModelReviewPlanSource } from "./modelReview/plan.js";
-import { readOrchestrationSettings } from "./orchestration.js";
 import { normalizeControlPlan, writeImportedPlan } from "./planImport.js";
-import { readArchivedPlan, readBudgetProposal, readGroup, readWork, saveWork } from "./queries.js";
-import { hardCapOf } from "./expectationModel.js";
-import { minTokenCeiling } from "./tokenPolicy.js";
+import { readArchivedPlan } from "./queries.js";
 import type { Grant } from "./types.js";
 import type { ExecutionReport } from "./executionPort.js";
-import { taskWorkTokens } from "./usagePause.js";
 import { readSnapshotOf } from "./readScope.js";
 import { writeCanonicalRecord } from "./snapshot.js";
 import type { ControlStore } from "./store.js";
 import type { WebCommandResult, WebServiceDeps } from "./webServiceTypes.js";
-import { CRITERIA_REVIEW_BUDGET_EXHAUSTED, DEBUG_PARENT_INDEX, DEBUG_PARENT_INDEX_SQL, DEBUG_PARENT_KEY, DEBUG_PARENT_ROWS, readSystemDebugMark, type SystemDebugMark, type SystemDebugSource } from "./systemDebugMark.js";
+import { DEBUG_PARENT_INDEX, DEBUG_PARENT_INDEX_SQL, DEBUG_PARENT_KEY, DEBUG_PARENT_ROWS, readSystemDebugMark, type SystemDebugMark, type SystemDebugSource } from "./systemDebugMark.js";
 import type { CommandSuccessV1, RawAuthorityCommandV1 } from "./webProtocol.js";
-import { groupCapAction, groupCapWait } from "./usagePause.js";
 export { readSystemDebugMark, type SystemDebugMark, type SystemDebugSource } from "./systemDebugMark.js";
 import { SYSTEM_DEBUG_INPUT_SCHEMA, systemDebugGoalText, type SystemDebugInputV1, type TaskContract } from "./systemDebugInput.js";
 export { SYSTEM_DEBUG_INPUT_SCHEMA, type SystemDebugInputV1 } from "./systemDebugInput.js";
 
 /**
  * System debug task spec 2026-10-21 §2: a debug group Orca opens itself -- the escalation ladder's level 2 (kanban spec
- * §6, §9a.4), a red integration check (§7), a flagged test change judged unjustified (protect spec §7a.3). Never a
+ * §6, §9a.4), a red integration check (§7), a finding of a model review. Never a
  * correction row. Its mark is `body.systemDebug`, apart from a correction's `body.debug`, so none of the correction's
  * landing paths (closing row, reproduce-first check, correction-closed) apply to it. Every trigger, id and transition
  * here is code (Rule 5); the model only works inside the debug run.
@@ -42,36 +37,6 @@ export type SystemDebugOpenCommand = Extract<RawAuthorityCommandV1, { verb: "sys
 
 /** §2: the debug task's write set, the whole repository (the original's denylist still applies). */
 export const SYSTEM_DEBUG_TARGET_PATH = "**";
-/**
- * #763, design D2. The established #419/#485 default is 1M, configurable through `criteriaReviewTokens`.
- */
-export const CRITERIA_REVIEW_TOKEN_BUDGET = 1_000_000;
-
-export function criteriaReviewTokenBudget(store: ControlStore): number {
-  return readOrchestrationSettings(store).criteriaReviewTokens ?? CRITERIA_REVIEW_TOKEN_BUDGET;
-}
-
-function criteriaReviewFunding(deps: SystemDebugOpenDeps, source: Extract<SystemDebugSource, { kind: "criteria-review" }>): { workTokens: number; groupTokens: number; handoff?: Grant["handoff"]; unfinished?: string } {
-  const { store } = deps;
-  const configured = criteriaReviewTokenBudget(store);
-  const parent = readGroup(store, source.groupId);
-  const row = store.db.prepare("SELECT body FROM work_items WHERE group_id=? AND id=?").get(source.groupId, source.taskId);
-  const work = row === undefined ? null : JSON.parse(String(row.body)) as { grant: Grant };
-  // An archived contract can have a token number that never became a ceiling. The work grant and hard intent are authority.
-  const sourceWorkCap = minTokenCeiling(work?.grant.work.tokens ?? null, hardCapOf(work));
-  const totalCap = Math.min(configured, parent.limit.tokens ?? configured);
-  const workTokens = Math.min(totalCap, sourceWorkCap ?? totalCap);
-  const proposal = readBudgetProposal(store, source.groupId);
-  const binding = proposal.state === "confirmed" ? proposal.profiles?.handoff : undefined;
-  const modelAssisted = binding !== undefined && deps.profileRouter.resolve("handoff", binding.profileId, binding.profileHash)
-    .snapshot.profile.capabilities.handoffExecution === "model-assisted-v1";
-  const handoff = modelAssisted ? work?.grant.handoff : undefined;
-  if (workTokens === 0) return { workTokens: 0, groupTokens: totalCap, unfinished: "budget-unavailable" };
-  // An approved handoff must fit with at least one work token. Never make a paid judge permanently unclaimable.
-  if (handoff !== undefined && handoff.tokens >= totalCap) return { workTokens: 0, groupTokens: totalCap, unfinished: "budget-insufficient-for-handoff" };
-  const groupTokens = workTokens + Math.min(handoff?.tokens ?? 0, totalCap - workTokens);
-  return { workTokens, groupTokens, ...(handoff === undefined ? {} : { handoff }) };
-}
 /**
  * §2: the group id is derived from the source, so a second open is a lookup. A ladder's key leaves the run out: one
  * ladder debug group per (group, task) is the ladder's cap (kanban §6: at most 2 extra runs per task).
@@ -113,7 +78,7 @@ function sourceAgent(store: ControlStore, source: SystemDebugSource): PartialSel
 const unique = (values: readonly string[]): string[] => [...new Set(values)];
 
 /** §2: the one-task plan. The original's paths, policies and budgets when there is one; the checks are the input's. */
-export function buildSystemDebugPlanSource(input: SystemDebugInputV1, contract: TaskContract | null, repoPath: string, agent: PartialSelection | undefined, criteriaTokens?: number): SchedulerControlPlanSource {
+export function buildSystemDebugPlanSource(input: SystemDebugInputV1, contract: TaskContract | null, repoPath: string, agent: PartialSelection | undefined): SchedulerControlPlanSource {
   const goal = systemDebugGoalText(input, contract);
   const checks = unique(input.checks);
   const debug = taskContractSchema.parse({
@@ -129,7 +94,7 @@ export function buildSystemDebugPlanSource(input: SystemDebugInputV1, contract: 
       // model-review finding) the open names the setup its groups' checks need (I3). Absent stays absent (never []).
       ...((contract?.context.setupCommands ?? input.setup) !== undefined ? { setupCommands: [...(contract?.context.setupCommands ?? input.setup)!] } : {}),
     },
-    executionPolicy: { ...(contract?.executionPolicy ?? DEBUG_DEFAULT_EXECUTION_POLICY), ...(criteriaTokens === undefined ? {} : { tokenBudget: criteriaTokens }) },
+    executionPolicy: contract?.executionPolicy ?? DEBUG_DEFAULT_EXECUTION_POLICY,
     safetyPolicy: {
       // The debug task may have to change a check (§2), so the original's allowlist is not inherited; its denylist is.
       allowlistPaths: [], denylistPaths: [...(contract?.safetyPolicy.denylistPaths ?? [])],
@@ -180,6 +145,8 @@ export function applySystemDebugOpen(deps: SystemDebugOpenDeps, command: SystemD
     rawCommand: command,
     expand: () => {
       if (refusal !== null) throw refusal;
+      // Spec 2026-12-24: a group's test changes are read by its own review round (testChangeReading.ts), never by a judge group.
+      if (source.kind === "criteria-review") throw new ControlError("control-argument-invalid", "criteria-review-retired");
       if ((source.kind === "model-review") !== (review !== undefined)) throw new ControlError("control-argument-invalid", "system-debug-review-inputs");
       return { ...command, schema: "orca-authority-command-v1" };
     },
@@ -196,13 +163,12 @@ export function applySystemDebugOpen(deps: SystemDebugOpenDeps, command: SystemD
       const inputJson = canonicalBytes(input).toString("utf8"), inputHash = sha256Canonical(input);
       const planId = debugPlanId(groupId);
       const contract = sourceContract(deps.store, source);
-      const criteriaFunding = source.kind === "criteria-review" ? criteriaReviewFunding(deps, source) : undefined;
       // Checks spec §6.1 step 0: a review has its own read-only plan builder (the debug builder's write set is `**`).
       const planSource = source.kind === "model-review" && review !== undefined
         ? buildModelReviewPlanSource({ source, inputDir: review.inputDir, inputSha256: review.inputSha256, groups: [...review.groups], budgetTokens: review.budgetTokens, denylistPaths: [...review.denylistPaths] }, repoPath!)
-        : buildSystemDebugPlanSource(input, contract, repoPath!, source.kind === "model-review-finding" ? reviewAgent : sourceAgent(deps.store, source), criteriaFunding?.workTokens);
+        : buildSystemDebugPlanSource(input, contract, repoPath!, source.kind === "model-review-finding" ? reviewAgent : sourceAgent(deps.store, source));
       const plan = normalizeControlPlan({ ...planSource, repoId, planId });
-      const stripped = review === undefined ? criteriaFunding : { workTokens: review.budgetTokens };
+      const stripped = review === undefined ? undefined : { workTokens: review.budgetTokens };
       const defaults = deps.defaults();
       writeImportedPlan(deps, {
         groupId, repoId, planId, plan, actorId: context.rawCommand.actorId, commandId: context.rawCommand.commandId,
@@ -212,15 +178,12 @@ export function applySystemDebugOpen(deps: SystemDebugOpenDeps, command: SystemD
       const body = groupBody(deps.store, groupId)!;
       // A review never lands (integration keep, spec §6.1); a ladder group folds back into its original instead.
       if (stackOn !== null || review !== undefined) delete body.integration;
-      const unfinished = criteriaFunding?.unfinished;
       const mark: SystemDebugMark = {
-        source, stackOn, inputHash, settled: unfinished === undefined ? null : { state: "unfinished", detail: unfinished, at: deps.store.now() },
+        source, stackOn, inputHash, settled: null,
         ...(review === undefined ? {} : { openedAt: deps.store.now(), review: { inputDir: review.inputDir, inputSha256: review.inputSha256, groups: [...review.groups], budgetTokens: review.budgetTokens,
           ...(review.admission === undefined ? {} : { admission: review.admission }) } }),
       };
-      writeGroupBodyInTransaction(deps.store, groupId, JSON.stringify({ ...body, systemDebug: mark,
-        ...(unfinished === undefined ? {} : { status: "done" }),
-        ...(criteriaFunding === undefined ? {} : { criteriaReviewBudget: criteriaFunding.groupTokens }) }), { dependentGroups: debugProjectionDependents(deps.store, source) });
+      writeGroupBodyInTransaction(deps.store, groupId, JSON.stringify({ ...body, systemDebug: mark }), { dependentGroups: debugProjectionDependents(deps.store, source) });
       deps.beforeCommit?.();
       return success(context, groupId, true);
     },
@@ -236,25 +199,17 @@ export function writeSystemDebugSettled(store: ControlStore, groupId: string, st
   const body = groupBody(store, groupId);
   const mark = body === null ? null : readSystemDebugMark(body);
   if (body === null || mark === null || mark.settled !== null) return false;
-  // Tester #467: a ladder or judge group whose run failed before any checkpoint (the checkpoint write is what sets
+  // Tester #467: a ladder group whose run failed before any checkpoint (the checkpoint write is what sets
   // `review`) was still `ready` here, and groupDone.ts closes only `review`/`running` groups: it stayed ready with its
   // verdict recorded, counted as a blocked task needing a person. The settle moves it to `review` in the same write.
-  const kind = mark.source.kind;
-  if (kind === "criteria-review" && state === "unfinished" && detail === CRITERIA_REVIEW_BUDGET_EXHAUSTED) {
-    // The run and its checkpoint keep the stop evidence. The finished judge has no parked continuation to raise.
-    const work = readWork(store, groupId, DEBUG_TASK_ID) as ReturnType<typeof readWork> & { groupCapStop?: unknown };
-    delete work.groupCapStop;
-    work.status = "blocked";
-    saveWork(store, groupId, work);
-  }
-  const ran = body.status === "ready" && (kind === "ladder" || kind === "criteria-review");
+  const ran = body.status === "ready" && mark.source.kind === "ladder";
   writeGroupBodyInTransaction(store, groupId, JSON.stringify({ ...body, ...(ran ? { status: "review" } : {}), systemDebug: { ...mark, settled: { state, at: store.now(), detail: detail === null ? null : detail.slice(0, 500) } } }), { dependentGroups: debugProjectionDependents(store, mark.source) });
   return true;
 }
 
-/** Escalation and criteria-review summaries on the source group read this debug group's mark. */
+/** The escalation summary on the source group reads this debug group's mark. */
 function debugProjectionDependents(store: ControlStore, source: SystemDebugSource): string[] {
-  if ((source.kind === "ladder" || source.kind === "criteria-review") && source.taskId !== null
+  if (source.kind === "ladder" && source.taskId !== null
     && store.db.prepare("SELECT 1 FROM groups WHERE id=?").get(source.groupId)) {
     return [source.groupId];
   }
@@ -281,21 +236,6 @@ function runBody(store: ControlStore, runId: unknown): DebugRun | null {
   if (typeof runId !== "string") return null;
   const row = store.db.prepare("SELECT body FROM runs WHERE id=?").get(runId);
   return row === undefined ? null : JSON.parse(String(row.body)) as DebugRun;
-}
-
-/** A completed stop consumed the available work budget; a temporary share or intervention line is distinct. */
-export function criteriaReviewBudgetExhausted(store: ControlStore, groupId: string): boolean {
-  const work = tasksOf(store, groupId)[0]?.work;
-  if (work === undefined) return false;
-  const run = runBody(store, work.currentRunId);
-  const stop = run?.liveCeilingStop;
-  if (run === null || run.drive?.outcome !== "exhausted" || stop === undefined || stop.cause === "pause-line") return false;
-  if (store.db.prepare("SELECT 1 FROM runs WHERE id=? AND active=1").get(run.runId) !== undefined) return false;
-  if (stop.cause === "task-cap") return true;
-  const { used, limit } = readGroup(store, groupId);
-  const workCap = work.grant?.work.tokens ?? null;
-  return (limit.tokens !== null && used.tokens + (work.grant?.handoff.tokens ?? 0) >= limit.tokens)
-    || (workCap !== null && taskWorkTokens(store, groupId, DEBUG_TASK_ID) >= workCap);
 }
 
 /** The task's current run, when it ended terminally failed (blocked at C with a non-succeeded outcome). */
@@ -595,57 +535,50 @@ export function ladderFacts(run: { runId: string; drive?: DriveRecord; failureCo
   return facts.map((fact) => fact.slice(0, 4096));
 }
 
-type DebugInventoryKind = "ladder" | "criteria-review";
 type DebugCandidate = { debugGroupId: string; groupId: string; taskId: string; runId: string | null; body: Record<string, unknown>; mark: SystemDebugMark };
-const snapshotInventories = new WeakMap<object, Map<DebugInventoryKind, Map<string, DebugCandidate[]>>>();
+const snapshotInventories = new WeakMap<object, Map<string, DebugCandidate[]>>();
 type DebugStatement = ReturnType<ControlStore["db"]["prepare"]>;
-const parentReads = new WeakMap<ControlStore, Map<DebugInventoryKind, DebugStatement> | null>();
+const parentReads = new WeakMap<ControlStore, DebugStatement | null>();
 
-function indexedDebugRows(store: ControlStore, kind: DebugInventoryKind, groupId: string) {
-  let statements = parentReads.get(store);
-  if (statements === undefined) {
-    const definition = store.db.prepare("SELECT sql FROM main.sqlite_schema WHERE type='index' AND name=?").get(DEBUG_PARENT_INDEX)?.sql;
-    parentReads.set(store, statements = definition === DEBUG_PARENT_INDEX_SQL ? new Map() : null);
-  }
-  if (statements === null) return undefined;
-  let statement = statements.get(kind);
+function indexedDebugRows(store: ControlStore, groupId: string) {
+  let statement = parentReads.get(store);
   if (statement === undefined) {
+    const definition = store.db.prepare("SELECT sql FROM main.sqlite_schema WHERE type='index' AND name=?").get(DEBUG_PARENT_INDEX)?.sql;
+    if (definition !== DEBUG_PARENT_INDEX_SQL) { parentReads.set(store, null); return undefined; }
     const range = `SELECT rowid, id, body FROM groups INDEXED BY ${DEBUG_PARENT_INDEX}
-      WHERE ${DEBUG_PARENT_ROWS} AND id GLOB 'sysdebug-${kind}-*' AND ${DEBUG_PARENT_KEY}`;
+      WHERE ${DEBUG_PARENT_ROWS} AND id GLOB 'sysdebug-ladder-*' AND ${DEBUG_PARENT_KEY}`;
     // Two index searches rather than an OR (which can scan the partial index instead). The two sets cannot overlap.
     statement = store.db.prepare(`${range} = ? UNION ALL ${range} IS NULL ORDER BY rowid`);
-    statements.set(kind, statement);
+    parentReads.set(store, statement);
   }
-  return statement.all(groupId);
+  return statement?.all(groupId);
 }
 
-function* decodeDebugRows(rows: Iterable<{ id?: unknown; body?: unknown }>, kind: DebugInventoryKind): Iterable<DebugCandidate> {
+function* decodeDebugRows(rows: Iterable<{ id?: unknown; body?: unknown }>): Iterable<DebugCandidate> {
   for (const row of rows) {
     let body: Record<string, unknown>, mark: SystemDebugMark | null;
     try { body = JSON.parse(String(row.body)) as Record<string, unknown>; mark = readSystemDebugMark(body); }
     catch { continue; }
-    if (mark === null || mark.source.kind !== kind || mark.source.taskId === null) continue;
+    if (mark === null || mark.source.kind !== "ladder" || mark.source.taskId === null) continue;
     const { groupId, taskId, runId } = mark.source;
     yield { debugGroupId: String(row.id), groupId, taskId, runId, body, mark };
   }
 }
 
-function* debugCandidatesOf(store: ControlStore, kind: DebugInventoryKind, groupId: string): Iterable<DebugCandidate> {
-  const selected = indexedDebugRows(store, kind, groupId);
+function* debugCandidatesOf(store: ControlStore, groupId: string): Iterable<DebugCandidate> {
+  const selected = indexedDebugRows(store, groupId);
   if (selected !== undefined) {
-    for (const candidate of decodeDebugRows(selected, kind)) if (candidate.groupId === groupId) yield candidate;
+    for (const candidate of decodeDebugRows(selected)) if (candidate.groupId === groupId) yield candidate;
     return;
   }
   const readLegacy = () => decodeDebugRows(
-    store.db.prepare(`SELECT id, body FROM groups WHERE id GLOB 'sysdebug-${kind}-*' ORDER BY rowid`).all(), kind);
+    store.db.prepare("SELECT id, body FROM groups WHERE id GLOB 'sysdebug-ladder-*' ORDER BY rowid").all());
   const snapshot = readSnapshotOf(store);
   if (snapshot === undefined) {
     for (const candidate of readLegacy()) if (candidate.groupId === groupId) yield candidate;
     return;
   }
-  let inventories = snapshotInventories.get(snapshot);
-  if (inventories === undefined) snapshotInventories.set(snapshot, inventories = new Map());
-  let byParent = inventories.get(kind);
+  let byParent = snapshotInventories.get(snapshot);
   if (byParent === undefined) {
     byParent = new Map();
     for (const candidate of readLegacy()) {
@@ -653,7 +586,7 @@ function* debugCandidatesOf(store: ControlStore, kind: DebugInventoryKind, group
       if (prior === undefined) byParent.set(candidate.groupId, [candidate]);
       else prior.push(candidate);
     }
-    inventories.set(kind, byParent);
+    snapshotInventories.set(snapshot, byParent);
   }
   yield* byParent.get(groupId) ?? [];
 }
@@ -667,7 +600,7 @@ export type EscalationState = "debugging" | "rerunning" | "exhausted";
 export function escalationsOf(store: ControlStore, groupId: string): Array<{ taskId: string; debugGroupId: string; state: EscalationState; reason: string | null }> {
   // A parent with no candidate needs no separate work or run read. Selection is shared only inside a SQLite snapshot.
   const out: Array<{ taskId: string; debugGroupId: string; state: EscalationState; reason: string | null }> = [];
-  for (const { debugGroupId, taskId, runId, mark } of debugCandidatesOf(store, "ladder", groupId)) {
+  for (const { debugGroupId, taskId, runId, mark } of debugCandidatesOf(store, groupId)) {
     const failed = terminallyFailedRun(store, groupId, taskId);
     // Done since: the rerun succeeded (or a person finished it); nothing is escalated any more.
     if (allTasksDone(store, groupId) || tasksOf(store, groupId).find((entry) => entry.id === taskId)?.work.status === "done") continue;
@@ -683,56 +616,6 @@ export function escalationsOf(store: ControlStore, groupId: string): Array<{ tas
     } else {
       out.push({ taskId, debugGroupId, state: "exhausted", reason: mark.settled.state });
     }
-  }
-  return out;
-}
-
-export type CriteriaReviewState = "debugging" | "justified" | "restored" | "unfinished" | "failed";
-
-/**
- * Tester #174: the criteria-review judges opened for a group's flagged tasks, for the parent's summary. A failed judge
- * must be visible where the person looks (the parent), not only on the judge's own debug group. One read for groups
- * with no judge; the mark is the same one `readSystemDebugMark` validates everywhere else.
- */
-/**
- * Tester #419: a judge whose work hit its group cap is blocked, not failed, and no pass will ever settle it -- the parent
- * used to read `debugging` forever. The cap is named so the parent can say what raises it.
- */
-function debugGroupCapReached(store: ControlStore, groupId: string): boolean {
-  return tasksOf(store, groupId).some((entry) => entry.work.status === "blocked"
-    && (entry.work as Work & { groupCapStop?: unknown }).groupCapStop !== undefined);
-}
-
-/**
- * Issue #419 (lifecycle): why a converged judge is terminal. The convergence pass writes the reason beside the strict
- * archive mark; a judge a person archived (or a done judge with no verdict) has no note, so the mark itself names it.
- */
-function derivedTerminalReason(body: Record<string, unknown>): string {
-  const note = body.derivedArchive as { reason?: unknown } | undefined;
-  if (typeof note?.reason === "string" && note.reason.length > 0) return note.reason;
-  const kind = terminalKindOf(body);
-  return kind === "closed" ? "derived-closed" : kind === "archived" ? "derived-archived" : "derived-done";
-}
-
-export function criteriaReviewsOf(store: ControlStore, groupId: string): Array<{ taskId: string; debugGroupId: string; state: CriteriaReviewState; reason: string | null; next?: string }> {
-  const out: ReturnType<typeof criteriaReviewsOf> = [];
-  for (const { body, mark, taskId, debugGroupId } of debugCandidatesOf(store, "criteria-review", groupId)) {
-    // Issue #419 (lifecycle): a judge the convergence pass archived (parent terminal), or one already done, can no longer
-    // conclude -- terminal `failed` with the reason, never `debugging` for the rest of the group's life. A verdict the
-    // judge did record (justified/restored) is kept.
-    const terminal = terminalKindOf(body) !== null || body.status === "done";
-    // Tester #419: a judge that can no longer conclude (its run failed, or its work is blocked at the group cap) is a
-    // terminal `failed` with the reason, not `debugging` for the rest of the group's life.
-    const unfinished = mark.settled === null
-      ? anyTaskFailed(store, debugGroupId) ? "debug-task-failed" : debugGroupCapReached(store, debugGroupId) ? "group-cap-reached" : null
-      : null;
-    const state: CriteriaReviewState = mark.settled === null
-      ? terminal ? "failed" : unfinished === null ? "debugging" : "failed"
-      : mark.settled.state === "justified" || mark.settled.state === "restored" || mark.settled.state === "unfinished" ? mark.settled.state : "failed";
-    const converged = terminal && mark.settled === null ? derivedTerminalReason(body) : null;
-    const reason = mark.settled?.detail ?? converged ?? unfinished;
-    const next = reason === "group-cap-reached" ? groupCapAction(groupCapWait(store, debugGroupId)) : null;
-    out.push({ taskId, debugGroupId, state, reason, ...(next === null ? {} : { next }) });
   }
   return out;
 }

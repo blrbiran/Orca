@@ -87,9 +87,6 @@ describe("the descriptor carries every CLI spelling the hand REGISTRY carried (#
           // Spec 2026-12-23 (group dead ends, D4): the help says a partial handoff stop is lifted too, and what comes next.
           : expected.key === "group resume-handoff" && field === "summary"
           ? "resume after a finished handoff stop (a partial one too: a task it left nothing to continue from is then retried with `orca task retry`); --continue <task> continues that task from its checkpoint"
-          // #772 corrects the default the help states (the code's own constant); every other flag is compared as it was.
-          : expected.key === "orchestration set" && field === "flags"
-            ? JSON.parse(JSON.stringify(expected[field]).replace("(default 200000; a person's setting)", "(default 1000000; a person's setting)"))
           // Spec 2026-12-23 group dead ends D3: every single call can be settled, blocked or closed by a stop.
           : expected.key === "recovery retry" && field === "flags"
             ? JSON.parse(JSON.stringify(expected[field]).replace("(a requirement, estimate or flow call)", "(a requirement, review, goal judge, quota probe or flow call, blocked or closed by a stop)")

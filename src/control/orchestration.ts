@@ -54,8 +54,7 @@ const settingsSchema = z.object({ maxRunningGroups: z.number().int().min(1).max(
   // Retry work top-up spec 2026-11-06 §2 "The cap": the most an agent may add to one group's tasks (summed per group);
   // absent or null: agents may not top up. workTopUp.ts readAgentTopUpCap reads it inside retry-task's transaction.
   agentTopUpCap: amountSchema.nullable().optional(),
-  // Tester #174: a criteria-review judge's work-token grant over a contract with no token ceiling; absent is the built-in
-  // CRITERIA_REVIEW_TOKEN_BUDGET (systemDebug.ts).
+  // Read by nothing since spec 2026-12-24 retired the judge it funded; kept so a stored settings row still parses.
   criteriaReviewTokens: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),
   // Tester #560 (spec 2026-12-02-control-db-row-reclaim-design.md §2.6): the panel's daily pass that prunes sealed single
   // calls' prompts (recordPrune.ts); absent is off, true turns it on (spec Revision 2).

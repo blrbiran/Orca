@@ -43,7 +43,6 @@ export const TIER_PREDICATES = {
     return typeof set.command === "string" || Object.hasOwn(set, "budgetTokens") ? "token" : "open";
   },
   "set-group-integration": deliveryTier,
-  "set-orchestration-settings": (p: Payload): SocketTier => (Object.hasOwn(p, "criteriaReviewTokens") ? "token" : "open"),
   "set-scheduled-check": (p: Payload): SocketTier => (p.remove !== true && p.enabled !== false ? "token" : "open"),
   "settle-unknown-usage": (p: Payload): SocketTier =>
     (typeof p.acknowledge === "string" && (AGENT_SETTLE_ACKNOWLEDGE as readonly string[]).includes(p.acknowledge) ? "open" : "token"),

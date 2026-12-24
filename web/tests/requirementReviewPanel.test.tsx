@@ -169,3 +169,16 @@ describe("the requirement review panel (tester follow-up G §3.3)", () => {
     expect(show(noted).panel.textContent).toContain("复核未通过；该组仍已完成（文件夹或多目录组）");
   });
 });
+
+describe("a review that asks only about test changes (spec 2026-12-24)", () => {
+  const noted: RequirementReviewV1 = { scope: "test-changes", state: "noted", why: "test-change-only", autoFixRounds: 0,
+    rounds: [{ roundNo: 1, tip: "a".repeat(40), runId: "run-r", at: 1, result: "not-met", summary: "unexplained:tests/a.test.ts: nothing asks for it", criteria: [] }] };
+  it("is named for what it read and offers none of the requirement review's answers", () => {
+    const { panel } = show(noted);
+    expect(within(panel).getByRole("heading").textContent).toBe("Test change review");
+    expect(panel.textContent).toContain("not accepted automatically; the acceptance above waits for you");
+    expect(panel.textContent).toContain("nothing asks for it");
+    expect(within(panel).queryAllByRole("button")).toEqual([]);
+    expect(within(show({ ...noted, scope: undefined }).panel).queryAllByRole("button").length).toBeGreaterThan(0);
+  });
+});

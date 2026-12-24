@@ -35,7 +35,7 @@ import { readDebugMark } from "../control/debugGroup.js";
 import { dirWorkspaceOf, groupRepoId, readPlacement } from "../control/dirGroup.js";
 import { multiDirOf } from "../control/multiGroup.js";
 import { readMultiLanding } from "../control/multiLandingRecord.js";
-import { criteriaReviewsOf, escalationsOf } from "../control/systemDebug.js";
+import { escalationsOf } from "../control/systemDebug.js";
 import { finishedGroup } from "../control/groupStatus.js";
 import { criteriaJudgeSettlement, readSystemDebugMark } from "../control/systemDebugMark.js";
 import { readerCanDecide, tipAcceptanceProblem } from "../control/testChangeApproval.js";
@@ -99,7 +99,7 @@ import { orchestrationSummary } from "../control/orchestration.js";
 import { liveNotesOf } from "../control/liveNotes.js";
 import { readHandoffRecords, readStoredHandoff, type TaskHandoffRecord } from "../control/taskHandoffs.js";
 import type { LiveNoteViewV1, TaskHandoffViewV1 } from "../control/webProtocol.js";
-import { expectationModelApplies, groupTaskExpectations, hardCapOf, previewCostReference, storedExpectationBase, taskExpectationsApply } from "../control/expectationModel.js";
+import { expectationModelApplies, groupTaskExpectations, hardCapOf, previewCostReference, storedExpectationBase } from "../control/expectationModel.js";
 import { costReferenceOf, repoTaskHistory, type CostReference } from "../control/estimateHistory.js";
 import { NO_USE, type GroupForecast, type TaskUse } from "../control/costForecast.js";
 import { boundingCeilingOf, groupHeadroom, liveCeilingRecordSchema } from "../control/liveCeiling.js";
@@ -1002,7 +1002,7 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
   const model = expectationModelApplies(body);
   // Review M3: each task's use, one pass over the snapshot's runs, shared by the expectation and the forecast.
   const uses = model ? taskUses(snapshot, taskIds) : null;
-  const expectation = uses !== null && taskExpectationsApply(body) ? modelCardExpectation(store, groupId, taskIds, snapshot, uses, storedExpectationBase(body, () => proposal.state)) : null;
+  const expectation = uses !== null && expectationModelApplies(body) ? modelCardExpectation(store, groupId, taskIds, snapshot, uses, storedExpectationBase(body, () => proposal.state)) : null;
   // Tester follow-up G spec §2.4/§2.5: how many tasks are over their expectation, wait for a decision, or wait at the cap.
   const alerts = model ? budgetAlerts(snapshot, taskIds) : null;
   const headroomTokens = groupHeadroom(body as unknown as Parameters<typeof groupHeadroom>[0]);
@@ -1209,8 +1209,6 @@ function readGroupSummaryScoped(store: ControlStore, groupId: string, snapshot?:
     ? { idle: 0, running: 0, waiting: 0, blocked: 0, done: archived.plan.tasks.length }
     : tally?.counts;
   const escalation = archived === null ? [] : escalationsOf(store, groupId);
-  // Tester #174: a judge's outcome (a failed one especially) is shown on the group whose task was flagged.
-  const criteriaReviews = criteriaReviewsOf(store, groupId);
   // Tester follow-up E §5 (#241): the group's acceptance on its tip; a failed one is a problem named by its command.
   const acceptance = acceptanceOf(body);
   const acceptanceProblemCode = tipAcceptanceProblem(body);
@@ -1293,11 +1291,8 @@ function readGroupSummaryScoped(store: ControlStore, groupId: string, snapshot?:
     ...(landed ? { landed: true as const } : {}),
     ...(archived === null ? {} : { card: cardFacts(store, groupId, body as Record<string, unknown>, planOrderTasks(archived.plan.tasks).map((task) => task.taskId), readSnapshot!, proposal!, finished) }),
     ...(orchestration === null ? {} : { orchestration }),
-    ...(systemDebugMark === null ? {} : { systemDebug: { source: systemDebugMark.source, stackOn: systemDebugMark.stackOn, settled: systemDebugMark.settled,
-      // Tester #419/#485: the judge's code-defined work cap, when its source task had no token ceiling; absent otherwise.
-      ...((budget) => typeof budget === "number" && Number.isSafeInteger(budget) && budget > 0 ? { criteriaReviewBudget: budget } : {})(body.criteriaReviewBudget) } }),
+    ...(systemDebugMark === null ? {} : { systemDebug: { source: systemDebugMark.source, stackOn: systemDebugMark.stackOn, settled: systemDebugMark.settled } }),
     ...(escalation.length === 0 ? {} : { escalation }),
-    ...(criteriaReviews.length === 0 ? {} : { criteriaReviews }),
     ...(acceptance === null ? {} : { acceptance: { ...acceptance, ...(acceptanceProblemCode === null ? {} : { problem: acceptanceProblemCode }),
       ...(acceptanceWarning === null ? {} : { warning: acceptanceWarning }),
       // Tester follow-up K, item 2 (human ruling ①): a pass with no adopted full suite is its own label, beside `passed`.
@@ -2422,7 +2417,7 @@ function readControlGroupScoped(store: ControlStore, epoch: string, groupId: str
   }).length;
   // Review M3: each task's use, one pass over the snapshot's runs, shared by the expectations and the forecast.
   const uses = expectationModelApplies(body) ? taskUses(readSnapshot, plan.tasks.map((task) => task.taskId)) : null;
-  if (uses !== null && taskExpectationsApply(body)) deriveExpectations(store, groupId, view, readSnapshot, preview, uses);
+  if (uses !== null && expectationModelApplies(body)) deriveExpectations(store, groupId, view, readSnapshot, preview, uses);
   // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4 (review S7): what the group's work is expected to cost,
   // from the reference above and the snapshot this read holds (no history scan after confirm, I3).
   const forecast = uses !== null ? { forecast: snapshotForecast(store, groupId, body, view.costReference ?? null, plan.tasks.map((task) => task.taskId), readSnapshot, uses, proposal) } : {};

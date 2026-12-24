@@ -92,3 +92,9 @@ statement of what now waits for the person; limits of counting signals. Changed 
 every flagged file equals the base" became the comparison with the tree before the landing, which also accepts a file a later
 task legitimately rewrote. Not taken: a separate activity row for the closing; the flag row already holds who, when and why,
 as the judge's own ratification does.
+
+## Correction 2026-12-24 (session 3cfef477, base 80cd085e6)
+
+Rule 2 (a group without a requirement review keeps the criteria-review judge). Superseded by `2026-12-24-one-reader-for-every-group-design.md`: Orca opens no judge group; one review round reads the test
+changes of a group without a requirement review, and what it cannot tie to the plan is the person's. The switch
+(`criteriaReview`) stays and now governs that round.

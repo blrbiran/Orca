@@ -1,6 +1,6 @@
 {
   "schema": "orca-cli-registry-snapshot-v1",
-  "capturedFrom": "src/commands/registry.ts REGISTRY verb rows, before S1 batch 2c | APPENDED 2026-12-08 (#644 #646): one flag, membership-index, on the orchestration-set row, added by the slice that introduced it; every other byte is the 2026-12-07 capture. | APPENDED 2026-12-18 (#670): three flags, orphan-reclaim, orphan-hold, orphan-unhold, on the same row, added by the slice that introduced them. | AMENDED 2026-12-19 (tester #670 residue): max-running-groups is no longer required and the row summary says a setting left out keeps its current value, changed by that slice. | AMENDED 2026-12-21 (#718, spec 2026-12-21-retire-estimate-history-forecast-design.md D1): the retired estimate step's `estimate` verb removed (its `group estimate` row), by the slice that retired it",
+  "capturedFrom": "src/commands/registry.ts REGISTRY verb rows, before S1 batch 2c | APPENDED 2026-12-08 (#644 #646): one flag, membership-index, on the orchestration-set row, added by the slice that introduced it; every other byte is the 2026-12-07 capture. | APPENDED 2026-12-18 (#670): three flags, orphan-reclaim, orphan-hold, orphan-unhold, on the same row, added by the slice that introduced them. | AMENDED 2026-12-19 (tester #670 residue): max-running-groups is no longer required and the row summary says a setting left out keeps its current value, changed by that slice. | AMENDED 2026-12-21 (#718, spec 2026-12-21-retire-estimate-history-forecast-design.md D1): the retired estimate step's `estimate` verb removed (its `group estimate` row), by the slice that retired it | AMENDED 2026-12-24 (spec 2026-12-24-one-reader-for-every-group): `group archive --derived-of` and `orchestration set --criteria-review-tokens` are gone with the criteria-review judge.",
   "counts": {
     "rows": 123
   },
@@ -2038,13 +2038,7 @@
       "domain": "group",
       "examples": [],
       "exitCodes": null,
-      "flags": [
-        {
-          "name": "derived-of",
-          "summary": "archive the non-terminal criteria-review groups derived from this terminal (done, archived or closed) parent; the parent itself is untouched",
-          "type": "string"
-        }
-      ],
+      "flags": [],
       "hasConflictDocument": false,
       "hasFormatWith": false,
       "hasHint": false,
@@ -2052,20 +2046,20 @@
       "hasNext": false,
       "hasPayload": true,
       "hasRoute": true,
-      "hasScopeId": true,
+      "hasScopeId": false,
       "hidden": null,
       "key": "group archive",
       "positionals": [
         {
           "name": "group",
-          "required": false,
+          "required": true,
           "summary": "a group id or a unique prefix"
         }
       ],
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "archive a group (set it aside, abandoned or not wanted): records stay, it refuses every command but unarchive and close; a closed group archived becomes archived. --derived-of <parent> cleans up its criteria-review groups instead",
+      "summary": "archive a group (set it aside, abandoned or not wanted): records stay, it refuses every command but unarchive and close; a closed group archived becomes archived",
       "verb": "archive-group"
     },
     {
@@ -3274,11 +3268,6 @@
           "type": "boolean"
         },
         {
-          "name": "criteria-review-tokens",
-          "summary": "the work tokens a criteria-review judge gets when the flagged task's contract has no token ceiling (default 200000; a person's setting)",
-          "type": "integer"
-        },
-        {
           "name": "record-prune",
           "summary": "on|off (default off): when on, once a day the panel drops the prompt text of single calls (review, clarify, split, estimate) that ended over 30 days ago, keeping its digest and size; `orca gc --include-records` shows what it would drop",
           "type": "string"
@@ -3320,7 +3309,7 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "orchestration",
-      "summary": "how many groups run at once; the reviewer default; quota-wait installations; the quota failover order; the agent top-up cap; the criteria-review judge's grant; a setting left out keeps its current value",
+      "summary": "how many groups run at once; the reviewer default; quota-wait installations; the quota failover order; the agent top-up cap; a setting left out keeps its current value",
       "verb": "set-orchestration-settings"
     },
     {

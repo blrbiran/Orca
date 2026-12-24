@@ -149,10 +149,6 @@ export const zh: Translation<typeof en> = {
       rerunning: "{{taskId}}：Orca 修完后在重跑",
       escalationExhausted: "{{taskId}}：Orca 没修好（{{reason}}）",
       escalationExhaustedCause: "{{taskId}}：自动调试没有修好；原始原因：{{cause}}",
-      criteriaReviewDebugging: "{{taskId}}：判据审查进行中",
-      criteriaReviewFailed: "{{taskId}}：判据审查失败（{{reason}}）",
-      criteriaReviewUnfinished: "{{taskId}}：判据审查未完成（{{reason}}）",
-      judgeUnfinished: "判据审查未完成",
       budget: "已用 {{used}} / {{limit}} token",
       // #438：只报已用/上限会让人以为还有余额，而 claim 实际看到的 headroom 已经是 0。
       budgetReserved: "已用 {{used}} / {{limit}} token · 已预约 {{reserved}} · 剩余 {{headroom}}",
@@ -464,12 +460,6 @@ export const zh: Translation<typeof en> = {
       region: "控制组 {{groupId}}",
       heading: "{{groupId}} · {{state}}",
       counters: "版本 {{revision}} · 状态序号 {{projection}}",
-      criteriaReview: {
-        heading: "判据审查",
-        status: "{{taskId}}：{{state}}",
-        state: { debugging: "进行中", justified: "改动合理", restored: "原判据已恢复", unfinished: "未完成", failed: "失败" },
-        open: "查看判据审查 {{groupId}}",
-      },
       claimBlocked: "认领已阻断 · 不再启动新的运行",
       spendCapBlock: "正在等待花费上限：{{scope}} 的{{period}}上限是 {{cap}} token，下一次认领需要 {{grant}}。提高上限或进入新周期后会自动继续。",
       spendCapLink: "查看用量与上限",

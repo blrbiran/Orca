@@ -177,17 +177,6 @@ describe("the system-debug badge (#58)", () => {
     scope={{ kind: "all" }} onOpen={vi.fn()} onCommand={vi.fn()} />);
   const badges = () => sources.map((_, i) => within(screen.getByTestId(`board-card-s${i}`)).getByTestId("board-card-system-debug").textContent);
 
-  it("labels a closed judge that did not reach a verdict without showing a retry", () => {
-    const judge = g({ groupId: "judge", state: "done", systemDebug: {
-      source: { kind: "criteria-review", groupId: "a", taskId: "t", runId: "r" }, stackOn: null,
-      settled: { state: "unfinished", at: 1, detail: "budget-exhausted" },
-    } });
-    render(<BoardView groups={[judge]} scope={{ kind: "all" }} onOpen={vi.fn()} onCommand={vi.fn()} />);
-    const card = within(screen.getByTestId("board-card-judge"));
-    expect(card.getByText(/criteria review unfinished/i)).toBeTruthy();
-    expect(card.queryByText(/orca task retry/)).toBeNull();
-  });
-
   it("words each source kind in English and in Chinese, never as the raw kind", async () => {
     board();
     // mutation: pass source.kind raw again -> "(ladder)", red

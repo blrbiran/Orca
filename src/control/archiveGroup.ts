@@ -2,7 +2,6 @@ import { recordActivity } from "./activity.js";
 import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { terminalKindOf } from "./archivedMark.js";
 import { applyWebCommand, type WebCommandContext } from "./commandLedger.js";
-import { convergeDerivedCriteriaReviewGroups, parentGroupTerminal } from "./criteriaReviewLifecycle.js";
 import { rearmContinuingContinuations } from "./continuation.js";
 import { ArchiveRunActiveError, ControlError, type ActiveRunRef } from "./errors.js";
 import { resumableBlockedRun } from "./driveRecord.js";
@@ -19,7 +18,6 @@ import { readGroupOrchestration } from "./orchestration.js";
 import { readBudgetProposal } from "./queries.js";
 import { dependentsOf } from "./groupEdges.js";
 import { nextClaimableTask } from "./webDispatch.js";
-import { criteriaReviewTerminalDependents } from "./systemDebugMark.js";
 import type { ControlStore } from "./store.js";
 import type { CommandErrorBodyV1, CommandSuccessV1, RawAuthorityCommandV1 } from "./webProtocol.js";
 
@@ -121,16 +119,8 @@ function interruptParkedCall(store: ControlStore, groupId: string, target: Requi
  * on. The unarchive re-arms a continuation batch from its durable registration (rearmContinuingContinuations); nothing else
  * is resurrected.
  */
-function clearPendingDispatchWakes(store: ControlStore, groupId: string): void {
+export function clearPendingDispatchWakes(store: ControlStore, groupId: string): void {
   store.db.prepare("UPDATE scheduler_wakes SET delivered=1 WHERE group_id=? AND delivered=0 AND kind IN ('start','no-start','resume','continuation')").run(groupId);
-}
-
-/**
- * The other groups whose summary reads this group's mark: a judge's source group, and (group dead ends spec 2026-12-23 D6)
- * the groups that wait for this one, which a poller must hear about when what they wait for can no longer finish, or can again.
- */
-function terminalDependents(store: ControlStore, groupId: string, group: Record<string, unknown>): string[] {
-  return [...criteriaReviewTerminalDependents(store.db, groupId, group), ...dependentsOf(store, groupId)];
 }
 
 /**
@@ -144,24 +134,14 @@ export function applyArchiveGroup(deps: { store: ControlStore }, command: Archiv
     expand: () => ({ ...command, schema: "orca-authority-command-v1" }),
     apply: (context) => {
       const groupId = command.target.groupId;
-      // Issue #419 (lifecycle): `--derived-of` is a one-shot cleanup of this parent's criteria-review judges; the parent
-      // itself is not archived and none of its refusals apply. `parentTerminal` says nothing could be converged.
-      if (command.payload.derived === true) {
-        const converged = convergeDerivedCriteriaReviewGroups(deps.store, groupId, { actor: context.rawCommand.actorId });
-        return success(context, { kind: "archived", groupId, at: deps.store.now(),
-          derived: { parentTerminal: parentGroupTerminal(deps.store, groupId), archived: converged.archived, paused: converged.paused } });
-      }
       const group = groupBody(deps.store, groupId);
       const parked = refuseArchive(deps.store, groupId, group);
       if (parked !== null) interruptParkedCall(deps.store, groupId, parked);
       const at = deps.store.now();
       group.archived = { at, actor: context.rawCommand.actorId };
-      writeGroupBodyInTransaction(deps.store, groupId, JSON.stringify(group), { dependentGroups: terminalDependents(deps.store, groupId, group) });
+      writeGroupBodyInTransaction(deps.store, groupId, JSON.stringify(group), { dependentGroups: dependentsOf(deps.store, groupId) });
       clearPendingDispatchWakes(deps.store, groupId);
       recordActivity(deps.store, { groupId, kind: "archived", body: {} });
-      // Issue #419 (lifecycle): the archive is a terminal state, so the criteria-review judges it derived converge now --
-      // the same pass the driver runs for a done group, without waiting for the driver's next kick.
-      convergeDerivedCriteriaReviewGroups(deps.store, groupId, { actor: context.rawCommand.actorId });
       return success(context, { kind: "archived", groupId, at });
     },
   }).body;
@@ -215,11 +195,9 @@ export function applyCloseGroup(deps: { store: ControlStore }, command: CloseGro
       if (owed !== null) throw new ControlError("close-delivery-pending", owed);
       const at = deps.store.now();
       group.archived = { at, actor: context.rawCommand.actorId, kind: "closed" };
-      writeGroupBodyInTransaction(deps.store, groupId, JSON.stringify(group), { dependentGroups: criteriaReviewTerminalDependents(deps.store.db, groupId, group) });
+      writeGroupBodyInTransaction(deps.store, groupId, JSON.stringify(group));
       clearPendingDispatchWakes(deps.store, groupId);
       recordActivity(deps.store, { groupId, kind: "closed", body: {} });
-      // Issue #419 (lifecycle): close is the other terminal mark; its derived criteria-review judges converge as on archive.
-      convergeDerivedCriteriaReviewGroups(deps.store, groupId, { actor: context.rawCommand.actorId });
       return success(context, { kind: "closed", groupId, at });
     },
   }).body;
@@ -270,7 +248,7 @@ function removeTerminalMark(store: ControlStore, context: WebCommandContext, gro
     recordActivity(store, { groupId, kind: "stop", body: { mode: "pause" } });
     group.stopped = true;
   }
-  writeGroupBodyInTransaction(store, groupId, JSON.stringify(group), { dependentGroups: terminalDependents(store, groupId, group) });
+  writeGroupBodyInTransaction(store, groupId, JSON.stringify(group), { dependentGroups: dependentsOf(store, groupId) });
   recordActivity(store, { groupId, kind: kind === "closed" ? "unclosed" : "unarchived", body: {} });
   return pause;
 }

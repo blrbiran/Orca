@@ -10,7 +10,7 @@ import {portFor,readDriverRun,describeError,groupStopped} from "./driverCore.js"
 import {readStartEnvelope,retainSavedInterruption} from "./executionDriver.js";
 import { readSavedResultEligibility,applyVerifySavedResult,type VerifySavedResultCommand } from "./savedResultRecovery.js";
 import { allocationCommitment, finiteCommitment, budgetFits, budgetShortfall, budgetShortfallDetail, type BudgetAmount } from "./tokenPolicy.js";
-import { expectationModelApplies, taskExpectationsApply, writeTokenIntent } from "./expectationModel.js";
+import { expectationModelApplies, writeTokenIntent } from "./expectationModel.js";
 import { costReferenceFromHistory, repoTaskHistory } from "./estimateHistory.js";
 import { applyUsagePauseDecide, ceilingStopWait, reconcileParkedWork, type UsagePauseDecideCommand } from "./usagePause.js";
 import { hasTokenPolicy, enableOptionalTokenPolicy, groupCeilingPredecessor, readVerifiedLegacyNoStartHold } from "./fundedAllowance.js";
@@ -72,17 +72,16 @@ import { refuseUnnamedDebugChecks } from "./debugChecks.js";
 import { readCorrectionList, type CorrectionListItemV1 } from "./correctionState.js";
 import { applyCorrectionDebugOpen, archiveUnstartedDebugGroups, type CorrectionDebugOpenCommand } from "./debugGroup.js";
 import { DEBUG_SETTLE_FAILED, stuckDebugRun, writeSystemDebugSettled } from "./systemDebug.js";
-import { CRITERIA_REVIEW_BUDGET_EXHAUSTED, modelReviewAdmissionExpired, readSystemDebugMark, refuseModelReviewDelivery, type ModelReviewAdmission, type SystemDebugMark, type SystemDebugSource } from "./systemDebugMark.js";
+import { modelReviewAdmissionExpired, readSystemDebugMark, refuseModelReviewDelivery, type ModelReviewAdmission, type SystemDebugMark } from "./systemDebugMark.js";
 import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { ladderDecisionOf, type LadderSkip } from "./ladderSkip.js";
 import { claimQuotaProbeInTransaction, probeStateOf, quotaProbeWorkItemId } from "./quotaProbeCall.js";
-import { allTasksDone, anyTaskFailed, applySystemDebugOpen, terminallyFailedRun, quotaProbeCandidates, ladderCandidates, ladderLevelOneCommandId, ladderFacts, quotaWaitCandidates, failoverCandidates, failoverCommandId, isFailoverGroup, SWITCHABLE_AGENT_SOURCES, settleSystemDebug, systemDebugGroupId, systemDebugGroups, type SystemDebugOpenCommand, isGroupSource, workerLostCandidates, parallelClaimCandidates, workerLostCommandId, WORKER_LOST_RESTARTS, criteriaReviewBudgetExhausted } from "./systemDebug.js";
+import { allTasksDone, anyTaskFailed, applySystemDebugOpen, terminallyFailedRun, quotaProbeCandidates, ladderCandidates, ladderLevelOneCommandId, ladderFacts, quotaWaitCandidates, failoverCandidates, failoverCommandId, isFailoverGroup, SWITCHABLE_AGENT_SOURCES, settleSystemDebug, systemDebugGroupId, systemDebugGroups, type SystemDebugOpenCommand, isGroupSource, workerLostCandidates, parallelClaimCandidates, workerLostCommandId, WORKER_LOST_RESTARTS } from "./systemDebug.js";
 import { QUIET_GIT, revParse, workBranchRef } from "./workspace.js";
 import { git } from "../scheduler/gitExec.js";
 
-import { applySetCriteriaReview, CRITERIA_REVIEW_FLAG_SOURCE, criteriaDecisionIdOf, criteriaReviewCandidates, criteriaReviewFacts, criteriaReviewVerdict, type SetCriteriaReviewCommand } from "./criteriaReview.js";
-import { parentGroupTerminal } from "./criteriaReviewLifecycle.js";
-import { flagDecision, ratifyFlag, readFlaggedDecision } from "./flaggedDecisions.js";
+import { applySetCriteriaReview, type SetCriteriaReviewCommand } from "./criteriaReview.js";
+import { flagDecision, readFlaggedDecision } from "./flaggedDecisions.js";
 import { join as joinPath } from "node:path";
 import { authoredAllocationTokens, decideFundedAllowance } from "./fundedAllowance.js";
 import { failedRunDetail, groupWorkerAgent, modelReviewAdmission, newestConfirmedGroup, rangeDenylist, reviewAgentOf, reviewInputsOf, reviewPathDenied, type ReviewRunFacts } from "./modelReview/run.js";
@@ -1051,26 +1050,6 @@ export class WebControlService {
       });
       if (!("error" in answer)) out.opened.push(groupId);
     }
-    // Protect-acceptance-criteria spec §5: each red test-change flag is judged first (criteriaReview.ts). The judge starts
-    // from the flagged group's branch unless that group delivers locally (its change is then on the target already).
-    const exists = (groupId: string) => this.store.db.prepare("SELECT 1 FROM groups WHERE id=?").get(groupId) !== undefined;
-    for (const candidate of criteriaReviewCandidates(this.store, (source) => exists(systemDebugGroupId(source)))) {
-      const groupId = systemDebugGroupId(candidate.source);
-      let checks: string[];
-      try {
-        const task = readArchivedPlan(this.store, candidate.groupId).plan.tasks.find((entry) => entry.taskId === candidate.taskId);
-        checks = task === undefined ? [] : taskContractSchema.parse(JSON.parse(task.originalContractCanonicalJson)).verification.requiredChecks;
-      } catch { checks = []; }
-      if (checks.length === 0) continue; // nothing to hold the judge to: the flag stays the person's
-      const original = this.store.db.prepare("SELECT body FROM groups WHERE id=?").get(candidate.groupId);
-      const local = original !== undefined && readGroupIntegration(JSON.parse(String(original.body)))?.scheme.delivery === "local";
-      const answer = await this.openSystemDebugGroup({
-        schema: "orca-raw-command-v1", commandId: `orca-auto-criteria-review-${candidate.runId}`, actorId: ORCHESTRATION_ACTOR, expectedRevision: 0,
-        verb: "system-debug-open", target: { kind: "group", groupId },
-        payload: { source: candidate.source, stackOn: local ? null : candidate.groupId, repoId: candidate.repoId, facts: criteriaReviewFacts(candidate), checks },
-      });
-      if (!("error" in answer)) out.opened.push(groupId);
-    }
     for (const group of systemDebugGroups(this.store)) {
       const { groupId, mark } = group;
       // A fold owns this mark through its final settle write, not only while its Git child runs.
@@ -1081,12 +1060,8 @@ export class WebControlService {
         if (step === "confirmed") out.confirmed.push(groupId); else if (step === "settled") out.settled.push(groupId);
         continue;
       }
-      if (mark.settled !== null || isGroupArchived(this.store, groupId)) continue;
-      if (mark.source.kind === "criteria-review" && criteriaReviewBudgetExhausted(this.store, groupId)) {
-        settleSystemDebug(this.store, groupId, "unfinished", CRITERIA_REVIEW_BUDGET_EXHAUSTED);
-        out.settled.push(groupId);
-        continue;
-      }
+      // A judge an earlier version opened is only archived (criteriaReviewLifecycle.ts).
+      if (mark.settled !== null || mark.source.kind === "criteria-review" || isGroupArchived(this.store, groupId)) continue;
       if (anyTaskFailed(this.store, groupId)) { settleSystemDebug(this.store, groupId, "debug-failed", null); out.settled.push(groupId); continue; }
       // Tester #332: a ladder's debug run that ended without failing but can never complete its task (settled partial or
       // empty, or blocked where no recovery resumes it) ends the ladder by name, releasing the original task to the person.
@@ -1113,15 +1088,6 @@ export class WebControlService {
         } else continue;
         const refused = profileGroup === null ? "no-profiles" : await this.autoConfirmSystemDebug(groupId, profileGroup);
         if (refused === null) out.confirmed.push(groupId); else { settleSystemDebug(this.store, groupId, refused === "source-superseded" ? "superseded" : "confirm-refused", refused); out.settled.push(groupId); }
-        continue;
-      }
-      // Protect-acceptance-criteria spec §5: the judge is settled by its run, not by its task -- an empty attempt (justified)
-      // leaves the task blocked (D14), which is the verdict, not a failure.
-      if (mark.source.kind === "criteria-review") {
-        if (criteriaReviewVerdict(this.store, groupId) === null) continue;
-        const settled = await this.settleCriteriaReview(groupId, mark.source, mark.stackOn);
-        settleSystemDebug(this.store, groupId, settled.state, settled.detail);
-        out.settled.push(groupId);
         continue;
       }
       if (!allTasksDone(this.store, groupId)) continue;
@@ -1360,41 +1326,8 @@ export class WebControlService {
       },
     };
   }
-  /**
-   * Protect-acceptance-criteria spec §5 (criteriaReview.ts): the judge's verdict. Justified (an empty attempt) or
-   * restored (a stacked judge's fix is fast-forwarded into the flagged group's branch) clears the flag as orca-auto; an
-   * unreadable verdict or a refused fold leaves it red for the person.
-   */
-  private async settleCriteriaReview(debugGroupId: string, source: Extract<SystemDebugSource, { kind: "criteria-review" }>, stackOn: string | null): Promise<{ state: string; detail: string | null }> {
-    const verdict = criteriaReviewVerdict(this.store, debugGroupId);
-    if (verdict === null) return { state: "verdict-unknown", detail: null };
-    const decisionId = criteriaDecisionIdOf(source);
-    const refusal = (): string | null => {
-      if (isGroupArchived(this.store, debugGroupId)) return "judge-terminal";
-      if (parentGroupTerminal(this.store, source.groupId)) return "source-parent-terminal";
-      const work = this.store.db.prepare("SELECT body FROM work_items WHERE group_id=? AND id=?").get(source.groupId, source.taskId);
-      if (source.runId === null || work === undefined || JSON.parse(String(work.body)).currentRunId !== source.runId) return "source-run-moved";
-      const flag = readFlaggedDecision(this.store, decisionId);
-      if (flag?.state !== "flagged" || flag.source !== CRITERIA_REVIEW_FLAG_SOURCE || flag.groupId !== source.groupId || flag.runId !== source.runId) return "source-flag-moved";
-      return null;
-    };
-    const before = refusal();
-    if (before !== null) return { state: "superseded", detail: before };
-    if (verdict === "restored" && stackOn !== null) {
-      const refused = await this.fastForwardGroupBranch(debugGroupId, stackOn, refusal);
-      if (refused !== null) return refused;
-    }
-    return this.store.transaction(() => {
-      const after = refusal();
-      if (after !== null) return { state: "superseded", detail: after };
-      ratifyFlag(this.store, source.groupId, decisionId, {
-        actorId: ORCHESTRATION_ACTOR, commandId: `orca-auto-criteria-review-${debugGroupId}`, at: new Date(this.store.now()).toISOString(),
-      });
-      return { state: verdict, detail: null };
-    });
-  }
   /** Fast-forward `orca/<original>` to the debug group's branch when it is an ancestor; null, or why not. */
-  private async fastForwardGroupBranch(debugGroupId: string, originalGroupId: string, sourceRefusal?: () => string | null): Promise<{ state: string; detail: string | null } | null> {
+  private async fastForwardGroupBranch(debugGroupId: string, originalGroupId: string): Promise<{ state: string; detail: string | null } | null> {
     const repoId = this.planRepository(originalGroupId);
     if (repoId === null) return { state: "fold-refused", detail: "original-repository-unknown" };
     try {
@@ -1403,8 +1336,6 @@ export class WebControlService {
       if (debugHead !== originalHead) {
         try { await git(repo, [...QUIET_GIT, "merge-base", "--is-ancestor", originalHead, debugHead]); }
         catch { return { state: "fold-refused", detail: `orca/${originalGroupId} moved: not an ancestor of orca/${debugGroupId}` }; }
-        const refusal = sourceRefusal?.();
-        if (refusal != null) return { state: "superseded", detail: refusal };
         await git(repo, [...QUIET_GIT, "update-ref", workBranchRef(originalGroupId), debugHead, originalHead]);
       }
     } catch (error) { return { state: "fold-refused", detail: describeError(error) }; }
@@ -2291,8 +2222,7 @@ export class WebControlService {
             if (mark.settled !== null) throw new ControlError("group-closed", "system-debug-settled");
             // Automated reviews bind the source's execution policy, rather than taking it from a manual confirmation.
             const kind = mark.source.kind;
-            if (((kind === "model-review" || kind === "criteria-review") && command.actorId !== ORCHESTRATION_ACTOR)
-              || (kind === "model-review" && review === undefined))
+            if (kind === "model-review" && (command.actorId !== ORCHESTRATION_ACTOR || review === undefined))
               throw new ControlError("group-state-invalid", "system-debug-owned");
           }
           const reviewSource = mark?.source.kind === "model-review" ? mark.source : null;
@@ -2419,7 +2349,7 @@ export class WebControlService {
           proposal.allocations.forEach(a => { a.state = "confirmed"; }); group.status = "ready"; group.budgetMode = payload.budgetMode;
           // Spec 2026-12-21-task-cost-reference-design.md D1 (#718): what this repository's tasks actually cost, frozen once
           // here -- the reference a task's expectation and the outlier rule read; null below three finished tasks.
-          if (taskExpectationsApply(group)) (group as Record<string, unknown>).costReference = costReferenceFromHistory(repoTaskHistory(this.store, id));
+          if (expectationModelApplies(group)) (group as Record<string, unknown>).costReference = costReferenceFromHistory(repoTaskHistory(this.store, id));
           saveWebAuthority(this.store, group, proposal);
           // Kanban spec 2026-10-20 §3.1: confirming authorizes the start unless the person chose "Confirm only".
           recordConfirmed(this.store, id, payload.hold === true ? "hold" : "run", context.nextCommandRevision);

@@ -29,7 +29,6 @@ export const PROBES: ReadonlyArray<Record<string, unknown>> = [
   { set: { trigger: "task" } },
   { integration: { delivery: "keep" } },
   { integration: { delivery: "push-branch" } },
-  { criteriaReviewTokens: 1 },
   { remove: true },
   { enabled: false },
   { proposedGroupLimit: 1 },

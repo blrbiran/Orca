@@ -215,7 +215,6 @@ export const SETTINGS_ROWS: CommandDef[] = [
         ...(list(c, "quota-wait").length === 0 ? {} : { quotaWait: list(c, "quota-wait") }),
         ...(c.args.flags["failover-off"] === true ? { failoverOrder: [] } : list(c, "failover-order").length === 0 ? {} : { failoverOrder: list(c, "failover-order") }),
         ...(c.args.flags["agent-top-up-cap-off"] === true ? { agentTopUpCap: null } : cap === undefined ? {} : { agentTopUpCap: parsedCap }),
-        ...(c.args.flags["criteria-review-tokens"] === undefined ? {} : { criteriaReviewTokens: c.args.flags["criteria-review-tokens"] }),
         ...(prune === undefined ? {} : { recordPrune: prune === "on" }),
         ...(membership === undefined ? {} : { membershipIndex: membership === "on" }),
         ...(orphanTtl === undefined ? {} : { orphanReclaimTtl: orphanTtl === "off" ? "off" : Number(orphanTtl) }),

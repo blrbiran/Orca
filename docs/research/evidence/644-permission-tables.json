@@ -1,10 +1,10 @@
 {
   "schema": "orca-permission-tables-snapshot-v1",
-  "capturedFrom": "src/panel/humanOnly.ts VERB_ACCESS / SOCKET_TIER / HUMAN_ONLY_FIELDS / HUMAN_ONLY_VERBS, before S1 batch 2f | AMENDED 2026-12-21 (#718, spec 2026-12-21-retire-estimate-history-forecast-design.md D1): the retired estimate step's `estimate` verb removed (its access entry), by the slice that retired it",
+  "capturedFrom": "src/panel/humanOnly.ts VERB_ACCESS / SOCKET_TIER / HUMAN_ONLY_FIELDS / HUMAN_ONLY_VERBS, before S1 batch 2f | AMENDED 2026-12-21 (#718, spec 2026-12-21-retire-estimate-history-forecast-design.md D1): the retired estimate step's `estimate` verb removed (its access entry), by the slice that retired it | AMENDED 2026-12-24 (spec 2026-12-24-one-reader-for-every-group): `group archive --derived-of` and `orchestration set --criteria-review-tokens` are gone with the criteria-review judge.",
   "counts": {
     "verbs": 97,
     "socketEntries": 58,
-    "probes": 19,
+    "probes": 18,
     "humanOnlyFieldVerbs": 7,
     "humanOnlyVerbs": 49
   },
@@ -79,9 +79,6 @@
       "integration": {
         "delivery": "push-branch"
       }
-    },
-    {
-      "criteriaReviewTokens": 1
     },
     {
       "remove": true
@@ -218,11 +215,9 @@
       "token",
       "token",
       "token",
-      "token",
       "token"
     ],
     "accept-attempt": [
-      "token",
       "token",
       "token",
       "token",
@@ -260,11 +255,9 @@
       "token",
       "token",
       "token",
-      "token",
       "token"
     ],
     "add-group-dependency": [
-      "open",
       "open",
       "open",
       "open",
@@ -302,11 +295,9 @@
       "open",
       "open",
       "open",
-      "open",
       "open"
     ],
     "answer-preexisting-failure": [
-      "token",
       "token",
       "token",
       "token",
@@ -344,11 +335,9 @@
       "token",
       "token",
       "token",
-      "token",
       "token"
     ],
     "clear-spend-cap": [
-      "token",
       "token",
       "token",
       "token",
@@ -386,11 +375,9 @@
       "open",
       "open",
       "open",
-      "open",
       "open"
     ],
     "correction-close": [
-      "open",
       "open",
       "open",
       "open",
@@ -428,11 +415,9 @@
       "open",
       "open",
       "open",
-      "open",
       "open"
     ],
     "correction-record": [
-      "open",
       "open",
       "open",
       "open",
@@ -470,11 +455,9 @@
       "open",
       "open",
       "open",
-      "open",
       "open"
     ],
     "flow-answer": [
-      "token",
       "token",
       "token",
       "token",
@@ -512,7 +495,6 @@
       "token",
       "token",
       "token",
-      "token",
       "token"
     ],
     "flow-message": [
@@ -523,7 +505,6 @@
       "open",
       "token",
       "token",
-      "open",
       "open",
       "open",
       "open",
@@ -554,11 +535,9 @@
       "token",
       "token",
       "token",
-      "token",
       "token"
     ],
     "flow-pool": [
-      "token",
       "token",
       "token",
       "token",
@@ -596,11 +575,9 @@
       "token",
       "token",
       "token",
-      "token",
       "token"
     ],
     "flow-start.pool": [
-      "token",
       "token",
       "token",
       "token",
@@ -638,11 +615,9 @@
       "token",
       "token",
       "token",
-      "token",
       "token"
     ],
     "import-plan.tokenLimit": [
-      "token",
       "token",
       "token",
       "token",
@@ -680,11 +655,9 @@
       "open",
       "open",
       "open",
-      "open",
       "open"
     ],
     "multi-dir-landing": [
-      "token",
       "token",
       "token",
       "token",
@@ -722,11 +695,9 @@
       "open",
       "open",
       "open",
-      "open",
       "open"
     ],
     "plan-library-import": [
-      "token",
       "token",
       "token",
       "token",
@@ -764,7 +735,6 @@
       "open",
       "open",
       "open",
-      "open",
       "open"
     ],
     "proposal-edit.proposedGroupLimit": [
@@ -785,11 +755,9 @@
       "token",
       "token",
       "token",
-      "token",
       "token"
     ],
     "ratify-flagged-decision": [
-      "open",
       "open",
       "open",
       "open",
@@ -827,11 +795,9 @@
       "open",
       "open",
       "open",
-      "open",
       "open"
     ],
     "remove-group-dependency": [
-      "open",
       "open",
       "open",
       "open",
@@ -869,11 +835,9 @@
       "token",
       "token",
       "token",
-      "token",
       "token"
     ],
     "requirement-open.limit": [
-      "token",
       "token",
       "token",
       "token",
@@ -911,11 +875,9 @@
       "token",
       "token",
       "token",
-      "token",
       "token"
     ],
     "resolve-integration-conflict": [
-      "open",
       "open",
       "open",
       "open",
@@ -953,11 +915,9 @@
       "open",
       "open",
       "open",
-      "open",
       "open"
     ],
     "retry-integration": [
-      "open",
       "open",
       "open",
       "open",
@@ -995,7 +955,6 @@
       "open",
       "open",
       "open",
-      "open",
       "open"
     ],
     "run-check-now": [
@@ -1016,11 +975,9 @@
       "open",
       "open",
       "open",
-      "open",
       "open"
     ],
     "schedule-enable": [
-      "token",
       "token",
       "token",
       "token",
@@ -1058,11 +1015,9 @@
       "token",
       "token",
       "token",
-      "token",
       "token"
     ],
     "schedule-remove": [
-      "open",
       "open",
       "open",
       "open",
@@ -1100,11 +1055,9 @@
       "open",
       "open",
       "open",
-      "open",
       "open"
     ],
     "schedule-set": [
-      "token",
       "token",
       "token",
       "token",
@@ -1142,7 +1095,6 @@
       "token",
       "token",
       "token",
-      "token",
       "token"
     ],
     "set-check-settings": [
@@ -1163,11 +1115,9 @@
       "token",
       "token",
       "token",
-      "token",
       "token"
     ],
     "set-criteria-review": [
-      "open",
       "open",
       "open",
       "open",
@@ -1205,11 +1155,9 @@
       "token",
       "token",
       "token",
-      "token",
       "token"
     ],
     "set-flow-settings": [
-      "token",
       "token",
       "token",
       "token",
@@ -1247,11 +1195,9 @@
       "token",
       "token",
       "token",
-      "token",
       "token"
     ],
     "set-integration-scheme": [
-      "token",
       "token",
       "token",
       "token",
@@ -1289,7 +1235,6 @@
       "token",
       "token",
       "token",
-      "token",
       "token"
     ],
     "set-orchestration-settings": [
@@ -1307,14 +1252,12 @@
       "open",
       "open",
       "open",
-      "token",
       "open",
       "open",
       "open",
       "open"
     ],
     "set-scheduled-check": [
-      "token",
       "token",
       "token",
       "token",
@@ -1352,11 +1295,9 @@
       "token",
       "token",
       "token",
-      "token",
       "token"
     ],
     "set-usage-calendar": [
-      "token",
       "token",
       "token",
       "token",
@@ -1394,11 +1335,9 @@
       "token",
       "token",
       "token",
-      "token",
       "token"
     ],
     "waive-acceptance": [
-      "token",
       "token",
       "token",
       "token",

@@ -68,7 +68,7 @@ describe("the checked-in operations table matches the frozen surface (#644 S1 Ta
     expect(proposal[0]!.predicate).toBe(true);
     expect(proposal[0]!.tier).toBe("proposal-edit.proposedGroupLimit");
     const predicates = OPERATIONS.rows.filter((row) => row.socketTierPredicate);
-    expect(predicates).toHaveLength(9);
+    expect(predicates).toHaveLength(8);
     for (const row of predicates) expect(row.socketTier, row.verb).toMatch(/^[a-z][A-Za-z0-9.-]*$/);
   });
 });

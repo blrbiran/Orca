@@ -4,7 +4,7 @@ import { advanceGroupMembership } from "../../src/control/groupMembershipBackfil
 import { expect, it } from "vitest";
 import { withReadScope } from "../../src/control/readScope.js";
 import { readOnlySnapshot } from "../../src/control/store.js";
-import { criteriaReviewsOf, escalationsOf } from "../../src/control/systemDebug.js";
+import { escalationsOf } from "../../src/control/systemDebug.js";
 import { currentWorkFacts } from "../../src/control/workHealth.js";
 import { DEBUG_PARENT_KEY } from "../../src/control/systemDebugMark.js";
 import { readControlRecovery, readControlSummary } from "../../src/panel/controlViews.js";
@@ -19,7 +19,7 @@ function mark(kind: Kind, groupId: string, taskId: string | null = "a", settled:
 }
 
 // Ruling (bf2df192, 2026-12-14): old stores retain the original one-inventory-per-snapshot bound.
-it.each(["ladder", "criteria-review"] as const)("reads the unindexed %s inventory once per real summary snapshot", async (kind) => {
+it("reads the unindexed ladder inventory once per real summary snapshot", async () => {
   const h = await webFixture();
   try {
     h.importDeferred("other");
@@ -30,7 +30,7 @@ it.each(["ladder", "criteria-review"] as const)("reads the unindexed %s inventor
         c.reset();
         const answer = readOnlySnapshot(h.store, () => readControlSummary(h.store, "test", null));
         expect(answer.groups.map(group => group.groupId)).toEqual(["g", "other"]);
-        expect(c.snapshot().executions.filter(e => e.method === "all" && e.sql.includes(`id GLOB 'sysdebug-${kind}-*'`))).toHaveLength(1);
+        expect(c.snapshot().executions.filter(e => e.method === "all" && e.sql.includes("id GLOB 'sysdebug-ladder-*'"))).toHaveLength(1);
       }
     } finally { c.restore(); }
   } finally { await h.dispose(); }
@@ -123,21 +123,11 @@ it("keeps debug rowid order, duplicate task rows, and the mark's parent in a sum
       insert.run(prefix + "malformed-json", "{");
       insert.run(prefix + "malformed-mark", '{"systemDebug":{}}');
     }
-    const result = readOnlySnapshot(h.store, () => [escalationsOf(h.store, "g"), criteriaReviewsOf(h.store, "g"),
-      escalationsOf(h.store, "other"), criteriaReviewsOf(h.store, "other")]);
-    expect(result).toEqual([
+    expect(readOnlySnapshot(h.store, () => [escalationsOf(h.store, "g"), escalationsOf(h.store, "other")])).toEqual([
       [{ taskId: "a", debugGroupId: "sysdebug-ladder-z", state: "debugging", reason: null },
         { taskId: "a", debugGroupId: "sysdebug-ladder-a", state: "exhausted", reason: "archived" }],
-      [{ taskId: "a", debugGroupId: "sysdebug-criteria-review-z", state: "debugging", reason: null },
-        { taskId: "a", debugGroupId: "sysdebug-criteria-review-a", state: "failed", reason: "by-person" }],
       [{ taskId: "a", debugGroupId: "sysdebug-ladder-other", state: "debugging", reason: null }],
-      [{ taskId: "a", debugGroupId: "sysdebug-criteria-review-other", state: "debugging", reason: null }],
     ]);
-    insert.run("sysdebug-criteria-review-bad-archive", `{"systemDebug":${mark("criteria-review", "g")},"archived":4}`);
-    readOnlySnapshot(h.store, () => {
-      expect(criteriaReviewsOf(h.store, "other")).toHaveLength(1);
-      expect(() => criteriaReviewsOf(h.store, "g")).toThrow("group-archived-invalid");
-    });
   } finally { await h.dispose(); }
 });
 
@@ -148,17 +138,17 @@ it("sees external commits between read snapshots and between autocommit reads in
     const writer = new DatabaseSync(join(h.store.stateDir, "control.sqlite"));
     try {
       const insert = writer.prepare("INSERT INTO groups(id, revision, graph_version, body) VALUES (?, 1, 1, ?)");
-      const add = (id: string) => insert.run(`sysdebug-criteria-review-${id}`, `{"systemDebug":${mark("criteria-review", "g")}}`);
+      const add = (id: string) => insert.run(`sysdebug-ladder-${id}`, `{"systemDebug":${mark("ladder", "g")}}`);
       withReadScope(h.store, () => {
         readOnlySnapshot(h.store, () => {
-          expect(criteriaReviewsOf(h.store, "g")).toEqual([]);
+          expect(escalationsOf(h.store, "g")).toEqual([]);
           add("a");
-          expect(criteriaReviewsOf(h.store, "g")).toEqual([]);
+          expect(escalationsOf(h.store, "g")).toEqual([]);
         });
-        expect(readOnlySnapshot(h.store, () => criteriaReviewsOf(h.store, "g")).map(row => row.debugGroupId)).toEqual(["sysdebug-criteria-review-a"]);
-        expect(criteriaReviewsOf(h.store, "g")).toHaveLength(1);
+        expect(readOnlySnapshot(h.store, () => escalationsOf(h.store, "g")).map(row => row.debugGroupId)).toEqual(["sysdebug-ladder-a"]);
+        expect(escalationsOf(h.store, "g")).toHaveLength(1);
         add("b");
-        expect(criteriaReviewsOf(h.store, "g").map(row => row.debugGroupId)).toEqual(["sysdebug-criteria-review-a", "sysdebug-criteria-review-b"]);
+        expect(escalationsOf(h.store, "g").map(row => row.debugGroupId)).toEqual(["sysdebug-ladder-a", "sysdebug-ladder-b"]);
       });
     } finally { writer.close(); }
   } finally { await h.dispose(); }

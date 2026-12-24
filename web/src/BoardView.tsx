@@ -145,9 +145,6 @@ function BoardCard(props: { group: GroupSummaryV1; epoch?: string; advisoryScope
       )}
       {group.debug !== undefined && <span className={`badge ${cardBadge}`} data-tone="info">{t("board.card.debug", { correctionId: group.debug.correctionId })}</span>}
       {group.systemDebug !== undefined && <span className={`badge ${cardBadge}`} data-tone="info" data-testid="board-card-system-debug">{t("board.card.systemDebug", { groupId: "groupId" in group.systemDebug.source ? group.systemDebug.source.groupId : group.systemDebug.source.kind === "model-review" ? group.systemDebug.source.target : group.systemDebug.source.reviewGroupId, kind: t(`board.card.systemDebugKind.${group.systemDebug.source.kind}` as const) })}</span>}
-      {group.systemDebug?.source.kind === "criteria-review" && group.systemDebug.settled?.state === "unfinished" && (
-        <span className={`badge ${cardBadge}`} data-tone="warn">{t("board.card.judgeUnfinished")}</span>
-      )}
       {(group.escalation ?? []).map((entry) => (
         <p key={entry.taskId} className="detail-note" data-testid="board-card-escalation">
           {entry.state === "debugging" ? t("board.card.escalating", { taskId: entry.taskId, debugGroupId: entry.debugGroupId })
@@ -157,12 +154,6 @@ function BoardCard(props: { group: GroupSummaryV1; epoch?: string; advisoryScope
             : facts?.firstFailure != null && facts.firstFailure.taskId === entry.taskId
               ? t("board.card.escalationExhaustedCause", { taskId: entry.taskId, cause: causeText(facts.firstFailure.cause) })
               : t("board.card.escalationExhausted", { taskId: entry.taskId, reason: entry.reason ?? "" })}
-        </p>
-      ))}
-      {(group.criteriaReviews ?? []).filter((entry) => entry.state === "failed" || entry.state === "unfinished" || entry.state === "debugging").map((entry) => (
-        <p key={entry.debugGroupId} className="detail-note" data-testid="board-card-criteria-review">
-          {entry.state === "debugging" ? t("board.card.criteriaReviewDebugging", { taskId: entry.taskId })
-            : t(entry.state === "unfinished" ? "board.card.criteriaReviewUnfinished" : "board.card.criteriaReviewFailed", { taskId: entry.taskId, reason: entry.reason ?? "" })}
         </p>
       ))}
       {/* Tester follow-up E §5 (#241): the group's final tree failed its tasks' checks, so it is not done. */}

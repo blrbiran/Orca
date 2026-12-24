@@ -4,7 +4,6 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readCheckState } from "../../src/control/checks/state.js";
-import { criteriaReviewCandidates } from "../../src/control/criteriaReview.js";
 import { awaitingPersonConfirm } from "../../src/control/autoConfirm.js";
 import type { OperatorPreferences, PartialSelection } from "../../src/control/agentSelection.js";
 import { ControlError } from "../../src/control/errors.js";
@@ -637,15 +636,6 @@ describe("the model review run (checks spec §6, criterion 8)", { timeout: 240_0
       expect(order.indexOf("p")).toBeGreaterThanOrEqual(0);
       expect(order.indexOf("p")).toBeLessThan(order.indexOf(reviewId));
       expect(order.at(-1)).toBe(reviewId);
-    } finally { await w.h.dispose(); }
-  });
-
-  it("the criteria-review pass skips a review group (it can change no test)", async () => {
-    const w = await world(); try {
-      const reviewId = await openOne(w);
-      w.h.store.transaction(() => flagDecision(w.h.store, { decisionId: "r1/orca-criteria", groupId: reviewId, runId: "r1", source: "test-change", reason: "x", evidence: [], by: "orca-auto", at: new Date().toISOString() }));
-      w.h.store.db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES ('r1',?,'debug',1,0,?)").run(reviewId, JSON.stringify({ runId: "r1", taskId: "debug" }));
-      expect(criteriaReviewCandidates(w.h.store, () => false).map((candidate) => candidate.groupId)).not.toContain(reviewId);
     } finally { await w.h.dispose(); }
   });
 });

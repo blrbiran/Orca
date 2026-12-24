@@ -9,7 +9,6 @@ import { describe, expect, it } from "vitest";
 import { readGroupActivity } from "../../src/control/activity.js";
 import { acceptanceLines } from "../../src/commands/domains/verbs.js";
 import { listFlaggedDecisions } from "../../src/control/flaggedDecisions.js";
-import { criteriaReviewCandidates } from "../../src/control/criteriaReview.js";
 import { readGroupSummary } from "../../src/panel/controlViews.js";
 import { replenishStartWakes } from "../../src/control/executionDriver.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
@@ -88,13 +87,11 @@ describe("the requirement review accepts the test changes it can explain (#721)"
 
   // Spec 2026-12-23 (one reader), acceptance 1-3: the check passes only with the changed test, so the landing raises a flag.
   const NEEDS_CHANGE = [`grep -q blockedBy ${SNAP} || test ! -e a`];
-  it("a flagged landing opens no judge, and the review's acceptance closes the flag", async () => {
+  it("a flagged landing opens no other group, and the review's acceptance closes the flag", async () => {
     const w = await world({ [SNAP]: BASE_SNAP }, { [SNAP]: AFTER_SNAP }, () => ({ outcome: "complete", output: { ...allMet(), testChanges: [follows()] } }), {}, NEEDS_CHANGE);
-    const candidates: number[] = [];
     try {
-      await settle(w, () => { candidates.push(criteriaReviewCandidates(w.t.h.store, () => false).length); return w.groupStatus() === "done"; });
-      // mutation: drop the reviewClassifiesTests skip -> a candidate while the flag is red
-      expect(Math.max(...candidates)).toBe(0);
+      await settle(w, () => w.groupStatus() === "done");
+      expect(w.t.h.store.db.prepare("SELECT id FROM groups").all()).toEqual([{ id: "g" }]);
       expect(listFlaggedDecisions(w.t.h.store, "g")).toEqual([expect.objectContaining({ source: "test-change", state: "ratified",
         ratifiedBy: "orca-requirement-review", note: expect.stringContaining(`${SNAP} follows AC1`) })]);
       expect(reviewCalls(w)[0]!.prompt).toContain("(Orca's scan; mechanical weakening signals: none)");

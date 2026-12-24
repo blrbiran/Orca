@@ -183,3 +183,9 @@ This section corrects §8's "Not built yet" list: all three are built now (§8's
 `2026-12-23-one-reader-for-test-changes-design.md` supersedes §5 for a group with a requirement review: its flagged test changes open
 no judge; the review classifies them and the answer to the acceptance record closes the flags. §5 stands for every other
 group.
+
+## Correction 2026-12-24 (session 3cfef477, base 80cd085e6)
+
+§5 and its as-built §9 (the criteria-review judge). Superseded by `2026-12-24-one-reader-for-every-group-design.md`: Orca opens no judge group; one review round reads the test
+changes of a group without a requirement review, and what it cannot tie to the plan is the person's. The switch
+(`criteriaReview`) stays and now governs that round.

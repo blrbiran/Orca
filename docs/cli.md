@@ -87,7 +87,7 @@ command topic to discover the flags available in the installed version.
 - `orca group resume <group>` — dispatch again after a pause
 - `orca group stop-handoff <group> [--deadline <deadline>]` — stop: running tasks hand off and stop
 - `orca group resume-handoff <group> [--continue <continue>] [--note <note>] [--note-scope <note-scope>]` — resume after a finished handoff stop (a partial one too: a task it left nothing to continue from is then retried with `orca task retry`); --continue <task> continues that task from its checkpoint
-- `orca group archive [<group>] [--derived-of <derived-of>]` — archive a group (set it aside, abandoned or not wanted): records stay, it refuses every command but unarchive and close; a closed group archived becomes archived. --derived-of <parent> cleans up its criteria-review groups instead
+- `orca group archive <group>` — archive a group (set it aside, abandoned or not wanted): records stay, it refuses every command but unarchive and close; a closed group archived becomes archived
 - `orca group unarchive <group>` — unarchive a group (one that would run on its own is paused: orca group resume lets it run)
 - `orca group close <group>` — close a done group (finished, hide it): records stay, it refuses every command but unclose and archive; an archived done group closed becomes closed. Not close-run
 - `orca group unclose <group>` — unclose a closed group: it is done and listed again
@@ -204,7 +204,7 @@ command topic to discover the flags available in the installed version.
 ### `orca orchestration`
 
 - `orca orchestration show` — how many groups run at once, how many hold a slot now, and every other `orchestration set` value as it applies (`unset` names those with no stored value -- never set, or cleared -- so the built-in default applies)
-- `orca orchestration set [--max-running-groups <max-running-groups>] [--criteria-review <criteria-review>] [--quota-wait <quota-wait>] [--failover-order <failover-order>] [--failover-off] [--agent-top-up-cap <agent-top-up-cap>] [--agent-top-up-cap-off] [--criteria-review-tokens <criteria-review-tokens>] [--record-prune <record-prune>] [--membership-index <membership-index>] [--orphan-reclaim <orphan-reclaim>] [--orphan-hold <orphan-hold>] [--orphan-unhold <orphan-unhold>]` — how many groups run at once; the reviewer default; quota-wait installations; the quota failover order; the agent top-up cap; the criteria-review judge's grant; a setting left out keeps its current value
+- `orca orchestration set [--max-running-groups <max-running-groups>] [--criteria-review <criteria-review>] [--quota-wait <quota-wait>] [--failover-order <failover-order>] [--failover-off] [--agent-top-up-cap <agent-top-up-cap>] [--agent-top-up-cap-off] [--record-prune <record-prune>] [--membership-index <membership-index>] [--orphan-reclaim <orphan-reclaim>] [--orphan-hold <orphan-hold>] [--orphan-unhold <orphan-unhold>]` — how many groups run at once; the reviewer default; quota-wait installations; the quota failover order; the agent top-up cap; a setting left out keeps its current value
 
 ### `orca recovery`
 

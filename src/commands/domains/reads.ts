@@ -12,7 +12,7 @@ import { readFailureCode, resolveGroupId } from "../narrowReads.js";
 import { ProjectNotMounted } from "../resolve.js";
 import type { CommandDef, FlagDef, PositionalDef, ReadMapping, WriteContext } from "../types.js";
 import { compact, CUT_HINT, field, isoTime, scalarText, text } from "./format.js";
-import { acceptanceLines, groupProblemLines, installationChangedLines, contextHandoffLines, deliveryLines, deliveryQuestionLines, emptyResultLines, keptLines, type KeptSummary, workingTreeLines, type WorkingTreeView, sessionCleanupLines, workerLostLines, formatWithUnestimated, forecastLines, type ForecastSource, fundingLines, noChangeLines, proposalDocument, reviewLines, softCeilingLines, unestimatedLines, withFunding, criteriaReviewLines, type EmptyResultRun, type NoChangeItem } from "./verbs.js";
+import { acceptanceLines, groupProblemLines, installationChangedLines, contextHandoffLines, deliveryLines, deliveryQuestionLines, emptyResultLines, keptLines, type KeptSummary, workingTreeLines, type WorkingTreeView, sessionCleanupLines, workerLostLines, formatWithUnestimated, forecastLines, type ForecastSource, fundingLines, noChangeLines, proposalDocument, reviewLines, softCeilingLines, unestimatedLines, withFunding, type EmptyResultRun, type NoChangeItem } from "./verbs.js";
 import type { FormatFailureWork } from "../../panel/formatFailureWork.js";
 import { rejectsOutputSchema } from "../../shared/structuredOutputHint.js";
 import { MODEL_UNAVAILABLE_CAUSE, modelUnavailableCommand, NARRATION_ONLY_CAUSE, recoveryRetryCommand } from "../../control/driveRecord.js";
@@ -1008,10 +1008,6 @@ export const READ_ROWS: CommandDef[] = [
         ...(typeof groupId === "string" ? deliveryLines(groupId, field(body, "deliveredAcceptance") as Parameters<typeof deliveryLines>[1], field(body, "integration") as { retryAfter?: number; transient?: number; transientReason?: string | null } | undefined) : []),
         // Tester #359: a review that did not pass, with what answers it, as group show prints it.
         ...(typeof groupId === "string" ? reviewLines(groupId, field(body, "requirementReview") as Parameters<typeof reviewLines>[1]) : []),
-        // Tester #419: a criteria-review judge that failed or is blocked at its cap, with the next step; #419/#485: advisory
-        // beside a passed requirement review.
-        ...criteriaReviewLines(field(body, "criteriaReviews") as Parameters<typeof criteriaReviewLines>[0],
-          (field(body, "requirementReview") as { state?: string } | undefined)?.state === "passed"),
         // Tester #321 part C: each task costing a multiple of the group median, or running long, in words.
         // #730: its retries are task show's (summed over the task's own runs); the polled brief points there and reads
         // no group results (0.8 s of a 1.03 s poll).

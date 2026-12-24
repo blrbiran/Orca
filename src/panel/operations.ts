@@ -502,17 +502,11 @@ export const OPERATIONS: OperationSurface = {
             {
               "name": "group",
               "summary": "a group id or a unique prefix",
-              "required": false
+              "required": true
             }
           ],
-          "flags": [
-            {
-              "name": "derived-of",
-              "type": "string",
-              "summary": "archive the non-terminal criteria-review groups derived from this terminal (done, archived or closed) parent; the parent itself is untouched"
-            }
-          ],
-          "summary": "archive a group (set it aside, abandoned or not wanted): records stay, it refuses every command but unarchive and close; a closed group archived becomes archived. --derived-of <parent> cleans up its criteria-review groups instead",
+          "flags": [],
+          "summary": "archive a group (set it aside, abandoned or not wanted): records stay, it refuses every command but unarchive and close; a closed group archived becomes archived",
           "examples": []
         }
       ]
@@ -4622,8 +4616,8 @@ export const OPERATIONS: OperationSurface = {
         }
       ],
       "access": "human-only",
-      "socketTier": "set-orchestration-settings",
-      "socketTierPredicate": true,
+      "socketTier": "open",
+      "socketTierPredicate": false,
       "socketTierFields": [],
       "humanOnlyFields": null,
       "dispatch": "service.setOrchestrationSettings(command);",
@@ -4672,11 +4666,6 @@ export const OPERATIONS: OperationSurface = {
               "summary": "agents may not add work to a retry (the default)"
             },
             {
-              "name": "criteria-review-tokens",
-              "type": "integer",
-              "summary": "the work tokens a criteria-review judge gets when the flagged task's contract has no token ceiling (default 1000000; a person's setting)"
-            },
-            {
               "name": "record-prune",
               "type": "string",
               "summary": "on|off (default off): when on, once a day the panel drops the prompt text of single calls (review, clarify, split, estimate) that ended over 30 days ago, keeping its digest and size; `orca gc --include-records` shows what it would drop"
@@ -4704,7 +4693,7 @@ export const OPERATIONS: OperationSurface = {
               "repeatable": true
             }
           ],
-          "summary": "how many groups run at once; the reviewer default; quota-wait installations; the quota failover order; the agent top-up cap; the criteria-review judge's grant; a setting left out keeps its current value",
+          "summary": "how many groups run at once; the reviewer default; quota-wait installations; the quota failover order; the agent top-up cap; a setting left out keeps its current value",
           "examples": []
         }
       ]

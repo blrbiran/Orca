@@ -1,6 +1,5 @@
 import { dependencyReady } from "./dependencyReady.js";
-import { expectationModelApplies, groupTaskExpectations, hardCapOf, previewCostReference, taskExpectationsApply, tokenIntentOf } from "./expectationModel.js";
-import { isCriteriaReviewGroup } from "./systemDebugMark.js";
+import { expectationModelApplies, groupTaskExpectations, hardCapOf, previewCostReference, tokenIntentOf } from "./expectationModel.js";
 import { costReferenceOf } from "./estimateHistory.js";
 import { FORECAST_FINISHED, forecastNeed, NO_USE, type ForecastReference, type ForecastTask, type GroupForecast, type TaskUse } from "./costForecast.js";
 import { endedRunActive, reconcileWaitTokens } from "./liveCeiling.js";
@@ -475,7 +474,7 @@ export function fundingPreview(store:ControlStore,groupId:string,at:number):Fund
   // #291: an expectation-model task without a person's hard cap has no per-task token ceiling, including a
   // finite authored amount on a stripped/imported optional-policy task. Claim-time shares are display data.
   const model=expectationModelApplies(group),taskCapTokens=model?hardCapOf(work):null;
-  const expectation=taskExpectationsApply(group)&&taskCapTokens===null;
+  const expectation=expectationModelApplies(group)&&taskCapTokens===null;
   const cap=taskCapTokens===null?{}:{taskCapTokens};
   const named=taskReason(work);
   if(named!==null)return [{taskId:work.taskId,authoredTokens:authored.tokens,fundableTokens:null,reason:named,...(expectation?{expectation}:{}),...cap}];
@@ -537,7 +536,7 @@ export function limitCheck(store:ControlStore,groupId:string,rows:readonly Fundi
  let largestExpected:{taskId:string;tokens:number}|null=null;
  let underfunded:{taskId:string;tokens:number;offer:number}|null=null;
  const works=allWork(store,groupId);
- const expectations=taskExpectationsApply(group)?groupTaskExpectations(store,groupId,works,preview===undefined?undefined:{reference:preview,legacyDefault:false}):null;
+ const expectations=expectationModelApplies(group)?groupTaskExpectations(store,groupId,works,preview===undefined?undefined:{reference:preview,legacyDefault:false}):null;
  for(const work of works){
   if(work.kind!=="task"||work.taskId===null||["done","completed"].includes(work.status))continue;
   const expected=expectations?.get(work)?.tokens;
@@ -725,7 +724,6 @@ export function groupForecast(store: ControlStore, groupId: string, reference: F
   }
   if (!Array.isArray(proposal?.allocations)) return null;
   const group = reads.group ?? readGroup(store, groupId) as unknown as NonNullable<ForecastReads["group"]>;
-  if (isCriteriaReviewGroup(group)) return null;
   const works = reads.works ?? allWork(store, groupId) as unknown as NonNullable<ForecastReads["works"]>;
   const usedOf = reads.usedOf ?? storedWorkUsed(store, groupId);
   const handoff = new Map<string, number>();

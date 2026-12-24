@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { readArchivedPlan, readBudgetProposal } from "../../src/control/queries.js";
-import { buildSystemDebugPlanSource, criteriaReviewsOf, escalationsOf, readSystemDebugMark, SYSTEM_DEBUG_INPUT_SCHEMA, systemDebugGroupId, systemDebugGroups, type SystemDebugInputV1 } from "../../src/control/systemDebug.js";
+import { buildSystemDebugPlanSource, escalationsOf, readSystemDebugMark, SYSTEM_DEBUG_INPUT_SCHEMA, systemDebugGroupId, systemDebugGroups, type SystemDebugInputV1 } from "../../src/control/systemDebug.js";
 import { taskContractSchema } from "../../src/scheduler/planFile.js";
 import { replenishStartWakes } from "../../src/control/executionDriver.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
@@ -74,7 +74,7 @@ async function ladderWorld(options: { debugFails?: boolean; humanBlock?: boolean
 
 describe("systemDebugGroups", () => {
   // Ruling (bf2df192, 2026-12-14): keep the indexed-read criterion, with the more selective parent search.
-  it.each([escalationsOf, criteriaReviewsOf])("searches both ranges of the parent index after ANALYZE (#541 #646)", async (read) => {
+  it("searches both ranges of the parent index after ANALYZE (#541 #646)", async () => {
     const t = await openTestStore();
     try {
       const db = t.store.db;
@@ -88,7 +88,7 @@ describe("systemDebugGroups", () => {
       db.exec("ANALYZE");
       let query = "";
       const store = { db: { prepare(sql: string) { query = sql; return db.prepare(sql); } } } as unknown as typeof t.store;
-      expect(read(store, "ordinary")).toEqual([]);
+      expect(escalationsOf(store, "ordinary")).toEqual([]);
       const details = db.prepare(`EXPLAIN QUERY PLAN ${query}`).all().map(row => String(row.detail));
       expect(details.filter(detail => detail.includes("SEARCH groups USING INDEX groups_debug_parent (<expr>=?)"))).toHaveLength(2);
       expect(details.some(detail => /^SCAN groups|TEMP B-TREE/.test(detail))).toBe(false);

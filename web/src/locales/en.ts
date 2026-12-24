@@ -290,10 +290,6 @@ export const en = {
       rerunning: "{{taskId}}: rerunning after Orca's fix",
       escalationExhausted: "{{taskId}}: Orca could not fix it ({{reason}})",
       escalationExhaustedCause: "{{taskId}}: automatic debugging did not fix it; the original cause: {{cause}}",
-      criteriaReviewDebugging: "{{taskId}}: criteria review running",
-      criteriaReviewFailed: "{{taskId}}: criteria review failed ({{reason}})",
-      criteriaReviewUnfinished: "{{taskId}}: criteria review unfinished ({{reason}})",
-      judgeUnfinished: "Criteria review unfinished",
       budget: "{{used}} of {{limit}} tokens",
       // Tester #438: used/limit alone read as free budget while the headroom a claim sees was 0.
       budgetReserved: "{{used}} of {{limit}} tokens · {{reserved}} reserved · {{headroom}} left",
@@ -613,12 +609,6 @@ export const en = {
       region: "Control group {{groupId}}",
       heading: "{{groupId}} · {{state}}",
       counters: "revision {{revision}} · projection {{projection}}",
-      criteriaReview: {
-        heading: "Criteria reviews",
-        status: "{{taskId}}: {{state}}",
-        state: { debugging: "in progress", justified: "change justified", restored: "original checks restored", unfinished: "unfinished", failed: "failed" },
-        open: "Open criteria review {{groupId}}",
-      },
       claimBlocked: "claim blocked · new runs are not being started",
       spendCapBlock: "Waiting on a spend cap: the {{period}} cap for {{scope}} is {{cap}} tokens and the next claim needs {{grant}}. It resumes on its own once the cap is raised or a new period starts.",
       spendCapLink: "See usage and caps",

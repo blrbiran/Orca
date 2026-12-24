@@ -24,7 +24,6 @@ const { panelFixture, seedZeroQuestion } = createOverviewFixtures(h);
  */
 describe("debug group creation in incremental summaries", () => {
   it.each([
-    { kind: "criteria-review", field: "criteriaReviews" },
     { kind: "ladder", field: "escalation" },
   ] as const)("publishes both groups when a $kind opens", async ({ kind, field }) => {
     const { panel } = await panelFixture();
@@ -59,7 +58,6 @@ describe("debug group creation in incremental summaries", () => {
 
 describe("debug verdicts in incremental summaries", () => {
   it.each([
-    { kind: "criteria-review", field: "criteriaReviews", verdict: "justified", state: "justified" },
     { kind: "ladder", field: "escalation", verdict: "debug-failed", state: "exhausted" },
   ] as const)("publishes the source group's $field when a $kind settles", async ({ kind, field, verdict, state }) => {
     const { panel } = await panelFixture();

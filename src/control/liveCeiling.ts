@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ControlError } from "./errors.js";
-import { expectationModelApplies, hardCapOf, pauseLineFor, taskExpectation, taskExpectationsApply } from "./expectationModel.js";
+import { expectationModelApplies, hardCapOf, pauseLineFor, taskExpectation } from "./expectationModel.js";
 import type { GroupRecord } from "./queries.js";
 import { readGroup, saveGroup } from "./queries.js";
 import { syncWebBudget } from "./budget.js";
@@ -145,7 +145,7 @@ export function pauseStateOf(work: unknown): PauseState {
   return { multiple: raw?.multiple ?? 1, taskUsedAtDecision: raw?.taskUsedAtDecision ?? 0, groupUsedAtDecision: raw?.groupUsedAtDecision ?? 0 };
 }
 export function pauseLineOf(store: ControlStore, group: GroupRecord, work: { taskId: string | null }): { line: number; expectationTokens: number; multiple: number } | null {
-  if (!taskExpectationsApply(group)) return null;
+  if (!expectationModelApplies(group)) return null;
   const expectation = taskExpectation(store, group.groupId, work);
   if (expectation === null) return null;
   const state = pauseStateOf(work);

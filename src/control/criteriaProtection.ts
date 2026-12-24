@@ -14,8 +14,8 @@ import { QUIET_GIT } from "./workspace.js";
  * only adds tests: "不用提示"). Detection is code (Rule 5): the files that define the task's checks, what the attempt did
  * to them, and the weakening signals. Nothing here blocks or reverts; the landing writes a major `criteria` decision and
  * flags it (kanban spec §9a's flagged state). As-built §9: a `modified` change is re-run with the base versions of its
- * checks first (`runChecksAtBase`; passing there gives no notice), and a red flag is judged by Orca's reviewer
- * (criteriaReview.ts) before it is the person's.
+ * checks first (`runChecksAtBase`; passing there gives no notice), and a red flag is answered by
+ * the group's acceptance record: a review round reads the change (testChangeReading.ts) before it is the person's.
  */
 export type CriteriaChangeKind = "none" | "additive" | "modified" | "weakening";
 export interface CriteriaChange { kind: CriteriaChangeKind; files: string[]; signals: string[] }

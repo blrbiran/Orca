@@ -631,9 +631,6 @@ export const commandTargetSchema = z.discriminatedUnion("kind", [
 ]);
 
 export const emptyPayloadSchema = z.object({}).strict();
-// Issue #419 (lifecycle): `derived: true` makes archive-group a one-shot cleanup of the target parent's derived
-// criteria-review judges; the parent itself is left untouched. Absent for a normal archive.
-export const archiveGroupPayloadSchema = z.object({ derived: z.literal(true).optional() }).strict();
 // Scheduled flows and groups spec §5.5, §9.1 (plan B4): a registered plan (`planId`) or a pinned library version
 // (`libraryEntry`), exactly one; `tokenLimit` (the group limit's tokens; null = unlimited) and `integration` (the group's
 // scheme; null = keep) only with `libraryEntry`. Absent fields add no bytes, so a planId import hashes as before.
@@ -1153,9 +1150,6 @@ export const setOrchestrationSettingsPayloadSchema = z.object({ maxRunningGroups
   // Retry work top-up spec 2026-11-06 §2 "The cap": what an agent may add to one group's tasks by retry-task `work`, summed
   // per group; null = agents may not top up (the default); omitted keeps the stored value.
   agentTopUpCap: amountSchema.nullable().optional(),
-  // Tester #174: a criteria-review judge's work-token grant over a contract with no token ceiling (never set:
-  // CRITERIA_REVIEW_TOKEN_BUDGET, systemDebug.ts); omitted keeps the stored value. A spend amount: a person token on the socket (humanOnly.ts SOCKET_TIER).
-  criteriaReviewTokens: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),
   // Tester #560: the daily record prune (absent: unchanged; never set: on).
   recordPrune: z.boolean().optional(),
   // #644 / #646: the derived group-membership index (absent: unchanged; never set: on, #644 A0'). A person token on the
@@ -1280,7 +1274,7 @@ const rawAuthorityCommandVariants = z.discriminatedUnion("verb", [
   // Multi-directory projects spec §9.7: the person's answer to a stopped multi landing.
   z.object({ ...rawCommandFields, verb: z.literal("multi-dir-landing"), target: groupCommandTargetSchema, payload: multiDirLandingPayloadSchema }).strict(),
   // Issue-fixes spec §6.3: archive and unarchive, group target, empty payload.
-  z.object({ ...rawCommandFields, verb: z.literal("archive-group"), target: groupCommandTargetSchema, payload: archiveGroupPayloadSchema }).strict(),
+  z.object({ ...rawCommandFields, verb: z.literal("archive-group"), target: groupCommandTargetSchema, payload: emptyPayloadSchema }).strict(),
   z.object({ ...rawCommandFields, verb: z.literal("unarchive-group"), target: groupCommandTargetSchema, payload: emptyPayloadSchema }).strict(),
   // Tester #355: close and unclose, group target, empty payload.
   z.object({ ...rawCommandFields, verb: z.literal("close-group"), target: groupCommandTargetSchema, payload: emptyPayloadSchema }).strict(),
@@ -1399,7 +1393,7 @@ const effectiveAuthorityCommandVariants = z.discriminatedUnion("verb", [
   z.object({ ...effectiveCommandFields, verb: z.literal("resolve-folder-change"), target: groupCommandTargetSchema, payload: resolveFolderChangePayloadSchema }).strict(),
   z.object({ ...effectiveCommandFields, verb: z.literal("multi-dir-landing"), target: groupCommandTargetSchema, payload: multiDirLandingPayloadSchema }).strict(),
   // Issue-fixes spec §6.3: archive and unarchive, group target, empty payload.
-  z.object({ ...effectiveCommandFields, verb: z.literal("archive-group"), target: groupCommandTargetSchema, payload: archiveGroupPayloadSchema }).strict(),
+  z.object({ ...effectiveCommandFields, verb: z.literal("archive-group"), target: groupCommandTargetSchema, payload: emptyPayloadSchema }).strict(),
   z.object({ ...effectiveCommandFields, verb: z.literal("unarchive-group"), target: groupCommandTargetSchema, payload: emptyPayloadSchema }).strict(),
   // Tester #355: close and unclose, group target, empty payload.
   z.object({ ...effectiveCommandFields, verb: z.literal("close-group"), target: groupCommandTargetSchema, payload: emptyPayloadSchema }).strict(),
@@ -1698,19 +1692,10 @@ export const groupSummarySchema = z
     systemDebug: z.object({
       source: systemDebugSourceSchema, stackOn: idSchema.nullable(),
       settled: z.object({ state: nonemptyString, at: safeInteger, detail: z.string().nullable() }).strict().nullable(),
-      // The judge's token budget frozen at open.
-      criteriaReviewBudget: positiveSafeInteger.optional(),
     }).strict().optional(),
     // §3.5: a task of this group escalated by the ladder; `exhausted` is level 3 (needs you), the others are Orca's work.
     escalation: z.array(z.object({
       taskId: idSchema, debugGroupId: idSchema, state: z.enum(["debugging", "rerunning", "exhausted"]), reason: z.string().nullable(),
-    }).strict()).min(1).optional(),
-    // Tester #174: the criteria-review judges opened for this group's flagged tasks; a failed judge stays visible here,
-    // on the parent, instead of only on the judge's own group. Optional so a group without one parses unchanged.
-    criteriaReviews: z.array(z.object({
-      taskId: idSchema, debugGroupId: idSchema, state: z.enum(["debugging", "justified", "restored", "unfinished", "failed"]), reason: z.string().nullable(),
-      // A verified action from the debug group's parked funding decision, when available.
-      next: nonemptyString.optional(),
     }).strict()).min(1).optional(),
     // Tester follow-up E §5 (#241): the group's acceptance on its final tip (groupAcceptanceRecord.ts); `problem` is
     // `group-acceptance-failed:<command>` when it failed. Optional so a group without a record parses unchanged.
@@ -2901,8 +2886,8 @@ const commandResultSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("folder-change-resolved"), groupId: idSchema, action: folderChangeActionSchema }).strict(),
   // Multi-directory projects spec §9.7: the answer was recorded; the next round does the git and folder work.
   z.object({ kind: z.literal("multi-dir-landing-set"), groupId: idSchema, action: multiDirLandingActionSchema }).strict(),
-  // Issue-fixes spec §6.3: `at` is the archive mark's time (ms since the epoch). Issue #419 (lifecycle): `derived` is
-  // present only for the `--derived-of` cleanup, naming what it converged (the parent itself was not archived).
+  // Issue-fixes spec §6.3: `at` is the archive mark's time (ms since the epoch). `derived` is only in
+  // answers stored before 2026-12-24 (the retired `--derived-of` cleanup).
   z.object({ kind: z.literal("archived"), groupId: idSchema, at: safeInteger,
     derived: z.object({ parentTerminal: z.boolean(), archived: z.array(idSchema), paused: z.array(idSchema) }).strict().optional() }).strict(),
   // Terminal run closure #169: the accounting is closed; `alreadyClosed` is the idempotent replay.
@@ -3201,7 +3186,7 @@ export const orchestrationViewSchema = z.object({
   schema: z.literal("orca-orchestration-v1"), revision: safeInteger, maxRunningGroups: positiveSafeInteger, runningGroups: safeInteger,
   // Tester #772: the other settings as they apply now; `unset` names those left at their default (orchestrationView.ts).
   settings: z.object({
-    criteriaReview: z.boolean(), criteriaReviewTokens: positiveSafeInteger, quotaWait: z.array(z.string()), failoverOrder: z.array(z.string()).nullable(),
+    criteriaReview: z.boolean(), quotaWait: z.array(z.string()), failoverOrder: z.array(z.string()).nullable(),
     agentTopUpCap: amountSchema.nullable(), recordPrune: z.boolean(), membershipIndex: z.boolean(),
     orphanReclaimDays: z.union([positiveSafeInteger, z.literal("off")]), orphanHolds: safeInteger,
   }).strict(),
@@ -3488,7 +3473,6 @@ export type GroupPlacementV1 = NonNullable<GroupSummaryV1["placement"]>;
 export type GroupMultiDirV1 = NonNullable<GroupSummaryV1["multiDir"]>;
 export type GroupSystemDebugV1 = NonNullable<GroupSummaryV1["systemDebug"]>;
 export type GroupEscalationV1 = NonNullable<GroupSummaryV1["escalation"]>[number];
-export type GroupCriteriaReviewV1 = NonNullable<GroupSummaryV1["criteriaReviews"]>[number];
 export type GroupOrchestrationV1 = NonNullable<GroupSummaryV1["orchestration"]>;
 // #644 R8-3 (integration): the scheme (repositoryIntegrationSchema and the set-integration-scheme / set-group-integration
 // payloads; no default, no transform) and the group view's integration (groupViewSchema), named for the Web.

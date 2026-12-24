@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { ControlError } from "./errors.js";
 import { idSchema, partialSelectionSchema, safeInteger } from "./schema.js";
-import type { DatabaseSync } from "node:sqlite";
 
 // System debug task spec 2026-10-21 §2: a debug group Orca opens itself (ladder level 2, a red integration check, a
 // flagged test change), never over HTTP. The facts are code-built lines; the checks are what the debug task is held to.
@@ -93,8 +92,6 @@ export function readSystemDebugMark(group: unknown): SystemDebugMark | null {
   return parsed.data;
 }
 
-export const CRITERIA_REVIEW_BUDGET_EXHAUSTED = "budget-exhausted";
-
 type CriteriaJudgeMark = Pick<SystemDebugMark, "source" | "settled">;
 
 /** A completed execution may leave the parent flag without a verdict. */
@@ -105,17 +102,4 @@ export function criteriaJudgeSettlement(mark: CriteriaJudgeMark | null | undefin
     case "unfinished": case "debug-failed": case "confirm-refused": case "superseded": case "fold-refused": case "verdict-unknown": return "no-verdict";
     default: return null;
   }
-}
-
-export function isCriteriaReviewGroup(group: unknown): boolean {
-  return (group as { systemDebug?: { source?: { kind?: unknown } } } | null)?.systemDebug?.source?.kind === "criteria-review";
-}
-
-/** An unsettled judge's terminal state determines its source group's criteria-review summary. */
-export function criteriaReviewTerminalDependents(db: DatabaseSync, groupId: string, body: unknown): string[] {
-  if (!groupId.startsWith("sysdebug-criteria-review-")) return [];
-  let mark: ReturnType<typeof readSystemDebugMark>;
-  try { mark = readSystemDebugMark(body); } catch { return []; } // The summary skips invalid marks too.
-  if (mark === null || mark.settled !== null || mark.source.kind !== "criteria-review" || mark.source.taskId === null) return [];
-  return db.prepare("SELECT 1 FROM groups WHERE id=?").get(mark.source.groupId) === undefined ? [] : [mark.source.groupId];
 }
