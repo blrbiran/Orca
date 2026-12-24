@@ -8,6 +8,7 @@ import { WebControlService } from "../../src/control/webService.js";
 import { requirementHarness } from "./fixtures/requirementHarness.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { profileSnapshot, webFixture } from "./fixtures/web.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Start guard spec (2026-10-15) §3.2, criteria 1-6 (feedback #53): a second start while the group's execution is pending
 // used to be accepted -- a revision bump, an activity row and a redundant wake -- over HTTP, the socket, the CLI and MCP.
@@ -119,5 +120,5 @@ describe("a second start is refused while execution is pending (spec B §3.2)", 
       expect(t.service.retryTask(t.h.command("retry-task", { taskId: "a" }))).toMatchObject({ result: { kind: "task-retried", taskId: "a" } });
       expect(await t.service.start(t.h.command("start", {}))).toMatchObject({ result: { kind: "scheduled", operation: "start" } });
     } finally { await t.h.dispose(); }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 });

@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { withDefaultCcloopBin } from "../../src/control/ccloopBin.js";
 import type { BudgetAmount } from "../../src/control/tokenPolicy.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Only the S14 controller surface exercised by this harness. The package
 // export map keeps the controller internal, so load the verified build by URL.
@@ -153,7 +154,7 @@ async function controller(w: World, command: string, files: Record<string, strin
 
 const verify = (w: World) => json(join(w.run, "attempts/1/verify.json"));
 
-describe("named baseline legacy ownership", { timeout: 65_000 }, () => {
+describe("named baseline legacy ownership", { timeout: loadScaledMs(65_000) }, () => {
   it.each([false, true])("keeps legacy snapshot ownership (at base: %s)", async (atBase) => {
     const w = await world(["red", "clean", "clean"], atBase);
     const command = [hostNode, "--test", "--test-reporter=tap", legacyOuter].map(quote).join(" ");
@@ -176,7 +177,7 @@ describe("named baseline legacy ownership", { timeout: 65_000 }, () => {
   });
 });
 
-describe("named baseline sampling", { timeout: 65_000 }, () => {
+describe("named baseline sampling", { timeout: loadScaledMs(65_000) }, () => {
   const unavailable = `Node ${samplerVersion} unavailable: set ORCA_NAMED_BASELINE_NODE or add it to PATH`;
   beforeAll(async () => {
     samplerNode = findSamplerNode() ?? "";

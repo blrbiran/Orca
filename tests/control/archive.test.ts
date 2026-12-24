@@ -7,8 +7,9 @@ import { verifySnapshot } from "../../src/control/snapshot.js";
 import { archiveCase, git } from "./fixtures/archive.js";
 import { openTestStore } from "./fixtures/store.js";
 import { createAdmissionGate } from "../../src/control/admissionGate.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 const latch=()=>{let release!:()=>void;const promise=new Promise<void>(resolve=>{release=resolve;});return {promise,release};};
-describe("independent evidence archive",{timeout:30000},()=>{
+describe("independent evidence archive",{timeout:loadScaledMs(30000)},()=>{
  it("reads every original log after the complete source directory has moved",async()=>{
   const h=await archiveCase();try{
    const result=await archiveRun(h.store,{runId:h.claim.runId,sourceDir:h.sourceDir,repoDir:h.repoDir,stopProof:h.stopProof});

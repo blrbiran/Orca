@@ -3,6 +3,7 @@ import { withReviewEvidenceFields } from "./fixtures/singleCallAnswers.js";
 import { buildReviewPrompt, classifyReviewOutput, REVIEW_DIFF_MAX_BYTES } from "../../src/control/requirementReview.js";
 import { readGroupSummary } from "../../src/panel/controlViews.js";
 import { allMet, CRITERIA, reviewWorld, verdicts, type ReviewWorld } from "./fixtures/reviewWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester follow-up G spec §3.1-§3.3, §3.6-§3.8 (human: 「没有统一标准，一般会对照需求看具体实现的结果」; the playback 「同意」):
@@ -25,7 +26,7 @@ describe("the requirement review (tester follow-up G §3)", () => {
       expect(w.review()!.rounds).toEqual([expect.objectContaining({ roundNo: 1, result: "passed" })]);
       await w.t.until(w.driver, () => w.groupStatus() === "done", 60);
     } finally { await w.t.h.dispose(); }
-  }, 180000);
+  }, loadScaledMs(180000));
 
   it("a reviewed group is not done while its review is pending", async () => {
     const w = await reviewWorld({ answer: () => ({ outcome: "complete", output: verdicts({ AC1: "met", AC2: "cannot-judge" }) }) });
@@ -37,7 +38,7 @@ describe("the requirement review (tester follow-up G §3)", () => {
       expect(w.review()).toMatchObject({ state: "not-passed", why: "cannot-judge" });
       expect(readGroupSummary(w.t.h.store, "g").requirementReview?.problem).toBe("requirement-review-not-passed:cannot-judge");
     } finally { await w.t.h.dispose(); }
-  }, 180000);
+  }, loadScaledMs(180000));
 
   it("a group created before the release, or not from a requirement, is not reviewed", async () => {
     for (const options of [{ followupG: false }, { requirement: false }]) {
@@ -50,7 +51,7 @@ describe("the requirement review (tester follow-up G §3)", () => {
         expect(w.review()).toBeNull();
       } finally { await w.t.h.dispose(); }
     }
-  }, 240000);
+  }, loadScaledMs(240000));
 
   it("an answer that does not match the criteria is invalid", () => {
     // #544: the answer as a v2 reviewer sends it (checked, prohibition, inspected).
@@ -74,7 +75,7 @@ describe("the requirement review (tester follow-up G §3)", () => {
       expect(w.review()).toMatchObject({ state: "not-passed", why: "invalid", rounds: [expect.objectContaining({ result: "invalid" })] });
       expect(w.groupStatus()).not.toBe("done");
     } finally { await w.t.h.dispose(); }
-  }, 180000);
+  }, loadScaledMs(180000));
 
   it("the prompt is bounded and names binaries", async () => {
     const big = "x".repeat(300_000);
@@ -105,7 +106,7 @@ describe("the requirement review (tester follow-up G §3)", () => {
     expect(planned).toContain("The accepted delivery plan");
     expect(planned).toContain("Layers (tasks in one layer may run together; every earlier layer finishes first): 1: a; 2: b");
     expect(planned).toContain("- b (metric): depends on a; writes src/b.ts; checks node check.js; success: b reads a");
-  }, 180000);
+  }, loadScaledMs(180000));
 
   it("matches dependency evidence to the criterion and requirement (#544)", () => {
     const prompt = buildReviewPrompt({
@@ -148,7 +149,7 @@ describe("the requirement review (tester follow-up G §3)", () => {
     const text = buildReviewPrompt({ idea: "i", statement: "s", criteria: CRITERIA, openBranches: [], diff: "", truncated: false,
       changedFiles: [{ path: "notes.txt", status: "A", bytes: 5, sha256: "d".repeat(64), binary: false, kind: "PDF document; its page count is not read" }] });
     expect(text).toContain(`- A notes.txt 5 ${"d".repeat(64)}\n`);
-  }, 180000);
+  }, loadScaledMs(180000));
 
   // #542/#557: the reviewer is told the person's own text answers and the conflicts accepted with the plan, so it judges
   // the delivery against what the person decided rather than rediscovering an already-accepted conflict.
@@ -215,5 +216,5 @@ describe("the requirement review (tester follow-up G §3)", () => {
       expect(w.review()).toMatchObject({ state: "not-passed", why: "unfunded", rounds: [expect.objectContaining({ result: "unfunded", runId: null })] });
       expect(w.calls).toEqual([]);
     } finally { await w.t.h.dispose(); }
-  }, 180000);
+  }, loadScaledMs(180000));
 });

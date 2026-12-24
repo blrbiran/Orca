@@ -12,6 +12,7 @@ import type { Amount } from "../../src/control/types.js";
 import type { FakeBehaviour } from "./fixtures/driverPort.js";
 import { driverHarness, type HarnessOptions } from "./fixtures/driverHarness.js";
 import { requestState, stop } from "./fixtures/handoffHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Retry work top-up spec 2026-11-06 (revision 2) §4, criteria T1-T13 (T14's Web half: web/tests/budgetTopUps.test.tsx).
@@ -83,7 +84,7 @@ const finiteLimit = (t: Harness): void => {
   expect(code(t.service.setLimit(t.h.command("set-limit", { limit: { ...limit, tokens: 50_000_000 } })))).toBeNull();
 };
 
-describe("T1: a person's top-up funds the retried run without moving the earlier run's check", { timeout: 120_000 }, () => {
+describe("T1: a person's top-up funds the retried run without moving the earlier run's check", { timeout: loadScaledMs(120_000) }, () => {
   it("finite optional-v1 group, attempts exhausted: retry with work {attempts: 2} is applied, claimed with attempts 2, the first run still checks", async () => {
     const { t, driver, first } = await exhausted({}, undefined, finiteLimit); try {
       // The answer without a top-up where the lineage is counted: no exit.
@@ -105,7 +106,7 @@ describe("T1: a person's top-up funds the retried run without moving the earlier
   });
 });
 
-describe("T14: an optional-policy run is dispatched with its funded grant, not the frozen authored ceiling", { timeout: 120_000 }, () => {
+describe("T14: an optional-policy run is dispatched with its funded grant, not the frozen authored ceiling", { timeout: loadScaledMs(120_000) }, () => {
   it("a person's token top-up reaches ccloop's contract instead of being swallowed by the confirmed one", async () => {
     // Ruling (2026-11-12, tester follow-up H): 「这次批准改写所有必要的判据。」 -- a task's authored ceiling and its top-up exist only in a pre-release group (spec G §2.6).
     const { t, driver, first } = await exhausted({ modelVersion: null }); try {
@@ -128,7 +129,7 @@ describe("T14: an optional-policy run is dispatched with its funded grant, not t
 // Issue #205: after a top-up the work item's authored grant and the funded run's fresh grant differ by construction, so
 // the closed-run admission must not demand they be equal; closing such a run used to strand the task at
 // `task-not-retryable:run-state:settled-failed`.
-describe("T15: a topped-up run that was closed can be retried again", { timeout: 120_000 }, () => {
+describe("T15: a topped-up run that was closed can be retried again", { timeout: loadScaledMs(120_000) }, () => {
   it("top-up, fail, close-run, then a second top-up retry is admitted and claims a fresh run", async () => {
     // The fixture group's attempts limit holds exactly two runs; a third needs room (T5 pins that refusal by name).
     const roomy = (t: Harness): void => {
@@ -169,7 +170,7 @@ describe("T15: a topped-up run that was closed can be retried again", { timeout:
   });
 });
 
-describe("T2: a retry without work is today's retry", { timeout: 120_000 }, () => {
+describe("T2: a retry without work is today's retry", { timeout: loadScaledMs(120_000) }, () => {
   it("leaves no row, and the claimed grant is the base's remaining", async () => {
     const t = await driverHarness([{ taskId: "a" }], { tokenPolicy: "optional-v1", behaviour: () => "failed" }); try {
       finiteLimit(t);
@@ -186,7 +187,7 @@ describe("T2: a retry without work is today's retry", { timeout: 120_000 }, () =
   });
 });
 
-describe("T3, T9, T10: who may top up", { timeout: 120_000 }, () => {
+describe("T3, T9, T10: who may top up", { timeout: loadScaledMs(120_000) }, () => {
   it("T3: an agent with cap null is refused retry-top-up-not-authorized and leaves no row; a person with cap null is applied", async () => {
     const { t } = await exhausted({}, undefined, finiteLimit); try {
       expect(code(retry(t, AGENT, "a", { work: { attempts: 2 } }))!.code).toBe("retry-top-up-not-authorized");
@@ -213,7 +214,7 @@ describe("T3, T9, T10: who may top up", { timeout: 120_000 }, () => {
   });
 });
 
-describe("T4: the agent cap is summed per group", { timeout: 120_000 }, () => {
+describe("T4: the agent cap is summed per group", { timeout: loadScaledMs(120_000) }, () => {
   it("a second 60000-token top-up in one group passes a 100000 cap; a row of another group does not count", async () => {
     // Ruling (2026-11-12, tester follow-up H): 「这次批准改写所有必要的判据。」 -- token top-ups of authored task work exist only in a pre-release group (spec G §2.6).
     const t = await driverHarness([{ taskId: "a" }, { taskId: "b" }], { tokenPolicy: "optional-v1", modelVersion: null, behaviour: () => "failed" }); try {
@@ -234,7 +235,7 @@ describe("T4: the agent cap is summed per group", { timeout: 120_000 }, () => {
   });
 });
 
-describe("T5: the retry-time headroom check", { timeout: 120_000 }, () => {
+describe("T5: the retry-time headroom check", { timeout: loadScaledMs(120_000) }, () => {
   it("a topped-up remaining above the group's attempts limit is refused group-budget-unavailable:attempts, no row", async () => {
     const { t } = await exhausted(); try {
       const status = work(t, "a").status;
@@ -262,7 +263,7 @@ describe("T6: an authorized agent may set the global cap", () => {
   });
 });
 
-describe("T7: a later top-up never reaches the run it was retried from", { timeout: 120_000 }, () => {
+describe("T7: a later top-up never reaches the run it was retried from", { timeout: loadScaledMs(120_000) }, () => {
   it("after a second top-up the second run still computes the same grant and its check passes", async () => {
     const { t, driver } = await exhausted({}, undefined, finiteLimit); try {
       expect(code(retry(t, OWNER, "a", { work: { attempts: 1 } }))).toBeNull();
@@ -277,7 +278,7 @@ describe("T7: a later top-up never reaches the run it was retried from", { timeo
   });
 });
 
-describe("T8: the retried run's allowance continuation", { timeout: 120_000 }, () => {
+describe("T8: the retried run's allowance continuation", { timeout: loadScaledMs(120_000) }, () => {
   it("is admitted, and the continuation run's check passes", async () => {
     const { t, driver, behaviour } = await exhausted(); try {
       expect(code(retry(t, OWNER, "a", { work: { attempts: 2 } }))).toBeNull();
@@ -296,7 +297,7 @@ describe("T8: the retried run's allowance continuation", { timeout: 120_000 }, (
   });
 });
 
-describe("T12, T13: what a top-up refuses", { timeout: 120_000 }, () => {
+describe("T12, T13: what a top-up refuses", { timeout: loadScaledMs(120_000) }, () => {
   it("T12: work on a fixed-branch task is refused retry-top-up-unsupported:finite-legacy and its grant is unchanged", async () => {
     const t = await driverHarness([{ taskId: "a" }], { behaviour: () => "failed" }); try {
       const limit = readControlGroup(t.h.store, "epoch", "g").ledger.groupLimit;
@@ -323,7 +324,7 @@ describe("T12, T13: what a top-up refuses", { timeout: 120_000 }, () => {
   });
 });
 
-describe("T14: the task's budget view lists the top-up", { timeout: 120_000 }, () => {
+describe("T14: the task's budget view lists the top-up", { timeout: loadScaledMs(120_000) }, () => {
   it("names the amount, who and when", async () => {
     const { t, first } = await exhausted(); try {
       expect(code(retry(t, OWNER, "a", { work: { attempts: 2 } }))).toBeNull();

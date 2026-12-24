@@ -30,6 +30,7 @@ import { readPlacement } from "../../src/control/dirGroup.js";
 import { classifyLandingPaths } from "../../src/control/dirPlacement.js";
 import { withDirLock } from "../../src/flow/vault/dirLock.js";
 import { DOC, folderState, orcaNames, placementWorld, type PlacementWorld } from "./fixtures/dirPlacementWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const PLACED = "refs/orca/group/g/placed";
 async function inWorld(files: Record<string, string | Buffer>, body: (w: PlacementWorld) => Promise<void>, options: { folder?: string } = {}): Promise<void> {
@@ -255,7 +256,7 @@ describe("the person's answers (§9.2)", () => {
       expect(w.show(w.ref(PLACED)!, "a.md")).toBe("mine");
       expect(w.show(w.ref(PLACED)!, "n.md")).toBe("N");
     });
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   // Review 2026-10-27 (session 7753e97d): the stopped landing's paths the person did not touch are placed by the same
   // round. Before the fix the record claimed the folder held the whole landing (tip = the folder edit on the branch),
@@ -403,7 +404,7 @@ describe("case-clash on a case-sensitive file system", () => {
       if (process.platform === "darwin" && mount !== null) execFileSync("hdiutil", ["detach", "-force", mount], { stdio: "ignore" });
       rmSync(scratch, { recursive: true, force: true });
     }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });
 
 describe("modes (§8.4, review C2)", () => {

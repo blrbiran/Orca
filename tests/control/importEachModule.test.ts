@@ -1,6 +1,7 @@
 import { readdirSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { expect, it, vi } from "vitest";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * #328 ① and session 3cfc2e73 (docs/handoff/known-load-flakes.md): src/control holds a 52-module import cycle, and a
@@ -33,4 +34,4 @@ it("every module under src/ imports on its own, with every export defined", asyn
     }
   }
   expect(failures).toEqual([]);
-}, 900_000);
+}, loadScaledMs(900_000));

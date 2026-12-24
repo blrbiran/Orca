@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { requirementHarness } from "./fixtures/requirementHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * #777 review fix: the review's bounded/sanitized failure cause must not alter clarify/split blocked runs (or the
@@ -24,6 +25,6 @@ describe("clarify and split blocked calls keep ccloop's raw failure detail (#777
         expect(Buffer.from(run!.drive.failureCause.detail, "utf8").equals(Buffer.from(RAW_DETAIL, "utf8"))).toBe(true);
       } finally { await x.dispose(); }
     },
-    120_000,
+    loadScaledMs(120_000),
   );
 });

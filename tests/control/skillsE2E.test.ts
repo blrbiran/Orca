@@ -88,7 +88,7 @@ describe("a run with skills against real ccloop (syncskill integration spec §10
  * acceptStart refusal stays, for a table changed after confirm. Honest claim: fake codex and fake syncskill.
  */
 // Approved H6 design (2026-10-05): replaces the old Codex refusal E2E criterion whole.
-describe("Codex frozen skills through real ccloop",{timeout:300000},()=>{
+describe("Codex frozen skills through real ccloop",{timeout:loadScaledMs(300000)},()=>{
  relocateHome("orca-skills-codex-home-");beforeEach(ctx=>{if(!realBinary)ctx.skip();});
  async function scenario(mode:string) {
   const fakeDir=await realpath(await mkdtemp(join(tmpdir(),"h6-codex-e2e-")));extra.push(fakeDir);

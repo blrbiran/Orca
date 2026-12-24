@@ -22,6 +22,7 @@ import { createPanelServer, parsePanelArgs, type StartedPanel } from "../../src/
 import { ORIGINAL, makeTargetRepo, type TargetRepo } from "../corrections/harness.js";
 import { login, seedUser, sessionFor } from "../panel/fixtures/auth.js";
 import { boot, overSocket, useSocketPanels, workspace } from "../panel/fixtures/socketPanel.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Debug task plan Task 11: correction-record, correction-close and correction-withdraw, through the shipped panel (its
@@ -94,7 +95,7 @@ async function openDebugGroup(ctx: Ctx, cid: string): Promise<string> {
 
 const closePayload = (cid: string, extra: Record<string, unknown> = {}) => ({ correctionId: cid, undoHow: `git revert --no-edit ${SHA}`, ...extra });
 
-describe("correction-record (debug task plan Task 11)", { timeout: 60_000 }, () => {
+describe("correction-record (debug task plan Task 11)", { timeout: loadScaledMs(60_000) }, () => {
   it("stores the same row and the same reviewed mark as /api/corrections", async () => {
     const repo = await makeTargetRepo({ remote: "https://example.invalid/o/r.git" });
     try {
@@ -137,7 +138,7 @@ describe("correction-record (debug task plan Task 11)", { timeout: 60_000 }, () 
   });
 });
 
-describe("correction-close (debug task plan Task 11)", { timeout: 60_000 }, () => {
+describe("correction-close (debug task plan Task 11)", { timeout: loadScaledMs(60_000) }, () => {
   it("is refused while a draft debug group is live, and closes after it is archived", async () => {
     await withPanel(async (ctx) => {
       const correction = await recordByVerb(ctx);
@@ -271,7 +272,7 @@ describe("correction-close (debug task plan Task 11)", { timeout: 60_000 }, () =
   });
 });
 
-describe("correction-withdraw (debug task plan Task 11, withdraw Amendment 7)", { timeout: 60_000 }, () => {
+describe("correction-withdraw (debug task plan Task 11, withdraw Amendment 7)", { timeout: loadScaledMs(60_000) }, () => {
   it("refuses, as the panel route does, a correction whose decision the panel's discovery no longer lists", async () => {
     await withPanel(async (ctx) => {
       const correction = await recordByVerb(ctx);
@@ -307,7 +308,7 @@ const commandIds = (state: string): string[] => {
 
 // Past the gate, each is the service's own refusal of an unknown decision or correction.
 const SOCKET_ANSWERS = [[404, "original-decision-not-found"], [404, "correction-not-found"], [404, "correction-not-found"]];
-describe("the three correction verbs are an owner's", { timeout: 60_000 }, () => {
+describe("the three correction verbs are an owner's", { timeout: loadScaledMs(60_000) }, () => {
   // CLI v2 spec §15.1 (plan Task 10; Ruling: 这次批准改写所有必要的判据 (b37f7ce9); 允许改必要的test (8b1469ea)): the three
   // verbs are open to the socket agent (no token): each passes the gate, reaches the service and is booked. A Web member
   // is refused as before (I3).
@@ -342,7 +343,7 @@ describe("the three correction verbs are an owner's", { timeout: 60_000 }, () =>
  * The verbs' partial outcomes and their configuration refusal, through the exported handlers with a one-off fake of the
  * panel's side (a real control store under a temp root; the corrections store a temp dir).
  */
-describe("the correction verbs' partial outcomes (fake panel side)", { timeout: 60_000 }, () => {
+describe("the correction verbs' partial outcomes (fake panel side)", { timeout: loadScaledMs(60_000) }, () => {
   const coded = (code: string) => Object.assign(new Error(code), { code });
   async function direct(panel: Partial<PanelCorrections> | null) {
     const h = await openTestStore();

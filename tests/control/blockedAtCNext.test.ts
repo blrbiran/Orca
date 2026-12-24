@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ControlError } from "../../src/control/errors.js";
 import { readControlRecovery } from "../../src/panel/controlViews.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester #267: a run blocked at C before ccloop stated an outcome (here: its collect kept timing out) had five commands
@@ -26,7 +27,7 @@ async function blockedAtC() {
   return { t, driver, runId, wake: () => { asleep = false; } };
 }
 
-describe("a run blocked at C with no outcome names recovery retry --run (#267)", { timeout: 120_000 }, () => {
+describe("a run blocked at C with no outcome names recovery retry --run (#267)", { timeout: loadScaledMs(120_000) }, () => {
   it("task retry and close-run refuse it naming the command", async () => {
     const { t, runId } = await blockedAtC(); try {
       expect(code(t.service.retryTask(t.h.command("retry-task", { taskId: "a" }))))

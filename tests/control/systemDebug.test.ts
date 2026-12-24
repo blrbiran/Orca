@@ -13,6 +13,7 @@ import type { GroupSummaryV1 } from "../../web/src/controlTypes.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import { openTestStore } from "./fixtures/store.js";
 import { withNeedsYou } from "../../src/panel/controlOverview.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * System debug task spec 2026-10-21 §2-§3 (kanban spec §6 levels 2 and 3, §9a.3-§9a.4): a started group's task whose run
@@ -125,7 +126,7 @@ describe("systemDebugGroups", () => {
   });
 });
 
-describe("escalation ladder level 2: a system debug group fixes a failed task, which then reruns once (spec §3)", { timeout: 180_000 }, () => {
+describe("escalation ladder level 2: a system debug group fixes a failed task, which then reruns once (spec §3)", { timeout: loadScaledMs(180_000) }, () => {
   it("skips an optional-budget ladder when no authored work remains for its required retry", async () => {
     // Ruling (2026-11-12, tester follow-up H): 「这次批准改写所有必要的判据。」 -- authored task work that a run exhausts exists only in a pre-release group (spec G §2.6).
     const t = await driverHarness([{ taskId: "a", targetPaths: ["a"], tokenBudget: 150_000 }], {

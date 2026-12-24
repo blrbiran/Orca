@@ -19,6 +19,7 @@ import { createPanelServer, parsePanelArgs, type StartedPanel } from "../../src/
 import { ORIGINAL, makeTargetRepo } from "../corrections/harness.js";
 import { login, seedUser, sessionFor, type Session } from "../panel/fixtures/auth.js";
 import { overSocket } from "../panel/fixtures/socketPanel.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const PANEL_KEY = "mykey";
 const REPO_ID = controlRepoKey(PANEL_KEY);
@@ -48,7 +49,7 @@ const code = async (r: Response): Promise<[number, string]> => {
   return [r.status, body.error?.code ?? body.code ?? "(none)"];
 };
 
-describe("CLI v2 follow-ups to the correction verbs (controller, session b37f7ce9)", { timeout: 60_000 }, () => {
+describe("CLI v2 follow-ups to the correction verbs (controller, session b37f7ce9)", { timeout: loadScaledMs(60_000) }, () => {
   it("(a) the old withdraw route lets the row's author and the panel owner withdraw, and refuses another account", async () => {
     await withPanel(async ({ panel, env, corrections }) => {
       // "tester" is a Web owner whose account name is not the panel's --by; "bob" is another owner account.

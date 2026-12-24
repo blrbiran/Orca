@@ -11,6 +11,7 @@ import { DriverCrash } from "../../src/control/driverCore.js";
 import { listPendingDecisions } from "../../src/control/pendingDecisions.js";
 import { insertFlowRun } from "../../src/flow/store.js";
 import { driverHarness, git } from "../control/fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const good = (over: Record<string, unknown> = {}) => ({
   question: "q", chose: "c", alternatives: [{ option: "o", why_not: "w" }], because: "b",
@@ -51,7 +52,7 @@ describe("dir flow landings write flow_decisions, never .decisions/ (C14 part)",
       expect(listPendingDecisions(t.h.store, "g").map((p) => p.pendingId)).toEqual([`pending-${runId}-1`]);
       expect(t.body(runId).drive.stagedFlowDecisions).toEqual([]);
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("an empty result writes its decisions to flow_decisions once, with no ledger-only commit", async () => {
     const t = await driverHarness([{ taskId: "a" }], { files: () => ({}), decisions: () => [good()] }); try {
@@ -63,7 +64,7 @@ describe("dir flow landings write flow_decisions, never .decisions/ (C14 part)",
       expect(drive.ledgerCommit).toBe(null);
       expect(rows(t)).toEqual([{ seq: 1, grade: "major", stepKey: "write", id: `${runId}/agent-0`, by: "orca-auto" }]);
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("a death after the result was recorded replays E without writing the decisions twice (the probe reads flow_decisions)", async () => {
     const t = await driverHarness([{ taskId: "a" }], { files: () => ({}), decisions: () => [good()] }); try {
@@ -76,7 +77,7 @@ describe("dir flow landings write flow_decisions, never .decisions/ (C14 part)",
       await t.until(t.driver(), () => t.body(runId).drive?.cleanedUp === true);
       expect(rows(t)).toEqual([{ seq: 1, grade: "major", stepKey: "write", id: `${runId}/agent-0`, by: "orca-auto" }]);
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("a repo-workspace flow group keeps the git ledger (only dir runs move to flow_decisions)", async () => {
     const t = await driverHarness([{ taskId: "a" }], { decisions: () => [good()] }); try {
@@ -86,5 +87,5 @@ describe("dir flow landings write flow_decisions, never .decisions/ (C14 part)",
       expect(inTree(t.repo, t.body(runId).drive.landedCommit, `.decisions/${runId}.jsonl`)).toBe(true);
       expect(rows(t)).toEqual([]);
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 });

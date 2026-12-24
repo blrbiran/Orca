@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const roots: string[] = [];
 afterEach(async () => { while (roots.length) await rm(roots.pop()!, { recursive: true, force: true }); });
@@ -78,7 +79,7 @@ describe("the service runs a node build, never tsx (spec §3, plan D4)", () => {
       child.kill("SIGTERM");
       expect(await exited).toBe(0);
     } finally { if (child.exitCode === null) child.kill("SIGKILL"); }
-  }, 120_000);
+  }, loadScaledMs(120_000));
 
   it("the main-module guard compares real paths, so a CLI reached through a symlink still runs instead of exiting 0 silently", async () => {
     const out = await tempRoot();
@@ -92,7 +93,7 @@ describe("the service runs a node build, never tsx (spec §3, plan D4)", () => {
       expect(usage.status, entry).toBe(1);
       expect(usage.stderr, entry).toContain("orca panel");
     }
-  }, 120_000);
+  }, loadScaledMs(120_000));
 
   it("the main-module guard fails loud: a missing argv[1] is just not-main, any other realpath error surfaces", async () => {
     const out = await tempRoot();
@@ -106,5 +107,5 @@ describe("the service runs a node build, never tsx (spec §3, plan D4)", () => {
     const broken = load("bad\0entry");
     expect(broken.status).not.toBe(0);
     expect(broken.stderr).toContain("ERR_INVALID_ARG_VALUE");
-  }, 120_000);
+  }, loadScaledMs(120_000));
 });

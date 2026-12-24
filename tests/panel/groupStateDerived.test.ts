@@ -6,10 +6,11 @@ import { describe, expect, it } from "vitest";
 import { groupSummarySchema } from "../../src/control/webProtocol.js";
 import { readGroupSummary } from "../../src/panel/controlViews.js";
 import { driverHarness } from "../control/fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => ({ taskId: `t${i}` }));
 
-describe("a group's shown state follows its work (#361 #376)", { timeout: 60_000 }, () => {
+describe("a group's shown state follows its work (#361 #376)", { timeout: loadScaledMs(60_000) }, () => {
   it("2 of 7 tasks claimed on a Web-started group: state running, stored state ready; a dispatch still claims", async () => {
     const t = await driverHarness(ids(7)); try {
       await t.claim(); await t.claim();

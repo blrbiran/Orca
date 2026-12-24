@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { createExecutionDriver } from "../../src/control/executionDriver.js";
 import { DriverCrash, type CrashPoint } from "../../src/control/driverCore.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // #644 S5 Task 10: the recovery matrix the legacy round owned, proved on the production boot path instead.
 //
@@ -72,7 +73,7 @@ describe("#644 S5 Task 10: the legacy round's step-E recovery windows, on the pr
         expect(readFileSync(path, "utf8")).toBe(first);
       } finally { await t.h.dispose(); }
     },
-    30_000,
+    loadScaledMs(30_000),
   );
 
   it("E-after-archive leaves the archive in place and no settle behind it", async () => {
@@ -84,7 +85,7 @@ describe("#644 S5 Task 10: the legacy round's step-E recovery windows, on the pr
       expect(outboxCount(t, "acceptance")).toBe(0);
       expect(t.body(runId).state).toBe("landed");
     } finally { await t.h.dispose(); }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("E-after-commit leaves one checkpoint and one acceptance, and the second boot adds none", async () => {
     const { t, runId, crashed } = await crashAt("E-after-commit");
@@ -98,7 +99,7 @@ describe("#644 S5 Task 10: the legacy round's step-E recovery windows, on the pr
       expect(checkpointCount(t, runId)).toBe(1);
       expect(outboxCount(t, "acceptance")).toBe(1);
     } finally { await t.h.dispose(); }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("E-before-publish leaves the handoff projection undelivered, and the second boot delivers it once", async () => {
     const { t, runId, crashed } = await crashAt("E-before-publish");
@@ -111,7 +112,7 @@ describe("#644 S5 Task 10: the legacy round's step-E recovery windows, on the pr
       expect(outboxCount(t, "group-handoff")).toBe(Math.max(pending, 1));
       expect(existsSync(groupHandoff(t))).toBe(true);
     } finally { await t.h.dispose(); }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("E-before-cleanup keeps the workspace until the second boot removes it exactly once", async () => {
     const { t, runId, crashed } = await crashAt("E-before-cleanup");
@@ -128,5 +129,5 @@ describe("#644 S5 Task 10: the legacy round's step-E recovery windows, on the pr
       // `<sourceDir>/repo` (and `<sourceDir>/repos`), and leaves the directory that holds the run's logs.
       expect(existsSync(join(drive.sourceDir, "repo"))).toBe(false);
     } finally { await t.h.dispose(); }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 });

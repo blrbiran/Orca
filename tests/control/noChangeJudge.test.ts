@@ -10,6 +10,7 @@ import { replenishStartWakes } from "../../src/control/executionDriver.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import { answerSingleCalls, type SingleCallAnswer } from "./fixtures/singleCallAnswers.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester follow-up G spec §10.1 (controller's call): a command verifier never judges the goal, so a command-verified run
@@ -61,7 +62,7 @@ describe("the goal judge decides a command-verified no-change run (tester follow
       expect(t.body(first).drive.noChangeJudge).toMatchObject({ state: "met" });
       expect(t.body(first).drive.blockedReason).toBeNull();
     } finally { await t.h.dispose(); }
-  }, 60000);
+  }, loadScaledMs(60000));
 
   // Group dead ends spec 2026-12-23 D9: the snapshot of a repository with an unresolved LFS pointer is never whole.
   it("is asked, and completes the task, where the snapshot misses evidence", async () => {
@@ -75,7 +76,7 @@ describe("the goal judge decides a command-verified no-change run (tester follow
       expect(calls.map((c) => c.purpose)).toEqual(["no-change-judge"]);
       expect(t.body(first)).toMatchObject({ recoverable: false, drive: { noChangeJudge: { state: "met" } } });
     } finally { await t.h.dispose(); }
-  }, 60000);
+  }, loadScaledMs(60000));
 
   it("not-met re-runs the task once in the same group with the finding as its note", async () => {
     const finding = "README.md does not say how to run the tool";
@@ -90,7 +91,7 @@ describe("the goal judge decides a command-verified no-change run (tester follow
       expect(rowsOf(t, "no-change-revoked")).toEqual([]);
       expect(t.body(first).drive.noChangeJudge).toMatchObject({ state: "not-met", finding });
     } finally { await t.h.dispose(); }
-  }, 60000);
+  }, loadScaledMs(60000));
 
   it("cannot-judge and an invalid answer are treated as not-met", async () => {
     for (const output of [{ verdict: "cannot-judge", finding: "base.txt is not shown in full" }, { nonsense: 1 }]) {
@@ -103,7 +104,7 @@ describe("the goal judge decides a command-verified no-change run (tester follow
         expect(rowsOf(t, "no-change-judged")[0]!.verdict).toBe("cannot-judge");
       } finally { await t.h.dispose(); }
     }
-  }, 90000);
+  }, loadScaledMs(90000));
 
   it("a second no-change after the judge's re-run stops as no-change-twice; accept-no-change completes it", async () => {
     const { t, calls, driver } = await judged([{ outcome: "complete", output: { verdict: "not-met", finding: "add a usage section" } }]);
@@ -122,7 +123,7 @@ describe("the goal judge decides a command-verified no-change run (tester follow
       expect(await proofOf(t, second)).toMatchObject({ accepted: true, landing: "no-change", decidedBy: "person", note: "base.txt already covers the goal" });
       expect(rowsOf(t, "no-change-completed").at(-1)).toMatchObject({ runId: second, decidedBy: "person", note: "base.txt already covers the goal" });
     } finally { await t.h.dispose(); }
-  }, 90000);
+  }, loadScaledMs(90000));
 
   it("an unfunded judge is named on the run and the task can still be reopened", async () => {
     let capped = false;
@@ -142,7 +143,7 @@ describe("the goal judge decides a command-verified no-change run (tester follow
       expect(calls).toEqual([]);
       expect(reopenEligibility(t.h.store, "g", "a", first)).toBe("blocked");
     } finally { await t.h.dispose(); }
-  }, 60000);
+  }, loadScaledMs(60000));
 
   it("a failed judge call names its code on the work run", async () => {
     const { t, first, driver } = await judged([{ outcome: "failed", errorCode: "codex-timeout" }]);
@@ -151,7 +152,7 @@ describe("the goal judge decides a command-verified no-change run (tester follow
       expect(t.body(first).drive.blockedReason).toBe("no-change-judge-failed:codex-timeout");
       expect(reopenEligibility(t.h.store, "g", "a", first)).toBe("blocked");
     } finally { await t.h.dispose(); }
-  }, 60000);
+  }, loadScaledMs(60000));
 
   it("the judge prompt carries the goal, the explanation and the base tree, bounded", async () => {
     const { t, calls, driver } = await judged([{ outcome: "complete", output: { verdict: "met", finding: "ok" } }]);
@@ -167,5 +168,5 @@ describe("the goal judge decides a command-verified no-change run (tester follow
     const big = buildNoChangeJudgePrompt({ goal: "g", successCondition: "s", requiredChecks: ["true"], explanation: "nothing was missing", baseListing: ["a"], baseFiles: [{ path: "a", text: "x".repeat(JUDGE_BASE_MAX_BYTES) }], truncated: true });
     expect(big).toContain("nothing was missing");
     expect(big).toContain("were cut to fit");
-  }, 60000);
+  }, loadScaledMs(60000));
 });

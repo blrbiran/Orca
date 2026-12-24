@@ -8,6 +8,7 @@ import { gateHookClaudeCode } from "../../src/gate/hook.js";
 import { git } from "../../src/scheduler/gitExec.js";
 import { runCli } from "../helpers/runCli.js";
 import { tempRepo } from "../helpers/tempRepo.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 // Ruling (2026-11-13, tester follow-up I): the human allowed a push the human explicitly asked for (spec §12), so a push
@@ -91,7 +92,7 @@ describe("orca dev gate --hook claude-code (Tier 0 gate spec 4, 6.2)", () => {
     expect(out.stderr).toBe(
       `orca gate: this command is Tier 0 (AGENTS.md Rule 15) — do not retry or rephrase it; list it under awaitingHuman in the checkpoint and continue with reversible work. Could not decide: cannot read the current branch of ${cwd}: the gate's 5 s deadline ran out.\n`,
     );
-  }, 20_000);
+  }, loadScaledMs(20_000));
 
   it("prefilter: exits 0 only for a command naming neither git nor gh (plan PC-1)", async () => {
     const prefilter = join(repoRoot, "scripts", "gate-prefilter.mjs");

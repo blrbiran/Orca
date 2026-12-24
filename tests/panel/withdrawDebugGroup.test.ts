@@ -9,6 +9,7 @@ import { controlRepoKey } from "../../src/control/repoKey.js";
 import { createPanelServer, parsePanelArgs, type StartedPanel } from "../../src/panel/server.js";
 import { ORIGINAL, makeTargetRepo, type TargetRepo } from "../corrections/harness.js";
 import { sessionFor } from "./fixtures/auth.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Debug task plan Task 6, through the shipped panel: a correction recorded on the panel names the PANEL's project key
@@ -81,7 +82,7 @@ function archivedInStore(ctx: Ctx, cid: string): boolean {
   try { return Object.hasOwn(JSON.parse(String(db.prepare("SELECT body FROM groups WHERE id=?").get(`debug-${cid}`)!.body)), "archived"); } finally { db.close(); }
 }
 
-describe("a panel-recorded correction opens its debug group, and withdrawing it archives the group", { timeout: 60_000 }, () => {
+describe("a panel-recorded correction opens its debug group, and withdrawing it archives the group", { timeout: loadScaledMs(60_000) }, () => {
   it.each(["repo-flag", "projects-file"] as const)("matches the repository by the panel's key (%s) and archives on withdraw", async (mode) => {
     await withPanel(async (ctx) => {
       const cid = await recordAndOpen(ctx);

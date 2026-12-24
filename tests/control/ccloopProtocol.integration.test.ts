@@ -15,6 +15,7 @@ import { ControlService } from "../../src/control/service.js";
 import { openControlStore, type ControlStore } from "../../src/control/store.js";
 import { crashCase } from "./fixtures/crashCase.js";
 import type { AgentSelection } from "../../src/control/agentSelection.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const exec = promisify(execFile);
 const binary = process.env.ORCA_CCLOOP_BIN;
@@ -53,7 +54,7 @@ describe("real ccloop protocol",()=>{
   createGroup(store,{groupId:"g1",projectKey:"fixture/repo",goal:"Ship",successConditions:["checks pass"],budgetMode:"soft",limit:amount(5000,300000,20,20),reviewReserve:amount(0,0,0,0),deadlineAt:null},{commandId:"create",expectedRevision:0,by:"test"});
   putWork(store,"g1",{workItemId:"T1",taskId:"T1",kind:"task",dependsOn:[],contract,configHash,agent,grant:{work:amount(2000,120000,6,3),handoff:amount(200,30000,1,1)}},{commandId:"task",expectedRevision:1,by:"test"});
   service=new ControlService(store,port);
- },120000);
+ },loadScaledMs(120000));
  afterAll(async()=>{store?.close();if(root&&process.env.ORCA_KEEP_REAL_PROTOCOL_ROOT!=="1")await rm(root,{recursive:true,force:true});else if(root)process.stdout.write(`KEPT_REAL_PROTOCOL_ROOT=${root}\n`);});
 
  async function completed(runId:string){for(let i=0;i<200;i++){const report=await collectControlled(service,runId);if(report.candidate?.stopProof&&report.terminal)return report;await sleep(50);}throw new Error("real ccloop run did not become collectable");}
@@ -77,7 +78,7 @@ describe("real ccloop protocol",()=>{
   const manifest=JSON.parse(await readFile(join(nextEnvelope.inputCheckpoint.bundlePath,"resume-bundle.json"),"utf8")),snapshotEntry=manifest.artifacts.find((entry:any)=>entry.ref.artifactId===manifest.snapshot.artifactId),snapshot=JSON.parse(await readFile(join(nextEnvelope.inputCheckpoint.bundlePath,snapshotEntry.file),"utf8"));expect(snapshot.tree.some((entry:any)=>entry.path==="dirty.txt")).toBe(true);
   const resumed=await completed(next.runId);expect(resumed.terminal?.outcome).toBe("succeeded");expect(resumed.candidate?.result).toBe("complete");expect(await git(target,"show","refs/ccloop/run/attempts/1:dirty.txt")).toBe("preserve me");expect(await readFile(join(nextEnvelope.work.sourceDir,"repo","dirty.txt"),"utf8")).toBe("preserve me\n");
   const groupHandoff=JSON.parse((await buildGroupHandoff(store,"g1")).json.toString()),checkpoint=store.db.prepare("SELECT id,hash FROM checkpoints WHERE run_id=?").get(claim.runId),processes={first:JSON.parse(await readFile(join(sourceDir,"control","processes.json"),"utf8")),continuation:JSON.parse(await readFile(join(nextEnvelope.work.sourceDir,"control","processes.json"),"utf8"))};expect(groupHandoff.groupCheckpointId).toMatch(/^[a-f0-9]{64}$/);process.stdout.write(`CONTROL_PROTOCOL_EVIDENCE=${JSON.stringify({root,binary,agentsTablePath,configHash,agent,first:{runId:claim.runId,executionId:first.executionId,checkpoint},continuation:{runId:next.runId,executionId:next.executionId,candidateCheckpointId:resumed.candidate?.checkpointId},groupCheckpointId:groupHandoff.groupCheckpointId,processes})}\n`);
- },120000);
+ },loadScaledMs(120000));
 
- it.each(["after-archive","before-projection"])("recovers the Orca SIGKILL boundary without duplicating checkpoint or D3 Markdown: %s",async point=>{const sample=await crashCase(point,"control-crash-worker.mjs");try{const first=await sample.recover(),path=join(sample.root,"state","exports","groups","g1","handoff.md"),markdown=await readFile(path,"utf8"),checkpoints=Number(sample.store.db.prepare("SELECT count(*) AS n FROM checkpoints").get()?.n);const second=await sample.recover();expect(second.launches).toBe(first.launches);expect(Number(sample.store.db.prepare("SELECT count(*) AS n FROM checkpoints").get()?.n)).toBe(checkpoints);expect(await readFile(path,"utf8")).toBe(markdown);}finally{await sample.dispose();}},30000);
+ it.each(["after-archive","before-projection"])("recovers the Orca SIGKILL boundary without duplicating checkpoint or D3 Markdown: %s",async point=>{const sample=await crashCase(point,"control-crash-worker.mjs");try{const first=await sample.recover(),path=join(sample.root,"state","exports","groups","g1","handoff.md"),markdown=await readFile(path,"utf8"),checkpoints=Number(sample.store.db.prepare("SELECT count(*) AS n FROM checkpoints").get()?.n);const second=await sample.recover();expect(second.launches).toBe(first.launches);expect(Number(sample.store.db.prepare("SELECT count(*) AS n FROM checkpoints").get()?.n)).toBe(checkpoints);expect(await readFile(path,"utf8")).toBe(markdown);}finally{await sample.dispose();}},loadScaledMs(30000));
 });

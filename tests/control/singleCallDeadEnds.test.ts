@@ -14,6 +14,7 @@ import { requirementHarness } from "./fixtures/requirementHarness.js";
 import { ROUND_ONE } from "./fixtures/requirementOutputs.js";
 import { reviewWorld, type Harness } from "./fixtures/reviewWorld.js";
 import { answerSingleCalls, type SingleCallAnswer } from "./fixtures/singleCallAnswers.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Spec 2026-12-23 group dead ends D3 (and its amendments): every single call with unknown usage has a command that settles
@@ -79,7 +80,7 @@ describe("a group's own call blocked on unknown usage in a token-limited group",
       expect(callRun(t, "requirement-review")).toMatchObject({ active: 0, state: "settled-restartable", singleCallSettlement: { method: "remaining-grant", disposition: "completed" } });
       expect(listed(t, run.runId)).toBeUndefined();
     } finally { await t.h.dispose(); }
-  }, 240000);
+  }, loadScaledMs(240000));
 
   it.each([["refused for its shape", { errorCode: "single-call-output-invalid" }],
     ["cut at the output cap", { errorCode: "codex-exit-error", failureCause: { cause: "unknown", detail: "Incomplete response returned, reason: max_output_tokens" } }]])("a review answer %s is asked again after the settlement, as the driver asks it", async (_name, failure) => {
@@ -100,7 +101,7 @@ describe("a group's own call blocked on unknown usage in a token-limited group",
       expect(callRun(t, "requirement-review")!.runId).not.toBe(runId);
       expect(w.review()).toMatchObject({ state: "reviewing", rounds: [] });
     } finally { await t.h.dispose(); }
-  }, 240000);
+  }, loadScaledMs(240000));
 
   it("a goal judge: settled by an agent (its grant is under C-1), the task waits for a person by name", async () => {
     const { t, first, driver } = await judged(() => FAILED);
@@ -116,7 +117,7 @@ describe("a group's own call blocked on unknown usage in a token-limited group",
       endLeftBehindGroupCalls(t.h.store);
       expect(t.body(first).drive.blockedReason).toBe("no-change-judge-failed:codex-exit-error");
     } finally { await t.h.dispose(); }
-  }, 60000);
+  }, loadScaledMs(60000));
 
   it("a quota probe: settled, it keeps the verdict and the end its blocked run already stored", async () => {
     const w = await quotaProbeWorld({ tasks: [{ taskId: "a", agent: { agent: "codex" } }] as never, failing: ["a"], answers: [{ outcome: "failed", failureCause: { cause: "auth", detail: "401" }, tokens: null }] });
@@ -133,7 +134,7 @@ describe("a group's own call blocked on unknown usage in a token-limited group",
       expect(w.probes()[0]!.body).toMatchObject({ state: "settled-restartable", unknown: { work: false }, probeVerdict: blocked.body.probeVerdict, endedAt: blocked.body.endedAt });
       expect(groupOf(t).ledger.usageUnknown).toBe(false);
     } finally { await t.h.dispose(); }
-  }, 60000);
+  }, loadScaledMs(60000));
 });
 
 describe("a call a stop closed while it was in flight", () => {
@@ -247,7 +248,7 @@ describe("a stop ends the review or judge whose call it closes", () => {
       endLeftBehindGroupCalls(t.h.store);
       expect(w.review()).toMatchObject({ state: "reviewing", rounds: [{ roundNo: 1 }] });
     } finally { await t.h.dispose(); }
-  }, 240000);
+  }, loadScaledMs(240000));
 
   it("a round asked again: only its latest call ends it, and only the call with unknown usage is listed", async () => {
     let answer: SingleCallAnswer | "pending" = { outcome: "failed", errorCode: "single-call-output-invalid", tokens: 1_000 };
@@ -264,7 +265,7 @@ describe("a stop ends the review or judge whose call it closes", () => {
       expect(w.review()).toMatchObject({ state: "not-passed", rounds: [{ runId: closed.runId }] });
       expect(readControlRecovery(t.h.store, "epoch").blockedCalls?.map(({ runId }) => runId)).toEqual([closed.runId]);
     } finally { await t.h.dispose(); }
-  }, 240000);
+  }, loadScaledMs(240000));
 
   it("a judge in flight becomes failed, and its task can be reopened", async () => {
     let answer: SingleCallAnswer | "pending" = "pending";
@@ -277,7 +278,7 @@ describe("a stop ends the review or judge whose call it closes", () => {
       expect(await resume(t)).toMatchObject({ result: { kind: "resumed-from-handoff" } });
       expect(reopenEligibility(t.h.store, "g", "a", first)).toBe("blocked");
     } finally { await t.h.dispose(); }
-  }, 60000);
+  }, loadScaledMs(60000));
 
   // An older version closed the run and left the record waiting: the next boot ends it; a record it does not own is untouched.
   it("rows an older version left behind are ended at boot, once", async () => {
@@ -307,5 +308,5 @@ describe("a stop ends the review or judge whose call it closes", () => {
       w.t.h.store.db.prepare("UPDATE runs SET body='{' WHERE id=?").run(callRun(w.t, "requirement-review")!.runId);
       endLeftBehindGroupCalls(w.t.h.store);
     } finally { await w.t.h.dispose(); await j.t.h.dispose(); }
-  }, 240000);
+  }, loadScaledMs(240000));
 });

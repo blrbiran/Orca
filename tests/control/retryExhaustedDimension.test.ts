@@ -4,6 +4,7 @@ import { routedCommandContext } from "../../src/panel/controlApi.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import type { Principal } from "../../src/panel/permissions.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester #264: `task-not-retryable:authored-budget-exhausted` did not say which dimension ran out, so a person whose
@@ -19,7 +20,7 @@ function retry(t: Harness, taskId: string, payload: Record<string, unknown> = {}
   return withCommandContext(command.commandId, routedCommandContext("web", OWNER, { by: "ana", via: "web" }), () => t.service.retryTask(command));
 }
 
-describe("an authored-budget-exhausted retry names the dimension, its numbers and the top-up (#264)", { timeout: 120_000 }, () => {
+describe("an authored-budget-exhausted retry names the dimension, its numbers and the top-up (#264)", { timeout: loadScaledMs(120_000) }, () => {
   it.each([
     ["attempts", 1, 1, 1], ["sessions", 1, 1, 1], ["tokens", 10, 10, 10], ["activeMs", 5, 5, 5],
   ] as const)("%s authored %i, used %i: named, and a top-up of %i is accepted", async (dimension, authored, used, suggested) => {

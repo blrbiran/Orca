@@ -77,7 +77,7 @@ describe("load-scaled wait budgets", () => {
     } finally { vi.setConfig({ testTimeout: before }); }
   });
 
-  it("no test file whose waits stretch keeps a bare test timeout or a wait of its own that does not", () => {
+  it("no test file whose waits stretch keeps a wait of its own that does not (a bare test timeout: scripts/scan-explicit-timeouts.mjs)", () => {
     const testsRoot = fileURLToPath(new URL("..", import.meta.url));
     const walk = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
       const path = join(dir, name);
@@ -97,10 +97,6 @@ describe("load-scaled wait budgets", () => {
         if (source.includes(copy)) offenders.push(`${name}: a local wait copy (${copy})`);
       }
       if (!scaled.test(source)) continue;
-      // mutation: put driverPostMergeRecord.test.ts's { timeout: 90_000 } back -> listed, red.
-      // Handoff §4.0 item 5 (2026-12-03): `},30000);` and ` },75_000);` (no space after the comma) escaped this scan.
-      // mutation: put tokenPolicyRuntime.test.ts's },75_000); back -> listed, red.
-      for (const match of source.matchAll(/\{ timeout: [\d_]+ \}|^\s*\},\s*[\d_]+\);$/gm)) offenders.push(`${name}: a fixed test timeout ${match[0].trim()}`);
       // A polling loop's own deadline is a wait too (groupAcceptanceGuards' and chain/cli's 60 s loops escaped the scan).
       // mutation: put groupAcceptanceGuards.test.ts's Date.now() + 60_000 back -> listed, red.
       for (const match of source.matchAll(/\b(?:deadline|waitUntil)\s*=\s*Date\.now\(\)\s*\+\s*[\d_]+\b/g)) offenders.push(`${name}: a fixed wait deadline ${match[0]}`);

@@ -12,6 +12,7 @@ import { readTaskResultState, saveTaskResultState } from "../../src/control/task
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { readWebGroup, WebControlService } from "../../src/control/webService.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Kanban spec §6 level 1, ccloop priorFailures spec 2026-10-21 §3: a started group's task whose run ended failed is first
@@ -45,7 +46,7 @@ async function levelOneWorld(failure: () => { failureCause?: typeof CAUSE | { ca
   return { t, service, driver, blockedRun, redispatched, envelopeWork, scheduled, collect, succeedNext: () => { failing = false; } };
 }
 
-describe("ladder level 1: one re-dispatch carrying the earlier failures (kanban spec §6, priorFailures spec §3)", { timeout: 180_000 }, () => {
+describe("ladder level 1: one re-dispatch carrying the earlier failures (kanban spec §6, priorFailures spec §3)", { timeout: loadScaledMs(180_000) }, () => {
   it("re-dispatches the failed task once as orca-auto, and the fresh run's envelope names the failed run", async () => {
     const w = await levelOneWorld(() => ({ failureCause: CAUSE, lastFailure: LAST })); const { t } = w; try {
       const first = await w.blockedRun(await t.claim());
@@ -89,7 +90,7 @@ describe("ladder level 1: one re-dispatch carrying the earlier failures (kanban 
  * could not run at all, so the ladder leaves it out -- both levels -- and records why once, for the task page. Every other
  * failure keeps the ladder, and so does a run whose stored rejection cannot be read (fail open).
  */
-describe("the ladder leaves out what another try cannot fix (spec §4.7)", { timeout: 180_000 }, () => {
+describe("the ladder leaves out what another try cannot fix (spec §4.7)", { timeout: loadScaledMs(180_000) }, () => {
   const LADDER = systemDebugGroupId({ kind: "ladder", groupId: "g", taskId: "a", runId: null });
   const SETUP = { cause: "setup-failed", phase: "setup" as const, retries: 0, detail: null };
   const NOT_FOUND = "command output | required check failed: node check.js | stderr=sh: node: command not found | exit=127";

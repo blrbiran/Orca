@@ -8,6 +8,7 @@ import { buildControlPollFixture, openExistingControlPollFixture, dagTasks } fro
 import { installControlReadCounters } from "./fixtures/controlReadCounters.js";
 import { readGroupSummary, readControlGroup } from "../../src/panel/controlViews.js";
 import { replenishStartWakes } from "../../src/control/executionDriver.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 async function withFreshRoot(run: (root: string) => Promise<void>): Promise<void> {
  const root=await realpath(await mkdtemp(join(tmpdir(),"orca-control-poll-")));
@@ -47,7 +48,7 @@ describe("real-path benchmark integrity",()=>{
    restoreDatabase(f.store,initial);expect(captureDatabase(f.store)).toEqual(initial);
    expect(replenishStartWakes(f.driverDeps)).toEqual(["drive:live-000:1"]);
   } finally {await f.dispose();}
- }),30000);
+ }),loadScaledMs(30000));
  it("accepts a fixture inside a narrower temporary namespace",async()=>withFreshRoot(async namespace=>{
   process.env.ORCA_PERFORMANCE_ROOT=join(namespace,"fixture");
   const f=await buildControlPollFixture({liveGroups:0,archivedGroups:0,tasksPerGroup:1,now:1791518400000},namespace);

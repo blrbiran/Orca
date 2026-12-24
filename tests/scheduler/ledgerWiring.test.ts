@@ -8,6 +8,7 @@ import { deriveRunId } from "../../src/scheduler/runId.js";
 import { ccloopEvidence, writeBoundThenCommit } from "../../src/scheduler/ledgerWiring.js";
 import { ccloopEvidenceString, runEvidence } from "../../src/control/runLedger.js";
 import { git, makeSandbox, readLedgerOnBranch, runCli, seedDisjointPlan } from "./sandbox.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // ccloopBin resolves to "<ccloop repo>/dist/cli.js" (sandbox.ts's own
 // resolveCcloopBin comment: "its bin is only ever this literal path on
@@ -130,7 +131,7 @@ describe("ledger wiring (spec 8.0)", () => {
     } finally {
       await s.cleanup();
     }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("refuses a ccloop installed under another repository's node_modules rather than recording that repository's HEAD", async () => {
     // Once ccloop ships as a git dependency, its bin can sit at

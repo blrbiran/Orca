@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import { groupViewSchema } from "../../src/control/webProtocol.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness } from "../control/fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Tester follow-up G §6.2 (#269): the group view carries the landing watch's record, each regression with its problem code.
-describe("the group view's landing watch (#269)", { timeout: 60_000 }, () => {
+describe("the group view's landing watch (#269)", { timeout: loadScaledMs(60_000) }, () => {
   it("the group view carries the regression and its problem code", async () => {
     const t = await driverHarness([{ taskId: "a" }]); try {
       const tip = "d".repeat(40);

@@ -18,6 +18,7 @@ import { readControlRecovery } from "../../src/panel/controlViews.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import type { FakeBehaviour } from "./fixtures/driverPort.js";
 import { committedAndUsed, requestBody, requestState, stop } from "./fixtures/handoffHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 type T = Awaited<ReturnType<typeof driverHarness>>;
 const OWNER = { client: "web", principal: "user:owner" };
@@ -78,7 +79,7 @@ async function plainAbandonBooks() {
   } finally { await t.h.dispose(); }
 }
 
-describe("abandon wins over an open handoff request (Correction 3, finding 1)", { timeout: 240_000 }, () => {
+describe("abandon wins over an open handoff request (Correction 3, finding 1)", { timeout: loadScaledMs(240_000) }, () => {
   it("route A: abandon, then stop-handoff, then ccloop stops the run -- the request closes run-abandoned and the books match a plain abandon", async () => {
     const expected = await plainAbandonBooks();
     const { t, knobs } = await world();
@@ -168,7 +169,7 @@ describe("abandon wins over an open handoff request (Correction 3, finding 1)", 
   });
 });
 
-describe("abandon-unresolved under a handoff request (Correction 3, finding 7)", { timeout: 240_000 }, () => {
+describe("abandon-unresolved under a handoff request (Correction 3, finding 7)", { timeout: loadScaledMs(240_000) }, () => {
   it("is marked past the grace on step H's path too, and its row offers no stop-handoff the group already has", async () => {
     const { t, knobs } = await world();
     try {
@@ -210,7 +211,7 @@ describe("a handoff-unresolved run already abandoned (Correction 3, finding 8)",
   });
 });
 
-describe("an abandoned start-pending run ccloop already accepted (Correction 3, finding 2)", { timeout: 240_000 }, () => {
+describe("an abandoned start-pending run ccloop already accepted (Correction 3, finding 2)", { timeout: loadScaledMs(240_000) }, () => {
   it("found accepted by the never-started inspection: its ceiling is lowered and it settles abandoned", async () => {
     const { t, sent } = await world({ honour: true });
     try {
@@ -245,7 +246,7 @@ describe("an abandoned start-pending run ccloop already accepted (Correction 3, 
   });
 });
 
-describe("an abandoned run moved to accepted by the other writers (Correction 3, finding 2)", { timeout: 240_000 }, () => {
+describe("an abandoned run moved to accepted by the other writers (Correction 3, finding 2)", { timeout: loadScaledMs(240_000) }, () => {
   it("stepB's own recorded execution: a start-pending run with an execution id is accepted with its ceiling lowered", async () => {
     const { t, sent } = await world({ honour: true });
     try {
@@ -292,7 +293,7 @@ describe("an abandoned run moved to accepted by the other writers (Correction 3,
   });
 });
 
-describe("an abandoned run whose usage is unknown at its terminal (Correction 2.3)", { timeout: 240_000 }, () => {
+describe("an abandoned run whose usage is unknown at its terminal (Correction 2.3)", { timeout: loadScaledMs(240_000) }, () => {
   it("is blocked at C as a failed run is; settle-usage ends it as abandoned, with nothing left for close-run", async () => {
     const { t, knobs } = await world({ final: "failed-usage-unknown" });
     try {
@@ -328,7 +329,7 @@ describe("an abandoned run whose usage is unknown at its terminal (Correction 2.
 });
 
 // Correction 3, re-review (controller's ruling 2026-11-18): an abandoned attempt never becomes continuable through the handoff.
-describe("an abandoned run ccloop answers with a handoff checkpoint (Correction 3, re-review)", { timeout: 240_000 }, () => {
+describe("an abandoned run ccloop answers with a handoff checkpoint (Correction 3, re-review)", { timeout: loadScaledMs(240_000) }, () => {
   /** A ccloop that answers a handoff request with a stop-proof checkpoint and no terminal (driverPort.ts `stoppable`). */
   const stoppable = (behaviour: FakeBehaviour) => driverHarness([{ taskId: "a" }], { tokenPolicy: "optional-v1", modelVersion: "followup-g", sealedOwnerProof: true, behaviour: () => behaviour });
 
@@ -423,7 +424,7 @@ describe("an abandoned run ccloop answers with a handoff checkpoint (Correction 
  * `cleanedUp: false`, and stepCleanupFailed finishes the run: no second archive (the row is complete), the copy removed,
  * then `cleanedUp: true` -- resumable across a crash anywhere between.
  */
-describe("an abandoned run settled under a stop loses its result copy (change-sized runs §5.6, P0 review I2)", { timeout: 240_000 }, () => {
+describe("an abandoned run settled under a stop loses its result copy (change-sized runs §5.6, P0 review I2)", { timeout: loadScaledMs(240_000) }, () => {
   const archiveCount = (t: T, runId: string): number => Number(t.h.store.db.prepare("SELECT count(*) AS n FROM outbox WHERE kind='archive' AND json_extract(body,'$.runId')=?").get(runId)!.n);
 
   // mutation I2: write `cleanedUp: true` in settleAbandonedUnderStop again -> stepCleanupFailed never runs, repo stays, red

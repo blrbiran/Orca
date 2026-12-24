@@ -4,6 +4,7 @@ import { flagDecision, readFlaggedDecision } from "../../src/control/flaggedDeci
 import { applyDecisionAllowances } from "../../src/control/groupAllowances.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Tester follow-up G §6.3 (#189, 「本组里同类请示都自动放行」): "allow this kind in this group" settles the request, the
 // open same-kind ones and later ones of this group; "allow this one" settles only that one; a revoke stops later ones.
@@ -27,7 +28,7 @@ const allow = (t: Harness, request: Parameters<Harness["service"]["allowRequest"
   t.service.allowRequest(t.h.command("allow-request", { request, scope }));
 const groupBody = (t: Harness) => JSON.parse(String(t.h.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body));
 
-describe("#189: allowances for decision requests", { timeout: 120_000 }, () => {
+describe("#189: allowances for decision requests", { timeout: loadScaledMs(120_000) }, () => {
   it("allow this kind settles the request and the open same-kind ones", async () => {
     const { t, p } = await world(); try {
       const answer = await allow(t, { kind: "flagged-decision", decisionId: p(0) }, "group");

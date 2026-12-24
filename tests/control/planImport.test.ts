@@ -17,6 +17,7 @@ import { canonicalBytes } from "../../src/control/canonicalJson.js";
 import { lookupCommandResult } from "../../src/control/commandLedger.js";
 import { ControlError } from "../../src/control/errors.js";
 import { FIXTURE_AGENT_ID, writePreferencesRow } from "./fixtures/agents.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Ruling (2026-12-21, this round: 「这一轮批准改写所有必要的判据」): spec 2026-12-21-retire-estimate-history-forecast-design.md
@@ -351,7 +352,7 @@ describe("immutable plan import", () => {
       if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
       await h.dispose();
     }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("fails closed when an archived content-addressed plan is missing or damaged", async () => {
     const h = await setup();

@@ -13,6 +13,7 @@ import type { CommandIo } from "../../src/commands/types.js";
 import type { StartedPanel } from "../../src/panel/server.js";
 import { sessionFor, TEST_PASSWORD } from "../panel/fixtures/auth.js";
 import { boot, useSocketPanels, workspace } from "../panel/fixtures/socketPanel.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 useSocketPanels();
 
@@ -68,7 +69,7 @@ describe("personDir (CLI v2 spec §15.3, review M2)", () => {
   });
 });
 
-describe("orca login / logout and --as-person (CLI v2 spec §15.3)", { timeout: 60_000 }, () => {
+describe("orca login / logout and --as-person (CLI v2 spec §15.3)", { timeout: loadScaledMs(60_000) }, () => {
   it("login stores the token: dir 0700, token.json 0600, the password read at the terminal", async () => {
     const { personDir, run, prompts } = await setUp();
     const login = await run(["login", "--name", "tester"]);
@@ -140,7 +141,7 @@ describe("orca login / logout and --as-person (CLI v2 spec §15.3)", { timeout: 
 
 // Human ruling, session 3cfc2e73 (「同意给隔离测试特殊处理。」), CLI v2 spec Correction 2: --password-stdin, only
 // when the socket and the token store both lie outside the real ~/.orca (os.userInfo's home, not $HOME).
-describe("orca login --password-stdin (isolated test panel only)", { timeout: 60_000 }, () => {
+describe("orca login --password-stdin (isolated test panel only)", { timeout: loadScaledMs(60_000) }, () => {
   it("logs in from one stdin line without a terminal or a prompt, and the token it stores works", async () => {
     const { personDir, run, prompts, tokenWrite, codeOf } = await setUp();
     // Default real dir: these temp dirs are outside it. Mutation "accept only with a TTY" -> red here.

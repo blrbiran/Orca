@@ -8,8 +8,9 @@ import { stepCleanupFailed } from '../../src/control/executionDriver.js';
 import { stop, requestState, committedAndUsed } from './fixtures/handoffHarness.js';
 import { execFileSync } from 'node:child_process';
 import { driverHarness } from './fixtures/driverHarness.js';
+import { loadScaledMs } from "../helpers/loadScale.js";
 // Removing either exact namespace exclusion admits optional faults into core checkpoint eligibility.
-describe('task result archive isolation', { timeout: 30000 }, () => {
+describe('task result archive isolation', { timeout: loadScaledMs(30000) }, () => {
     it.each(['control/task-result-evidence', 'run/task-result-captures'])('ignores missing, special and changing supplemental entries in %s', async (namespace) => {
         const h = await archiveCase();
         try {
@@ -62,7 +63,7 @@ async function poison(source: string): Promise<void> {
         await symlink('/missing/optional', join(source, ns));
     }
 }
-describe('isolation in H-settle, failed cleanup and continuation closure', { timeout: 60000 }, () => {
+describe('isolation in H-settle, failed cleanup and continuation closure', { timeout: loadScaledMs(60000) }, () => {
     it('H-settle retains continuation eligibility and booked usage with unreadable supplemental namespaces', async () => {
         const t = await driverHarness([{ taskId: 'a' }], { behaviour: () => 'stoppable' }), driver = t.driver();
         try {

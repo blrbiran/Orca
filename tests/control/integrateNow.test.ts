@@ -12,6 +12,7 @@ import type { ControlStore } from "../../src/control/store.js";
 import { WebControlService } from "../../src/control/webService.js";
 import { controlWorkspaceRoots, unsetInheritedGitEnv } from "../../src/control/workspace.js";
 import { webFixture } from "./fixtures/web.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const g = (cwd: string, args: string[], input?: string): string =>
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.hooksPath=/dev/null", ...args],
@@ -51,7 +52,7 @@ async function world() {
   return { ...h, repo, service, pass, record, setRecord, doneTasks, land, integrateNow };
 }
 
-describe("integrate now (#333, delivery tail D6)", { timeout: 60_000 }, () => {
+describe("integrate now (#333, delivery tail D6)", { timeout: loadScaledMs(60_000) }, () => {
   it("is refused by name when there is no delivery, the integration is not idle, or the group is not ready", async () => {
     const w = await world(); try {
       w.land("a\n");

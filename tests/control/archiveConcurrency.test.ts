@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { archiveRun, readArtifact, writeArtifact } from "../../src/control/archive.js";
 import { archiveCase } from "./fixtures/archive.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Tester #229: independent archives can publish the same base blobs under the same artifact ids.
 // This exercises the publication boundary directly: three distinct run rows and independent source trees with identical
@@ -51,7 +52,7 @@ describe("concurrent archive publication (#229)", () => {
       }
       expect(await readdir(join(h.store.stateDir, "staging"))).toEqual([]);
     } finally { await h.dispose(); }
-  }, 120_000);
+  }, loadScaledMs(120_000));
 
   // #229: the duplicate observation used to sit outside the admission gate, so two publishers of the same id could both
   // observe and then race. Publishing one id is now serialized in-process; the hook measures that overlap directly.

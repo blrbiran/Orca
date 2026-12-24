@@ -8,6 +8,7 @@ import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import type { FakeBehaviour } from "./fixtures/driverPort.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { crashingAt, requestBody, requestState, stop, work, type Harness } from "./fixtures/handoffHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Handoff delivery Task 10b: the six guards of step H and the stop-side settles that no earlier criterion saw red
 // (mutations.md, "open gaps"). Each criterion below drives the guard's own input and measures what the guard
@@ -32,7 +33,7 @@ async function reportOf(t: Harness, runId: string) {
   return t.fake.port.collect(readStartEnvelope(t.h.store, readDriverRun(t.h.store, runId)), 0);
 }
 
-describe("H-settle's own checks inside its transaction (spec §11 C2, §13.2 C-1)", { timeout: 60_000 }, () => {
+describe("H-settle's own checks inside its transaction (spec §11 C2, §13.2 C-1)", { timeout: loadScaledMs(60_000) }, () => {
   it("refuses a checkpoint row already stored under the same id with a different hash, and settles nothing (T4-DEFER-1)", async () => {
     const { t, runId, requestId } = await candidateRead(); try {
       const report = await reportOf(t, runId);
@@ -81,7 +82,7 @@ describe("H-settle's own checks inside its transaction (spec §11 C2, §13.2 C-1
   });
 });
 
-describe("delivery while the panel drains (spec §3, shutdown order)", { timeout: 60_000 }, () => {
+describe("delivery while the panel drains (spec §3, shutdown order)", { timeout: loadScaledMs(60_000) }, () => {
   it("does not send ccloop the request once draining has begun: no delivery, the request stays request-pending (T4-DEFER-3)", async () => {
     const t = await driverHarness([{ taskId: "a" }], { behaviour: () => "stoppable" }); try {
       const runId = await t.claim();
@@ -99,7 +100,7 @@ describe("delivery while the panel drains (spec §3, shutdown order)", { timeout
   });
 });
 
-describe("a restart whose workspace cannot be removed (spec §11 I9, §13.2 C-6)", { timeout: 60_000 }, () => {
+describe("a restart whose workspace cannot be removed (spec §11 I9, §13.2 C-6)", { timeout: loadScaledMs(60_000) }, () => {
   it("still settles restartable, and records why the removal failed on the run instead of calling it cleaned up (T4-DEFER-4)", async () => {
     const t = await driverHarness([{ taskId: "a" }], { behaviour: () => "stoppable" }); try {
       const runId = await t.claim();
@@ -118,7 +119,7 @@ describe("a restart whose workspace cannot be removed (spec §11 I9, §13.2 C-6)
   });
 });
 
-describe("the stop-side settles refuse what is not theirs (spec §11 C1, §13.2 C-6)", { timeout: 60_000 }, () => {
+describe("the stop-side settles refuse what is not theirs (spec §11 C1, §13.2 C-6)", { timeout: loadScaledMs(60_000) }, () => {
   it("leaves a request another settle already closed as it was: a completed run's settle does not reopen it as recoverable (T3-DEFER-2)", async () => {
     const t = await driverHarness([{ taskId: "a" }]); try {
       await t.claim();

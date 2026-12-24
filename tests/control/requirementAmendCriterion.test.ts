@@ -11,6 +11,7 @@ import { saveReview } from "../../src/control/requirementReview.js";
 import type { RequirementReview } from "../../src/control/requirementReviewRecord.js";
 import { readGroupSummary, readRequirementView } from "../../src/panel/controlViews.js";
 import { reviewWorld, verdicts, type ReviewWorld } from "./fixtures/reviewWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * #542 criterion 3 (spec 2026-12-02 edit-accepted-criterion-lite, with Revision 1): a delivered group whose review found an
@@ -60,7 +61,7 @@ describe("amend one accepted criterion (#542)", () => {
       expect(prompt).toContain(`- staleIds: idea ${original}; AC1 ${revised}.`);
       expect(prompt).toContain("For a signature criterion the person amended, its current text takes precedence over the original signature and the acceptance receipt.");
     } finally { await w.t.h.dispose(); }
-  }, 300000);
+  }, loadScaledMs(300000));
 
   // A1, A4, A5a-b, A6, A7.
   it("stores the amendment beside the accepted text; the rerun judges against it; review-fix waits for that rerun", async () => {
@@ -115,7 +116,7 @@ describe("amend one accepted criterion (#542)", () => {
       // A7: after a round settled on the amended text the hand fix opens.
       expect(w.t.service.reviewFix(w.t.h.command("review-fix", { goal: "make AC1 met" }))).toMatchObject({ result: { kind: "review-fix-opened" } });
     } finally { await w.t.h.dispose(); }
-  }, 300000);
+  }, loadScaledMs(300000));
 
   // A5c: the automatic fix's contract quotes the amended text. Mutation "reviewInputsOf skips amendments" -> red.
   it("an automatic fix after the rerun carries the amended criterion text", async () => {
@@ -127,7 +128,7 @@ describe("amend one accepted criterion (#542)", () => {
       const goal = readConfirmedTaskExecution(w.t.h.store, "g", w.review()!.rounds.at(-1)!.fixTaskId!).contract.objective.goal;
       expect(goal).toContain(`- AC1 (${NEW_TEXT}): missing`);
     } finally { await w.t.h.dispose(); }
-  }, 300000);
+  }, loadScaledMs(300000));
 
   // A3, A8.
   it("is refused outside a not-passed review and for a bad criterion, writing nothing; copies of an amended plan are refused", async () => {
@@ -170,5 +171,5 @@ describe("amend one accepted criterion (#542)", () => {
       expect(schedule("from-after").error).toMatchObject({ code: "requirement-criterion-amended" });
       expect(rows()).toEqual(counted);
     } finally { await w.t.h.dispose(); }
-  }, 240000);
+  }, loadScaledMs(240000));
 });

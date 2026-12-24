@@ -10,6 +10,7 @@ import { groupSummarySchema } from "../../src/control/webProtocol.js";
 import { readControlRecovery, readControlSummary, readGroupSummary } from "../../src/panel/controlViews.js";
 import { cli, fakePanel, useFakePanels } from "../commands/fixtures/fakePanel.js";
 import { driverHarness, git } from "../control/fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 useFakePanels();
 
@@ -26,7 +27,7 @@ const setReview = (store: Store, review: unknown): void => {
   store.db.prepare("UPDATE groups SET body=? WHERE id='g'").run(JSON.stringify({ ...JSON.parse(String(row.body)), status: "review", requirementReview: review }));
 };
 
-describe("a not-passed requirement review is a group problem (#359)", { timeout: 60_000 }, () => {
+describe("a not-passed requirement review is a group problem (#359)", { timeout: loadScaledMs(60_000) }, () => {
   it("every task done: the summary names the review's problem and its three answers; firstFailure stays the tasks'", async () => {
     const t = await driverHarness([{ taskId: "a" }, { taskId: "b" }]); try {
       setWork(t.h.store, "a", "done"); setWork(t.h.store, "b", "done");
@@ -121,7 +122,7 @@ describe("a not-passed requirement review is a group problem (#359)", { timeout:
     const t = await driverHarness([{ taskId: "a" }, { taskId: "b" }], { requiredChecks: [check] }); try {
       await t.claim(); await t.claim();
       const driver = t.driver();
-      const deadline = Date.now() + 30_000;
+      const deadline = Date.now() + loadScaledMs(30_000);
       while (readGroupSummary(t.h.store, "g").acceptance?.result !== "failed" && Date.now() < deadline) { await driver.round(); await new Promise((r) => setTimeout(r, 50)); }
       const summary = readGroupSummary(t.h.store, "g");
       expect(summary.acceptance?.result).toBe("failed");

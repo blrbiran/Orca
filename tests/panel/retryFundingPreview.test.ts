@@ -7,6 +7,7 @@ import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { registerControlReadRoutes, routedCommandContext } from "../../src/panel/controlApi.js";
 import type { Principal } from "../../src/panel/permissions.js";
 import { driverHarness } from "../control/fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester follow-up B T2 (#202): the authored work allocation is lifetime, so a retry with a top-up is funded authored +
@@ -14,7 +15,7 @@ import { driverHarness } from "../control/fixtures/driverHarness.js";
  * 300,000 top-up gives a run of 59,903. The funding preview, asked about that retry, answers it -- the same number the
  * claim then funds -- and the per-attempt cost the lineage has shown. Asked nothing, its answer is what it was.
  */
-describe("the funding preview of a retry with a top-up (#202)", { timeout: 120_000 }, () => {
+describe("the funding preview of a retry with a top-up (#202)", { timeout: loadScaledMs(120_000) }, () => {
   it("answers the fresh grant the next claim funds and the lineage's cost per attempt", async () => {
     // Ruling (2026-11-12, tester follow-up H): 「这次批准改写所有必要的判据。」 -- an authored task ceiling and its top-up exist only in a group created
     // before the follow-up G release (spec G §2.6, §10.5); new groups default to the expectation model, so this one names that model.

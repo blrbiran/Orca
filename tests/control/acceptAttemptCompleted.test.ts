@@ -9,6 +9,7 @@ import { readWebGroup } from "../../src/control/webService.js";
 import { withCommandContext } from "../../src/control/commandClient.js";
 import type { StartEnvelope } from "../../src/control/executionPort.js";
 import { driverHarness, git, type HarnessOptions } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 type T = Awaited<ReturnType<typeof driverHarness>>;
 const OWNER = { client: "web", principal: "user:owner" } as const;
@@ -38,7 +39,7 @@ function setLimit(t: T, tokens: number): void {
 const accept = (t: T, runId: string) => withCommandContext("acc-completed", OWNER, () =>
   t.service.acceptAttempt(t.h.command("accept-attempt", { taskId: "a", runId, note: "reviewed the attempt; the checks decide" }, "acc-completed") as never));
 
-describe("accept-attempt admits a completed but unsettled run (spec 2026-11-16)", { timeout: 300_000 }, () => {
+describe("accept-attempt admits a completed but unsettled run (spec 2026-11-16)", { timeout: loadScaledMs(300_000) }, () => {
   it("a ceiling stop during verify: the command converts the row, the driver lands it, the task is done", async () => {
     const t = await exhaustedHarness();
     try {

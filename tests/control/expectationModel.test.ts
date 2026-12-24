@@ -9,6 +9,7 @@ import { readConfirmedTaskExecution } from "../../src/control/executionSnapshot.
 import { WebControlService } from "../../src/control/webService.js";
 import { readControlGroup, readGroupSummary } from "../../src/panel/controlViews.js";
 import { webFixture } from "./fixtures/web.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 type Fixture = Awaited<ReturnType<typeof webFixture>>;
 const HANDOFF = { tokens: 1, activeMs: 1, attempts: 0, sessions: 0 };
@@ -28,7 +29,7 @@ const workAllocation = (h: Fixture) => readBudgetProposal(h.store, "g").allocati
 const edit = (h: Fixture, service: WebControlService, op: Record<string, unknown>) =>
   service.editProposal(h.command("proposal-edit", { baseProposalVersion: readBudgetProposal(h.store, "g").proposalVersion, operations: [op as never] }));
 
-describe("the expectation model (tester follow-up G spec §2.2, §10.3)", { timeout: 60_000 }, () => {
+describe("the expectation model (tester follow-up G spec §2.2, §10.3)", { timeout: loadScaledMs(60_000) }, () => {
   // Spec 2026-12-21-retire-estimate-history-forecast-design.md D1 (「这一轮批准改写所有必要的判据」): this applied an
   // estimate's suggestions; there is no estimate any more, so what stays is the import's half -- no task token ceiling.
   it("a finite expectation-model group's import writes no task token ceiling, and sets no expectation without history", async () => {

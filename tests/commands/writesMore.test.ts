@@ -8,6 +8,7 @@ import { cli, useFakePanels } from "./fixtures/fakePanel.js";
 import { accept, H, world } from "./fixtures/world.js";
 import { boot, useSocketPanels, workspace } from "../panel/fixtures/socketPanel.js";
 import { controlRepoKey } from "../../src/control/repoKey.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 useFakePanels();
 useSocketPanels();
@@ -241,7 +242,7 @@ describe("against a real panel", () => {
     expect(read.json().body).toMatchObject({ workspaceMode: "clone", revision: 1 });
     // A second change reads the new revision itself.
     expect((await cli(["project", "set-workspace-mode", "--mode", "worktree"], w.state, { cwd: w.repo })).code).toBe(0);
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });
 
 // Issue #98: the human output of a retry that lifted a stop and re-ran nothing says what the requirement waits on.

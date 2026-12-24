@@ -21,6 +21,7 @@ import { driverHarness } from "./fixtures/driverHarness.js";
 import { withCommandContext } from "../../src/control/commandClient.js";
 import { groupCapWait } from "../../src/control/usagePause.js";
 import { ceilingStopNext } from "../../src/commands/domains/verbs.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 type Harness = Awaited<ReturnType<typeof driverHarness>>;
 const M = 1_000_000;
@@ -60,7 +61,7 @@ async function nextRun(t: Harness, driver: ReturnType<Harness["driver"]>): Promi
   return delivered.runId;
 }
 
-describe("a run stopped at its live ceiling (spec §2.1, §2.5)", { timeout: 300_000 }, () => {
+describe("a run stopped at its live ceiling (spec §2.1, §2.5)", { timeout: loadScaledMs(300_000) }, () => {
   it("a group stop with room left continues the task with its work", async () => {
     const knobs: Knobs = { exhausted: true, workTokens: 2 * M, cause: "group" };
     const t = await harness(["a"], 20 * M, knobs);

@@ -11,6 +11,7 @@ import { readPanelJson } from "../../src/service/instance.js";
 import { isProcessAlive, processStartTime } from "../../src/service/processInfo.js";
 import { servicePaths } from "../../src/service/paths.js";
 import { fakeContext, fakeTools } from "./fixtures/fakeTools.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const roots: string[] = [];
 /** Each pid with the start time it had when recorded: afterEach never kills a pid that was reused since. */
@@ -82,7 +83,7 @@ describe("detached fallback (spec §2, §8)", () => {
     expect(stopped.code, stopped.err).toBe(0);
     expect(isProcessAlive(json.body.pid)).toBe(false);
     expect(existsSync(paths.panelJson)).toBe(false);
-  }, 90_000);
+  }, loadScaledMs(90_000));
 
   it("start is a no-op when the panel already answers; state reads panel.json", async () => {
     const { r, paths } = await installed();
@@ -94,7 +95,7 @@ describe("detached fallback (spec §2, §8)", () => {
     expect(detached.state(ctx)).toMatchObject({ loaded: true, state: "running" });
     expect(await detached.stop(ctx)).toBe(0);
     expect(detached.state(ctx)).toEqual({ loaded: false, state: "not running", pid: null });
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("the panel leads its own process group; stop and state refuse a pid without panel.json's start time", async () => {
     const { r, paths } = await installed();
@@ -113,7 +114,7 @@ describe("detached fallback (spec §2, §8)", () => {
     expect(await detached.stop(ctx)).toBe(1);
     expect(err.join("\n")).toContain("not the panel");
     expect(isProcessAlive(pid)).toBe(true);
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("start refuses without run.sh, and fails loudly when the panel exits or never answers", async () => {
     const { r, paths } = await installed();
@@ -131,7 +132,7 @@ describe("detached fallback (spec §2, §8)", () => {
     await rm(paths.runScript);
     expect(await detached.start(ctx)).toBe(1);
     expect(err.pop()).toContain("not installed (no run.sh)");
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("stop with nothing recorded answers 0; an unparseable panel.json is refused by name", async () => {
     const { r, paths } = await installed();
@@ -163,7 +164,7 @@ describe("detached fallback (spec §2, §8)", () => {
     expect((await identifyPanel(paths.panelJson)).answering).toBe(true);
     expect(await detached.uninstall(ctx)).toBe(0);
     expect([isProcessAlive(second.body.pid), existsSync(paths.runScript)]).toEqual([false, false]);
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("restart and uninstall refuse while stop refuses (a pid without panel.json's start time)", async () => {
     const { r, paths } = await installed();
@@ -178,7 +179,7 @@ describe("detached fallback (spec §2, §8)", () => {
     expect(await detached.restart(ctx)).toBe(1);
     expect(await detached.uninstall(ctx)).toBe(1);
     expect([isProcessAlive(json.body.pid), existsSync(paths.runScript), readFileSync(paths.panelJson, "utf8")]).toEqual([true, true, stale]);
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("stop: a panel gone before the signal is stopped; one that outlives the exit wait is a failure", async () => {
     const { r, paths } = await installed();
@@ -197,5 +198,5 @@ describe("detached fallback (spec §2, §8)", () => {
     const gone = fakeContext(await fakeTools(r), paths, { startTimeOf: () => startTime, isAlive: () => false });
     expect(await detached.stop(gone.ctx)).toBe(0);
     expect(gone.out).toContain("orca panel: not running; nothing to stop");
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });

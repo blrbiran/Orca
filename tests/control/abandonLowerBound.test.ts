@@ -5,6 +5,7 @@ import { readBudgetProposal, readGroup, readWork } from "../../src/control/queri
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { pass, since } from "./fixtures/softLoop.js";
 import { profileSnapshot } from "./fixtures/web.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester #369 (b) (plan 2026-11-18 tester batch D, D4; triage g2 #369): a person abandoned a running attempt; ccloop
@@ -37,7 +38,7 @@ async function abandonedUnknown() {
   return { t, driver, runId };
 }
 
-describe("an abandoned run settled at its lower bound stays abandoned (#369 b)", { timeout: 120_000 }, () => {
+describe("an abandoned run settled at its lower bound stays abandoned (#369 b)", { timeout: loadScaledMs(120_000) }, () => {
   it("Orca's lower-bound settle books the floor as before and settles the run abandoned", async () => {
     const { t, driver, runId } = await abandonedUnknown();
     try {

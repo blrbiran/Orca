@@ -10,6 +10,7 @@ import { driverHarness } from "./fixtures/driverHarness.js";
 import { requirementHarness } from "./fixtures/requirementHarness.js";
 import { VALID_SPLIT } from "./fixtures/requirementOutputs.js";
 import { unknownFailure } from "./fixtures/unknownFailure.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester follow-up E §8 (#101/#104/#116; human ruling 「其他都按你的建议走」): an orchestrating agent on the control socket,
@@ -79,7 +80,7 @@ describe("who may settle unknown usage on the socket (tester follow-up E §8)", 
   });
 });
 
-describe("an agent's settlement is booked to the agent (tester follow-up E §8)", { timeout: 120_000 }, () => {
+describe("an agent's settlement is booked to the agent (tester follow-up E §8)", { timeout: loadScaledMs(120_000) }, () => {
   it("charge-remaining-grant from a socket agent without a token settles, books agent:cli in the marker, the ledger row and the activity, and readers accept it", async () => {
     const { t, runId } = await unknownFailure();
     try {

@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { describe, expect, it } from "vitest";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester #450: `orca panel --help` did not print help — it STARTED a panel and never
@@ -49,14 +50,14 @@ describe("orca panel --help prints usage and starts nothing (#450)", () => {
     expect(result.code).toBe(0);
     expect(result.stdout).toMatch(/^usage: orca panel <run\|install/m);
     expect(result.stdout).not.toMatch(/open http:\/\/127\.0\.0\.1/);
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("-h does the same", async () => {
     const result = await runCli(["panel", "-h", "--by", "tester"]);
     expect(result.hung).toBe(false);
     expect(result.code).toBe(0);
     expect(result.stdout).toMatch(/^usage: orca panel/m);
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("an unknown flag on the alias form is refused by name, not ignored", async () => {
     const result = await runCli(["panel", "--not-a-flag", "--by", "tester"]);
@@ -64,5 +65,5 @@ describe("orca panel --help prints usage and starts nothing (#450)", () => {
     expect(result.hung, "the CLI must refuse instead of starting a panel").toBe(false);
     expect(result.code).not.toBe(0);
     expect(`${result.stdout}${result.stderr}`).toMatch(/--not-a-flag/);
-  }, 30_000);
+  }, loadScaledMs(30_000));
 });

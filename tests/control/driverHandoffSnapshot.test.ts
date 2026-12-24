@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { readStopIntent } from "../../src/control/stopIntent.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { requestBody, requestState, stop } from "./fixtures/handoffHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Task 4 fix round 1 (review finding 2): `archiveRun`'s type allows a null snapshot, though `captureSnapshot` today
 // always returns one or throws. H-settle's `snapshot-missing` condition is for that case: a checkpoint without the
@@ -12,7 +13,7 @@ vi.mock("../../src/control/archive.js", async (importOriginal) => {
   return { ...real, archiveRun: async (...args: Parameters<typeof real.archiveRun>) => ({ ...(await real.archiveRun(...args)), snapshot: null }) };
 });
 
-describe("a stop whose archive produced no snapshot (Web spec §6.2)", { timeout: 60_000 }, () => {
+describe("a stop whose archive produced no snapshot (Web spec §6.2)", { timeout: loadScaledMs(60_000) }, () => {
   it("settles the request unrecoverable, naming snapshot-missing", async () => {
     const t = await driverHarness([{ taskId: "a" }], { behaviour: () => "stoppable" }); try {
       const runId = await t.claim();

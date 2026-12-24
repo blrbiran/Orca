@@ -15,6 +15,7 @@ import { driverHarness, git, type HarnessOptions } from "./fixtures/driverHarnes
 import type { FakeBehaviour } from "./fixtures/driverPort.js";
 import { active, work } from "./fixtures/handoffHarness.js";
 import { ds, settle, sum } from "./fixtures/unknownFailure.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Group dead ends spec 2026-12-23 D4: a frozen run whose checkpoint is not complete (here: a real submodule, or an LFS
@@ -80,7 +81,7 @@ async function stopped(mode: Mode, first: FakeBehaviour, options: Parameters<typ
   return { t, runId, driver, set: (next: FakeBehaviour) => { behaviour = next; } };
 }
 
-describe.each(MODES)("a partial handoff stop is lifted and its task starts again (%s)", { timeout: 60_000 }, (mode) => {
+describe.each(MODES)("a partial handoff stop is lifted and its task starts again (%s)", { timeout: loadScaledMs(60_000) }, (mode) => {
   it("stop -> handoff-partial -> resume with no selections -> task retry -> a new run, charging the group once", async () => {
     const { t, runId, driver, set } = await stopped(mode, "stoppable"); try {
       expect(t.body(runId)).toMatchObject({ state: "settled-unrecoverable", recoverable: false, failureCode: "missing:submodule:vendor", drive: { outcome: null } });
@@ -232,7 +233,7 @@ describe.each(MODES)("a partial handoff stop is lifted and its task starts again
   });
 });
 
-describe("the partial-stop retry's proof", { timeout: 60_000 }, () => {
+describe("the partial-stop retry's proof", { timeout: loadScaledMs(60_000) }, () => {
   it("an unresolved LFS pointer is one too", async () => {
     const { t, runId } = await stopped("finite-legacy", "stoppable", { prepare: addLfsPointer }); try {
       expect(t.body(runId).failureCode).toMatch(/^missing:lfs-pointer:.*model\.bin$/);

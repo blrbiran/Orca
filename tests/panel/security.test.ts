@@ -10,6 +10,7 @@ import { signAccessToken, verifyAccessToken } from "../../src/panel/accounts/jwt
 import { parsePanelArgs } from "../../src/panel/server.js";
 import { NO_VIEWER_IDENTITY } from "../../src/panel/rejection.js";
 import { controlErrorBody } from "../../src/panel/controlErrors.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Only for the read-only lsof observation below; the panel child itself is
 // driven through runPanelProcess (F5), never execFileAsync, so it can be
@@ -246,7 +247,7 @@ describe("panel security via the real CLI process (controller ruling E2/E3: not 
       expect(run).toMatchObject({ code: 1 });
       expect(run.stderr).toContain(NO_VIEWER_IDENTITY);
     },
-    20_000,
+    loadScaledMs(20_000),
   );
 
   it(
@@ -288,7 +289,7 @@ describe("panel security via the real CLI process (controller ruling E2/E3: not 
       expect(listeners.stdout.length).toBeGreaterThan(0);
       expect(listeners.stdout).not.toContain(TEST_NET_1);
     },
-    20_000,
+    loadScaledMs(20_000),
   );
 });
 

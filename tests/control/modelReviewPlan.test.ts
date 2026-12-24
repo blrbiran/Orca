@@ -10,6 +10,7 @@ import { canonicalBytes } from "../../src/control/canonicalJson.js";
 import { taskContractSchema } from "../../src/scheduler/planFile.js";
 import { REVIEW_INPUT_ITEM_LIMIT, writeReviewInputs } from "../../src/control/modelReview/inputs.js";
 import { buildModelReviewPlanSource, FINDINGS_PATH, validatorCommand, type ModelReviewPlanInput } from "../../src/control/modelReview/plan.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Checks spec 2026-10-22 §6.1 (read-only, enforced by code) and §6.2 (inputs), plan Task 8: the review's one-task plan
@@ -67,7 +68,7 @@ describe("the model-review plan", () => {
       expect(bad.code).toBe(1);
       expect(bad.stderr).toContain("schema:");
     } finally { await rm(dir, { recursive: true, force: true }); }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 });
 
 describe("the review inputs", () => {

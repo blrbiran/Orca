@@ -6,6 +6,7 @@ import { registerControlReadRoutes } from "../../src/panel/controlApi.js";
 import type { Principal } from "../../src/panel/permissions.js";
 import { quotaProbeWorld } from "../control/fixtures/quotaProbeWorld.js";
 import { overSocket } from "./fixtures/socketPanel.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester #348, the deeper point (controller agrees): one run whose stored body the strict run read schema cannot decode
@@ -21,7 +22,7 @@ const headers = { "x-orca-client": "mcp:test" };
 type View = { summary: { commandRevision: number }; runs: Array<{ runId: string }>; unreadableRuns?: unknown;
   workItems: Array<{ taskId: string; currentRunId: string | null; progress?: unknown; unreadableRuns?: unknown }> };
 
-describe("a run the read schema cannot decode stays with its own task (#348)", { timeout: 240_000 }, () => {
+describe("a run the read schema cannot decode stays with its own task (#348)", { timeout: loadScaledMs(240_000) }, () => {
   it("the group view and brief read, the run is named on its task or the group, and commands are answered as before #348", async () => {
     const w = await quotaProbeWorld({ tasks: [{ taskId: "a", agent: { agent: "codex" } }, { taskId: "b", dependsOn: ["a"], agent: { agent: "codex" } }], failing: ["a"] });
     const app = express(); app.use(express.json());

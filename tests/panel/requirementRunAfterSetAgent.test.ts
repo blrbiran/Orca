@@ -8,6 +8,7 @@ import { readRequirementGroup } from "../../src/control/requirementRecords.js";
 import { readRunEntry } from "../../src/panel/controlViews.js";
 import { requirementHarness } from "../control/fixtures/requirementHarness.js";
 import { ROUND_ONE } from "../control/fixtures/requirementOutputs.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const RENAMED = "tokenswitch/fixture-model";
 const catalog = (...names: string[]): AgentModelsView => ({ installation: "codex", kind: "codex", source: "cache", observedAt: null,
@@ -41,5 +42,5 @@ describe("a requirement call settled before set-agent stays readable (#604)", ()
       x.store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify(body), runId);
       expect(readRunEntry(x.store, "e", runId)).toMatchObject({ unreadable: { runId, reason: `run-requirement-agent:${runId}` } });
     } finally { await x.dispose(); }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 });

@@ -7,6 +7,7 @@ import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, syml
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const cli = resolve("scripts/test-dedup/cli.mjs");
 const fixtures = resolve("tests/scripts/fixtures/test-dedup");
@@ -68,7 +69,7 @@ beforeAll(() => {
   const lean = tool(["evidence", "--out", out, "--m", "6", "--run-timeout-ms", "20000", "--id", "lean", "--only", "tests/sameLines.test.ts"]);
   if (lean.status !== 0) throw new Error(`evidence lean exited ${lean.status}:\n${lean.stdout}${lean.stderr}`);
   leanReport = read();
-}, 1_800_000);
+}, loadScaledMs(1_800_000));
 
 const of = (file: string) => report.candidates.find((c) => c.file === `tests/${file}`);
 

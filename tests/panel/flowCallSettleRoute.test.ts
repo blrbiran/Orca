@@ -14,6 +14,7 @@ import { singleCallPort } from "../control/fixtures/singleCallPort.js";
 import { profileSnapshot, webFixture } from "../control/fixtures/web.js";
 import { flowWorld } from "../flow/fixtures/flowWorld.js";
 import { overSocket } from "./fixtures/socketPanel.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester #348 review (controller ruling, session 4389b15f, 2026-11-18): the server's command routes never read the run
@@ -59,5 +60,5 @@ describe("settling a blocked flow call over the command route (#348 review)", ()
       await new Promise<void>((resolve, reject) => server.close((e) => e ? reject(e) : resolve()));
       await w.dispose();
     }
-  }, 180_000);
+  }, loadScaledMs(180_000));
 });

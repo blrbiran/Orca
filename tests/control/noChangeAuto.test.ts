@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readArtifact, writeArtifact } from "../../src/control/archive.js";
 import { allDirsUnchanged, noChangeRouteOf, recordNoChangeCompletionInTransaction } from "../../src/control/noChange.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester follow-up G spec §1.1-§1.2 with §10.1 (human: 「希望 Orca 自动判完成（事后在活动里留一条可撤销的记录）」): a run
@@ -44,7 +45,7 @@ describe("an empty run that ccloop's checks accepted completes as no change (tes
       expect(t.body(runId).drive.blockedReason).toBeNull();
       expect(rowsOf(t, "no-change-completed")).toEqual([{ runId, decidedBy: "agent-verifier", ordinal: 1, explanation: "base.txt already ships the goal" }]);
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("the declared command path still completes and says command-checks", async () => {
     const t = await driverHarness([{ taskId: "a", commandChecksDecideGoal: true }], { files: () => ({}) });
@@ -55,7 +56,7 @@ describe("an empty run that ccloop's checks accepted completes as no change (tes
       expect(await proofOf(t, runId)).toMatchObject({ landing: "no-change", decidedBy: "command-checks" });
       expect(rowsOf(t, "no-change-completed")).toEqual([{ runId, decidedBy: "command-checks", ordinal: 1, explanation: null }]);
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("a criteria-review judge group keeps its empty attempt as its verdict", () => {
     const agent = { verification: { verifierType: "agent" } }, command = { verification: { verifierType: "command" } };

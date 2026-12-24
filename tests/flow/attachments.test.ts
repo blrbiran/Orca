@@ -21,6 +21,7 @@ import { acceptMessage } from "../../src/flow/messages.js";
 import { registerControlMutationRoutes } from "../../src/panel/controlApi.js";
 import { fakeChildPort } from "./fixtures/childPort.js";
 import { flowWorld } from "./fixtures/flowWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from("png body")]);
 const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from("jpg body")]);
@@ -70,7 +71,7 @@ describe("attachment store (gaps §4.7, G14)", () => {
     expect(statSync(file).mtimeMs).toBe(1_000_000);
   });
 
-  it("a message takes at most 4 attachments, each a stored id; the triage call names them by id only, the work prompt by their absolute store paths", { timeout: 60_000 }, async () => {
+  it("a message takes at most 4 attachments, each a stored id; the triage call names them by id only, the work prompt by their absolute store paths", { timeout: loadScaledMs(60_000) }, async () => {
     const children = fakeChildPort();
     const w = await flowWorld({ t: { yaml: "format: orca-flow-v1\nid: t\nversion: 1\nworkspace: {kind: dir}\nsteps:\n  - {id: write, kind: work, prompt: w.md}\n", assets: { "w.md": "Write post.md.\n" } } }, { children: children.port });
     cleanups.push(() => w.dispose());
@@ -102,7 +103,7 @@ describe("attachment store (gaps §4.7, G14)", () => {
     expect(goal).not.toContain(".orca/attachments");
   });
 
-  it("a single-call step that takes the feedback (here a draft) gets the attachment ids only, never a path", { timeout: 60_000 }, async () => {
+  it("a single-call step that takes the feedback (here a draft) gets the attachment ids only, never a path", { timeout: loadScaledMs(60_000) }, async () => {
     const children = fakeChildPort();
     const w = await flowWorld({ t: { yaml: "format: orca-flow-v1\nid: t\nversion: 1\nworkspace: {kind: dir}\nsteps:\n  - {id: note, kind: draft, prompt: n.md}\n  - {id: write, kind: work, prompt: w.md}\n", assets: { "w.md": "Write post.md.\n", "n.md": "Note it.\n" } } }, { children: children.port });
     cleanups.push(() => w.dispose());
@@ -149,7 +150,7 @@ describe("attachment store (gaps §4.7, G14)", () => {
     expect(expansionParams(env, run as never).pic).toBe(abs);
   });
 
-  it("the feedback clarify round (a single call) names attachments by id only, never a path", { timeout: 60_000 }, async () => {
+  it("the feedback clarify round (a single call) names attachments by id only, never a path", { timeout: loadScaledMs(60_000) }, async () => {
     const children = fakeChildPort();
     const w = await flowWorld({ t: { yaml: "format: orca-flow-v1\nid: t\nversion: 1\nworkspace: {kind: dir}\nsteps:\n  - {id: write, kind: work, prompt: w.md}\n", assets: { "w.md": "Write post.md.\n" } } }, { children: children.port });
     cleanups.push(() => w.dispose());

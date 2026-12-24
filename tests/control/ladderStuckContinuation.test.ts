@@ -4,6 +4,7 @@ import { escalationsOf, readSystemDebugMark, systemDebugGroupId } from "../../sr
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { readWebGroup, WebControlService } from "../../src/control/webService.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester #332, review of branch 86dd952c (the reviewer's probe, kept as the regression): a debug run stopped at its live
@@ -13,7 +14,7 @@ import { driverHarness } from "./fixtures/driverHarness.js";
  */
 const LADDER = systemDebugGroupId({ kind: "ladder", groupId: "g", taskId: "a", runId: null });
 
-describe("a ladder whose debug run stopped at its live ceiling keeps debugging (#332 review)", { timeout: 180_000 }, () => {
+describe("a ladder whose debug run stopped at its live ceiling keeps debugging (#332 review)", { timeout: loadScaledMs(180_000) }, () => {
   for (const variant of ["auto-continued", "pause-line"] as const) it(`a ${variant} ceiling stop on the debug run does not end the ladder`, async () => {
     const t = await driverHarness([{ taskId: "a" }], { behaviour: (id) => id === "a" ? "failed" : "succeed" });
     try {

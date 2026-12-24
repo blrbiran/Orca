@@ -9,10 +9,11 @@ import { readWebGroup } from "../../src/control/webService.js";
 import { routedCommandContext } from "../../src/panel/controlApi.js";
 import { REGISTRY } from "../../src/commands/registry.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const M = 1_000_000;
 
-describe("a retry receipt says why the new run's attempts are fresh (tester follow-up I, D)", { timeout: 120_000 }, () => {
+describe("a retry receipt says why the new run's attempts are fresh (tester follow-up I, D)", { timeout: loadScaledMs(120_000) }, () => {
   it("a worker-lost run in a group with a token limit: because worker-lost", async () => {
     const t = await driverHarness([{ taskId: "a" }], {
       tokenPolicy: "optional-v1", modelVersion: "followup-g", workTokens: () => 61_193,

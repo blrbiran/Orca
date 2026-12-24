@@ -7,6 +7,7 @@ import { readCanonicalRecord } from "../../src/control/snapshot.js";
 import { groupHandoffsDir, readHandoffRecords } from "../../src/control/taskHandoffs.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { loop } from "./fixtures/taskLoop.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester follow-up G Part 4 through the driver: A2 hands every run its handoff directories (§10.5: every group, from the
@@ -24,7 +25,7 @@ async function harness() {
 const envelopeOf = (t: Awaited<ReturnType<typeof harness>>, runId: string) => JSON.parse(readCanonicalRecord(t.h.store, t.body(runId).drive.envelopeHash));
 const handoffRows = (t: Awaited<ReturnType<typeof harness>>) => readGroupActivity(t.h.store, "g", 500).filter((row) => row.kind === "handoff-invalid");
 
-describe("the driver sends and ingests task handoffs", { timeout: 60_000 }, () => {
+describe("the driver sends and ingests task handoffs", { timeout: loadScaledMs(60_000) }, () => {
   it("A2 sends work.handoff pointing at groups/<g>/handoffs/runs/<run>/{in,out}, and in/README.md exists", async () => {
     const t = await harness();
     const runId = await t.claim();

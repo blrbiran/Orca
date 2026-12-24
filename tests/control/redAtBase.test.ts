@@ -8,6 +8,7 @@ import { reviewFacts } from "../../src/control/requirementReview.js";
 import { redAtBaseFactLines } from "../../src/control/redAtBase.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 type Harness = Awaited<ReturnType<typeof driverHarness>>;
 const BASE = "b".repeat(40);
@@ -28,7 +29,7 @@ describe("the review is told which failed checks were red at the base (K2)", () 
       // mutation: leave the lines out of reviewFacts -> red
       expect(await reviewFacts(t.repo, {}, git(t.repo, "rev-parse", "main"), t.h.store, "g")).toContain("`npm test` was already red at the group's base, before any change: Orca ran it there after a, b failed it.");
     } finally { await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });
 
 describe("an agent's marker and an older Orca's records (acceptance 2, 4)", () => {
@@ -48,5 +49,5 @@ describe("an agent's marker and an older Orca's records (acceptance 2, 4)", () =
       expect(view.summary.groupId).toBe("g");
       expect(view).not.toHaveProperty("preexistingFailures");
     } finally { await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });

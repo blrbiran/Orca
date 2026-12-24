@@ -3,6 +3,7 @@ import { ControlError } from "../../src/control/errors.js";
 import { createExecutionProfileRouter, resolveProfile } from "../../src/control/profiles.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { profileSnapshot } from "./fixtures/web.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // ccloop error codes spec (2026-10-15) §4.9: paths that turn a ccloop failure into "unknown" and try again keep doing so,
 // but each names ccloop's failure on stderr once per occurrence, so `orca panel logs` says why a run went unknown.
@@ -23,5 +24,5 @@ describe("unknown-path log lines (spec A §4.9)", () => {
         `orca-driver: ${runId}: ccloop unknown: Error: accept lost\n`, `orca-driver: ${runId}: ccloop unknown: Error: inspect lost\n`,
       ]);
     } finally { spy.mockRestore(); await t.h.dispose(); }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 });

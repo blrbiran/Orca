@@ -20,6 +20,7 @@ import { recordActivity, readRunActivity, ACTIVITY_RETENTION } from "../../src/c
 import { openControlStore } from "../../src/control/store.js";
 import { webFixture, profileSnapshot } from "../control/fixtures/web.js";
 import { installControlReadCounters, type ReadCounters } from "../control/fixtures/controlReadCounters.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 type H = Awaited<ReturnType<typeof webFixture>>;
 const work = (h: H, id: string) => JSON.parse(String(h.store.db.prepare("SELECT body FROM work_items WHERE group_id='g' AND id=?").get(id)!.body));
@@ -293,7 +294,7 @@ describe("control poll request snapshots", () => {
         expect(refusal(() => readControlGroup(counter.store, "e", "g"))).toEqual({ code: "recovery-blocked", detail: "retry-source:a:missing" });
       } finally { counter.restore(); }
     } finally { await t.h.dispose(); }
-  }, 30_000);
+  }, loadScaledMs(30_000));
   it("preserves D9 settlement markers and strict rejection while decoding each work and run once", async () => {
     const { t, runId, driver } = await unknownFailure(undefined, true, { extraReserve: true });
     try {
@@ -314,7 +315,7 @@ describe("control poll request snapshots", () => {
         expect(readControlGroup(counter.store, "e", "g").unreadableRuns).toEqual([expect.objectContaining({ runId, reason: `run-usage-settlement:${runId}` })]);
       } finally { counter.restore(); }
     } finally { await t.h.dispose(); }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("does not decode an unreferenced legacy run during summary and names it in strict detail", async () => {
     const h = await webFixture(profileSnapshot(), tasks(3));
@@ -388,7 +389,7 @@ describe("control poll request snapshots", () => {
         counter.reset(); expect(readControlGroup(counter.store, "e", "r").unreadableRuns).toEqual([expect.objectContaining({ runId: historyId, taskId: null, reason: `run-invalid:${historyId}` })]);
       } finally { counter.restore(); }
     } finally { await x.dispose(); }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("keeps overview SQL reads independent of task and run cardinality and decodes shared bodies once", async () => {
     const observations: number[] = [];
@@ -450,6 +451,6 @@ describe("control poll request snapshots", () => {
         bounds(counter.snapshot(), true);
       } finally { counter.restore(); }
     } finally { await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
 });

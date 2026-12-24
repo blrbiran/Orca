@@ -18,6 +18,7 @@ import { readControlGroup } from "../../src/panel/controlViews.js";
 import { readQueueHealth, readStoreHealth } from "../../src/panel/panelHealth.js";
 import { buildControlPollFixture, type ControlPollFixture } from "../control/fixtures/controlPollPerformance.js";
 import { installControlReadCounters } from "../control/fixtures/controlReadCounters.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 interface Cost { sql: number; parses: number; groupParses: number }
 const sum = (values: Iterable<number>): number => [...values].reduce((a, b) => a + b, 0);
@@ -93,7 +94,7 @@ describe("read budgets: one group's reads are linear in its tasks", () => {
     expect(accept15.sql).toBeLessThanOrEqual(200);
     expect(accept60.sql).toBeLessThanOrEqual(4 * accept15.sql);
     expect(accept60.parses).toBeLessThanOrEqual(4 * accept15.parses);
-  }, 120_000);
+  }, loadScaledMs(120_000));
 });
 
 describe("read budgets: what the panel and the CLI poll never grows with archived history (#646, #716)", () => {
@@ -104,7 +105,7 @@ describe("read budgets: what the panel and the CLI poll never grows with archive
     // page passes those first (#716).
     few = await serve(await fixtureOf({ liveGroups: 2, archivedGroups: 12, tasksPerGroup: 5, now: 1791518400000 }));
     many = await serve(await fixtureOf({ liveGroups: 2, archivedGroups: 36, otherRepoArchivedGroups: 24, tasksPerGroup: 5, now: 1791518400000 }));
-  }, 120_000);
+  }, loadScaledMs(120_000));
   afterAll(async () => { await few?.close(); await many?.close(); });
 
   it.each([
@@ -177,7 +178,7 @@ describe("read budgets: an expectation-model card's forecast adds no query (revi
       // mutation: groupForecast reads its own budget_proposals row (no `proposal` passed) -> 4, red
       expect(read.executions.filter((e) => /\bFROM budget_proposals\b/i.test(e.sql)).length).toBe(fixture.liveGroupIds.length);
     } finally { await served.close(); }
-  }, 120_000);
+  }, loadScaledMs(120_000));
 });
 
 describe("read budgets: health is bounded", () => {
@@ -190,5 +191,5 @@ describe("read budgets: health is bounded", () => {
     await large.dispose();
     expect(a.sql).toBeLessThanOrEqual(20);
     expect(b.sql).toBe(a.sql);
-  }, 120_000);
+  }, loadScaledMs(120_000));
 });

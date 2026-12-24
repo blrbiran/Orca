@@ -88,6 +88,7 @@ import { spawn } from "node:child_process";
 import http from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { openControlStore } from "../../src/control/store.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * The plan's Task 7 Step 1: a real signal delivered to a real process. The judgements above exercise
@@ -133,7 +134,7 @@ describe("a real SIGTERM to a real panel", () => {
     try { panel.child.kill("SIGTERM"); expect(await panel.exited).toEqual({code:0,signal:null}); }
     finally { if (panel.child.exitCode === null) panel.child.kill("SIGKILL"); }
     await assertOneShutdown(panel.stateDir);
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("a second observed signal forces exit 1 during a real HTTP drain without duplicating the shutdown row", async () => {
     const panel = await signalPanel();
@@ -155,7 +156,7 @@ describe("a real SIGTERM to a real panel", () => {
       // Observe the first durable identity while the real HTTP request keeps server.close pending.
       const db = new DatabaseSync(join(panel.stateDir,"control.sqlite"),{readOnly:true});
       try {
-        const deadline=Date.now()+5000;
+        const deadline=Date.now()+loadScaledMs(5000);
         let written=false;
         while(!written){
           if(panel.child.exitCode!==null||Date.now()>=deadline)throw new Error(`first shutdown did not drain HTTP; stderr: ${panel.stderr()}`);
@@ -180,5 +181,5 @@ describe("a real SIGTERM to a real panel", () => {
       expect(panel.stderr()).toContain("orca-panel: second signal; exiting without draining. The next start may be recovery blocked.\n");
     } finally { if(unlock!==null)clearTimeout(unlock);releaseContention();held.destroy();if(panel.child.exitCode===null)panel.child.kill("SIGKILL"); }
     await assertOneShutdown(panel.stateDir);
-  },60_000);
+  },loadScaledMs(60_000));
 });

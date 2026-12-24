@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import { main } from "../../src/cli.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const execFileAsync = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -91,7 +92,7 @@ describe("real process exit code", () => {
         cwd: repoRoot,
       }),
     ).rejects.toMatchObject({ code: 1 });
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("ok.jsonl makes the process exit with 0", async () => {
     const { stdout } = await execFileAsync(
@@ -100,7 +101,7 @@ describe("real process exit code", () => {
       { cwd: repoRoot },
     );
     expect(stdout).toContain("ok");
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });
 
 describe("validate — the directory is the resolution scope (ruling orca-dev-c1c3c2ec/4)", () => {

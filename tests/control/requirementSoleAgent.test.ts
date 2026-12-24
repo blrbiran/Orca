@@ -7,6 +7,7 @@ import { WebControlService } from "../../src/control/webService.js";
 import { seedPreferences } from "./fixtures/agents.js";
 import { requirementHarness } from "./fixtures/requirementHarness.js";
 import { profileSnapshot } from "./fixtures/web.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // #246 (human: 「#246 => 同意」): `requirement open` with no --agent and no defaultAgent refused agent-unselected even when
 // only one agent is installed -- the one it could only have meant. It now picks that one, recorded as if named; with
@@ -33,7 +34,7 @@ async function opened(installed: string[] | "unreadable") {
   return { x, answer: await service.openRequirement(open("g")) as { result?: unknown; error?: { code: string; message: string } } };
 }
 
-describe("requirement open picks the one installed agent when none is named (#246)", { timeout: 60_000 }, () => {
+describe("requirement open picks the one installed agent when none is named (#246)", { timeout: loadScaledMs(60_000) }, () => {
   it("one installed: opens on it, and records it as the requirement's agent", async () => {
     const { x, answer } = await opened(["codex"]); try {
       expect(answer).toMatchObject({ result: { kind: "requirement-opened" } });

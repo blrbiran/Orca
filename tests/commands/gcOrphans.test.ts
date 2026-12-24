@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { openControlStore } from "../../src/control/store.js";
 import { cli } from "./fixtures/fakePanel.js";
 import { parseShell } from "../../src/gate/shell.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const DAY = 86_400_000;
 const OLD = Date.now() - 90 * DAY;
@@ -72,7 +73,7 @@ async function spawnPanel(w: Awaited<ReturnType<typeof world>>): Promise<ChildPr
 
 const run = (w: Awaited<ReturnType<typeof world>>, argv: string[], env: NodeJS.ProcessEnv = w.env) => cli(argv, w.state, { env });
 
-describe("orca gc --orphans (#670)", { timeout: 180_000 }, () => {
+describe("orca gc --orphans (#670)", { timeout: loadScaledMs(180_000) }, () => {
   it("the dry run names the orphan, its run tree and the registry it used, and touches nothing", async () => {
     const w = await world(true);
     const out = await run(w, ["gc", "--orphans", "--json"]);

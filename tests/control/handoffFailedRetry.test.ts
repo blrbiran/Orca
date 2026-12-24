@@ -19,6 +19,7 @@ import { driverHarness, git } from "./fixtures/driverHarness.js";
 import { work, allocation, active } from "./fixtures/handoffHarness.js";
 import { unknownFailure, settle, handoff, ds, sum } from "./fixtures/unknownFailure.js";
 import type { FakeBehaviour } from "./fixtures/driverPort.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 type Harness = Awaited<ReturnType<typeof driverHarness>>;
 const retry = (t: Harness) => t.service.retryTask(t.h.command("retry-task", { taskId: "a" }));
@@ -93,7 +94,7 @@ async function reduced() {
   return { t, id, driver, setBehaviour: (value: FakeBehaviour) => { behaviour = value; } };
 }
 
-describe("M3 handoff failure retry lifecycle", { timeout: 60_000 }, () => {
+describe("M3 handoff failure retry lifecycle", { timeout: loadScaledMs(60_000) }, () => {
   // Task4 coverage owner verify_usage_retry_round, 2026-10-09, product base ace22093.
   it("directly retries an active failed continuation from head", async () => {
     let behaviour: FakeBehaviour = "stoppable";

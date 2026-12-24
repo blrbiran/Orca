@@ -22,6 +22,7 @@ import { childGroupIdOf } from "../../src/flow/kinds/work.js";
 import { fakeChildPort } from "./fixtures/childPort.js";
 import { flowWorld } from "./fixtures/flowWorld.js";
 import { SLUG, TITLES, WECHAT, wechatFile, wechatWorld, zeroRound } from "./fixtures/wechatWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 type World = Awaited<ReturnType<typeof wechatWorld>>;
 const ILLUSTRATED = `${SLUG}.illustrated.md`;
@@ -106,7 +107,7 @@ describe("marks are derived from the applied messages (marks.ts, pure)", () => {
 });
 
 // Whole runs on the real template: every execution takes a drift snapshot first, which costs seconds under load.
-describe("skip / defer / fill on the wechat run (G5)", { timeout: 180_000 }, () => {
+describe("skip / defer / fill on the wechat run (G5)", { timeout: loadScaledMs(180_000) }, () => {
   it("a failed cover deferred: the run continues, the draft box is held; defer … proceed starts it and its level gate applies", async () => {
     const world = await wechatWorld();
     const { w, children, child } = world; try {

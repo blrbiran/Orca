@@ -3,6 +3,7 @@ import { readWebGroup, WebControlService } from "../../src/control/webService.js
 import { REST_DEFAULT_MS } from "../../src/control/quotaRest.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Quota failover spec 2026-11-03 §3 "Nothing to switch to ⇒ … the panel says 'codex is out of quota until 16:12'"
@@ -38,7 +39,7 @@ async function world(failures: Record<string, { cause: string; detail: string }>
   return { t, service, runs, clock, setOrder, runView };
 }
 
-describe("the task view says until when a quota-stopped task waits (§3)", { timeout: 120_000 }, () => {
+describe("the task view says until when a quota-stopped task waits (§3)", { timeout: loadScaledMs(120_000) }, () => {
   it("names the installation and the default rest's end while nothing can take the task, and drops it once switched", async () => {
     const w = await world({ a: { cause: "quota", detail: "You've hit your usage limit" } }); try {
       // Only codex in the order: nothing to switch to.

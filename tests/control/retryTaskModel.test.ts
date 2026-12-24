@@ -14,6 +14,7 @@ import { createServer } from "node:http";
 import express from "express";
 import { registerControlMutationRoutes } from "../../src/panel/controlApi.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 async function world() {
   let failing = true;
@@ -36,7 +37,7 @@ async function world() {
 }
 const errorOf = (answer: unknown) => (answer as { error?: { code: string; message: string } }).error;
 
-describe("task retry --model: a confirmed task's model changes on its retry (#368 b)", { timeout: 120_000 }, () => {
+describe("task retry --model: a confirmed task's model changes on its retry (#368 b)", { timeout: loadScaledMs(120_000) }, () => {
   it("model alone: the task stays on its installation with the named model; the next run carries it", async () => {
     const w = await world(); try {
       const before = w.work();

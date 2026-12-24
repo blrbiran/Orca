@@ -9,6 +9,7 @@ import { deriveCorrectionId } from "../../src/corrections/fields.js";
 import { correctionsFile, withdrawalsFile } from "../../src/corrections/paths.js";
 import { computeMetrics } from "../../src/metrics/compute.js";
 import { FUTURE_ROWS_WITHOUT_AS_OF, MetricsRejection, collect, fsArchiveIo } from "../../src/metrics/collect.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -116,7 +117,7 @@ describe("collect + --as-of (E2 spec §4.2, §5.1)", () => {
    * 现测 storeLock.ts 的 STORE_LOCK_TIMEOUT_MS = 1_000 ⇒ 若读侧取了同一把锁,
    * 这里会在 ~1s 抛 CorrectRejection,远早于 5000ms 超时 ⇒ 是抛错红,不是超时红。
    */
-  it("reads while the store lock is held — the read side takes nothing", { timeout: 5000 }, async () => {
+  it("reads while the store lock is held — the read side takes nothing", { timeout: loadScaledMs(5000) }, async () => {
     await withCorrectionsDir(async (store) => {
       const root = await mkdtemp(join(tmpdir(), "orca-metrics-root-"));
       await repoWithRemote(root, "a", "https://github.com/biran/a.git");

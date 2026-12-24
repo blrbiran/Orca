@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ControlError } from "../../src/control/errors.js";
 import { transientSettleError } from "../../src/control/executionDriver.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Tester #229/#230 (plan 2026-11-10 follow-up B, T1): a run blocked at E by an artifact-id-conflict stayed blocked for
 // good -- the driver never advances a blocked run, and its catch logged nothing. Step E is idempotent (content-addressed
@@ -44,7 +45,7 @@ describe("E: a transient failure is retried before the run stays blocked (#229, 
         expect(lines.filter((line) => line.includes(`orca-driver: ${runId}: E: artifact-id-conflict:acceptance-${runId}:hash-row; transient, retry 1 of 3`))).toHaveLength(1);
       });
     } finally { await t.h.dispose(); }
-  }, 60000);
+  }, loadScaledMs(60000));
 
   it("leaves a persistent conflict blocked at E after 3 retries, naming the artifact and the check", async () => {
     const t = await driverHarness([{ taskId: "a" }]); try {
@@ -62,7 +63,7 @@ describe("E: a transient failure is retried before the run stays blocked (#229, 
         expect(ours.filter((line) => line.includes("blocked at"))).toEqual([`orca-driver: ${runId}: blocked at E: ${detail}\n`]);
       });
     } finally { await t.h.dispose(); }
-  }, 60000);
+  }, loadScaledMs(60000));
 
   it("blocks a non-transient failure at E at once, and says so on stderr", async () => {
     const t = await driverHarness([{ taskId: "a" }]); try {
@@ -81,7 +82,7 @@ describe("E: a transient failure is retried before the run stays blocked (#229, 
           .toEqual([`orca-driver: ${runId}: blocked at E: control-path-not-directory\n`]);
       });
     } finally { await t.h.dispose(); }
-  }, 60000);
+  }, loadScaledMs(60000));
 
   // Ruling (2026-11-12, tester follow-up G): #267 retries a transient failure at B, B' and C in place too (a collect a
   // sleeping machine timed out), so this criterion, which pinned "only E is retried", now pins C's bounded retry: three
@@ -100,7 +101,7 @@ describe("E: a transient failure is retried before the run stays blocked (#229, 
           .toEqual([...[1, 2, 3].map((n) => `orca-driver: ${runId}: C: EBUSY: collect raced; transient, retry ${n} of 3\n`), `orca-driver: ${runId}: blocked at C: EBUSY: collect raced\n`]);
       });
     } finally { await t.h.dispose(); }
-  }, 60000);
+  }, loadScaledMs(60000));
 
   it("classes as transient only an artifact-id-conflict and the I/O races EBUSY, EAGAIN and ENOENT", () => {
     const errno = (code: string) => Object.assign(new Error(code), { code });

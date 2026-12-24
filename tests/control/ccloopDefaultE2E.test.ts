@@ -6,6 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { installedCcloopBin } from "../../src/control/ccloopBin.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * ccloop dependency plan (2026-09-29) Task 3: Orca against the ccloop package installed in THIS checkout's
@@ -123,7 +124,7 @@ describe("Orca with ccloop installed as its dependency and ORCA_CCLOOP_BIN unset
     const show = await orca(w, ["agent", "show"]);
     expect(show.code, show.stdout + show.stderr).toBe(0);
     expect(show.stdout).toMatch(/^codex \(codex 9\.9\.9-fake\): .* configHash [0-9a-f]{64}$/m);
-  }, 120_000);
+  }, loadScaledMs(120_000));
 
   it("boots the panel with an execution port, while an explicit empty ORCA_CCLOOP_BIN still turns it off", async () => {
     const w = await world();
@@ -131,5 +132,5 @@ describe("Orca with ccloop installed as its dependency and ORCA_CCLOOP_BIN unset
     // The control: the same world with the variable present but empty. Without this, "not.toContain" could be green
     // because the line was never printed for any reason at all.
     expect(await panelStderr(w, { ORCA_CCLOOP_BIN: "" })).toContain("mounted with no execution port");
-  }, 150_000);
+  }, loadScaledMs(150_000));
 });

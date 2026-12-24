@@ -5,6 +5,7 @@ import { getGroup } from "../../src/control/queries.js";
 import { setGroupLimit } from "../../src/control/commands.js";
 import { writeArtifact,readArtifact } from "../../src/control/archive.js";
 import { cleanupCommittedRun } from "../../src/control/cleanup.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 it("retains stable task/group evidence and cumulative usage after source cleanup and limit increase",async()=>{
  const {listGroupArtifacts,listTaskArtifacts}=await import("../../src/control/queries.js");
  const h=await candidateCase();try{
@@ -17,7 +18,7 @@ it("retains stable task/group evidence and cumulative usage after source cleanup
   expect(group.length).toBeGreaterThan(0);expect(task).toEqual(group);
   for(const ref of task) expect((await readArtifact(h.store,ref)).length).toBeGreaterThan(0);
  }finally{await h.dispose();}
-},30000);
+},loadScaledMs(30000));
 
 it("does not publish private claim fields inside a checkpoint",async()=>{
  const {readCommittedCheckpoint}=await import("../../src/control/checkpoints.js");
@@ -25,7 +26,7 @@ it("does not publish private claim fields inside a checkpoint",async()=>{
   const c=await readCommittedCheckpoint(h.store,h.claim.runId);
   expect(c).not.toHaveProperty("ownerToken");expect(c).not.toHaveProperty("grant");
  }finally{await h.dispose();}
-},30000);
+},loadScaledMs(30000));
 it("refuses cleanup when a different directory reuses the registered run path",async()=>{
  const {rename,mkdir,writeFile,readFile}=await import("node:fs/promises");const {join}=await import("node:path");
  const h=await candidateCase();try{
@@ -34,7 +35,7 @@ it("refuses cleanup when a different directory reuses the registered run path",a
   await expect(cleanupCommittedRun(h.store,h.claim.runId,h.sourceDir)).rejects.toThrow("cleanup-source-reused");
   expect(await readFile(join(h.sourceDir,"keep"),"utf8")).toBe("new identity");
  }finally{await h.dispose();}
-},30000);
+},loadScaledMs(30000));
 it("refuses a copied backup without transferring execution ownership",async()=>{
  const {openTestStore,seedBudgetCase}=await import("./fixtures/store.js");
  const {openControlStore}=await import("../../src/control/store.js");
@@ -45,7 +46,7 @@ it("refuses a copied backup without transferring execution ownership",async()=>{
   await expect(openControlStore({stateDir:backup,recovery:true})).rejects.toThrow("control-host-mismatch");
   expect(await readFile(join(backup,"control.sqlite"))).toEqual(before);
  }finally{await h.dispose();}
-},30000);
+},loadScaledMs(30000));
 it("keeps production execution unavailable",async()=>{
  const {ControlService}=await import("../../src/control/service.js");
  const {openTestStore,seedBudgetCase}=await import("./fixtures/store.js");
@@ -53,7 +54,7 @@ it("keeps production execution unavailable",async()=>{
   await expect(new ControlService(h.store).claim("g1","T1")).rejects.toThrow("control-protocol-unavailable");
   expect(h.store.db.prepare("SELECT count(*) AS n FROM runs").get()?.n).toBe(0);
  }finally{await h.dispose();}
-},30000);
+},loadScaledMs(30000));
 
 it("blocks recovery of a missing current checkpoint instead of selecting an older one",async()=>{
  const {recoverControl}=await import("../../src/control/recovery.js");
@@ -66,7 +67,7 @@ it("blocks recovery of a missing current checkpoint instead of selecting an olde
   const result=await recoverControl(h.store,{} as never);
   expect(result.blockedRunIds).toContain(h.claim.runId);expect(getRun(h.store,h.claim.runId).checkpointId).toBe("cp2");expect(getGroup(h.store,"g1").used).toEqual(before);
  }finally{await h.dispose();}
-},30000);
+},loadScaledMs(30000));
 // Human authorization (2026-09-24, ruling-88): rewritten for the v2 wire vocabulary (G1 seam A
 // Task 6) -- `durableAccept` is a retired field that no longer exists on `Capabilities`. Correction
 // (final fix dispatch, 2026-09-24, I2/I3): the guarantee `durableAccept` carried did NOT move to
@@ -88,4 +89,4 @@ it("rejects a malformed peer capability answer the guard clauses never read",asy
   await expect(service.claim("g1","T1")).rejects.toThrow("control-capability-unsupported");
   expect(h.store.db.prepare("SELECT count(*) AS n FROM runs").get()?.n).toBe(0);
  }finally{await h.dispose();}
-},30000);
+},loadScaledMs(30000));

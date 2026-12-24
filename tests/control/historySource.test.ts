@@ -9,6 +9,7 @@ import { historySourcePinRef } from "../../src/control/historySource.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import { answerSingleCalls } from "./fixtures/singleCallAnswers.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const HISTORY: IntegrationScheme = { delivery: "local", trigger: "group", method: "merge", target: "main",
   historyExpectation: { version: 1, targetRef: "refs/heads/main", directSecondParent: true,
@@ -53,7 +54,7 @@ describe("a named source is bound at its mapped task landing (#328)", () => {
     } finally { await t.h.dispose(); }
   });
 
-  it("binds the source of a task that lands through conflict reconciliation", { timeout: 60_000 }, async () => {
+  it("binds the source of a task that lands through conflict reconciliation", { timeout: loadScaledMs(60_000) }, async () => {
     const integration: IntegrationScheme = { delivery: "local", trigger: "group", method: "merge", target: "main",
       historyExpectation: { version: 1, targetRef: "refs/heads/main", directSecondParent: true,
         sourceRefs: [{ taskId: "b", ref: "refs/heads/feature/source" }] } };
@@ -101,7 +102,7 @@ describe("a named source is bound at its mapped task landing (#328)", () => {
     } finally { await t.h.dispose(); }
   });
 
-  it("a goal judge's no-change approval binds the real source before completing the task", { timeout: 60_000 }, async () => {
+  it("a goal judge's no-change approval binds the real source before completing the task", { timeout: loadScaledMs(60_000) }, async () => {
     const t = await driverHarness([{ taskId: "a" }], { integration: HISTORY, files: () => ({}) });
     try {
       git(t.repo, "branch", "feature/source", "main");
@@ -134,7 +135,7 @@ describe("a named source is bound at its mapped task landing (#328)", () => {
     } finally { await t.h.dispose(); }
   });
 
-  it("a reopened no-change source revokes its old binding and accepts the next run's source", { timeout: 60_000 }, async () => {
+  it("a reopened no-change source revokes its old binding and accepts the next run's source", { timeout: loadScaledMs(60_000) }, async () => {
     const t = await driverHarness([{ taskId: "a", verifierType: "agent" }], { integration: HISTORY, files: () => ({}) });
     try {
       git(t.repo, "branch", "feature/source", "main");
@@ -156,7 +157,7 @@ describe("a named source is bound at its mapped task landing (#328)", () => {
     } finally { await t.h.dispose(); }
   });
 
-  it("refuses reopening a source after its exact parent reached the target branch", { timeout: 60_000 }, async () => {
+  it("refuses reopening a source after its exact parent reached the target branch", { timeout: loadScaledMs(60_000) }, async () => {
     const scheme: IntegrationScheme = { delivery: "local", trigger: "group", method: "merge", target: "main",
       historyExpectation: { version: 1, targetRef: "refs/heads/main", directSecondParent: true,
         sourceRefs: [{ taskId: "a", ref: "refs/heads/feature/source" }] } };

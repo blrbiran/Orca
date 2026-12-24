@@ -3,6 +3,7 @@ import { readDriverRun, saveDriverRun } from "../../src/control/driverCore.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import type { FakeBehaviour } from "./fixtures/driverPort.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Tester #263 (follow-up I): ccloop stops a run whose execute completed but whose budget ran out before verification as
 // `exhausted`, and the driver keeps its execution-complete-before-verification capsule as the run's saved source. The run's
@@ -23,7 +24,7 @@ async function blockedRun(behaviour: FakeBehaviour, savedSource?: { authorityKin
   return { t, view: () => readControlGroup(t.h.store, "epoch", "g").runs.find((r) => r.runId === runId)! };
 }
 
-describe("an exhausted run whose execute completed is named in its view (#263)", { timeout: 90_000 }, () => {
+describe("an exhausted run whose execute completed is named in its view (#263)", { timeout: loadScaledMs(90_000) }, () => {
   // mutation M-I2a: the view drops the field (condition never true) -> red
   it("carries the source kind and attempt when the saved source is the completed-before-verification capsule", async () => {
     const { t, view } = await blockedRun("exhausted", { authorityKind: "execution-complete-before-verification-v1", attempt: 2 }); try {

@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import { ladderCandidates, quotaWaitCandidates, QUOTA_REPROBE_MS } from "../../src/control/systemDebug.js";
 import { WebControlService } from "../../src/control/webService.js";
 import { driverHarness } from "../control/fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 async function world(cause: string, flowChild: boolean) {
   const clock = { value: 1_000_000 };
@@ -32,7 +33,7 @@ async function world(cause: string, flowChild: boolean) {
   return { t, service, runId, clock, installation, verbs };
 }
 
-describe("a failed flow child stays with the kernel (C1)", { timeout: 120_000 }, () => {
+describe("a failed flow child stays with the kernel (C1)", { timeout: loadScaledMs(120_000) }, () => {
   it("is no ladder candidate, gets no level-1 re-dispatch and no ladder debug group", async () => {
     const w = await world("required-check-failed", true); try {
       expect(ladderCandidates(w.t.h.store)).toEqual([]);

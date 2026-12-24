@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 import { git } from "./fixtures/driverHarness.js";
 import { allMet, reviewWorld, verdicts } from "./fixtures/reviewWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // #337 C4 (M24): a seam that holds the acceptance pass back for a while; while `held` is false it is the pass itself.
 const acceptancePass = vi.hoisted(() => ({ held: false }));
@@ -38,7 +39,7 @@ describe("the first review round does not wait for a passing acceptance (#314)",
       // A passed review is not a delivered group while the acceptance on its tip failed.
       expect(w.groupStatus()).not.toBe("done");
     } finally { await w.t.h.dispose(); }
-  }, 180000);
+  }, loadScaledMs(180000));
 
   /**
    * #337 C4 (spec 2026-11-19 §11.2, M24): the converse of a folder group's review, which skips these waits. A repository
@@ -74,5 +75,5 @@ describe("the first review round does not wait for a passing acceptance (#314)",
       expect(group().acceptance).toMatchObject({ result: "failed", tip: newTip });
       expect(w.calls.filter((call) => call.purpose === "requirement-review")[1]!.prompt).toContain(`Acceptance on the reviewed tip ${newTip.slice(0, 12)}: failed`);
     } finally { acceptancePass.held = false; await w.t.h.dispose(); }
-  }, 300000);
+  }, loadScaledMs(300000));
 });

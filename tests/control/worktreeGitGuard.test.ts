@@ -6,6 +6,7 @@ import { stepA1, stepA2, stepB, stepC } from "../../src/control/executionDriver.
 import { stepD } from "../../src/control/driverLanding.js";
 import { alternateGitDirOf } from "../../src/control/worktreeGitGuard.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester #328: a worktree workspace's `.git` points at the project's shared, read-only Git directory. An agent that
@@ -80,5 +81,5 @@ describe("an attempt that carries an alternate git directory (#328)", () => {
       expect(t.body(runId).drive.blockedReason).toBe("workspace-git-readonly:.git-merge-local/HEAD");
       expect(git(t.repo, "rev-parse", "refs/heads/orca/g")).toBe(before);
     } finally { await t.h.dispose(); }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 });

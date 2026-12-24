@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { createPanelAuth } from "../../src/panel/auth.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // #644 R9-10 (master spec §9.14): a login's scrypt at N=2^17 took 0.3-0.4 s on the panel's event loop, and every other
 // request and stream waited for it. This file never calls useTestScryptCost (nor imports the auth fixtures, which do),
@@ -22,4 +23,4 @@ it("a login's password check leaves the event loop free: work queued after it st
     expect(await pending).toEqual({ ok: false, code: "login-failed" });
     expect(order).toEqual(["immediate", "timer", "login"]);
   } finally { auth.close(); }
-}, 60_000);
+}, loadScaledMs(60_000));

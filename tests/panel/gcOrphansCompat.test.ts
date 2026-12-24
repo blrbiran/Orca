@@ -8,6 +8,7 @@ import { bindControlSocket, buildControlSocketApp } from "../../src/panel/contro
 import { createOverviewFixtures } from "./controlOverviewFixtures.js";
 import { createHarness } from "./fixtures/controlPanel.js";
 import { overSocket } from "./fixtures/socketPanel.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const h = createHarness();
 afterAll(() => h.dispose());
@@ -36,5 +37,5 @@ describe("gc/orphans and an older CLI's expectFk (#670 preview binding)", () => 
       expect(malformed.status).toBe(400);
       expect(JSON.parse(malformed.text)).toMatchObject({ error: { code: "query-invalid" } });
     } finally { await bound.close(); }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 });

@@ -17,6 +17,7 @@ import { listEffects, listExecutions, listMessages } from "../../src/flow/store.
 import { releaseOnly } from "../helpers/releaseGate.js";
 import { fakeChildPort } from "./fixtures/childPort.js";
 import { flowWorld } from "./fixtures/flowWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const TPL = { yaml: "format: orca-flow-v1\nid: e\nworkspace: {kind: dir}\neffects:\n  wechat-draft: {class: external}\nsteps:\n  - {id: write, kind: draft, prompt: write.md}\n  - {id: push, kind: work, prompt: push.md, effect: wechat-draft}\n",
   assets: { "write.md": "Write.\n", "push.md": "Push it.\n" } };
@@ -59,7 +60,7 @@ async function world() {
 }
 
 describe("a held effect stays held through any chain of marks without the person (gaps §6.3, fix round 2 N1)", () => {
-  it("the re-review chain: skip push, skip write (replacing the person's defer), fill push -- the second is refused; push re-run by the fill plan parks again", { timeout: 60_000 }, async () => {
+  it("the re-review chain: skip push, skip write (replacing the person's defer), fill push -- the second is refused; push re-run by the fill plan parks again", { timeout: loadScaledMs(60_000) }, async () => {
     const t = await world(); try {
       const id = await t.heldRun();
       expect(await t.mark(id, { step: "push", command: "skip" }, false)).toMatchObject({ state: "applied" });
@@ -122,7 +123,7 @@ describe("a held effect stays held through any chain of marks without the person
     expect(broken).toEqual([]);
   };
   const title = (length: number) => `every sequence of up to ${length} open marks from a non-person (skip, defer without proceed, fill over each step) leaves push held`;
-  it.skipIf(releaseOnly || onDemand)(title(2), { timeout: 3_600_000 }, property(2));
+  it.skipIf(releaseOnly || onDemand)(title(2), { timeout: loadScaledMs(3_600_000) }, property(2));
   // Release-only; the daily cover is the length-2 case above plus the named 3-step chain (test 1).
-  it.runIf(releaseOnly || onDemand)(title(RELEASE_LENGTH), { timeout: 3_600_000 }, property(RELEASE_LENGTH));
+  it.runIf(releaseOnly || onDemand)(title(RELEASE_LENGTH), { timeout: loadScaledMs(3_600_000) }, property(RELEASE_LENGTH));
 });

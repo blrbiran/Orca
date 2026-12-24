@@ -10,6 +10,7 @@ import { readControlGroup, readGroupSummary } from "../../src/panel/controlViews
 import { readControlOverview } from "../../src/panel/controlOverview.js";
 import { driverHarness, git } from "../control/fixtures/driverHarness.js";
 import { cli, fakePanel, useFakePanels } from "./fixtures/fakePanel.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 useFakePanels();
 
@@ -91,7 +92,7 @@ const FAILED = { tip: "a".repeat(40), result: "failed", commands: [{ command: "n
 const RECHECK = "orca group recheck g", WAIVE = "orca group waive-acceptance g --note '<why>' --as-person";
 const REVIEW_ANSWERS = ["orca group review-fix g --goal '<what to fix>'", "orca group review-rerun g --note '<what to look at>'", "orca group review-accept g --note '<why accept as is>'"];
 
-describe("group show and group brief print the panel's group problems, and none of their own (#668)", { timeout: 60_000 }, () => {
+describe("group show and group brief print the panel's group problems, and none of their own (#668)", { timeout: loadScaledMs(60_000) }, () => {
   it("a requirement review that did not pass", async () => {
     const t = await driverHarness([{ taskId: "a" }]); try {
       patchGroup(t, { status: "review", requirementReview: NOT_PASSED });
@@ -137,7 +138,7 @@ describe("group show and group brief print the panel's group problems, and none 
   });
 });
 
-describe("a blocked task's budget wait: group show's next and the brief's first failure are the panel's one list (#668)", { timeout: 60_000 }, () => {
+describe("a blocked task's budget wait: group show's next and the brief's first failure are the panel's one list (#668)", { timeout: loadScaledMs(60_000) }, () => {
   async function expectBudgetWaitRendered(t: Harness, heading: string, expected: string[]): Promise<void> {
     const item = readControlGroup(t.h.store, "e", "g").workItems.find((w) => w.taskId === "a")!;
     const failure = readGroupSummary(t.h.store, "g").card!.firstFailure!;
@@ -182,7 +183,7 @@ describe("a blocked task's budget wait: group show's next and the brief's first 
 // by its own reading of the records, so it could disagree with the summary's groupProblems and the card's firstFailure
 // for the same store -- e.g. an acceptance whose only failure is a pending test change was a group problem with a
 // person-only answer, yet no Overview row and needsYou false. The Overview now takes both from the same derivations.
-describe("the Overview's needs-you agrees with the group's problems and the card's budget wait (#668)", { timeout: 60_000 }, () => {
+describe("the Overview's needs-you agrees with the group's problems and the card's budget wait (#668)", { timeout: loadScaledMs(60_000) }, () => {
   /** The overview's group-level problem rows (task-attention, the group's Problems region, no task) and its flag. */
   function overviewOf(t: Harness): { needsYou: boolean | undefined; reasons: string[] } {
     const overview = readControlOverview(t.h.store, "e");

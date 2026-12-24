@@ -5,6 +5,7 @@ import { buildGraph } from "../../../src/scheduler/graph.js";
 import { harvest } from "../../../src/scheduler/harvest.js";
 import { allocateRunId } from "../../../src/scheduler/runId.js";
 import { headOf, makeSandbox, seedTasks, writeScriptedConfig, agentsFor } from "../sandbox.js";
+import { loadScaledMs } from "../../helpers/loadScale.js";
 
 describe("S16 (spec §4.4: a change larger than ten megabytes is not a silent success)", () => {
   it("S16: harvest sees the real net change set of an eleven-megabyte write, not an empty one", async () => {
@@ -57,5 +58,5 @@ describe("S16 (spec §4.4: a change larger than ten megabytes is not a silent su
     } finally {
       await s.cleanup();
     }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });

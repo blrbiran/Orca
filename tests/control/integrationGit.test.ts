@@ -18,6 +18,7 @@ import { WebControlService } from "../../src/control/webService.js";
 import { controlWorkspaceRoots, unsetInheritedGitEnv } from "../../src/control/workspace.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { webFixture } from "./fixtures/web.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // As driverHarness's `git`: no GIT_* of the test process's own, and no hook of the test repositories runs for the setup.
 const g = (cwd: string, args: string[], options: { input?: string; env?: NodeJS.ProcessEnv } = {}): string =>
@@ -102,7 +103,7 @@ afterEach(() => { __setRunChildForTests(null); vi.unstubAllEnvs(); });
 
 const parents = (repo: string, commit: string): string[] => g(repo, ["rev-list", "--parents", "-n", "1", commit]).split(" ").slice(1);
 
-describe("push-branch (integration spec §3, §6.1 step 4)", { timeout: 60_000 }, () => {
+describe("push-branch (integration spec §3, §6.1 step 4)", { timeout: loadScaledMs(60_000) }, () => {
   it("1: each landing reaches the remote's orca/g; with no new landing the pass reads one ref and pushes nothing", async () => {
     const w = await world(PB); try {
       const calls = spyChildren();
@@ -137,7 +138,7 @@ describe("push-branch (integration spec §3, §6.1 step 4)", { timeout: 60_000 }
   });
 });
 
-describe("local (integration spec §6.2, §6.3)", { timeout: 60_000 }, () => {
+describe("local (integration spec §6.2, §6.3)", { timeout: loadScaledMs(60_000) }, () => {
   it("2: merge into a target no worktree has checked out: a --no-ff merge (old main, tip), then one whose second parent is the new tip", async () => {
     const w = await world(LOCAL_MERGE, { checkedOutOther: true }); try {
       const oldMain = g(w.repo, ["rev-parse", "main"]);
@@ -217,7 +218,7 @@ describe("local (integration spec §6.2, §6.3)", { timeout: 60_000 }, () => {
   });
 });
 
-describe("ssh (final review Minor 6)", { timeout: 60_000 }, () => {
+describe("ssh (final review Minor 6)", { timeout: loadScaledMs(60_000) }, () => {
   /** The environment the runner was handed for each git child that talks to a remote. */
   function spyNetworkEnv(): (Record<string, string> | undefined)[] {
     const seen: (Record<string, string> | undefined)[] = [];
@@ -257,7 +258,7 @@ describe("ssh (final review Minor 6)", { timeout: 60_000 }, () => {
   });
 });
 
-describe("the person's index (final review M-T3)", { timeout: 60_000 }, () => {
+describe("the person's index (final review M-T3)", { timeout: loadScaledMs(60_000) }, () => {
   it("H5's cleanliness check does not rewrite the checked-out worktree's index, even with its stat cache out of date", async () => {
     const w = await world(LOCAL_MERGE); try {
       w.land({ "a.txt": "a\n" });
@@ -289,7 +290,7 @@ function snapshot(repo: string): { files: Record<string, string>; status: string
   return { files, status: g(repo, ["status", "--porcelain", "--untracked-files=all"]) };
 }
 
-describe("trigger group (integration spec §5)", { timeout: 60_000 }, () => {
+describe("trigger group (integration spec §5)", { timeout: loadScaledMs(60_000) }, () => {
   it("4: landings while the group is incomplete wait; once every task is done, one integration carries them", async () => {
     const w = await world({ ...PB, trigger: "group" }); try {
       w.land({ "a.txt": "a\n" });
@@ -310,7 +311,7 @@ describe("trigger group (integration spec §5)", { timeout: 60_000 }, () => {
   });
 });
 
-describe("push-target (integration spec §6.1 step 4, §6.5)", { timeout: 60_000 }, () => {
+describe("push-target (integration spec §6.1 step 4, §6.5)", { timeout: loadScaledMs(60_000) }, () => {
   it("5: integrates on top of a remote main another clone advanced; moved once between fetch and push recomputes; moved twice blocks", async () => {
     const w = await world(PT_MERGE); try {
       const advanced = w.pushFromOther("main", { "theirs.txt": "t\n" });
@@ -370,7 +371,7 @@ describe("push-target (integration spec §6.1 step 4, §6.5)", { timeout: 60_000
   });
 });
 
-describe("a remote that does not answer (integration spec §6.5, review focus 4)", { timeout: 60_000 }, () => {
+describe("a remote that does not answer (integration spec §6.5, review focus 4)", { timeout: loadScaledMs(60_000) }, () => {
   it("8: times out, stays idle and backs off 30 s, then 60 s, returning within 3 s each time", async () => {
     vi.stubEnv("ORCA_INTEGRATION_TIMEOUT_MS", "500");
     const w = await world(PB); try {
@@ -411,7 +412,7 @@ describe("a remote that does not answer (integration spec §6.5, review focus 4)
   });
 });
 
-describe("the driver runs the pass (integration spec §5)", { timeout: 60_000 }, () => {
+describe("the driver runs the pass (integration spec §5)", { timeout: loadScaledMs(60_000) }, () => {
   it("pushes the landed tip after the run lands, and a crash after the write-ahead record is finished by the next driver", async () => {
     const t = await driverHarness([{ taskId: "a" }]); try {
       const bare = join(t.h.root, "remote.git");
@@ -432,7 +433,7 @@ describe("the driver runs the pass (integration spec §5)", { timeout: 60_000 },
   });
 });
 
-describe("who integrates (integration spec §5, ruling R7) and retry (§6.5)", { timeout: 60_000 }, () => {
+describe("who integrates (integration spec §5, ruling R7) and retry (§6.5)", { timeout: loadScaledMs(60_000) }, () => {
   it("12: a person-paused group is not due; a budget-blocked group still integrates", async () => {
     const w = await world(PB); try {
       const tip = w.land({ "a.txt": "a\n" });
@@ -465,7 +466,7 @@ describe("who integrates (integration spec §5, ruling R7) and retry (§6.5)", {
   });
 });
 
-describe("more of the failure table and the due rule (integration spec §5, §6.3, §6.5)", { timeout: 60_000 }, () => {
+describe("more of the failure table and the due rule (integration spec §5, §6.3, §6.5)", { timeout: loadScaledMs(60_000) }, () => {
   it("push-branch: a remote removed blocks remote-missing; a path that is no repository blocks push-refused; a network error backs off", async () => {
     const w = await world(PB); try {
       w.land({ "a.txt": "a\n" });
@@ -597,7 +598,7 @@ describe("more of the failure table and the due rule (integration spec §5, §6.
 /** An `ext::` remote that writes git's words for a failure to stderr and exits 128 (nothing leaves the machine). */
 const failingRemote = (words: string): string => `ext::sh -c echo% ${words.replace(/ /g, "% ")}% 1>&2;% exit% 128`;
 
-describe("fix round 1: remote failures, the person's worktrees, one timeout per remote per round", { timeout: 60_000 }, () => {
+describe("fix round 1: remote failures, the person's worktrees, one timeout per remote per round", { timeout: loadScaledMs(60_000) }, () => {
   const AUTH = "fatal: Authentication failed for https://example.invalid/r.git/";
   const HTTP_403 = "fatal: unable to access https://example.invalid/r.git/: The requested URL returned error: 403";
 
@@ -673,7 +674,7 @@ describe("fix round 1: remote failures, the person's worktrees, one timeout per 
   });
 });
 
-describe("integration activity (issue-fixes spec §5.2)", { timeout: 60_000 }, () => {
+describe("integration activity (issue-fixes spec §5.2)", { timeout: loadScaledMs(60_000) }, () => {
   it("each result the pass records writes one integration row; a pass with nothing to do writes none", async () => {
     const w = await world(PB); try {
       const rows = () => readGroupActivity(w.store, "g", 100).filter((entry) => entry.kind === "integration").reverse().map((entry) => entry.body);
@@ -704,7 +705,7 @@ describe("integration activity (issue-fixes spec §5.2)", { timeout: 60_000 }, (
   });
 });
 
-describe("an archived group is not integrated (issue-fixes spec §6.3)", { timeout: 60_000 }, () => {
+describe("an archived group is not integrated (issue-fixes spec §6.3)", { timeout: loadScaledMs(60_000) }, () => {
   it("skips its landed work while archived, and integrates it once unarchived", async () => {
     const w = await world(PB); try {
       const tip = w.land({ "a.txt": "a\n" });

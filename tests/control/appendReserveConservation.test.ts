@@ -6,6 +6,7 @@ import { assertKnownConservation } from "../../src/control/webService.js";
 import { readBudgetProposal, readGroup } from "../../src/control/queries.js";
 
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 type Harness = Awaited<ReturnType<typeof driverHarness>>;
 
@@ -41,7 +42,7 @@ describe("an appended task keeps the reserve the reader can re-derive (#437)", (
       // mutation: count the appended ready task's grant in the reader (or the writer again) -> recovery-blocked, red
       expect(() => assertKnownConservation(t.h.store, readGroup(t.h.store, "g") as never, readBudgetProposal(t.h.store, "g"))).not.toThrow();
     } finally { await t.h.dispose(); }
-  }, 120000);
+  }, loadScaledMs(120000));
 
   it("the append adds nothing to the reserve for the new task's grant", async () => {
     // The same shaped group twice: the reserve the append leaves must equal the reserve before it, because a `ready`
@@ -62,5 +63,5 @@ describe("an appended task keeps the reserve the reader can re-derive (#437)", (
       // mutation: writer counts the appended grant -> `after` is `before` plus that grant, red
       expect(after).toBe(baseline);
     } finally { await t.h.dispose(); }
-  }, 180000);
+  }, loadScaledMs(180000));
 });

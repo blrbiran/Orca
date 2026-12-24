@@ -15,6 +15,7 @@ import { readConfirmedTaskExecution } from "../../src/control/executionSnapshot.
 import { writeSetOf } from "../../src/scheduler/writeSet.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import type { WebFixtureTask } from "./fixtures/web.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 type Contract = Parameters<typeof primaryHarvestBound>[0];
 type Files = (id: string) => Record<string, string>;
@@ -104,7 +105,7 @@ describe("collect (C) bounds a v4 attempt by its denylist", () => {
       expect(LANDED).toContain(clean.body(runId).state);
       expect(git(clean.repo, "show", "refs/heads/orca/g:docs/new.md")).toBe("n");
     } finally { await clean.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("a v3-shaped contract keeps today's bound", async () => {
     const t = await driverHarness([{ taskId: "a", safetyPolicy: { allowlistPaths: ["a"] } }], { files: () => ({ a: "a\n", "docs/new.md": "n\n" }) }); try {
@@ -112,10 +113,10 @@ describe("collect (C) bounds a v4 attempt by its denylist", () => {
       await t.until(t.driver(), () => t.body(runId).state === "blocked");
       expect(t.body(runId).drive).toMatchObject({ blockedAt: "C", blockedReason: "out-of-bounds:docs/new.md" });
     } finally { await t.h.dispose(); }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 });
 
-describe("accept-attempt bounds a v4 attempt by its denylist", { timeout: 120_000 }, () => {
+describe("accept-attempt bounds a v4 attempt by its denylist", { timeout: loadScaledMs(120_000) }, () => {
   const OWNER = { client: "web", principal: "user:owner" };
   async function accepted(tasks: WebFixtureTask[], files: Files) {
     const t = await driverHarness(tasks, { behaviour: () => "failed", sealedOwnerProof: true, files });
@@ -126,7 +127,7 @@ describe("accept-attempt bounds a v4 attempt by its denylist", { timeout: 120_00
     await t.until(driver, () => t.body(runId).drive.cleanedUp === true);
     const command = t.h.command("accept-attempt", { taskId: "a", runId, note: "read the diff" }, "acc-1");
     await withCommandContext(command.commandId, OWNER, () => t.service.acceptAttempt(command));
-    const deadline = Date.now() + 60_000;
+    const deadline = Date.now() + loadScaledMs(60_000);
     while (!["landed", "refused"].includes(t.body(runId).operatorAcceptance?.state) && Date.now() < deadline) {
       await driver.round(); await new Promise((resolve) => setTimeout(resolve, 50));
     }

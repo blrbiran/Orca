@@ -4,6 +4,7 @@ import { routeOutcome, runTask } from "../../../src/scheduler/ccloopRunner.js";
 import { buildGraph } from "../../../src/scheduler/graph.js";
 import { allocateRunId } from "../../../src/scheduler/runId.js";
 import { headOf, makeSandbox, seedFanOutPlan, writeScriptedConfig, agentsFor } from "../sandbox.js";
+import { loadScaledMs } from "../../helpers/loadScale.js";
 
 describe("S9 (spec §6.1: a blocked task)", () => {
   it("S9: a blocked task escalates without counting as a failure, and siblings keep running", async () => {
@@ -64,5 +65,5 @@ describe("S9 (spec §6.1: a blocked task)", () => {
     } finally {
       await s.cleanup();
     }
-  }, 180_000);
+  }, loadScaledMs(180_000));
 });

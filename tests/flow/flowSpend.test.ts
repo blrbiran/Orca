@@ -22,6 +22,7 @@ import { readFlowRun } from "../../src/flow/views.js";
 import { profileSnapshot, webFixture } from "../control/fixtures/web.js";
 import { fakeChildPort } from "./fixtures/childPort.js";
 import { flowWorld } from "./fixtures/flowWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const TPL = {
   yaml: `format: orca-flow-v1
@@ -111,7 +112,7 @@ async function settledRun(): Promise<World & { draftRuns: string[] }> {
   return { ...t, draftRuns: [invalid, valid] };
 }
 
-describe("spend: only the tool's numbers (gaps §10, G9)", { timeout: 60_000 }, () => {
+describe("spend: only the tool's numbers (gaps §10, G9)", { timeout: loadScaledMs(60_000) }, () => {
   it("an execution's spend is the sum of its call runs; its run ids survive completeFlowCall", async () => {
     const t = await settledRun(); try {
       const [invalid, valid] = t.draftRuns;
@@ -205,7 +206,7 @@ describe("spend: only the tool's numbers (gaps §10, G9)", { timeout: 60_000 }, 
   });
 });
 
-describe("spend fix round 1 (Task 8 review Minors 1-4)", { timeout: 60_000 }, () => {
+describe("spend fix round 1 (Task 8 review Minors 1-4)", { timeout: loadScaledMs(60_000) }, () => {
   const runFeedback = (t: World, body: Record<string, unknown>, requestId: string) => acceptMessage(t.w.deps, t.flowRunId, { by: "ann", via: "cli:test", requestId, kind: "feedback", target: { kind: "run" }, body } as Parameters<typeof acceptMessage>[2]);
 
   it("a done call-kind execution from before run ids were kept is unknown, and a total over it is partial", async () => {
@@ -288,7 +289,7 @@ describe("sumSpend (gaps §10)", () => {
 // Tester follow-up E §7 (#125): a failed flow call now carries ccloop's detail to a step's execution. An intake's (and a
 // plan's) call result is stored under a strict schema with no `detail`, so the detail must stay off it: otherwise a
 // failed feedback-triage call that ccloop gave words for would throw inside its settlement instead of being retried.
-describe("a failed intake call with ccloop's detail settles and retries (#125)", { timeout: 60_000 }, () => {
+describe("a failed intake call with ccloop's detail settles and retries (#125)", { timeout: loadScaledMs(60_000) }, () => {
   it("the failed feedback-triage call is settled through the real port and the triage is asked again", async () => {
     const t = await settledRun(); try {
       const sent = await acceptMessage(t.w.deps, t.flowRunId, { by: "ann", via: "cli:test", requestId: "fb-1", kind: "feedback", target: { kind: "run" },

@@ -5,6 +5,7 @@ import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { reopenTaskPayloadSchema } from "../../src/control/webProtocol.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import { readControlGroup, readControlSummary } from "../../src/panel/controlViews.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester follow-up G spec §1.4-§1.5 (human: 「希望这个任务直接在同一组里带你写的一句说明重新跑一次」): a person or an
@@ -55,7 +56,7 @@ describe("task reopen: revoke a no-change completion and run it again with a not
       expect(readControlGroup(t.h.store, "epoch", "g").summary.groupId).toBe("g");
       expect(readControlSummary(t.h.store, "epoch", null)).not.toHaveProperty("unreadable");
     } finally { await t.h.dispose(); }
-  }, 60000);
+  }, loadScaledMs(60000));
 
   it("a done group goes back to running", async () => {
     const { t, runId } = await noChangeDone();
@@ -65,7 +66,7 @@ describe("task reopen: revoke a no-change completion and run it again with a not
       // mutation M4c: skip the group status write -> still done, red
       expect(groupStatus(t)).toBe("running");
     } finally { await t.h.dispose(); }
-  }, 60000);
+  }, loadScaledMs(60000));
 
   it("reopen leaves a landed dependent done", async () => {
     const { t, runId } = await noChangeDone([{ taskId: "a", verifierType: "agent" }, { taskId: "b", dependsOn: ["a"] }], (id): Record<string, string | null> => (id === "a" ? {} : { b: "b\n" }));
@@ -78,7 +79,7 @@ describe("task reopen: revoke a no-change completion and run it again with a not
       expect(workOf(t, "b").status).toBe("done");
       expect(git(t.repo, "show", "refs/heads/orca/g:b")).toBe("b");
     } finally { await t.h.dispose(); }
-  }, 90000);
+  }, loadScaledMs(90000));
 
   it("reopen is refused while the group is stopped, and on a task that did not complete as no change", async () => {
     const { t, runId } = await noChangeDone();
@@ -99,7 +100,7 @@ describe("task reopen: revoke a no-change completion and run it again with a not
       expect(await acceptanceEvidence(landed.h.store, runId)).toBe(true);
       expect(workOf(landed).status).toBe("done");
     } finally { await landed.h.dispose(); }
-  }, 90000);
+  }, loadScaledMs(90000));
 
   it("a note over 2048 bytes or blank is refused by the payload", () => {
     const parse = (note: string) => reopenTaskPayloadSchema.safeParse({ taskId: "a", runId: "run-a", note }).success;
@@ -120,5 +121,5 @@ describe("task reopen: revoke a no-change completion and run it again with a not
       expect(refusal(reopen(t, runId))).toEqual({ code: "group-budget-unavailable", message: "group-budget-unavailable:tokens" });
       expect(workOf(t).status).toBe("done");
     } finally { await t.h.dispose(); }
-  }, 60000);
+  }, loadScaledMs(60000));
 });

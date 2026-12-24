@@ -8,6 +8,7 @@ import { createWebWakeHandlers } from "../../src/control/webDispatch.js";
 import { readWebGroup } from "../../src/control/webService.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Execution driver spec §2.2 E and §2.1 (CR1): a landed run settles through the ledger's own
 // checkpoint path, its workspace is cleaned, and the group keeps going without another start command.
@@ -39,7 +40,7 @@ describe("E: settle a landed run (spec §2.2, deviation D2)", () => {
       expect(t.h.store.db.prepare("SELECT delivered FROM outbox WHERE id=?").get(`task-handoff:g:a:${run.checkpointId}`)).toEqual({ delivered: 1 });
       expect(t.h.store.db.prepare("SELECT COUNT(*) AS n FROM outbox WHERE kind='group-handoff' AND delivered=0").get()).toEqual({ n: 0 });
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   // Issue #192: a settle that took minutes left no line saying where the time went.
   it("names where a slow settle's time went, and is silent when it is fast", async () => {
@@ -55,7 +56,7 @@ describe("E: settle a landed run (spec §2.2, deviation D2)", () => {
         expect(line).toMatch(/settle took \d+ ms \(archive \d+, acceptance \d+, commit \d+\)/);
       } finally { spy.mockRestore(); }
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   // Tester #332: a run held 316 s between landed and settled, and the timing line above cannot say whether it waited on the
   // single settle lane (settles never overlap) or settled slowly. Ruling (brief 2026-11-18-tester-small Part 2): each lane
@@ -100,7 +101,7 @@ describe("E: settle a landed run (spec §2.2, deviation D2)", () => {
         expect(Number(/lane wait (\d+) ms/.exec(line!)![1])).toBeGreaterThanOrEqual(1500);
       } finally { release(); spy.mockRestore(); }
     } finally { await t.h.dispose(); }
-  }, 60000);
+  }, loadScaledMs(60000));
 
   it("cleans only the run's own workspace and incoming ref, keeps its source directory, and never touches orca/<group>", async () => {    const t = await driverHarness([{ taskId: "a" }]); try {
       const runId = await t.claim();
@@ -115,7 +116,7 @@ describe("E: settle a landed run (spec §2.2, deviation D2)", () => {
       expect(git(t.repo, "rev-parse", "refs/heads/orca/g")).toBe(drive.landedCommit);
       expect(existsSync(drive.sourceDir)).toBe(true);
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("settles an empty result without acceptance, so its work is blocked (deviation D14)", async () => {
     const t = await driverHarness([{ taskId: "a" }], { files: () => ({}) }); try {
@@ -125,7 +126,7 @@ describe("E: settle a landed run (spec §2.2, deviation D2)", () => {
       expect(t.h.store.db.prepare("SELECT COUNT(*) AS n FROM outbox WHERE kind='acceptance'").get()!.n).toBe(0);
       expect(JSON.parse(String(t.h.store.db.prepare("SELECT body FROM work_items WHERE group_id='g' AND id='a'").get()!.body)).status).toBe("blocked");
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("commits the checkpoint exactly once across a death after the acceptance", async () => {
     const t = await driverHarness([{ taskId: "a" }]); try {
@@ -137,7 +138,7 @@ describe("E: settle a landed run (spec §2.2, deviation D2)", () => {
       expect(t.h.store.db.prepare("SELECT COUNT(*) AS n FROM checkpoints WHERE run_id=?").get(runId)).toEqual({ n: 1 });
       expect(t.h.store.db.prepare("SELECT COUNT(*) AS n FROM outbox WHERE kind='acceptance'").get()).toEqual({ n: 1 });
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("R2b: an independent run settles while its sibling is blocked at B'", async () => {
     const t = await driverHarness([{ taskId: "a" }, { taskId: "b" }], { behaviour: (id) => (id === "a" ? "unknown" : "succeed") }); try {
@@ -148,7 +149,7 @@ describe("E: settle a landed run (spec §2.2, deviation D2)", () => {
       expect(t.body(b).state).toBe("settled");
       expect(t.fake.calls.inspect).toBe(10);
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 });
 
 describe("P7 (controller ruling 2026-09-25): a cleanup failure never blocks a settled run", () => {
@@ -183,7 +184,7 @@ describe("P7 (controller ruling 2026-09-25): a cleanup failure never blocks a se
       expect(recovered.state).toBe("settled");
       expect(recovered.drive.cleanupError).toBe(null);
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 });
 
 describe("fix round 1 (review Important 1/2): a publish failure after settle is its own field", () => {
@@ -200,7 +201,7 @@ describe("fix round 1 (review Important 1/2): a publish failure after settle is 
       expect(delivered(`task-handoff:g:a:${run.checkpointId}`)).toEqual({ delivered: 1 });
       expect(delivered("task-handoff:other")).toEqual({ delivered: 0 });
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("records publishError separately from cleanupError, survives a successful cleanup, and clears only once publishing succeeds", async () => {
     const t = await driverHarness([{ taskId: "a" }]); try {
@@ -232,7 +233,7 @@ describe("fix round 1 (review Important 1/2): a publish failure after settle is 
       expect(t.h.store.db.prepare("SELECT delivered FROM outbox WHERE id=?").get(`projection:${recovered.checkpointId}`)).toEqual({ delivered: 1 });
       expect(t.h.store.db.prepare("SELECT delivered FROM outbox WHERE id=?").get(`task-handoff:g:a:${recovered.checkpointId}`)).toEqual({ delivered: 1 });
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 });
 
 describe("CR1: the group keeps going after one start command (spec §2.1)", () => {
@@ -260,14 +261,14 @@ describe("CR1: the group keeps going after one start command (spec §2.1)", () =
       expect(git(t.repo, "show", "refs/heads/orca/g:c")).toBe("c");
       expect(Number(t.h.store.db.prepare("SELECT COUNT(*) AS n FROM scheduler_wakes WHERE id LIKE 'drive:g:%'").get()!.n)).toBeGreaterThanOrEqual(2);
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("arms nothing for a group nobody started", async () => {
     const t = await driverHarness([{ taskId: "a" }]); try {
       await t.driver().round();
       expect(t.h.store.db.prepare("SELECT COUNT(*) AS n FROM scheduler_wakes WHERE kind='start'").get()).toEqual({ n: 0 });
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 });
 
 // Final review I1 (controller ruling, 2026-09-25): usage over a run's grant blocks a Web group (usage.ts),
@@ -295,7 +296,7 @@ describe("a group blocked by a budget breach (final review I1)", () => {
       expect(t.h.store.db.prepare("SELECT COUNT(*) AS n FROM scheduler_wakes WHERE group_id='g' AND id LIKE 'drive:%'").get()).toEqual({ n: 0 });
       expect(t.h.store.db.prepare("SELECT COUNT(*) AS n FROM runs WHERE group_id='g'").get()).toEqual({ n: 1 });
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("A1 reserves no provider attempt for a claimed run of a blocked group", async () => {
     const t = await driverHarness([{ taskId: "a" }]); try {
@@ -306,7 +307,7 @@ describe("a group blocked by a budget breach (final review I1)", () => {
       expect(t.body(runId)).toMatchObject({ state: "starting", providerAttemptOrdinal: 0 });
       expect(t.fake.calls.accept).toHaveLength(0);
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("B sends no accept for a prepared run once its group is blocked", async () => {
     const t = await driverHarness([{ taskId: "a" }]); try {
@@ -318,5 +319,5 @@ describe("a group blocked by a budget breach (final review I1)", () => {
       expect(t.body(runId).state).toBe("start-pending");
       expect(t.fake.calls.accept).toHaveLength(0);
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 });

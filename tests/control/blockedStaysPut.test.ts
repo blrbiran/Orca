@@ -4,6 +4,7 @@ import { readStopIntent } from "../../src/control/stopIntent.js";
 import type { ExecutionDriver } from "../../src/control/executionDriver.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import { requestOf, requestState, stop, work, type Harness } from "./fixtures/handoffHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Final fix wave FR-C2 (final review C2, controller ruling 2026-09-25): the driver round's generic catch used to
 // re-block every run it caught at `stepOf(run)`, which is "E" for a run already blocked. `blockedAt` decides how a
@@ -43,7 +44,7 @@ async function blockedAtC(failuresAfterBlock: number) {
   return { t, driver, runId, requestId: requestId! };
 }
 
-describe("a blocked run keeps the step it was blocked at through a later error (final fix wave FR-C2)", { timeout: 60_000 }, () => {
+describe("a blocked run keeps the step it was blocked at through a later error (final fix wave FR-C2)", { timeout: loadScaledMs(60_000) }, () => {
   it("a C-blocked run under stop whose collect fails once more stays at C, and its request still settles recoverable", async () => {
     const { t, driver, runId, requestId } = await blockedAtC(1); try {
       expect(t.body(runId).drive).toMatchObject({ blockedAt: "C", blockedReason: "ccloop collect transiently failed" });
@@ -106,7 +107,7 @@ describe("a blocked run keeps the step it was blocked at through a later error (
       // Rewritten for agent selection (2026-09-26, human ruling: "同意修改几个仓库的现有test"): adapted to the agent selection wire -- the ExecutionPort surface is resolveAgent/listAgents, claims and work items carry a frozen `agent`, envelopes are protocol 2, the reconcile table is `agentsTablePath`; what the criterion encodes is unchanged.
       await writeFile(t.deps.agentsTablePath, JSON.stringify({ status: "failed", spent: 1, holdMs: 0, files: {} }));
       const after: Array<[string, string | null]> = [];
-      const deadline = Date.now() + 30_000;
+      const deadline = Date.now() + loadScaledMs(30_000);
       while (Date.now() < deadline && requestState(t, requestOf(t, parked)) === "request-pending") {
         after.push(...await rounds(t, driver, parked, 1));
         await new Promise((resolve) => setTimeout(resolve, 50));

@@ -12,6 +12,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { openControlStore } from "../../src/control/store.js";
 import { cli } from "./fixtures/fakePanel.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const DAY = 86_400_000;
 const OLD = Date.now() - 90 * DAY;
@@ -94,7 +95,7 @@ async function spawnPanel(w: Awaited<ReturnType<typeof world>>): Promise<ChildPr
 
 const run = (w: Awaited<ReturnType<typeof world>>, argv: string[]) => cli(argv, w.state, { env: w.env });
 
-describe("orca gc --include-artifacts (tester #468)", { timeout: 180_000 }, () => {
+describe("orca gc --include-artifacts (tester #468)", { timeout: loadScaledMs(180_000) }, () => {
   it("without the flag the body carries no artifacts section", async () => {
     const w = await world();
     const out = await run(w, ["gc", "--json"]);

@@ -11,6 +11,7 @@ import { readControlGroup, readRunEntry, readRunEvidence } from "../../src/panel
 import { requirementHarness } from "../control/fixtures/requirementHarness.js";
 import { ROUND_ONE } from "../control/fixtures/requirementOutputs.js";
 import { driverHarness } from "../control/fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 async function serve(store: Parameters<typeof registerControlReadRoutes>[1]["store"], fn: (get: (path: string) => Promise<{ status: number; body: any }>) => Promise<void>) {
   const app = express();
@@ -52,7 +53,7 @@ describe("one run's failed check stays with that run (read-degrade)", () => {
         expect(await get(`runs/${good}/evidence`)).toMatchObject({ status: 200, body: { runId: good } });
       });
     } finally { await x.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("a split group: the group view renders, names the run on the group and its task; the sibling's entry is the view's", async () => {
     const t = await driverHarness([{ taskId: "a" }, { taskId: "b" }]);
@@ -74,5 +75,5 @@ describe("one run's failed check stays with that run (read-degrade)", () => {
       expect(readRunEntry(t.h.store, "e", runB)).toEqual({ schema: "orca-run-entry-v1", groupId: "g", run: view.runs[0] });
       expect(readRunEntry(t.h.store, "e", runA)).toEqual({ schema: "orca-run-entry-v1", groupId: "g", unreadable: entry });
     } finally { await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });

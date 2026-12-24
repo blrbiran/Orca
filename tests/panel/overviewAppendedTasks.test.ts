@@ -4,6 +4,7 @@ import { readArchivedContract, readWork } from "../../src/control/queries.js";
 import { readControlOverview } from "../../src/panel/controlOverview.js";
 import { readControlSummary, readOverviewGroupSource } from "../../src/panel/controlViews.js";
 import { driverHarness } from "../control/fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 type Harness = Awaited<ReturnType<typeof driverHarness>>;
 
@@ -37,7 +38,7 @@ describe("a group with an appended task stays readable everywhere (#442)", () =>
       // mutation: drop the appendedTasks hashes from the pre-fetch -> this throws recovery-blocked, red
       expect(readOverviewGroupSource(t.h.store, "g")).not.toBeNull();
     } finally { await t.h.dispose(); }
-  }, 120000);
+  }, loadScaledMs(120000));
 
   it("the overview keeps the group and does not report it recovery-blocked", async () => {
     const t = await groupWithAppendedTask();
@@ -48,7 +49,7 @@ describe("a group with an appended task stays readable everywhere (#442)", () =>
       expect(overview.issues.filter((issue) => issue.groupId === "g").map((issue) => issue.reason))
         .not.toContain("recovery-blocked");
     } finally { await t.h.dispose(); }
-  }, 120000);
+  }, loadScaledMs(120000));
 
   it("the summary and the overview answer the same group", async () => {
     const t = await groupWithAppendedTask();
@@ -57,5 +58,5 @@ describe("a group with an appended task stays readable everywhere (#442)", () =>
       expect(summary.groups.find((group) => group.groupId === "g")).toBeDefined();
       expect(readControlOverview(t.h.store, "epoch", null).groups.map((group) => group.groupId)).toContain("g");
     } finally { await t.h.dispose(); }
-  }, 120000);
+  }, loadScaledMs(120000));
 });

@@ -21,6 +21,7 @@ import type { PlanCandidates } from "../../src/flow/rerun.js";
 import { fakeChildPort } from "./fixtures/childPort.js";
 import { flowWorld } from "./fixtures/flowWorld.js";
 import { SLUG, TITLES, WECHAT, wechatFile, wechatWorld, zeroRound } from "./fixtures/wechatWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Gaps spec §8 (G8): the `image` param, preset defaults and a mid-run `params` change, on a small template and on the
@@ -312,7 +313,7 @@ async function wechat() {
   return world;
 }
 
-describe("the cover image on wechat-article v3 (§8.1, §8.5)", { timeout: 60_000 }, () => {
+describe("the cover image on wechat-article v3 (§8.1, §8.5)", { timeout: loadScaledMs(60_000) }, () => {
   /** The draft box landed; neither its attempt commit, the vault head nor the folder holds the stored copy (§2.3). */
   async function landBoxAndGuard(world: Awaited<ReturnType<typeof wechatWorld>>, flowRunId: string, stored: string): Promise<void> {
     const { w } = world;
@@ -362,7 +363,7 @@ describe("the cover image on wechat-article v3 (§8.1, §8.5)", { timeout: 60_00
   });
 });
 
-describe("a params change mid-run (§8.3)", { timeout: 60_000 }, () => {
+describe("a params change mid-run (§8.3)", { timeout: loadScaledMs(60_000) }, () => {
   const params = (world: Awaited<ReturnType<typeof wechatWorld>>, flowRunId: string, set: Record<string, unknown>, requestId: string) =>
     acceptMessage(world.w.deps, flowRunId, { kind: "command", target: { kind: "run" }, body: { command: "params", set }, by: "ann", via: "cli:test", requestId });
   const lastPlan = (world: Awaited<ReturnType<typeof wechatWorld>>, flowRunId: string) => listPlans(world.w.store, flowRunId).at(-1)!;
@@ -484,7 +485,7 @@ describe("a params change mid-run (§8.3)", { timeout: 60_000 }, () => {
   });
 });
 
-describe("a run started on built-in version 2 (§8.5)", { timeout: 60_000 }, () => {
+describe("a run started on built-in version 2 (§8.5)", { timeout: loadScaledMs(60_000) }, () => {
   it("still loads and advances on its own stored template after version 3 is seeded", async () => {
     const v2 = readFileSync(V2_YAML, "utf8");
     const world = await wechatWorld();

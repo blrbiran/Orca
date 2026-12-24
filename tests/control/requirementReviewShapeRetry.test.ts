@@ -3,6 +3,7 @@ import { readRun } from "../../src/control/budget.js";
 import { buildReviewPrompt } from "../../src/control/requirementReview.js";
 import { readGroup } from "../../src/control/queries.js";
 import { allMet, reviewWorld, type ReviewWorld } from "./fixtures/reviewWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester #358 (plan 2026-11-18 tester batch D, D3; triage g1 #358): a review call whose answer came back in a broken shape
@@ -42,7 +43,7 @@ describe("a review answer with a broken shape is asked once more (#358)", () => 
       expect(runs.map((id) => booked(w, id))).toEqual([7_000, 9_000]);
       expect(ledgerMatchesRuns(w)).toBe(true);
     } finally { await w.t.h.dispose(); }
-  }, 180000);
+  }, loadScaledMs(180000));
 
   // Review of D3 (I3): Codex refusing an answer printed twice (ccloop codexSingleCall `notSingle("messages")` /
   // `notSingle("turns")`, the record's errorCode as ccloop writes it) is the same broken shape, asked once more.
@@ -57,7 +58,7 @@ describe("a review answer with a broken shape is asked once more (#358)", () => 
       // mutation: drop the activity row -> [], red here.
       expect.soft(askedAgain(w)).toEqual([{ runId: reviewRuns(w)[0], body: expect.objectContaining({ roundNo: 1, result: "asked-again", failure: errorCode }) }]);
     } finally { await w.t.h.dispose(); }
-  }, 180000);
+  }, loadScaledMs(180000));
 
   it("codex-single-call-not-single:tool (the model ran a tool) is not asked again", async () => {
     const w = await reviewWorld({ answer: () => ({ outcome: "failed", errorCode: "codex-single-call-not-single:tool", tokens: 7_000 }) });
@@ -68,7 +69,7 @@ describe("a review answer with a broken shape is asked once more (#358)", () => 
       expect(reviewRuns(w)).toHaveLength(1);
       expect(askedAgain(w)).toEqual([]);
     } finally { await w.t.h.dispose(); }
-  }, 180000);
+  }, loadScaledMs(180000));
 
   // Review of D3 (I3): ccloop's omp adapter answers single-call-output-invalid also for a model stopped at its output cap
   // (stopReason "length"); the record carries the same code and no cause, so Orca cannot tell it apart and this case is it
@@ -84,7 +85,7 @@ describe("a review answer with a broken shape is asked once more (#358)", () => 
       expect(reviewRuns(w).map((id) => booked(w, id))).toEqual([7_000, 7_000]);
       expect(ledgerMatchesRuns(w)).toBe(true);
     } finally { await w.t.h.dispose(); }
-  }, 180000);
+  }, loadScaledMs(180000));
 
   it("a call that failed for another reason is not asked again", async () => {
     const w = await reviewWorld({ answer: () => ({ outcome: "failed", errorCode: "codex-exit-error" }) });
@@ -94,7 +95,7 @@ describe("a review answer with a broken shape is asked once more (#358)", () => 
       expect(w.review()).toMatchObject({ state: "not-passed", why: "failed" });
       expect(reviewRuns(w)).toHaveLength(1);
     } finally { await w.t.h.dispose(); }
-  }, 180000);
+  }, loadScaledMs(180000));
 
   it("the prompt says checkConflict is null when there is none", () => {
     const prompt = buildReviewPrompt({ idea: "i", statement: "s", criteria: [{ id: "AC1", text: "t" }], openBranches: [], changedFiles: [], diff: "", truncated: false } as never);

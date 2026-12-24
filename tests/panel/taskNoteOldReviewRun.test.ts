@@ -6,6 +6,7 @@ import { registerControlReadRoutes } from "../../src/panel/controlApi.js";
 import type { Principal } from "../../src/panel/permissions.js";
 import { reviewWorld, verdicts } from "../control/fixtures/reviewWorld.js";
 import { overSocket } from "./fixtures/socketPanel.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester #282, follow-up I: on an older build a group holding a requirement-review run row without `estimateId` answered
@@ -61,5 +62,5 @@ describe("task note on a group holding a requirement-review run stored without e
       await new Promise<void>((resolve, reject) => server.close((e) => e ? reject(e) : resolve()));
       await w.t.h.dispose();
     }
-  }, 300000);
+  }, loadScaledMs(300000));
 });

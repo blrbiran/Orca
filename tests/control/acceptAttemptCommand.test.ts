@@ -5,6 +5,7 @@ import { withCommandContext } from "../../src/control/commandClient.js";
 import { readGroup } from "../../src/control/queries.js";
 import { permissionRefusal } from "../../src/panel/permissions.js";
 import { driverHarness, type HarnessOptions } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Reviewed acceptance (spec 2026-11-11 §7, #227), the command half: `accept-attempt` records an owner's intent on a terminal,
@@ -47,7 +48,7 @@ describe("accept-attempt: who may send it (criterion 15)", () => {
   });
 });
 
-describe("accept-attempt: the intent (criterion 16)", { timeout: 60_000 }, () => {
+describe("accept-attempt: the intent (criterion 16)", { timeout: loadScaledMs(60_000) }, () => {
   it("records the owner's intent on a closed failure, naming the snapshot it checked; a replay records nothing more", async () => {
     const { t, runId } = await closedFailure(); try {
       const first = t.h.command("accept-attempt", payload(runId), "acc-1");

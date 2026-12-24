@@ -14,6 +14,7 @@ import { getIntake, listPlans } from "../../src/flow/store.js";
 import { readFlowRun } from "../../src/flow/views.js";
 import { fakeChildPort } from "./fixtures/childPort.js";
 import { flowWorld } from "./fixtures/flowWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 type World = Awaited<ReturnType<typeof flowWorld>>;
 let n = 0;
@@ -120,7 +121,7 @@ steps:
 };
 
 describe("flow-answer {feedback} through the control service (gaps §4.6, §13)", () => {
-  it("the read shows the intake's waiting round; consensus answers it and the second triage goes out; a stepKey beside feedback is invalid", { timeout: 60_000 }, async () => {
+  it("the read shows the intake's waiting round; consensus answers it and the second triage goes out; a stepKey beside feedback is invalid", { timeout: loadScaledMs(60_000) }, async () => {
     const children = fakeChildPort();
     const w = await flowWorld({ fb: FB_TPL }, { children: children.port }); try {
       const { flowRunId } = await w.start({ templateRef: "builtin/fb" });

@@ -4,6 +4,7 @@ import { isMaxOutputTokensReviewFailure } from "../../src/control/singleCallFail
 import { isMaxOutputTokensFailureCause } from "../../src/shared/reviewFailureEvidence.js";
 import { allMet, CRITERIA, reviewWorld, type ReviewWorld } from "./fixtures/reviewWorld.js";
 import type { SingleCallAnswer } from "./fixtures/singleCallAnswers.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const DETAIL = "Incomplete response returned, reason: max_output_tokens";
 const EXACT = { outcome: "failed", errorCode: "codex-exit-error", failureCause: { cause: "unknown", detail: DETAIL } } as const;
@@ -71,7 +72,7 @@ describe("the shared exact max_output_tokens matcher", () => {
   });
 });
 
-describe("saved requirement-review failure evidence (#777)", { timeout: 180_000 }, () => {
+describe("saved requirement-review failure evidence (#777)", { timeout: loadScaledMs(180_000) }, () => {
   it("keeps the exact saved Codex failure in a completed round and run", async () => {
     await driveReview(EXACT, (w, runId) => {
       expectFailedRound(w, runId, MARKED);

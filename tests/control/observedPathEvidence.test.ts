@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
-describe("a human-blocked run keeps ccloop's observed path evidence", { timeout: 60_000 }, () => {
+describe("a human-blocked run keeps ccloop's observed path evidence", { timeout: loadScaledMs(60_000) }, () => {
   const misses = [{ repoKey: null, path: "test/new.test.js" }];
 
   it("persists the exact list and exposes it in the run JSON view", async () => {

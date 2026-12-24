@@ -8,8 +8,9 @@ import { isFollowupG } from "../../src/control/modelVersion.js";
 import { DEFAULT_MODEL_VERSION } from "../../src/control/planImport.js";
 import { readBudgetProposal, readGroup } from "../../src/control/queries.js";
 import { webFixture } from "./fixtures/web.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
-describe("the follow-up G marker at import (spec §10.5, §11)", { timeout: 60_000 }, () => {
+describe("the follow-up G marker at import (spec §10.5, §11)", { timeout: loadScaledMs(60_000) }, () => {
   it("a group imported under the marker is an expectation-model group with no task token ceiling", async () => {
     const h = await webFixture(undefined, [{ taskId: "a" }], { tokenPolicy: "optional-v1", modelVersion: "followup-g" });
     try {

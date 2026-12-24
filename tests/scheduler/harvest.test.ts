@@ -6,6 +6,7 @@ import { allocateRunId } from "../../src/scheduler/runId.js";
 import type { ClaimedPath } from "../../src/scheduler/writeSet.js";
 import { writeSetOf } from "../../src/scheduler/writeSet.js";
 import { allRefShas, headOf, makeSandbox, seedTasks, writeScriptedConfig, agentsFor } from "./sandbox.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const NO_SIBLINGS = new Map<string, ClaimedPath[]>();
 
@@ -57,7 +58,7 @@ describe("harvest (spec §7.2: C measures the change set itself)", () => {
     } finally {
       await s.cleanup();
     }
-  }, 180_000);
+  }, loadScaledMs(180_000));
 
   it("harvests the highest-numbered attempt ref, not the first one it finds", async () => {
     // Carried from Task 8: latestAttemptSha's "highest attempt wins" selection
@@ -117,7 +118,7 @@ describe("harvest (spec §7.2: C measures the change set itself)", () => {
     } finally {
       await s.cleanup();
     }
-  }, 180_000);
+  }, loadScaledMs(180_000));
 
   it("refuses a run that published no attempt ref instead of reporting an empty change set", async () => {
     // Measured in Task 8: `blocked_waiting_human` is the one terminal status
@@ -160,7 +161,7 @@ describe("harvest (spec §7.2: C measures the change set itself)", () => {
     } finally {
       await s.cleanup();
     }
-  }, 180_000);
+  }, loadScaledMs(180_000));
 
   it("declared-but-not-produced is a warning and a ledger entry, never a failure", async () => {
     // snakemake fails here (MissingOutputException) and it is right to: its
@@ -201,5 +202,5 @@ describe("harvest (spec §7.2: C measures the change set itself)", () => {
     } finally {
       await s.cleanup();
     }
-  }, 180_000);
+  }, loadScaledMs(180_000));
 });

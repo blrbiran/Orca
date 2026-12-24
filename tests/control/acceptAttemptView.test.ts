@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { withCommandContext } from "../../src/control/commandClient.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Reviewed acceptance (spec 2026-11-11 §7, #227), the read side: once an owner's acceptance is recorded on a run, the
@@ -13,7 +14,7 @@ import { driverHarness } from "./fixtures/driverHarness.js";
 const OWNER = { client: "web", principal: "user:owner" };
 const NOTE = "read the diff; the checks are what matter";
 
-describe("the run view after an owner accepts an attempt (#227)", { timeout: 60_000 }, () => {
+describe("the run view after an owner accepts an attempt (#227)", { timeout: loadScaledMs(60_000) }, () => {
   it("still answers, and names the pending acceptance with its note; a run with none carries no field", async () => {
     const t = await driverHarness([{ taskId: "a", targetPaths: ["a"] }], { behaviour: () => "failed", sealedOwnerProof: true });
     try {
@@ -40,7 +41,7 @@ describe("the run view after an owner accepts an attempt (#227)", { timeout: 60_
  * snapshot the driver lands. The fixture's attempt adds `a` ("a\n") and deletes `base.txt` ("base\n", driverHarness.ts),
  * so the expected stat is known from the fixture, not read back from the code under test.
  */
-describe("what the person reads before accepting an attempt (#227 residual)", { timeout: 120_000 }, () => {
+describe("what the person reads before accepting an attempt (#227 residual)", { timeout: loadScaledMs(120_000) }, () => {
   // mutation: attemptReviewOf answers requiredChecks: [] -> red
   // mutation: the background read never stores its answer (diff stays null) -> red
   // mutation: the offered test ignores a pending acceptance -> the field stays after accept -> red
@@ -55,7 +56,7 @@ describe("what the person reads before accepting an attempt (#227 residual)", { 
       await t.until(driver, () => t.body(runId).drive.cleanedUp === true);
       const review = () => readControlGroup(t.h.store, "epoch-test", "g").runs.find((r) => r.runId === runId)?.attemptReview;
       expect(review()).toMatchObject({ requiredChecks: ["test -f a"], setupCommands: [] });
-      const deadline = Date.now() + 60_000;
+      const deadline = Date.now() + loadScaledMs(60_000);
       while (review()?.diff == null && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
       const diff = review()!.diff!;
       expect(diff.shortstat).toBe("2 files changed, 1 insertion(+), 1 deletion(-)");

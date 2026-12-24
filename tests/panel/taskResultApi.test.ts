@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { readTaskResultState } from '../../src/control/taskResultStore.js';
 import { describe, it, expect } from 'vitest';
 import { resultFixture, resultHttp, context } from './fixtures/taskResults.js';
-describe('saved task result API', { timeout: 30000 }, () => {
+import { loadScaledMs } from "../helpers/loadScale.js";
+describe('saved task result API', { timeout: loadScaledMs(30000) }, () => {
     it('serves actual admitted run and group results under the panel epoch without GET writes', async () => {
         const f = await resultFixture();
         await f.capture([f.manifest()]);

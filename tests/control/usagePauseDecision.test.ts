@@ -15,6 +15,7 @@ import { driverHarness } from "./fixtures/driverHarness.js";
 import { withCommandContext } from "../../src/control/commandClient.js";
 import { readControlGroup, readControlSummary, readGroupSummary } from "../../src/panel/controlViews.js";
 import { formatWithUnestimated } from "../../src/commands/domains/verbs.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 type Harness = Awaited<ReturnType<typeof driverHarness>>;
 const M = 1_000_000;
@@ -57,7 +58,7 @@ describe("the pause line formula (spec §2.5, plan O5)", () => {
   });
 });
 
-describe("deciding on a paused task (spec §2.5)", { timeout: 300_000 }, () => {
+describe("deciding on a paused task (spec §2.5)", { timeout: loadScaledMs(300_000) }, () => {
   it("continue moves the line and continues the task with its work and the note", async () => {
     const { t, driver, first, knobs } = await paused(["a"], 20 * M);
     try {

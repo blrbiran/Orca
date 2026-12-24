@@ -17,6 +17,7 @@ import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { readWebGroup, WebControlService } from "../../src/control/webService.js";
 import type { FakeBehaviour } from "./fixtures/driverPort.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Pre-existing failures spec 2026-11-18 L3 (#341): after a task run ends `required-check-failed`, Orca runs that one command
@@ -84,7 +85,7 @@ async function drain(deps: Parameters<typeof checkBases>[0], runs: Map<string, B
   for (let i = 0; i < max && listBaseChecks(deps.store).some((row) => row.result === "pending"); i += 1) { await checkBases(deps, runs); await pause(); }
 }
 
-describe("L3: a failed check is run once at the group's base", { timeout: 180_000 }, () => {
+describe("L3: a failed check is run once at the group's base", { timeout: loadScaledMs(180_000) }, () => {
   it("red at the base: one run, the row names who asked, and the next attempt carries the evidence line; the same failure again runs nothing", async () => {
     const counter = join(tempDir(), "runs");
     const w = await world(counted(counter, "red")); const { t } = w; try {

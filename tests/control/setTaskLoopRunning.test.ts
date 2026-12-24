@@ -7,6 +7,7 @@ import { applyPanelShutdown } from "../../src/panel/controlLifecycle.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { change, errorOf, loop, workBody } from "./fixtures/taskLoop.js";
 import { webFixture } from "./fixtures/web.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Start guard spec (2026-10-15) §3.3, criteria 7 and 8 (human ruling 2): a task's loop plan stays editable while its group
 // runs; an edit reaches only tasks not yet started. The states are built by production code, never a flipped status --
@@ -36,7 +37,7 @@ describe("set-task-loop while the group runs (spec B §3.3)", () => {
       expect([workBody(t.h, "a").derivedContractHash, workBody(t.h, "b").derivedContractHash]).toEqual([before.a, before.b]);
       expect(workBody(t.h, "c").derivedContractHash).not.toBe(before.c);
     } finally { await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("C7: a paused group takes a change to an unstarted task", async () => {
     const h = await webFixture(undefined, [{ taskId: "a", loop: loop("a") }, { taskId: "b", loop: loop("b") }]);
@@ -73,7 +74,7 @@ describe("set-task-loop while the group runs (spec B §3.3)", () => {
       expect(workBody(t.h, "b").derivedContractHash).toBe(before);
       expect(workBody(t.h, "b").amendmentHash).toBeUndefined();
     } finally { await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("C8: a task whose run finished keeps its contract -- its change is refused, another's is accepted, and its retry runs the contract frozen at its claim", async () => {
     const t = await driverHarness(THREE, { behaviour: (id) => (id === "b" ? "failed" : "succeed") });
@@ -90,5 +91,5 @@ describe("set-task-loop while the group runs (spec B §3.3)", () => {
       const retried = await claimSecond(t, driver);
       expect([t.body(retried).taskId, readWorkClaimEnvelope(t.h.store, "g", retried).derivedContractHash]).toEqual(["b", frozen]);
     } finally { await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });

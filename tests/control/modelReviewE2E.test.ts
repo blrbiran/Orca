@@ -22,6 +22,7 @@ import { WebControlService } from "../../src/control/webService.js";
 import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 import type { FakeBehaviour } from "./fixtures/driverPort.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Checks spec 2026-10-22 §6 (plan Task 9, criterion 8): the model review as a read-only system run. The pump opens one
@@ -116,7 +117,7 @@ const openOne = async (w: World): Promise<string> => {
 };
 const settledOf = (w: World, reviewId: string) => w.mark(reviewId).settled;
 
-describe("the model review run (checks spec §6, criterion 8)", { timeout: 240_000 }, () => {
+describe("the model review run (checks spec §6, criterion 8)", { timeout: loadScaledMs(240_000) }, () => {
   it("opens one read-only review as orca-auto, routes valid findings, drops the invalid one, and moves the watermark", async () => {
     const w = await world(); try {
       // The project's own default merges into main: a review must still never carry it (it never lands, §6.1).

@@ -20,6 +20,7 @@ import { readControlGroup, readControlRecovery, readGroupSummary } from "../../s
 import { retryAfterCommand } from "../../src/control/driveRecord.js";
 import type { FakeBehaviour } from "./fixtures/driverPort.js";
 import { driverHarness, type HarnessOptions } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 type Harness = Awaited<ReturnType<typeof driverHarness>>;
 const SIBLINGS_LINE = "Other tasks of this group change these paths at the same time";
@@ -69,7 +70,7 @@ const runView = (t: Harness, runId: string) => readControlGroup(t.h.store, "e", 
 
 const retry = (t: Harness, payload: Record<string, unknown>, commandId: string) => t.service.retryTask(t.h.command("retry-task", payload as never, commandId));
 
-describe("retry-task --after <sibling>", { timeout: 120_000 }, () => {
+describe("retry-task --after <sibling>", { timeout: loadScaledMs(120_000) }, () => {
   it("a person's --after adds the sibling to dependsOn, drops its claims and re-derives", async () => {
     const { t, runs } = await world({ a: "denylist match: b" });
     try {
@@ -162,7 +163,7 @@ describe("retry-task --after <sibling>", { timeout: 120_000 }, () => {
   });
 });
 
-describe("the orca-auto parallel-claim pass", { timeout: 120_000 }, () => {
+describe("the orca-auto parallel-claim pass", { timeout: loadScaledMs(120_000) }, () => {
   it("two siblings blocked on each other: the second auto retry is refused after-cycle and stays for a person", async () => {
     const { t, runs } = await world({ a: "denylist match: b", b: "denylist match: a" });
     try {
@@ -290,7 +291,7 @@ describe("the orca-auto parallel-claim pass", { timeout: 120_000 }, () => {
 });
 
 // Fix round 1 (minor 4): a sibling that already waits on this task would close a cycle; no step points at it.
-describe("no --after toward a sibling that already waits on the task", { timeout: 120_000 }, () => {
+describe("no --after toward a sibling that already waits on the task", { timeout: loadScaledMs(120_000) }, () => {
   it("the card and the run view omit it", async () => {
     const { t, runs } = await world({ a: "denylist match: b", b: "denylist match: a" });
     try {
@@ -307,7 +308,7 @@ describe("no --after toward a sibling that already waits on the task", { timeout
 // Ruling (2026-11-18 tester batch D review): 「这次批准改写所有必要的判据」 -- D5 (human ruling on the #352 salvage narrow
 // fix) gave that run a retry exit, and review I5 made the card and the run view name the same `--after` the recovery list
 // does. The orca-auto pass still reads ccloop's stop (`blocked_waiting_human`) only. (Was: the card and run view offer none.)
-describe("a parallel-claim block recorded by Orca's own bound", { timeout: 120_000 }, () => {
+describe("a parallel-claim block recorded by Orca's own bound", { timeout: loadScaledMs(120_000) }, () => {
   it("offers --after on the card and the run view, as the recovery list does, and retry-task takes it", async () => {
     // The synthetic ccloop enforces no denylist, so a's write into b's claim reaches Orca's bound at collect.
     const t = await driverHarness([{ taskId: "a" }, { taskId: "b" }], { files: (id): Record<string, string> => id === "a" ? { a: "a\n", b: "from a\n" } : { b: "b\n" } });
@@ -326,7 +327,7 @@ describe("a parallel-claim block recorded by Orca's own bound", { timeout: 120_0
 });
 
 // Fix round 1 (minor 3): the panel accepts an `--after` edge only as the retry writes it.
-describe("the panel's authority check on afterDependsOn", { timeout: 120_000 }, () => {
+describe("the panel's authority check on afterDependsOn", { timeout: loadScaledMs(120_000) }, () => {
   const blocks = (t: Harness, taskId: string) => expect(() => readControlGroup(t.h.store, "e", "g")).toThrow(`work-item-authority:${taskId}`);
 
   it("refuses an edge whose sibling is still in the task's frozen entry (no snapshot rewrite)", async () => {

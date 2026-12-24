@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { usageSettlementSchema } from "../../src/control/usageSettlementSchema.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 type Harness = Awaited<ReturnType<typeof driverHarness>>;
 
@@ -59,7 +60,7 @@ function expectRecovered(x: Harness, id: string) {
   expect(taskAllocations(x).map(a => a.state)).toEqual(["held", "held"]);
 }
 
-describe("handoff-stopped run with unknown usage", { timeout: 60_000 }, () => {
+describe("handoff-stopped run with unknown usage", { timeout: loadScaledMs(60_000) }, () => {
   it("optional-v1, unlimited: releases unmetered, then continues from the checkpoint inheriting only observed usage", async () => {
     const { x, driver, id } = await stopped("optional-v1", null); try {
       const before = group(x);
@@ -130,7 +131,7 @@ describe("handoff-stopped run with unknown usage", { timeout: 60_000 }, () => {
   });
 });
 
-describe("handoff-stopped run: continuation headroom", { timeout: 60_000 }, () => {
+describe("handoff-stopped run: continuation headroom", { timeout: loadScaledMs(60_000) }, () => {
   it("optional-v1: without non-token headroom for the continuation the claim is held, not funded", async () => {
     const { x, driver, id } = await stopped("optional-v1", null); try {
       expect((await settle(x, id, "release-unmetered")).error).toBeUndefined();
@@ -141,7 +142,7 @@ describe("handoff-stopped run: continuation headroom", { timeout: 60_000 }, () =
 });
 
 // Independent mutation battery (session b39a5527): these pin the branches it found unwatched.
-describe("handoff-stopped run: refusals and what the settlement leaves behind", { timeout: 60_000 }, () => {
+describe("handoff-stopped run: refusals and what the settlement leaves behind", { timeout: loadScaledMs(60_000) }, () => {
   const preview = (x: Harness) => readControlGroup(x.h.store, "epoch", "g").runs[0]!.unknownUsageSettlement;
   it("a running run with unknown usage is not a stopped one: refused as not a failed task", async () => {
     const x = await driverHarness([{ taskId: "a", tokenBudget: null }], { tokenPolicy: "optional-v1", killGraceMs: 0, behaviour: () => "stoppable-usage-unknown" });

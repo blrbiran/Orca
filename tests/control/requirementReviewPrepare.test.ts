@@ -8,6 +8,7 @@ import { newRound, writeRound } from "../../src/control/requirementRecords.js";
 import { groupNeedsYou } from "../../src/panel/controlOverview.js";
 import { readGroupSummary } from "../../src/panel/controlViews.js";
 import { reviewWorld } from "./fixtures/reviewWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester #334: a requirement review that cannot even be prepared must not hold a finished group for good. Two halves:
@@ -34,7 +35,7 @@ describe("a requirement review that cannot be prepared (#334)", () => {
       expect(prompt).toContain(`The diff was cut at ${REVIEW_DIFF_MAX_BYTES} bytes`);
       expect(Buffer.byteLength(prompt.slice(prompt.indexOf("The group's diff against its base:")), "utf8")).toBeLessThan(REVIEW_DIFF_MAX_BYTES + 2_000);
     } finally { await w.t.h.dispose(); }
-  }, 240000);
+  }, loadScaledMs(240000));
 
   it("closes a review run whose preparation failed, settles the round failed and leaves the person's exits open", async () => {
     const w = await reviewWorld();
@@ -70,7 +71,7 @@ describe("a requirement review that cannot be prepared (#334)", () => {
       expect(w.t.service.reviewAccept(command)).toMatchObject({ result: { kind: "review-accepted" } });
       await w.t.until(w.driver, () => w.groupStatus() === "done", 60);
     } finally { await w.t.h.dispose(); }
-  }, 240000);
+  }, loadScaledMs(240000));
 });
 
 /**
@@ -131,7 +132,7 @@ describe("a never-prepared review run that was settled before the review pass cl
       expect(w.review()!.rounds.map((round) => [round.roundNo, round.result])).toEqual([[1, "failed"], [2, "passed"]]);
       await w.t.until(w.driver, () => w.groupStatus() === "done", 60);
     } finally { await w.t.h.dispose(); }
-  }, 240000);
+  }, loadScaledMs(240000));
 
   it("leaves alone a review run that may still advance; one a stop settled ends its round, prepared or not", async () => {
     const w = await reviewWorld();
@@ -157,7 +158,7 @@ describe("a never-prepared review run that was settled before the review pass cl
       expect(w.review()!.rounds).toHaveLength(1);
       expect(w.calls).toEqual([]);
     } finally { await w.t.h.dispose(); }
-  }, 240000);
+  }, loadScaledMs(240000));
 
   /**
    * Review of #350 (reproduced by the reviewer): a stop settles a never-prepared run from other states than blocked at A2,
@@ -191,5 +192,5 @@ describe("a never-prepared review run that was settled before the review pass cl
       expect((groupBody(w).reserved as { tokens: number }).tokens).toBe(settled);
       expect(w.calls).toEqual([]);
     } finally { await w.t.h.dispose(); }
-  }, 240000);
+  }, loadScaledMs(240000));
 });

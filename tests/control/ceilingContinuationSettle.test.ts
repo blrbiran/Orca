@@ -32,6 +32,7 @@ import { retryFundingOf } from "../../src/control/retryFunding.js";
 import { deliverScheduledStart, settleProviderAttempt } from "../../src/control/webDispatch.js";
 import type { StartEnvelope } from "../../src/control/executionPort.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 type Harness = Awaited<ReturnType<typeof driverHarness>>;
 const M = 1_000_000;
@@ -103,7 +104,7 @@ function groupAttempts(t: Harness): [number, number] {
   return [group.used.attempts, group.reserved.attempts];
 }
 
-describe("a resumed attempt spends once (#762)", { timeout: 300_000 }, () => {
+describe("a resumed attempt spends once (#762)", { timeout: loadScaledMs(300_000) }, () => {
   // Raw renewed holds refuse both tight limits. Projecting the raw remainder alone returns a slot too early at count 1.
   it.each([1, 3])("continues under a %i-attempt group cap and books only new attempts", async (cap) => {
     const knobs: Knobs = { exhausted: true, workTokens: 2 * M, cause: "group", nextPhase: "execute" };
@@ -434,7 +435,7 @@ describe("a resumed attempt spends once (#762)", { timeout: 300_000 }, () => {
 
 });
 
-describe("a resumable live-ceiling stop keeps its paid work (#478 §5.2)", { timeout: 300_000 }, () => {
+describe("a resumable live-ceiling stop keeps its paid work (#478 §5.2)", { timeout: loadScaledMs(300_000) }, () => {
   // mutation: drop `ceilingContinuation=mark` in settleCeilingStop's onSettled -> no mark, no resumesAttemptOf, red
   // mutation: drop the resumedAttempts subtraction in inheritedWorkUsage -> grant attempts 0, no claim, red
   it("is continuable and auto-continues at ≥1M headroom; a 1-attempt task resumes its only attempt", async () => {
@@ -766,7 +767,7 @@ async function capWait(knobs: Knobs, extra: Parameters<typeof driverHarness>[1] 
   return { t, driver, first };
 }
 
-describe("a waiting ceiling stop's exits (#478 §5.3, §5.4)", { timeout: 300_000 }, () => {
+describe("a waiting ceiling stop's exits (#478 §5.3, §5.4)", { timeout: loadScaledMs(300_000) }, () => {
   // mutation: drop the ceilingStopExits call in the group summary (orAccept "") -> firstFailure.next without accept, red
   // mutation: drop ceilingStopRows from readControlRecovery -> ceilingStops undefined, red
   it("group brief, group show and recovery list name set-limit and accept-attempt", async () => {

@@ -7,8 +7,9 @@ import { resultFixture, context } from './fixtures/taskResults.js';
 import { readResultOutput, resultOutputId } from '../../src/panel/taskResultOutputs.js';
 import { writeArtifact } from '../../src/control/archive.js';
 import { MAX_TASK_RESULT_PREVIEW_BYTES, MAX_TASK_RESULT_FILE_BYTES } from '../../src/control/taskResultProtocol.js';
+import { loadScaledMs } from "../helpers/loadScale.js";
 const id = (f: Awaited<ReturnType<typeof resultFixture>>, attempt = 1) => resultOutputId(f.runId, attempt, 'output-1');
-describe('authorized inert result outputs', { timeout: 30000 }, () => {
+describe('authorized inert result outputs', { timeout: loadScaledMs(30000) }, () => {
     it('keeps historical output-1 bytes separate from later attempt after source cleanup and target edits', async () => {
         const f = await resultFixture();
         try {

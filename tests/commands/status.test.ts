@@ -14,6 +14,7 @@ import { projectsCheck, runStatus, agentsTableCheck, ccmemCheck, panelSocketChec
 import type { CommandIo, ParsedArgs } from "../../src/commands/types.js";
 import { printed } from "../helpers/printed.js";
 import { fakePanel, useFakePanels } from "./fixtures/fakePanel.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const CHECKOUT = resolve(import.meta.dirname, "..", "..");
 const VERSION = (JSON.parse(readFileSync(join(CHECKOUT, "package.json"), "utf8")) as { version: string }).version;
@@ -666,7 +667,7 @@ function snapshot(root: string): string[] {
   return rows;
 }
 
-describe("status, doctor and version write nothing (spec §8: read-only)", { timeout: 60_000 }, () => {
+describe("status, doctor and version write nothing (spec §8: read-only)", { timeout: loadScaledMs(60_000) }, () => {
   it("the real checks, through the registry, leave a temp HOME exactly as it was", async () => {
     const { home, env } = sandbox();
     mkdirSync(join(home, ".orca", "control"), { recursive: true, mode: 0o700 });

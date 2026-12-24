@@ -10,6 +10,7 @@ import type { ArtifactRef, Candidate } from "../../src/control/types.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { profileSnapshot } from "./fixtures/web.js";
 import { createExecutionProfileRouter, resolveProfile } from "../../src/control/profiles.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Quota rest probe spec 2026-11-06 §2, §5 (human: 「可以先跑一个测试限额是否恢复的小探针run，再决定正式run是否跑」 and
@@ -82,7 +83,7 @@ async function world(options: { tasks?: string[]; answers?: ProbeAnswer[] } = {}
   return { t, clock, failed, probes, retries, notes, pass, restEnds: () => { clock.value += REST_DEFAULT_MS + 60_000; } };
 }
 
-describe("quota rest probe (spec 2026-11-06 §5)", { timeout: 180_000 }, () => {
+describe("quota rest probe (spec 2026-11-06 §5)", { timeout: loadScaledMs(180_000) }, () => {
   it("P1: rest ended, failover did not move the task: one probe on its own work item, then one retry on the installation, which applies", async () => {
     const w = await world(); try {
       const runId = w.failed.a!;

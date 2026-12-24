@@ -4,6 +4,7 @@ import { readWebGroup } from "../../src/control/webService.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { reviewWorld, type ReviewWorld } from "./fixtures/reviewWorld.js";
 import { answerSingleCalls } from "./fixtures/singleCallAnswers.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester #282 (follow-up H): a group whose requirement review (a group single call, groupSingleCall.ts) ran answered
@@ -29,7 +30,7 @@ describe("a group single call's run reads in the group view (#282)", () => {
       expect(run.body).toHaveProperty("estimateId", null);
       expect(readControlGroup(w.t.h.store, "epoch-test", "g").runs.map((r) => r.runId)).toContain(run.id);
     } finally { await w.t.h.dispose(); }
-  }, 180000);
+  }, loadScaledMs(180000));
 
   it("a review run stored before the fix, without estimateId, still lets the group read", async () => {
     const w = await reviewWorld();
@@ -42,7 +43,7 @@ describe("a group single call's run reads in the group view (#282)", () => {
       // mutation R: make the read schema's estimateId required again -> run-invalid:<id>:Required, red
       expect(readControlGroup(w.t.h.store, "epoch-test", "g").runs.map((r) => r.runId)).toContain(run.id);
     } finally { await w.t.h.dispose(); }
-  }, 180000);
+  }, loadScaledMs(180000));
 
   it("a goal judge run reads in the group view", async () => {
     // As noChangeJudge.test.ts's `judged`: a command-verified task that changes nothing asks one goal-judge call.
@@ -59,5 +60,5 @@ describe("a group single call's run reads in the group view (#282)", () => {
       // mutation J: drop the read schema's noChangeJudge key -> run-invalid:<id>:Unrecognized key(s), red
       expect(readControlGroup(t.h.store, "epoch-test", "g").runs.map((r) => r.runId)).toContain(String(judge()!.id));
     } finally { await t.h.dispose(); }
-  }, 60000);
+  }, loadScaledMs(60000));
 });

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { readControlRecovery } from "../../src/panel/controlViews.js";
 import { requirementHarness } from "../control/fixtures/requirementHarness.js";
 import { ROUND_ONE } from "../control/fixtures/requirementOutputs.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 describe("recovery list names a failed clarification round (#604)", () => {
   it("a round failed with no draft is listed with recovery retry --group; an answered round is not", async () => {
@@ -17,7 +18,7 @@ describe("recovery list names a failed clarification round (#604)", () => {
         { groupId: "r", roundNo: 1, reason: "clarify-output-invalid", next: "orca recovery retry --group r" },
       ]);
     } finally { await x.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("a round awaiting answers is not listed", async () => {
     const x = await requirementHarness({ answers: [{ purpose: "clarify", output: ROUND_ONE }] });
@@ -26,5 +27,5 @@ describe("recovery list names a failed clarification round (#604)", () => {
       // mutation: list every requirement round regardless of its state -> a row here, red.
       expect(readControlRecovery(x.store, "e")).not.toHaveProperty("failedRounds");
     } finally { await x.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });

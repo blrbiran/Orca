@@ -14,6 +14,7 @@ import type { StartedPanel } from "../../src/panel/server.js";
 import { sessionFor } from "../panel/fixtures/auth.js";
 import { boot, useSocketPanels, workspace } from "../panel/fixtures/socketPanel.js";
 import { cli, fakePanel, useFakePanels, type Recorded, type Route } from "./fixtures/fakePanel.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 useFakePanels();
 useSocketPanels();
@@ -56,7 +57,7 @@ async function panelWith(options: { url?: string; polls?: number; last?: Route }
   return { panel, personDir, opened, run, paths };
 }
 
-describe("orca auth login against a stand-in panel (CLI browser login spec §6)", { timeout: 60_000 }, () => {
+describe("orca auth login against a stand-in panel (CLI browser login spec §6)", { timeout: loadScaledMs(60_000) }, () => {
   it("prints the code and URL first, opens the URL once, polls until the token, and stores it with orca login's modes", async () => {
     const { panel, personDir, opened, run, paths } = await panelWith();
     const result = await run(["auth", "login"], { DISPLAY: ":0" });
@@ -177,7 +178,7 @@ describe("orca auth login against a stand-in panel (CLI browser login spec §6)"
   });
 });
 
-describe("orca auth login against a real panel (CLI browser login spec §6)", { timeout: 60_000 }, () => {
+describe("orca auth login against a real panel (CLI browser login spec §6)", { timeout: loadScaledMs(60_000) }, () => {
   const gitEnv = (): NodeJS.ProcessEnv => ({ ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))), GIT_CONFIG_NOSYSTEM: "1" });
 
   it("an owner approving in the browser logs the terminal in; the token opens the token tier; auth logout revokes it", async () => {

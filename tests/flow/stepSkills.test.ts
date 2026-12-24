@@ -19,6 +19,7 @@ import { FIXTURE_OTHER_AGENT_ID } from "../control/fixtures/agents.js";
 import { driverHarness } from "../control/fixtures/driverHarness.js";
 import { fakeChildPort } from "./fixtures/childPort.js";
 import { flowWorld } from "./fixtures/flowWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const FAKE = resolve("tests/skills/fixtures/fake-syncskill.mjs");
 const cleanups: Array<() => Promise<void>> = [];
@@ -38,7 +39,7 @@ async function fakeSyncskill(): Promise<{ o: SyncskillOptions; calls: () => Prom
 }
 
 describe("per-step skills (§12.2 phase 1)", () => {
-  it("a flow child's A2 injects exactly its step's skills; a child without skills injects nothing", { timeout: 60_000 }, async () => {
+  it("a flow child's A2 injects exactly its step's skills; a child without skills injects nothing", { timeout: loadScaledMs(60_000) }, async () => {
     for (const skills of [["alpha", "beta"], undefined]) {
       const fake = await fakeSyncskill();
       const t = await driverHarness([{ taskId: "a", agent: { agent: FIXTURE_OTHER_AGENT_ID } }], { syncskill: fake.o });
@@ -65,7 +66,7 @@ describe("per-step skills (§12.2 phase 1)", () => {
     }
   });
 
-  it("§12.1: A2 fills a flow child's {{skill.<name>.dir}} with the copy it injected; a skill it did not inject blocks", { timeout: 60_000 }, async () => {
+  it("§12.1: A2 fills a flow child's {{skill.<name>.dir}} with the copy it injected; a skill it did not inject blocks", { timeout: loadScaledMs(60_000) }, async () => {
     for (const [check, blocked] of [["test -d '{{skill.alpha.dir}}'", null], ["test -d '{{skill.gamma.dir}}'", "flow-skill-dir-unknown:gamma"]] as const) {
       const fake = await fakeSyncskill();
       const t = await driverHarness([{ taskId: "a", agent: { agent: FIXTURE_OTHER_AGENT_ID } }], { syncskill: fake.o, requiredChecks: [check] });

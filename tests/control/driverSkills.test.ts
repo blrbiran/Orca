@@ -11,6 +11,7 @@ import { FIXTURE_OTHER_AGENT_ID } from "./fixtures/agents.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { requestState, stop, type Harness } from "./fixtures/handoffHarness.js";
 import { loop } from "./fixtures/taskLoop.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Syncskill integration spec §10.6 / §10.8 C5, C6, C10, C11, C17 (plan Task 6). A2 injects the task's frozen skill set
@@ -73,7 +74,7 @@ async function skillsHarness(mode = "inject-ok", names: string[] = ["alpha"]) {
   return { t, fake };
 }
 
-describe("A2 injects the frozen skill set (C5, C6)", { timeout: 60_000 }, () => {
+describe("A2 injects the frozen skill set (C5, C6)", { timeout: loadScaledMs(60_000) }, () => {
   it("writes the snapshot and the plugin manifest, read-only and private, records the lock and hands ccloop the directory", async () => {
     const { t, fake } = await skillsHarness();
     const runId = await t.claim();
@@ -130,7 +131,7 @@ describe("A2 injects the frozen skill set (C5, C6)", { timeout: 60_000 }, () => 
   });
 });
 
-describe("A2 blocks a run whose skills cannot be injected (C10)", { timeout: 60_000 }, () => {
+describe("A2 blocks a run whose skills cannot be injected (C10)", { timeout: loadScaledMs(60_000) }, () => {
   it("blocks by syncskill's error code when the inject fails, and sends nothing to ccloop", async () => {
     const { t, fake } = await skillsHarness();
     fake.mode("inject-not-found");
@@ -173,7 +174,7 @@ describe("A2 blocks a run whose skills cannot be injected (C10)", { timeout: 60_
   });
 });
 
-describe("the snapshot goes with the run's workspace, by runId (C11, C17)", { timeout: 60_000 }, () => {
+describe("the snapshot goes with the run's workspace, by runId (C11, C17)", { timeout: loadScaledMs(60_000) }, () => {
   it("is removed, read-only as it is, once the run settles (step E)", async () => {
     const { t } = await skillsHarness();
     const runId = await t.claim();

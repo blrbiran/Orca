@@ -12,6 +12,7 @@ import type { ControlStore } from "../../src/control/store.js";
 import { WebControlService } from "../../src/control/webService.js";
 import { readControlGroup, readGroupSummary } from "../../src/panel/controlViews.js";
 import { profileSnapshot, webFixture } from "./fixtures/web.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const M = 1_000_000;
 type Fixture = Awaited<ReturnType<typeof webFixture>>;
@@ -40,7 +41,7 @@ function setLimit(h: Fixture, tokens: number | null): void {
   if ("error" in (answer as object)) throw new Error(JSON.stringify(answer));
 }
 
-describe("the reference's mean (D4)", { timeout: 120_000 }, () => {
+describe("the reference's mean (D4)", { timeout: loadScaledMs(120_000) }, () => {
   it("confirm freezes the mean from five tasks, and none from fewer", async () => {
     const h = await fixture();
     try {
@@ -66,7 +67,7 @@ describe("the reference's mean (D4)", { timeout: 120_000 }, () => {
   });
 });
 
-describe("one forecast where a limit is chosen (D4, F4)", { timeout: 120_000 }, () => {
+describe("one forecast where a limit is chosen (D4, F4)", { timeout: loadScaledMs(120_000) }, () => {
   it("the editable view previews the reference confirm would freeze, prices the expectations and the forecast with it", async () => {
     const h = await fixture();
     try {

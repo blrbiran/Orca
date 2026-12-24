@@ -12,6 +12,7 @@ import { readWebGroup } from "../../src/control/webService.js";
 import type { ExecutionPort } from "../../src/control/executionPort.js";
 import { ControlError } from "../../src/control/errors.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 type Harness = Awaited<ReturnType<typeof driverHarness>>;
 const M = 1_000_000;
@@ -40,7 +41,7 @@ const setIntent = (t: Harness, taskId: string, intent: unknown) => {
   t.h.store.db.prepare("UPDATE work_items SET body=? WHERE group_id='g' AND id=?").run(JSON.stringify(work), taskId);
 };
 
-describe("raising running ceilings from free headroom (spec §2.1, plan O3)", { timeout: 300_000 }, () => {
+describe("raising running ceilings from free headroom (spec §2.1, plan O3)", { timeout: loadScaledMs(300_000) }, () => {
   it("a lone running task gets the whole free headroom, reserved before it is delivered", async () => {
     const calls: Array<{ revision: number; tokens: number }> = [];
     let fail = true;

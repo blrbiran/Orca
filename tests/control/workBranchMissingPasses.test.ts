@@ -9,6 +9,7 @@ import { reviewOf } from "../../src/control/requirementReviewRecord.js";
 import { reviewRequirements, saveReview } from "../../src/control/requirementReview.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import { reviewWorld } from "./fixtures/reviewWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Tester #278 rest (follow-up I): round H made a missing work branch a recorded acceptance state, but the landing watch and
 // the requirement review still ran `git rev-parse orca/<g>` every driver round on such a group and wrote one stderr line
@@ -64,7 +65,7 @@ async function watchRounds(t: Harness, checks: Map<string, LandingWatchCheck>, n
   return rounds(n, async () => { await watchLandings(passDeps(t, repo), checks); await landingWatchesSettled(); });
 }
 
-describe("the landing watch over a group whose work branch is gone (#278 rest)", { timeout: 180_000 }, () => {
+describe("the landing watch over a group whose work branch is gone (#278 rest)", { timeout: loadScaledMs(180_000) }, () => {
   it("ten rounds: one rev-parse, one log line; recorded work-branch-missing for the runs landed so far", async () => {
     const t = await midGroup(); try {
       git(t.repo, "update-ref", "-d", "refs/heads/orca/g");
@@ -104,7 +105,7 @@ describe("the landing watch over a group whose work branch is gone (#278 rest)",
   });
 });
 
-describe("the requirement review over a done group whose work branch is gone (#278 rest)", { timeout: 300_000 }, () => {
+describe("the requirement review over a done group whose work branch is gone (#278 rest)", { timeout: loadScaledMs(300_000) }, () => {
   /** A reviewed, done group whose review is due again (as a rerun leaves it): the review pass would claim a round. */
   async function dueAgain() {
     const w = await reviewWorld();

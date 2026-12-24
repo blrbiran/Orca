@@ -19,6 +19,7 @@ import { bindControlSocket, buildControlSocketApp } from "../../src/panel/contro
 import type { Principal } from "../../src/panel/permissions.js";
 import { driverHarness, type HarnessOptions } from "../control/fixtures/driverHarness.js";
 import { overSocket } from "./fixtures/socketPanel.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Control run decisions plan Task 8: GET /api/control/groups/:groupId/decisions, the group's decisions read from refs.
 // Every run here is driven by the driver harness; every assertion reads the route's answer (or git), never a value the
@@ -98,7 +99,7 @@ const runOf = (view: View, runId: string) => view.tasks.flatMap((task) => task.r
 
 // Ruling (human, 2026-12-24, "旧审批流：自动结清旧行并整块删除"; landed-undo spec 2026-12-23, Correction 1): the view has no pendingCount and no undoHow, and
 // no entry waits; the expectations below lose those fields and nothing else.
-describe("the group decisions view (control run decisions Task 8)", { timeout: 60_000 }, () => {
+describe("the group decisions view (control run decisions Task 8)", { timeout: loadScaledMs(60_000) }, () => {
   // Tester #800: one such row answered 500 for the whole group's decisions page.
   it.each([
     ["is not JSON", "{"],

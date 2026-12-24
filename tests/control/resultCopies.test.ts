@@ -7,6 +7,7 @@ import { archiveRun } from "../../src/control/archive.js";
 import { removeResultCopies } from "../../src/control/cleanup.js";
 import { verifySnapshot } from "../../src/control/snapshot.js";
 import { archiveCase } from "./fixtures/archive.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Change-sized runs spec 2026-11-19 §5.6 (P0-4): `<sourceDir>/repo` is the one repository-sized copy P0 deletes, and the
@@ -28,7 +29,7 @@ async function copyIntact(h: Case) {
   expect(await readFile(join(h.repoDir, "tracked"), "utf8")).toBe("WORKTREE\n");
 }
 
-describe("removeResultCopies (change-sized runs §5.6)", { timeout: 30_000 }, () => {
+describe("removeResultCopies (change-sized runs §5.6)", { timeout: loadScaledMs(30_000) }, () => {
   // M4.1: ignore `extras` (always remove repos/) -> the first call removes repos/, red
   it("removes repo, and repos only when asked, once a complete archive holds it", async () => {
     const h = await archiveCase();

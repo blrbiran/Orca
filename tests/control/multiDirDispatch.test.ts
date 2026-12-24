@@ -23,6 +23,7 @@ import { controlWorkspaceRoots, extraWorkspacePathOf, workspacePathOf } from "..
 import type { LoopWork } from "../../src/control/executionPort.js";
 import { driverHarness, git, type HarnessOptions } from "./fixtures/driverHarness.js";
 import { requestState, stop } from "./fixtures/handoffHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const alphaKey = controlRepoKey("alpha"), betaKey = controlRepoKey("beta");
 
@@ -279,7 +280,7 @@ describe("A2 for a multi group's run (§7.1)", () => {
  * only copy of an extra's result (the v1 archive has no snapshot of extras). A failed run's cleanup and a recoverable
  * settle remove <sourceDir>/repo only; each criterion first proves its removal ran (repo gone), then that repos/ is intact.
  */
-describe("a multi-directory run that did not land keeps repos/<key> (§5.6, P0 review I1)", { timeout: 60_000 }, () => {
+describe("a multi-directory run that did not land keeps repos/<key> (§5.6, P0 review I1)", { timeout: loadScaledMs(60_000) }, () => {
   const multi = async (behaviour: "failed" | "stoppable") => {
     const t = await driverHarness([{ taskId: "a", targetPaths: ["**"], contextExtra: {
       repoKey: "main", additionalRepos: [{ key: "alpha", repoPath: "/unused/alpha", targetPaths: ["alpha/**"], allowlistPaths: [] }],

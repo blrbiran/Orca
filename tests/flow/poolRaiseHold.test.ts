@@ -18,6 +18,7 @@ import { listEffects, listExecutions } from "../../src/flow/store.js";
 import { readFlowList } from "../../src/flow/views.js";
 import { fakeChildPort } from "./fixtures/childPort.js";
 import { flowWorld } from "./fixtures/flowWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const TPL = { yaml: `format: orca-flow-v1
 id: e
@@ -52,7 +53,7 @@ async function poolParkedPush() {
 }
 
 describe("a pool raise keeps a held effect held (gaps §6.3, final review I1)", () => {
-  it("a raise re-parks the held push deferred-upstream and closes its record; defer … proceed then starts it afresh through its gate", { timeout: 60_000 }, async () => {
+  it("a raise re-parks the held push deferred-upstream and closes its record; defer … proceed then starts it afresh through its gate", { timeout: loadScaledMs(60_000) }, async () => {
     const { w, children, flowRunId, push, personMark, raise } = await poolParkedPush();
     try {
       expect(await personMark("write", { command: "defer" })).toMatchObject({ state: "applied" });
@@ -73,7 +74,7 @@ describe("a pool raise keeps a held effect held (gaps §6.3, final review I1)", 
     } finally { await w.dispose(); }
   });
 
-  it("a raise with no standing hold resumes the pool-parked push as before (the hold check blocks only a held step)", { timeout: 60_000 }, async () => {
+  it("a raise with no standing hold resumes the pool-parked push as before (the hold check blocks only a held step)", { timeout: loadScaledMs(60_000) }, async () => {
     const { w, children, flowRunId, push, raise } = await poolParkedPush();
     try {
       expect(await raise(5000)).toMatchObject({ result: { kind: "flow-pool-raised" } });
@@ -85,7 +86,7 @@ describe("a pool raise keeps a held effect held (gaps §6.3, final review I1)", 
     } finally { await w.dispose(); }
   });
 
-  it("needs-you counts a defer holding a parked step once (final review M6)", { timeout: 60_000 }, async () => {
+  it("needs-you counts a defer holding a parked step once (final review M6)", { timeout: loadScaledMs(60_000) }, async () => {
     const { w, flowRunId, push, personMark, raise } = await poolParkedPush();
     try {
       await personMark("write", { command: "defer" });

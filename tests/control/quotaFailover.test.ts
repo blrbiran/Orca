@@ -16,6 +16,7 @@ import { readControlGroup } from "../../src/panel/controlViews.js";
 import type { PartialSelection } from "../../src/control/agentSelection.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { caps } from "./fixtures/store.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Quota failover spec 2026-11-03 §3, §8 (human: 「如果是provider额度用完，且有备用provider，可以改provider并重试。」, D1-D6 as
@@ -59,7 +60,7 @@ describe("the reset time a codex quota error names (D3)", () => {
   });
 });
 
-describe("a quota failure switches the task's installation and retries it (§8)", { timeout: 120_000 }, () => {
+describe("a quota failure switches the task's installation and retries it (§8)", { timeout: loadScaledMs(120_000) }, () => {
   it("switches to the next installation, records the switch, and every earlier run still agrees", async () => {
     const w = await world(); try {
       const before = w.work();
@@ -155,7 +156,7 @@ describe("a quota failure switches the task's installation and retries it (§8)"
   });
 });
 
-describe("a resting installation is not switched to (D3, D4)", { timeout: 120_000 }, () => {
+describe("a resting installation is not switched to (D3, D4)", { timeout: loadScaledMs(120_000) }, () => {
   it("never switches to the installation the task is on, even when its named reset time has passed", async () => {
     // 2026-12-17 ruling: a stale reset falls back to a bounded rest. Observe after that rest to keep the original
     // predicate that the current installation is excluded even when it is no longer resting.
@@ -258,7 +259,7 @@ describe("which selection an earlier run must carry after switches (runAgentAgre
   });
 });
 
-describe("the pass survives what it cannot do (independent review)", { timeout: 120_000 }, () => {
+describe("the pass survives what it cannot do (independent review)", { timeout: loadScaledMs(120_000) }, () => {
   it("books nothing when the target cannot be resolved now, and switches on a later pass", async () => {
     const w = await world(); try {
       let refuse = true;
@@ -311,7 +312,7 @@ describe("the pass survives what it cannot do (independent review)", { timeout: 
   });
 });
 
-describe("an agent may switch a task's installation; --agent auto hands it back (session 3cfc2e73 ruling)", { timeout: 120_000 }, () => {
+describe("an agent may switch a task's installation; --agent auto hands it back (session 3cfc2e73 ruling)", { timeout: loadScaledMs(120_000) }, () => {
   // Human: 「想要增加被授权的 agent 的能力，可以不止是人才允许。」 then 「同意按你的建议走」: an authorized agent may switch, its
   // switch locks the task against failover like a person's and names who switched; a person unlocks it with --agent auto.
   const retry = (w: Awaited<ReturnType<typeof world>>, commandId: string, payload: object, principal: { client: string; principal: string }) =>
@@ -377,7 +378,7 @@ describe("an agent may switch a task's installation; --agent auto hands it back 
   });
 });
 
-describe("a task not started yet leaves a resting installation before its first claim (spec §3 Route, session 3cfc2e73)", { timeout: 120_000 }, () => {
+describe("a task not started yet leaves a resting installation before its first claim (spec §3 Route, session 3cfc2e73)", { timeout: loadScaledMs(120_000) }, () => {
   // Spec §3 Route: 「At dispatch -- never mid-run -- a work item whose selected installation is resting is offered to the next
   // installation」. Task `a` runs out of quota on codex; task `b` has not run yet and would only hit the same wall.
   type Port = WebControlService["deps"]["port"];
@@ -472,7 +473,7 @@ describe("a task not started yet leaves a resting installation before its first 
   });
 });
 
-describe("a failover refused recovery-blocked is booked and not tried again (session 3cfc2e73)", { timeout: 120_000 }, () => {
+describe("a failover refused recovery-blocked is booked and not tried again (session 3cfc2e73)", { timeout: loadScaledMs(120_000) }, () => {
   // The 2026-11-05 plan registered "a recovery-blocked refusal is not booked by the command ledger, so such a failover is
   // re-attempted every pass". Measured in session 3cfc2e73: recovery-blocked is a durable command outcome (errors.ts), so
   // the refusal is booked (423) under the run's failover id and failoverCandidates leaves the run, as for any answer. A store

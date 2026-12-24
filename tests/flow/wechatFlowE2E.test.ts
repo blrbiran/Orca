@@ -5,6 +5,7 @@ import { acceptMessage } from "../../src/flow/messages.js";
 import { runPlan } from "../../src/flow/rerun.js";
 import { getFlowRun, listEffects, listHeads, listPlans } from "../../src/flow/store.js";
 import { SLUG, TITLES, WECHAT, toDraftBox, wechatFile, wechatWorld } from "./fixtures/wechatWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Flow engine spec §21 C6 (§7, §8, §9, §15; plan Task 14): the built-in article flow end to end on fake agents. It runs
@@ -15,7 +16,7 @@ import { SLUG, TITLES, WECHAT, toDraftBox, wechatFile, wechatWorld } from "./fix
  * their outputs (the picked title and the cover stay in the folder). The re-run draft box records its own remote id.
  */
 // A whole run on the real template: every execution now takes a drift snapshot first (§5.4), which costs seconds under load.
-describe("wechat-article end to end (C6)", { timeout: 60_000 }, () => {
+describe("wechat-article end to end (C6)", { timeout: loadScaledMs(60_000) }, () => {
   it("runs to the draft box across an ask, then re-runs only what the person chose after feedback on voice", async () => {
     const world = await wechatWorld();
     const { w, children, child, goalOf } = world; try {

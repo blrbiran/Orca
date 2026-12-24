@@ -7,13 +7,14 @@ import { landingWatchLines } from "../../src/commands/domains/verbs.js";
 import { groupViewSchema } from "../../src/control/webProtocol.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness } from "../control/fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const TIP = "d".repeat(40);
 const WATCH = { tip: TIP, at: 5, coveredRunIds: ["run-x"], commands: [{ command: "npm test", exit: "1", ms: 3, tail: "boom" }], states: { "npm test": "red" },
   regressions: [{ command: "npm test", landedTaskIds: ["a"], tip: TIP, exit: "1", tail: "boom", since: 5 }] };
 const ACCEPTANCE = { tip: "e".repeat(40), result: "passed", commands: [{ command: "npm test", exit: "0", ms: 4 }], at: 9 };
 
-describe("a landing watch the group acceptance took over (#371)", { timeout: 60_000 }, () => {
+describe("a landing watch the group acceptance took over (#371)", { timeout: loadScaledMs(60_000) }, () => {
   type Harness = Awaited<ReturnType<typeof driverHarness>>;
   const setWork = (t: Harness, taskId: string, status: string) => {
     const row = t.h.store.db.prepare("SELECT body FROM work_items WHERE group_id='g' AND id=?").get(taskId)!;

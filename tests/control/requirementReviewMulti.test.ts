@@ -14,6 +14,7 @@ import { git } from "./fixtures/driverHarness.js";
 import { editGroup, reviewActivities } from "./fixtures/folderReviewWorld.js";
 import { CRITERIA, reviewWorld, type ReviewWorld } from "./fixtures/reviewWorld.js";
 import type { SingleCallAnswer, SingleCallSeen } from "./fixtures/singleCallAnswers.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * #337 (spec 2026-11-19 §4.2, §5.3-§5.4, §7, criterion C2; human ruling 2 「同意」): a multi-directory group -- here a
@@ -107,7 +108,7 @@ describe("a multi-directory group's requirement review (#337 C2)", () => {
       const envelope = w.t.fake.calls.accept.find((e) => e.claim.runId === delivered.runId)!;
       expect((envelope.work as LoopWork).additionalRepos?.map((r) => r.key)).toEqual(["docs"]);
     } finally { await w.t.h.dispose(); }
-  }, 400000);
+  }, loadScaledMs(400000));
 
   it("asks a shape failure again on the same tips", async () => {
     let n = 0;
@@ -125,7 +126,7 @@ describe("a multi-directory group's requirement review (#337 C2)", () => {
       expect(runs[1]!.requirementReview).toEqual(runs[0]!.requirementReview);
       expect(reviewActivities(w).map((row) => row.result)).toEqual(["asked-again", "passed"]);
     } finally { await w.t.h.dispose(); }
-  }, 400000);
+  }, loadScaledMs(400000));
 
   it("asks a cut review in halves on the same tips (#777)", async () => {
     let n = 0;
@@ -141,7 +142,7 @@ describe("a multi-directory group's requirement review (#337 C2)", () => {
       for (const run of runs) expect(run.requirementReview).toEqual(runs[0]!.requirementReview);
       expect(reviewActivities(w).map((row) => row.result)).toEqual(["split", "passed"]);
     } finally { await w.t.h.dispose(); }
-  }, 400000);
+  }, loadScaledMs(400000));
 
   it("gives each changed member an equal part of the diff bound, with a cut line each", async () => {
     const big = (fill: string) => `${fill.repeat(63)}\n`.repeat(2_400);
@@ -160,7 +161,7 @@ describe("a multi-directory group's requirement review (#337 C2)", () => {
       expect(prompt).toContain("+++ b/guide.md");
       expect(Buffer.byteLength(prompt, "utf8")).toBeLessThan(200_000 + 20_000);
     } finally { await w.t.h.dispose(); }
-  }, 400000);
+  }, loadScaledMs(400000));
   // Verification of #337 (session 3ba26002): four branches the M list does not name, each seen red by its own mutation.
   it("judges an unkeyed answer invalid in the pass, leaves the primary's ledger out, and builds a fix from the named member only", async () => {
     const w = await multiWorld(() => ({ outcome: "complete", output: {
@@ -188,7 +189,7 @@ describe("a multi-directory group's requirement review (#337 C2)", () => {
       // mutation X2: drop the primary-checks refusal -> a fix task whose primary has no check is built, red
       expect(multiFixTask(w.t.h.store, "g", round, CRITERIA, "review-fix-9", "b")).toEqual({ refused: "multi-fix-checks:docs" });
     } finally { await w.t.h.dispose(); }
-  }, 400000);
+  }, loadScaledMs(400000));
 });
 
 describe("a multi-directory group's evidence and fix paths (#337 §4.2, §5.4)", () => {

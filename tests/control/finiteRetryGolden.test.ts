@@ -5,6 +5,7 @@ import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { readFundedAllowance } from "../../src/control/fundedAllowance.js";
 import { readWebGroup } from "../../src/control/webService.js";
 import { driverHarness, type HarnessOptions } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester follow-up E §8 ("Attempts in an unlimited group"): an explicit retry in a group whose `limit.tokens` is null
@@ -84,7 +85,7 @@ async function scenario(options: HarnessOptions, finiteOptional: boolean): Promi
   } finally { await t.h.dispose(); }
 }
 
-describe("finite groups' retry is unchanged byte for byte (tester follow-up E §8)", { timeout: 180_000 }, () => {
+describe("finite groups' retry is unchanged byte for byte (tester follow-up E §8)", { timeout: loadScaledMs(180_000) }, () => {
   it("a finite optional-v1 group and a finite-legacy group retry, fund and dispatch exactly as the golden captured before the change", async () => {
     const answers = {
       finiteOptional: await scenario({ tokenPolicy: "optional-v1" }, true),

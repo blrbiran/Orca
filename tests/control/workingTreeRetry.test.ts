@@ -15,6 +15,7 @@ import { newGroupIntegration, readGroupIntegration, type GroupIntegration } from
 import { WebControlService } from "../../src/control/webService.js";
 import { controlWorkspaceRoots, unsetInheritedGitEnv } from "../../src/control/workspace.js";
 import { webFixture } from "./fixtures/web.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const WT = { delivery: "working-tree" } as const;
 const gRaw = (cwd: string, args: string[], options: { input?: string; env?: NodeJS.ProcessEnv } = {}): string =>
@@ -86,7 +87,7 @@ type World = Awaited<ReturnType<typeof world>>;
 const at = (w: World, path: string) => join(w.repo, path);
 const text = (w: World, path: string) => readFileSync(at(w, path), "utf8");
 
-describe("tester #434: retry-integration after a refused working-tree write keeps the person's bytes", { timeout: 120_000 }, () => {
+describe("tester #434: retry-integration after a refused working-tree write keeps the person's bytes", { timeout: loadScaledMs(120_000) }, () => {
   it("the tester's sequence: untracked person files, refused, retried through the service, next pass refuses again", async () => {
     const w = await world();
     try {

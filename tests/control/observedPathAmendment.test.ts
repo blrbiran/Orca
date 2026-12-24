@@ -12,6 +12,7 @@ import { readConfirmedTaskExecution } from "../../src/control/executionSnapshot.
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { applyObservedPathAmendment, readWebGroup } from "../../src/control/webService.js";
 import { handoff } from "./fixtures/unknownFailure.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Ruling: human approved necessary criteria changes this round (session 4389b15f, 2026-11-18: 「这一轮必要的判据都允许改。」)
 // Observed paths serve v<=3 contracts only (off-plan writes spec W5): the loop tasks here are archived at version 3.
@@ -74,7 +75,7 @@ describe("an observed path amendment changes only the authorized repository's pa
   });
 });
 
-describe("an observed path record projects an immutable contract for the next claim", { timeout: 60_000 }, () => {
+describe("an observed path record projects an immutable contract for the next claim", { timeout: loadScaledMs(60_000) }, () => {
   it("validates two successive blocked runs and keeps both added paths in the next contract", async () => {
     let miss = { repoKey: null, path: "test/first.test.js" };
     const t = await driverHarness([{ taskId: "a", loop: loop("a") }], {

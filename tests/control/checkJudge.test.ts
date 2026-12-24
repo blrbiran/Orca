@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { checkPassed, judgmentLine, runCheckObserved, runCheckRecorded, runCheckSequence } from "../../src/control/checkCommand.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
@@ -29,7 +30,7 @@ function tree(failOn: number[]): { cwd: string; command: string } {
 }
 const judge = (changed: string[]) => ({ changedPaths: async () => changed });
 
-describe("a judged check", { timeout: 60_000 }, () => {
+describe("a judged check", { timeout: loadScaledMs(60_000) }, () => {
   it("red first, green on the re-run, the test not in the change: passes as intermittent after exactly two runs", async () => {
     const { cwd, command } = tree([1]);
     const observed = await runCheckObserved(cwd, command, 30_000, as, undefined, judge(["src/feature.js"]));

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { type LaunchRequest, childEnv, claudeArgv, formatBudget, launchClaudeCode, parseResult } from "../../src/chain/launch/claudeCode.js";
 import { type FakeClaude, fakeClaude } from "../helpers/fakeClaude.js";
 import { tempRepo } from "../helpers/tempRepo.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const SID = "11111111-0000-4000-8000-000000000001";
 let fakes: FakeClaude[] = [];
@@ -123,7 +124,7 @@ describe("launchClaudeCode (D-launch spec §2.2-4/5, §4.2, §8.2-2)", () => {
     // missing SIGKILL would show.
     expect(Date.now() - started).toBeLessThan(10_000);
     expect(await fake.residue()).toEqual([]);
-  }, 45_000);
+  }, loadScaledMs(45_000));
 
   it("#592 slice 4: a ps that cannot be asked records leftoverProcesses null with its errno, and the session still returns", async () => {
     const { req } = await setup();
@@ -133,7 +134,7 @@ describe("launchClaudeCode (D-launch spec §2.2-4/5, §4.2, §8.2-2)", () => {
     expect(r.outcome).toEqual({ kind: "exited", exitCode: 0 });
     // mutation: collapse unavailable into 0 -> 0 instead of null, red
     expect([r.leftoverProcesses, r.leftoverProcessesUnavailable]).toEqual([null, "EPERM"]);
-  }, 15_000);
+  }, loadScaledMs(20_000));
 
   it("A6 after a normal exit, a process the session left in its group is counted and killed", async () => {
     const { fake, req } = await setup();
@@ -142,7 +143,7 @@ describe("launchClaudeCode (D-launch spec §2.2-4/5, §4.2, §8.2-2)", () => {
     expect(r.outcome).toEqual({ kind: "exited", exitCode: 0 });
     expect(r.leftoverProcesses).toBe(1);
     expect(await fake.residue()).toEqual([]);
-  }, 15_000);
+  }, loadScaledMs(20_000));
 
   it("A7 a claude that cannot be executed is launch-failed, with the reason", async () => {
     const { fake, req } = await setup({ brokenShebang: true });
@@ -161,7 +162,7 @@ describe("launchClaudeCode (D-launch spec §2.2-4/5, §4.2, §8.2-2)", () => {
     const r = await launchClaudeCode(req({ signal: abort.signal }));
     expect(r.outcome).toEqual({ kind: "exited", exitCode: null });
     expect(await fake.residue()).toEqual([]);
-  }, 15_000);
+  }, loadScaledMs(20_000));
 
   it("A10 a stdout log the session deleted reads as no result JSON, not as a crash (plan PC-22)", async () => {
     const { fake, logDir, req } = await setup();

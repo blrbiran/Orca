@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readControlGroup, readGroupSummary } from "../../src/panel/controlViews.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { work } from "./fixtures/handoffHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Tester #230: the driver blocks the run only (spec §2.2) and leaves the work item `running`, which scheduling, close-run
 // and recovery all read. The group view used to show that task `active` while the brief counted it blocked and the Board
@@ -10,7 +11,7 @@ import { work } from "./fixtures/handoffHarness.js";
 // Ruling: human approved necessary criteria rewrites this round (session 2026-11-18). Since #346 Task 4b a v4 task's harvest
 // is bounded by its denylist, not its targets, so a write outside the targets no longer blocks; the run is blocked the way a
 // v4 task still is -- a write into its own protected (denylisted) path. What the test is about is unchanged.
-describe("a run the driver blocked reads blocked in every view (#230)", { timeout: 60_000 }, () => {
+describe("a run the driver blocked reads blocked in every view (#230)", { timeout: loadScaledMs(60_000) }, () => {
   it("group view status, its category and the brief agree, while the stored work item stays running", async () => {
     const t = await driverHarness([{ taskId: "a", safetyPolicy: { denylistPaths: ["elsewhere.txt"] } }], { files: () => ({ "elsewhere.txt": "x\n" }) }); try {
       const runId = await t.claim();

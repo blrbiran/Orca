@@ -8,8 +8,9 @@ import { ladderCandidates } from "../../src/control/systemDebug.js";
 import { readWebGroup, WebControlService } from "../../src/control/webService.js";
 import { readGroupSummary } from "../../src/panel/controlViews.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
-describe("a run whose model the provider does not serve (#299)", { timeout: 120_000 }, () => {
+describe("a run whose model the provider does not serve (#299)", { timeout: loadScaledMs(120_000) }, () => {
   it("is not escalated or retried by Orca, and its first failure names task retry --agent", async () => {
     const t = await driverHarness([{ taskId: "a" }], {
       behaviour: () => "failed",

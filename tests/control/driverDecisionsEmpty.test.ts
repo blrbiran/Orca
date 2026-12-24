@@ -11,6 +11,7 @@ import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { readWebGroup } from "../../src/control/webService.js";
 import { answerSingleCalls } from "./fixtures/singleCallAnswers.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Control run decisions plan Task 7: an empty result is not landed (deviation D14), yet the decisions its run reported
 // still reach the group branch -- through a ledger-only commit E makes on `orca/<g>` by compare-and-swap. An
@@ -52,7 +53,7 @@ describe("E: an empty result's decisions land in a ledger-only commit (control r
       expect(existsSync(join(t.deps.roots.workspacesRoot, `ledger-${runId}`))).toBe(false);
       expect(git(t.repo, "worktree", "list", "--porcelain")).not.toContain(`ledger-${runId}`);
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("makes no ledger-only commit when there is nothing to write", async () => {
     const t = await driverHarness([{ taskId: "a" }], { files: () => ({}) }); try {
@@ -63,7 +64,7 @@ describe("E: an empty result's decisions land in a ledger-only commit (control r
       expect(drive.ledgerCommit).toBe(null);
       expect(listPendingDecisions(t.h.store, "g")).toEqual([]);
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("makes no commit for an empty result whose only decision is refused, and records it as pending", async () => {
     const t = await driverHarness([{ taskId: "a" }], { files: () => ({}), decisions: () => [good({ kind: "opinion" })] }); try {
@@ -76,7 +77,7 @@ describe("E: an empty result's decisions land in a ledger-only commit (control r
       expect(listPendingDecisions(t.h.store, "g").map((p) => [p.pendingId, p.entry!.reason])).toEqual([[`pending-${runId}-0`, 'kind-unknown:"opinion"']]);
       expect(drive.stagedPending).toEqual([]);
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("adopts its own ledger-only commit after a death between the swap and the record", async () => {
     const t = await driverHarness([{ taskId: "a" }], { files: () => ({}), decisions: () => [good(), good({ kind: "opinion" })] }); try {
@@ -98,7 +99,7 @@ describe("E: an empty result's decisions land in a ledger-only commit (control r
       expect(listPendingDecisions(t.h.store, "g").map((p) => p.pendingId)).toEqual([`pending-${runId}-1`]);
       expect(t.body(runId).drive.stagedPending).toEqual([]);
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("makes its ledger-only commit on the new tip when the branch moved under it", async () => {
     let moved: string | null = null;
@@ -116,7 +117,7 @@ describe("E: an empty result's decisions land in a ledger-only commit (control r
       expect(git(t.repo, "rev-parse", `${ledger}^1`)).toBe(moved);
       expect(ledgerIds(t.repo, ledger, runId)).toEqual([`${runId}/agent-0`]);
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("waits without committing while a sibling run of the group is reconciling, then commits", async () => {
     // Final review I1: a ledger-only commit now would move orca/<g> under the paid reconciliation, as a D landing would.
@@ -134,7 +135,7 @@ describe("E: an empty result's decisions land in a ledger-only commit (control r
       expect(t.body(runId).drive.ledgerCommit).toBe(git(t.repo, "rev-parse", BRANCH));
       expect(ledgerIds(t.repo, BRANCH, runId)).toEqual([`${runId}/agent-0`]);
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("reads whether the tip holds the run's ledger from the tree, and a git failure is an error, not absence", async () => {
     const t = await driverHarness([{ taskId: "a" }]); try {
@@ -144,7 +145,7 @@ describe("E: an empty result's decisions land in a ledger-only commit (control r
       // Final review T7: a missing tip object read as "absent" would make E commit again instead of stopping.
       await expect(hasPath(t.repo, "0".repeat(40), ".decisions/run-x.jsonl")).rejects.toThrow();
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   // Issues #153/#127: D14 is kept (the task is blocked), and the run now says why, so the board card names a cause.
   // Ruling (2026-11-12, tester follow-up G): 「这次批准改写所有必要的判据」 — §10.1: a command-verified empty run asks the goal
@@ -177,7 +178,7 @@ describe("E: an empty result's decisions land in a ledger-only commit (control r
       expect({ state: landed.body(runId).state, reason: landed.body(runId).drive.blockedReason }).toEqual({ state: "settled", reason: null });
       expect(readGroupSummary(landed.h.store, "g").card!.firstFailure).toBeNull();
     } finally { await landed.h.dispose(); }
-  }, 60000);
+  }, loadScaledMs(60000));
 
   it("still blocks an out-of-bounds run and writes no decision", async () => {
     // Ruling: human approved necessary criteria changes this round (session 4389b15f, 2026-11-18: 「这一轮必要的判据都允许改。」) -- #346 Task 4b: a contract with an empty allowlist is v4 and bounded by its denylist, so this criterion's task is given a v3-shaped allowlist (= its targetPaths) to keep testing the write-set bound.
@@ -191,5 +192,5 @@ describe("E: an empty result's decisions land in a ledger-only commit (control r
       expect(git(t.repo, "ls-tree", "-r", "--name-only", BRANCH).split("\n").filter((p) => p.startsWith(".decisions/"))).toEqual([]);
       expect(listPendingDecisions(t.h.store, "g")).toEqual([]);
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 });

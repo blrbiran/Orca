@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { withCommandContext } from "../../src/control/commandClient.js";
 import { reviewWorld, type ReviewWorld } from "./fixtures/reviewWorld.js";
 import type { SingleCallAnswer, SingleCallSeen } from "./fixtures/singleCallAnswers.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * #777 (spec 2026-12-23 review-split-on-output-cap): a requirement review whose whole call was cut at the provider's
@@ -38,7 +39,7 @@ async function review(answer: (call: SingleCallSeen, n: number, w: ReviewWorld) 
   } catch (error) { await w.t.h.dispose(); throw error; }
 }
 
-describe("a cut review is asked in two halves (#777)", { timeout: 180_000 }, () => {
+describe("a cut review is asked in two halves (#777)", { timeout: loadScaledMs(180_000) }, () => {
   it("both met: one passed round with every criterion in order, also when a new driver takes over", async () => {
     const w = await review((call, n) => n === 1 ? CUT : reply(asked(call)!), { newDriver: true });
     try {

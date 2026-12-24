@@ -9,6 +9,7 @@ import type { CommandDef, CommandIo } from "../../src/commands/types.js";
 import { AccountsRejection } from "../../src/panel/accounts/store.js";
 import { fakePanel, useFakePanels } from "./fixtures/fakePanel.js";
 import { caseFor, removeWorlds, RESULT_FIXTURES } from "./fixtures/resultWorlds.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 useFakePanels();
 afterAll(removeWorlds);
@@ -70,7 +71,7 @@ describe("every local command answers through the one exit", () => {
       // help is asked for by name, so --quiet does not silence it (R3).
       if (quiet.code === 0 && name !== "help") expect(quiet.out).toBe("");
       else expect(quiet.out + quiet.err).not.toBe("");
-    }, 120_000);
+    }, loadScaledMs(120_000));
 
     it("refuses: --json is one line naming the code; without it the code is on stderr, --quiet or not", async () => {
       for (const flags of [["--json"], ["--json", "--quiet"]]) {
@@ -84,7 +85,7 @@ describe("every local command answers through the one exit", () => {
         expect(out).toBe("");
         expect(err).toMatch(/^orca: [a-z0-9-]+: /m);
       }
-    }, 120_000);
+    }, loadScaledMs(120_000));
   });
 });
 

@@ -6,6 +6,7 @@ import { replenishStartWakes } from "../../src/control/executionDriver.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { readConfirmedTaskExecution } from "../../src/control/executionSnapshot.js";
 import { fixTaskAllowlist } from "../../src/control/requirementReview.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester follow-up G spec §3.5: a requirement review that did not pass waits for a person or an orchestrating agent --
@@ -57,7 +58,7 @@ describe("the requirement review's exits (tester follow-up G §3.5)", () => {
       expect(w.review()).toMatchObject({ state: "accepted", accepted: { by: "agent:cli", note: "AC2 is checked by hand" } });
       await w.t.until(w.driver, () => w.groupStatus() === "done", 60);
     } finally { await w.t.h.dispose(); }
-  }, 240000);
+  }, loadScaledMs(240000));
 
   it("only a person can accept after the exhausted fix's accounting closes and its attempt is no longer pending", async () => {
     const w = await fixingWorld();
@@ -93,7 +94,7 @@ describe("the requirement review's exits (tester follow-up G §3.5)", () => {
       expect(readControlRecovery(w.t.h.store, "epoch").reviewFixStops).toBeUndefined();
       expect(w.groupStatus()).not.toBe("done");
     } finally { await w.t.h.dispose(); }
-  }, 240000);
+  }, loadScaledMs(240000));
 
   it("rerun carries the note into the next review prompt", async () => {
     const w = await notPassed();
@@ -106,7 +107,7 @@ describe("the requirement review's exits (tester follow-up G §3.5)", () => {
       expect(w.review()!.rounds[1]).toMatchObject({ result: "passed", note: "look at b.txt line 1 again" });
       expect(w.review()!.rerun).toBeUndefined();
     } finally { await w.t.h.dispose(); }
-  }, 240000);
+  }, loadScaledMs(240000));
 
   it("review-fix by hand opens a task that does not use up an automatic round", async () => {
     const w = await notPassed([verdicts({ AC1: "met", AC2: "cannot-judge" })], (id) => (id.startsWith("review-fix-") ? { "notes.md": `${id}\n` } : { [id]: `${id}\n` }));
@@ -119,7 +120,7 @@ describe("the requirement review's exits (tester follow-up G §3.5)", () => {
       await w.runAll();
       await w.t.until(w.driver, () => w.review()?.state === "passed", 120);
     } finally { await w.t.h.dispose(); }
-  }, 300000);
+  }, loadScaledMs(300000));
 
   // Follow-up L (dogfood g-28d9b560): a fix task that could not be appended answered a bare recovery-blocked:review-fix,
   // hiding why. The refusal now names the cause, and nothing is appended.
@@ -133,7 +134,7 @@ describe("the requirement review's exits (tester follow-up G §3.5)", () => {
       expect(w.t.h.store.db.prepare("SELECT COUNT(*) AS n FROM work_items WHERE group_id='g' AND id LIKE 'review-fix-%'").get()!.n).toBe(0);
       w.t.h.store.db.prepare("UPDATE runs SET active=0 WHERE id=?").run(runId);
     } finally { await w.t.h.dispose(); }
-  }, 240000);
+  }, loadScaledMs(240000));
 
   // Follow-up L (dogfood g-28d9b560): `review-fix --path test/tags.test.js` opened a task whose allowlist (the other tasks'
   // union) did not admit that new file, so the run stopped on an allowlist miss. An empty union still allows every path.
@@ -146,7 +147,7 @@ describe("the requirement review's exits (tester follow-up G §3.5)", () => {
       expect(w.t.service.reviewFix(w.t.h.command("review-fix", { goal: "write notes.md", paths: ["notes.md"] }))).toMatchObject({ result: { kind: "review-fix-opened" } });
       expect(readConfirmedTaskExecution(w.t.h.store, "g", "review-fix-1").contract.safetyPolicy.allowlistPaths).toEqual([]);
     } finally { await w.t.h.dispose(); }
-  }, 240000);
+  }, loadScaledMs(240000));
 
   it("each is refused unless the review is not-passed", async () => {
     const w = await reviewWorld();
@@ -158,5 +159,5 @@ describe("the requirement review's exits (tester follow-up G §3.5)", () => {
       expect(refusal(w.t.service.reviewFix(w.t.h.command("review-fix", { goal: "g" })))).toMatchObject({ code: "requirement-review-not-open" });
       expect(w.review()!.state).toBe("passed");
     } finally { await w.t.h.dispose(); }
-  }, 240000);
+  }, loadScaledMs(240000));
 });

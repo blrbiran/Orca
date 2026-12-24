@@ -4,6 +4,7 @@ import type { ControlStore } from "../../src/control/store.js";
 import { persistedRunProblem } from "../../src/panel/controlViews.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { quotaProbeWorld } from "./fixtures/quotaProbeWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester #348 guard: a writer that puts a new top-level key on a run body, without the group view's strict run read
@@ -28,7 +29,7 @@ function storedKeys(store: ControlStore): Set<string> {
   return new Set(store.db.prepare("SELECT body FROM runs").all().flatMap((row) => Object.keys(JSON.parse(String(row.body)) as object)));
 }
 
-describe("every run body a production writer stores decodes under the run read schema (#348 guard)", { timeout: 300_000 }, () => {
+describe("every run body a production writer stores decodes under the run read schema (#348 guard)", { timeout: loadScaledMs(300_000) }, () => {
   it("claim, drive, quota probe (claim, verdict), a person's retry, orca-auto's probe retry and the next claim", async () => {
     const w = await quotaProbeWorld({ tasks: [{ taskId: "a", agent: { agent: "codex" } }], failing: ["a"] });
     try {

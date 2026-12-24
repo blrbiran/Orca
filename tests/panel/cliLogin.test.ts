@@ -12,6 +12,7 @@ import { controlRoot } from "../../src/panel/controlOptions.js";
 import { createPanelServer, parsePanelArgs, type StartedPanel } from "../../src/panel/server.js";
 import { login, seedUser, sessionFor, type Session } from "./fixtures/auth.js";
 import { overSocket, trackSocketPanel, untrackSocketPanel, useSocketPanels, workspace } from "./fixtures/socketPanel.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 useSocketPanels();
 
@@ -71,7 +72,7 @@ function rawRequest(url: string, method: string, path: string, headers: Record<s
   });
 }
 
-describe("orca auth login, the panel's half (CLI browser login spec §6)", { timeout: 60_000 }, () => {
+describe("orca auth login, the panel's half (CLI browser login spec §6)", { timeout: loadScaledMs(60_000) }, () => {
   it("start answers a request id, a code, the loopback URL with the code in the hash, the expiry and the poll interval -- and no token", async () => {
     const { panel, clock, start, cliSessions } = await setUp();
     const { res, body } = await start();

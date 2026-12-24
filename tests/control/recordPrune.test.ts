@@ -21,6 +21,7 @@ import {
 import { diskCheck, recordPruneFact } from "../../src/commands/status.js";
 import { formatBytes } from "../../src/control/diskUsage.js";
 import { openTestStore } from "./fixtures/store.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const NOW = Date.UTC(2026, 11, 2, 12);
 const OLD = NOW - 90 * DAY_MS;
@@ -278,7 +279,7 @@ describe("the daily pass (§2.6)", () => {
       expect(readRecordPrunePass(s.db)).toMatchObject({ pruned: RECORD_PRUNE_PASS_LIMIT, remaining: 100 });
       expect(readRecordPrunePass(s.db)!.completedAt).toBeDefined();
     } finally { await h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("runs once a day across a restart: the pass state is in the store, not in the process", async () => {
     const h = await world();

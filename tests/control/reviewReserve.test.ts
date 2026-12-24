@@ -5,6 +5,7 @@ import { readBudgetProposal } from "../../src/control/queries.js";
 import { assertKnownConservation, readWebGroup } from "../../src/control/webService.js";
 import type { SingleCallAnswer } from "./fixtures/singleCallAnswers.js";
 import { reviewWorld, verdicts, type ReviewWorld } from "./fixtures/reviewWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Spec 2026-12-24-review-spends-its-reserve, Revision 1: the reserve keeps the tasks from using the review's tokens. A claimed
@@ -31,7 +32,7 @@ async function onlyTheReserveLeft(answer: () => SingleCallAnswer | "pending") {
   return w;
 }
 
-describe("a review spends the reserve kept for it", { timeout: 240_000 }, () => {
+describe("a review spends the reserve kept for it", { timeout: loadScaledMs(240_000) }, () => {
   it("is claimed when the reserve is all that is left, and nothing stays held for it after it passes", async () => {
     let answer: SingleCallAnswer | "pending" = "pending";
     const w = await onlyTheReserveLeft(() => answer);

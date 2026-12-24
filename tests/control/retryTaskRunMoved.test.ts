@@ -4,6 +4,7 @@ import { durableCommandErrorStatus } from "../../src/control/errors.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { readWebGroup } from "../../src/control/webService.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * CLI v2 spec §6.1, §14 R2, §15.6 criterion 8: the CLI stops demanding a revision for `task retry`, so the stale-retry
@@ -47,7 +48,7 @@ describe("retry-task runId guard (CLI v2 §14 R2)", () => {
       expect(outcome(retry(t, { taskId: "a" }))).toBe("accepted");
       expect(retried(t, second)).toBe(true);
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("task-run-moved is a durable 409", () => {
     expect(durableCommandErrorStatus("task-run-moved")).toBe(409);

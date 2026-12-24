@@ -5,6 +5,7 @@ import { DriverCrash } from "../../src/control/driverCore.js";
 import { readGroup } from "../../src/control/queries.js";
 import { createWebWakeHandlers } from "../../src/control/webDispatch.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Tester follow-up G Part 6 §6.1 (#192): a landed run's settle (archive, checkpoint, publish, cleanup) runs on a
 // serialized lane off the driver round, so later passes claim and advance its dependent meanwhile. `round()` still
@@ -80,7 +81,7 @@ describe("#192: a landed run settles off the driver round", () => {
       await untilDone(t, driver, start, ["a", "b"]);
       expect([workStatus(t, "a"), workStatus(t, "b")]).toEqual(["done", "done"]);
     } finally { await t.h.dispose(); }
-  }, 60000);
+  }, loadScaledMs(60000));
 
   it("a settling run is visited by no second pass", async () => {
     const t = await driverHarness([{ taskId: "a" }, { taskId: "b", dependsOn: ["a"] }]); try {
@@ -97,7 +98,7 @@ describe("#192: a landed run settles off the driver round", () => {
       await first;
       expect(t.body(aRun).state).toBe("settled");
     } finally { await t.h.dispose(); }
-  }, 60000);
+  }, loadScaledMs(60000));
 
   it("stop waits for an in-flight settle", async () => {
     const t = await driverHarness([{ taskId: "a" }]); try {
@@ -111,7 +112,7 @@ describe("#192: a landed run settles off the driver round", () => {
       expect(hold.releasedByTimeout).toBe(false);
       expect(t.body(aRun).drive.cleanedUp).toBe(true);
     } finally { await t.h.dispose(); }
-  }, 60000);
+  }, loadScaledMs(60000));
 
   it("a dependency whose settle fails after its dependent started blocks only itself", async () => {
     const t = await driverHarness([{ taskId: "a" }, { taskId: "b", dependsOn: ["a"] }]); try {
@@ -131,7 +132,7 @@ describe("#192: a landed run settles off the driver round", () => {
       expect(workStatus(t, "a")).not.toBe("done");
       expect(readGroup(t.h.store, "g").status).not.toBe("done");
     } finally { await t.h.dispose(); }
-  }, 60000);
+  }, loadScaledMs(60000));
 
   it("a settle cut by a crash is finished by the next driver", async () => {
     const t = await driverHarness([{ taskId: "a" }]); try {
@@ -148,5 +149,5 @@ describe("#192: a landed run settles off the driver round", () => {
       expect(workStatus(t, "a")).toBe("done");
       expect(t.h.store.db.prepare("SELECT COUNT(*) AS n FROM checkpoints WHERE run_id=?").get(aRun)).toEqual({ n: 1 });
     } finally { await t.h.dispose(); }
-  }, 60000);
+  }, loadScaledMs(60000));
 });

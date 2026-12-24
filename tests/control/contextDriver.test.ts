@@ -10,6 +10,7 @@ import { readGroupSummaryFromSnapshot } from "../../src/panel/controlViews.js";
 import { appendTopUp } from "../../src/control/workTopUp.js";
 import type { ExecutionProfileSnapshotV1 } from "../../src/control/webProtocol.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * #644 round eight (spec docs/superpowers/specs/2026-12-09-context-observation-and-handoff-delivery-design.md §2.4 O-C1..O-C4,
@@ -75,7 +76,7 @@ async function accepted(t: Harness) {
   return { runId, driver };
 }
 
-describe("the driver feeds ccloop's context reading (O-C1..O-C4)", { timeout: 120_000 }, () => {
+describe("the driver feeds ccloop's context reading (O-C1..O-C4)", { timeout: loadScaledMs(120_000) }, () => {
   it("O-C1: a crossing makes one context request, delivered to ccloop with reason context", async () => {
     const { t, set } = await observed(25_000, { behaviour: "stoppable" }); try {
       const { runId, driver } = await accepted(t);
@@ -136,7 +137,7 @@ describe("the driver feeds ccloop's context reading (O-C1..O-C4)", { timeout: 12
   });
 });
 
-describe("what a reading is never allowed to do (spec §4 findings 1, 8, 13)", { timeout: 120_000 }, () => {
+describe("what a reading is never allowed to do (spec §4 findings 1, 8, 13)", { timeout: loadScaledMs(120_000) }, () => {
   it("a crash between ccloop's answer and the write, replayed, yields exactly one observation", async () => {
     const { t, set } = await observed(150_000); try {
       const { runId } = await accepted(t);
@@ -194,7 +195,7 @@ describe("what a reading is never allowed to do (spec §4 findings 1, 8, 13)", {
   });
 });
 
-describe("a context hand-off continues its task, at most three times in a row (spec §4 finding 9)", { timeout: 300_000 }, () => {
+describe("a context hand-off continues its task, at most three times in a row (spec §4 finding 9)", { timeout: loadScaledMs(300_000) }, () => {
   const work = (t: Harness) => readWork(t.h.store, "g", "a") as unknown as Record<string, unknown> & { status: string };
   async function handedOff(t: Harness, driver: ReturnType<Harness["driver"]>, runId: string): Promise<void> {
     for (let i = 0; i < 400 && t.body(runId).state !== "settled-recoverable"; i++) await driver.round();

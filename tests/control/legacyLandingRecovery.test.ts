@@ -17,6 +17,7 @@ import { acquireRepoLock } from "../../src/scheduler/repoLock.js";
 import { git } from "./fixtures/archive.js";
 import { roundPeer } from "./fixtures/roundPeer.js";
 import { openTestStore, seedBudgetCase } from "./fixtures/store.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Both the fixture and production recovery invoke Git. Do not inherit the checkout's
 // gitdir/index from a hook, or run a user's Git hooks against the scratch repository.
@@ -187,5 +188,5 @@ it.each(["lock", "wrong-parent", "missing-artifact", "partial-acceptance"] as co
       await h.boot(finalizeAndObserve);
       await h.boot(finalizeAndObserve);
     } finally { await h.dispose(); }
-  }, 30_000,
+  }, loadScaledMs(30_000),
 );

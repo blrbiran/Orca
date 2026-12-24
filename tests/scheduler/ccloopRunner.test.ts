@@ -22,6 +22,7 @@ import {
   type Sandbox,
   type ScriptedFrameSpec,
 } from "./sandbox.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Boilerplate shared by this file's spawning criteria, deliberately NOT in
 // sandbox.ts: it calls runTask, the function under test, and a helper that
@@ -88,7 +89,7 @@ describe("ccloopRunner (spec §4.3 steps 2-3, §6.1)", () => {
     } finally {
       await s.cleanup();
     }
-  }, 120_000);
+  }, loadScaledMs(120_000));
 
   it("rewrites the contract's repoPath to the per-task clone", async () => {
     // ccloop has no field for "start from this commit": worktree add --detach
@@ -135,7 +136,7 @@ describe("ccloopRunner (spec §4.3 steps 2-3, §6.1)", () => {
     } finally {
       await s.cleanup();
     }
-  }, 120_000);
+  }, loadScaledMs(120_000));
 
   it("fails loud when ccloop leaves no terminal status behind", async () => {
     // Rule 12: the exit code is not the source of truth, so a run that wrote
@@ -168,7 +169,7 @@ describe("ccloopRunner (spec §4.3 steps 2-3, §6.1)", () => {
     } finally {
       await s.cleanup();
     }
-  }, 120_000);
+  }, loadScaledMs(120_000));
 
   it("fails loud when ccloop leaves a status that is not terminal", async () => {
     // Fix round 1, finding 1: a status like "executing" means the process was
@@ -210,7 +211,7 @@ describe("ccloopRunner (spec §4.3 steps 2-3, §6.1)", () => {
     } finally {
       await s.cleanup();
     }
-  }, 120_000);
+  }, loadScaledMs(120_000));
 
   it("refuses an empty run id before it builds anything", async () => {
     // Fix round 1, finding 2, the runTask half: join(runsDir, "") is runsDir,
@@ -236,7 +237,7 @@ describe("ccloopRunner (spec §4.3 steps 2-3, §6.1)", () => {
     } finally {
       await s.cleanup();
     }
-  }, 120_000);
+  }, loadScaledMs(120_000));
 
   it("keeps a multibyte character whole when ccloop's output arrives split across pipe chunks", async () => {
     // Issue #80, Orca side: the pipe hands output over in chunks with no regard for UTF-8 boundaries, and decoding each
@@ -264,7 +265,7 @@ describe("ccloopRunner (spec §4.3 steps 2-3, §6.1)", () => {
     } finally {
       await s.cleanup();
     }
-  }, 120_000);
+  }, loadScaledMs(120_000));
 });
 
 describe("disposeWorkdir (spec §4.5)", () => {

@@ -28,6 +28,7 @@ import { cli, fakePanel, useFakePanels } from "../commands/fixtures/fakePanel.js
 import { world } from "../commands/fixtures/world.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { profileSnapshot, webFixture } from "./fixtures/web.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 useFakePanels();
 
@@ -42,7 +43,7 @@ const archiveThenUnarchive = (t: Harness) => {
   return t.service.unarchiveGroup(t.h.command("unarchive-group", {}));
 };
 
-describe("unarchiving a group never starts it (#370)", { timeout: 120_000 }, () => {
+describe("unarchiving a group never starts it (#370)", { timeout: loadScaledMs(120_000) }, () => {
   it("a ready group with a queued start: the archive clears it; paused, nothing claimed until a person resumes it", async () => {
     const t = await driverHarness([{ taskId: "a" }]); try {
       expect(await t.service.start(t.h.command("start", {}))).toMatchObject({ result: { kind: "scheduled" } });

@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { readArtifact, writeArtifact } from "../../src/control/archive.js";
 import { bundleHeader, captureSnapshotV2, snapshotV2Schema, verifySnapshotArtifacts, verifySnapshotInRepository } from "../../src/control/snapshotV2.js";
 import { openTestStore } from "./fixtures/store.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Change-sized runs spec 2026-11-19 §7 (P2; #363 #366): snapshot v2 is a pinned commit plus a range bundle, verified at two
@@ -113,7 +114,7 @@ describe("snapshot v2 (§7, P2-5)", () => {
       await captureSnapshotV2(h.store, { runId: "run-1", targetRepo: t.repo, base: t.base, attempt: t.attempt, head: t.attempt, source: "ccloop-published" }, []);
       expect(count() - before).toBe(2);
     }
-  }, 240_000);
+  }, loadScaledMs(240_000));
 
   it("archives a run with no attempt as its base, with no bundle", async () => {
     const h = await openTestStore();

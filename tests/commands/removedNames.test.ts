@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { main } from "../../src/cli.js";
 import { REGISTRY } from "../../src/commands/registry.js";
 import { captureStreams } from "../scheduler/sandbox.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Removed name → the argv that used to run it → the v2 command the refusal must name. Every argv is one the OLD arm would
@@ -108,7 +109,7 @@ function scan(): { offenders: string[]; allowedUsed: Set<number> } {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
-describe("old top-level command names are gone (spec §4, §12.4)", { timeout: 60_000 }, () => {
+describe("old top-level command names are gone (spec §4, §12.4)", { timeout: loadScaledMs(60_000) }, () => {
   beforeAll(() => {
     for (const key of ["HOME", "XDG_CONFIG_HOME", "ORCA_CONTROL_DIR", "ORCA_CORRECTIONS_DIR", "ORCA_PERSON_DIR"]) vi.stubEnv(key, join(SANDBOX, key.toLowerCase()));
     vi.stubEnv("ORCA_AGENTS_TABLE", join(SANDBOX, "agents.json"));

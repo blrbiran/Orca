@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { openControlStore } from "../../src/control/store.js";
 import { readControlRecovery } from "../../src/panel/controlViews.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Tester #171: a start-family wake the drainer keeps deferring was invisible -- the panel only suppressed its own
 // "ready to start" suggestion, and nothing named the wake, its group or why it never delivered. The recovery read now
@@ -30,7 +31,7 @@ describe("the recovery read names a start wake that never delivers (#171)", () =
       const view = readControlRecovery(store, "epoch-test");
       expect(view.deferredWakes).toEqual([{ groupId: "g-blocked", kind: "start", reason: "group-blocker" }]);
     } finally { await dispose(); }
-  }, 20000);
+  }, loadScaledMs(20000));
 
   it("reports a global dispatch block and an archived group, and leaves a delivered wake out", async () => {
     const { store, dispose } = await storeWith([group("g-archived", JSON.stringify({ groupId: "g-archived", archived: { at: 1_760_000_000_000, actor: "person" } })), wake("w2", "g-archived", "resume"), wake("w3", "g-archived", "start"), wake("w4", "g-archived", "no-start")]);
@@ -53,7 +54,7 @@ describe("the recovery read names a start wake that never delivers (#171)", () =
       store.db.prepare("UPDATE scheduler_wakes SET delivered=1 WHERE id='w2'").run();
       expect(readControlRecovery(store, "epoch-test")).not.toHaveProperty("deferredWakes");
     } finally { await dispose(); }
-  }, 20000);
+  }, loadScaledMs(20000));
 
   // #355 review (minor 6): a closed group (the mark's closed kind, on a done group) is unclosed, not unarchived, before its
   // queued resume can deliver -- the row says so.
@@ -65,7 +66,7 @@ describe("the recovery read names a start wake that never delivers (#171)", () =
       // mutation: waitsOn names unarchive-then-resume for both kinds -> red here
       expect(readControlRecovery(store, "epoch-test").deferredWakes).toEqual([{ groupId: "g-closed", kind: "resume", reason: "group-archived", waitsOn: "unclose-then-resume" }]);
     } finally { await dispose(); }
-  }, 20000);
+  }, loadScaledMs(20000));
 
   it("names a group stopped at a spend cap and the command that raises it (tester follow-up K)", async () => {
     // Only the Overview read the spend-cap block, so `recovery list` said nothing while the group waited for a top-up.
@@ -77,12 +78,12 @@ describe("the recovery read names a start wake that never delivers (#171)", () =
       store.db.prepare("DELETE FROM spend_cap_blocks").run();
       expect(readControlRecovery(store, "epoch-test")).not.toHaveProperty("capBlocked");
     } finally { await dispose(); }
-  }, 20000);
+  }, loadScaledMs(20000));
 
   it("says nothing when every start-family wake was delivered", async () => {
     const { store, dispose } = await storeWith([group("g-clear", JSON.stringify({ groupId: "g-clear" }))]);
     try {
       expect(readControlRecovery(store, "epoch-test")).not.toHaveProperty("deferredWakes");
     } finally { await dispose(); }
-  }, 20000);
+  }, loadScaledMs(20000));
 });

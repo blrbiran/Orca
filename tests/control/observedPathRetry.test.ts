@@ -12,6 +12,7 @@ import { permissionRefusal, type Principal } from "../../src/panel/permissions.j
 import type { PathPolicyMissV1 } from "../../src/control/pathPolicyMisses.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { loop } from "./fixtures/taskLoop.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Ruling: human approved necessary criteria changes this round (session 4389b15f, 2026-11-18: 「这一轮必要的判据都允许改。」)
 // Observed paths serve v<=3 contracts only (off-plan writes spec W5): the loop tasks here are archived at version 3.
@@ -40,7 +41,7 @@ function retry(t: Awaited<ReturnType<typeof driverHarness>>, runId: string, prin
   return { answer: send(), replay: send };
 }
 
-describe("retry-task with observed paths", { timeout: 90_000 }, () => {
+describe("retry-task with observed paths", { timeout: loadScaledMs(90_000) }, () => {
   it("refuses a dispatched run at the socket and apply boundary", async () => {
     const { t, runId } = await blockedWorld();
     try {

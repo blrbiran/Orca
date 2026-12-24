@@ -10,6 +10,7 @@ import { recordUsage } from "../../src/control/usage.js";
 import { readWebGroup } from "../../src/control/webService.js";
 import { readControlGroup, readGroupSummary } from "../../src/panel/controlViews.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 type Harness = Awaited<ReturnType<typeof driverHarness>>;
 const M = 1_000_000;
@@ -30,7 +31,7 @@ const book = (t: Harness, runId: string, tokens: number | null) => recordUsage(t
   cumulative: tokens === null ? null : { tokens, activeMs: 1, attempts: 1, sessions: 1 }, source: { artifactId: `usage-${seq}`, hash: "a".repeat(64) } });
 const rows = (t: Harness) => readGroupActivity(t.h.store, "g", 50).filter(entry => entry.kind === "usage-over-expectation");
 
-describe("over the expectation (spec §2.4)", { timeout: 120_000 }, () => {
+describe("over the expectation (spec §2.4)", { timeout: loadScaledMs(120_000) }, () => {
   it("the first booking over the expectation writes one row, marks the task and the card turns amber", async () => {
     seq = 0;
     const { t, runId } = await group(true);

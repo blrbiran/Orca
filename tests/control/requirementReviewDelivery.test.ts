@@ -5,6 +5,7 @@ import { buildReviewPrompt } from "../../src/control/requirementReview.js";
 import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 import { git } from "./fixtures/driverHarness.js";
 import { CRITERIA, reviewWorld, type ReviewWorld } from "./fixtures/reviewWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Delivery tail spec D2/D4 (tester #336, human ruling 1 of session 2026-11-17: the review does not hold integration, the
@@ -55,7 +56,7 @@ describe("the review waits for the delivery and is told about it (delivery tail 
       expect(prompt).toContain("orca:delivery");
       expect(w.groupStatus()).not.toBe("blocked");
     } finally { await w.t.h.dispose(); }
-  }, 240000);
+  }, loadScaledMs(240000));
 
   it("a delivery backing off for the third time does not hold the review; the prompt says it is not delivered and why", async () => {
     const { w, seen } = await localWorld({ record: { retryAfter: Date.UTC(2100, 0, 1), transient: 3, transientReason: "the remote is asleep" } });
@@ -67,7 +68,7 @@ describe("the review waits for the delivery and is told about it (delivery tail 
       expect(seen[0]!.prompt).toContain("not delivered: retrying at");
       expect(seen[0]!.prompt).toContain("the remote is asleep");
     } finally { await w.t.h.dispose(); }
-  }, 240000);
+  }, loadScaledMs(240000));
 
   it("a failed acceptance on the tip still opens the review at once, without the delivery (#314)", async () => {
     const { w, seen } = await localWorld();
@@ -81,7 +82,7 @@ describe("the review waits for the delivery and is told about it (delivery tail 
       expect(seen).toHaveLength(1);
       expect(seen[0]!.lastIntegrated).toBeNull();
     } finally { await w.t.h.dispose(); }
-  }, 240000);
+  }, loadScaledMs(240000));
 
   it("the prompt frames evidence beyond the diff and no longer calls a binary file a reason for cannot-judge (#337)", () => {
     const prompt = buildReviewPrompt({ idea: "i", statement: "s", criteria: CRITERIA, openBranches: [], diff: "", truncated: false, changedFiles: [],

@@ -3,13 +3,14 @@ import { readControlOverview } from "../../src/panel/controlOverview.js";
 import { readControlRecovery, readGroupSummary } from "../../src/panel/controlViews.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { work } from "./fixtures/handoffHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Stuck-runs spec 2026-11-17 S4 (#344 supplement): a task left `held` behind a run a handoff stopped showed only as
  * `counts.blocked=1` -- recovery list, group brief's firstFailure and the recovery blockers said nothing, so the person had
  * no way to find what to run. Each now names the task, its run and the command that moves it.
  */
-describe("a held task is visible where people look (stuck-runs S4)", { timeout: 60_000 }, () => {
+describe("a held task is visible where people look (stuck-runs S4)", { timeout: loadScaledMs(60_000) }, () => {
   it("recovery list, group brief and the Overview name it once the stop is lifted, and drop it once it is retried", async () => {
     const t = await driverHarness([{ taskId: "a", targetPaths: ["a"] }], { behaviour: () => "stoppable" });
     try {

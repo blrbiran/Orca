@@ -10,6 +10,7 @@ import { bindControlSocket, buildControlSocketApp } from "../../src/panel/contro
 import { createOverviewFixtures } from "./controlOverviewFixtures.js";
 import { command, createHarness, get, GROUP, json, revision, view } from "./fixtures/controlPanel.js";
 import { overSocket } from "./fixtures/socketPanel.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const h = createHarness();
 afterAll(() => h.dispose());
@@ -35,7 +36,7 @@ describe("confirm accepts a null context hand-off threshold under a declared wor
     const response = await command(panel, `/api/control/groups/${GROUP}/confirm`, await nullThresholdConfirm(panel, "confirm-web-null"));
     expect([response.status, (response.body as { result?: { kind?: string } }).result?.kind]).toEqual([200, "confirmed"]);
     expect((await view(panel)).proposal).toMatchObject({ state: "confirmed", contextPolicy: { handoffAtContextTokens: null } });
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("over the control socket the CLI sends through", async () => {
     const { panel } = await panelFixture();
@@ -47,5 +48,5 @@ describe("confirm accepts a null context hand-off threshold under a declared wor
       expect([socket.status, JSON.parse(socket.text).result?.kind]).toEqual([200, "confirmed"]);
       expect((await view(panel)).proposal).toMatchObject({ state: "confirmed", contextPolicy: { handoffAtContextTokens: null } });
     } finally { await bound.close(); }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 });

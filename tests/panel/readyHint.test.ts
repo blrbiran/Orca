@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parseReadyLine } from "../../scripts/verify-panel.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Human ruling (session f8281a60, 2026-09-27): after the ready line, tell a person to open the url
@@ -52,5 +53,5 @@ describe("orca panel's human hint", () => {
     expect(stdout.split("\n").filter((l) => l !== "")).toHaveLength(1);
     // The whole line is pinned (accounts D11): the hint must also say to log in, since the page carries no credential.
     expect(stderr).toContain(`orca-panel: open ${url} in a browser and log in\n`);
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });

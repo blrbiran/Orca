@@ -11,6 +11,7 @@ import { groupStopState } from "../../src/control/stopIntent.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { approximateRows, estimatorSized, groupBody, handoff, loopUnknown, pass, settledActivity, since, stoppedUnknown, unlimit, workLedger, type Harness } from "./fixtures/softLoop.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const view = (t: Harness) => readControlGroup(t.h.store, "epoch", "g");
 const runView = (t: Harness, runId: string) => view(t).runs.find(r => r.runId === runId)!;
@@ -19,7 +20,7 @@ const personSettle = (t: Harness, runId: string, acknowledge: string) => {
   return withCommandContext(c.commandId, { client: "web", principal: "user:owner" }, () => (t.service as any).settleUnknownUsage(c));
 };
 
-describe("soft mode: a loop run's unknown usage is booked at its floor by Orca", { timeout: 60_000 }, () => {
+describe("soft mode: a loop run's unknown usage is booked at its floor by Orca", { timeout: loadScaledMs(60_000) }, () => {
   it("O1: failed omp-shaped run, floor F -- booked under orca-auto and the next task is claimed with no person command", async () => {
     const { t, runId, driver } = await loopUnknown({ tokenPolicy: "optional-v1", floor: 500 }); try {
       expect(view(t).ledger.usageUnknown).toBe(true);

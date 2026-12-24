@@ -18,6 +18,7 @@ import { artifactRowRepairFact } from "../../src/commands/status.js";
 import type { ControlStore } from "../../src/control/store.js";
 import { openTestStore } from "./fixtures/store.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 11, 19, 12);
@@ -184,7 +185,7 @@ describe("the daily artifact row repair (#724)", () => {
   });
 });
 
-describe("a settlement proof whose row the repair removed still names the id (#724 R2.4)", { timeout: 120_000 }, () => {
+describe("a settlement proof whose row the repair removed still names the id (#724 R2.4)", { timeout: loadScaledMs(120_000) }, () => {
   const errorOf = (work: () => unknown): { code?: unknown; detail?: unknown } => {
     try { work(); } catch (error) { return error as { code?: unknown; detail?: unknown }; }
     throw new Error("expected a refusal");

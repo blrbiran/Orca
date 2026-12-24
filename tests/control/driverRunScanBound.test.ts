@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { driverRunCandidates, driverRunIds, isDriverRun } from "../../src/control/executionDriver.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester #541: an idle panel's driver tick decoded EVERY run body in JavaScript (`SELECT id,body FROM runs`, no WHERE),
@@ -8,7 +9,7 @@ import { driverHarness } from "./fixtures/driverHarness.js";
  * runs the driver could still move -- a superset of the unchanged JavaScript predicate -- so a finished run's body is
  * never decoded on a tick. The predicate itself is not changed: the same runs are driven.
  */
-describe("the driver's per-tick run scan is bounded by live runs, not history (#541)", { timeout: 120_000 }, () => {
+describe("the driver's per-tick run scan is bounded by live runs, not history (#541)", { timeout: loadScaledMs(120_000) }, () => {
   it("decodes no finished run, and drives exactly the runs the full predicate would", async () => {
     const t = await driverHarness([{ taskId: "a" }]);
     try {

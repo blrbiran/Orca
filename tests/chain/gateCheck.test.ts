@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import { checkGate } from "../../src/chain/gateCheck.js";
 import { makeChainRepo } from "../helpers/chainRepo.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 let cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
@@ -65,14 +66,14 @@ async function killEscaped(repo: string): Promise<string[]> {
 describe("checkGate: D-launch spec §5.2 items 1–3 (review C1), with must-catch samples", () => {
   it("K0 an intact copy of this checkout's gate passes", async () => {
     expect(await checkGate(await fixture(), await safeEnv())).toEqual({ ok: true });
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   // Tester #590: a PATH without node (a GUI-started panel, an unsourced version manager) made the hook exit 127, which
   // the hook's own fallback turned into its blocking exit 2 and the check read as "let the must-block sample through".
   it("K0b node missing from PATH: the directory of the node Orca runs on is added, and the intact gate passes", async () => {
     // Mutation: drop withNodeOnPath from the samples' PATH -> node not found -> gate-hook-cannot-start, red here.
     expect(await checkGate(await fixture(), await safeEnv({ PATH: "/usr/bin:/bin" }))).toEqual({ ok: true });
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("K0c a hook that cannot start node is gate-hook-cannot-start, naming PATH and the fix", async () => {
     const empty = await emptyDir();
@@ -83,7 +84,7 @@ describe("checkGate: D-launch spec §5.2 items 1–3 (review C1), with must-catc
     expect(reason).toContain(`PATH=/usr/bin:/bin:${empty}`);
     expect(reason).toContain("fix: put node on the PATH");
     expect(reason).not.toContain("let the must-block sample through");
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("K1 PreToolUse removed", async () => {
     const repo = await fixture();
@@ -95,19 +96,19 @@ describe("checkGate: D-launch spec §5.2 items 1–3 (review C1), with must-catc
     const repo = await fixture();
     await editSettings(repo, (s) => (s.hooks.PreToolUse[0].hooks[0].command += " "));
     expect(await checkGate(repo, await safeEnv())).toEqual({ ok: false, reason: ".claude/settings.json hooks.PreToolUse is not exactly the Tier 0 gate hook of src/gate/settings.ts" });
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("K3 one deny entry missing", async () => {
     const repo = await fixture();
     await editSettings(repo, (s) => s.permissions.deny.pop());
     expect(await checkGate(repo, await safeEnv())).toEqual({ ok: false, reason: ".claude/settings.json permissions.deny is not exactly the Tier 0 deny list of src/gate/settings.ts" });
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("K4 disableAllHooks in settings.json (plan PC-5)", async () => {
     const repo = await fixture();
     await editSettings(repo, (s) => (s.disableAllHooks = true));
     expect(await checkGate(repo, await safeEnv())).toEqual({ ok: false, reason: ".claude/settings.json sets disableAllHooks, which switches every hook off" });
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("K5 settings.local.json exists", async () => {
     const repo = await fixture();
@@ -116,7 +117,7 @@ describe("checkGate: D-launch spec §5.2 items 1–3 (review C1), with must-catc
       ok: false,
       reason: ".claude/settings.local.json exists: its disableAllHooks can switch the gate off, and git does not see the file",
     });
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("K6 settings.json is not JSON", async () => {
     const repo = await fixture();
@@ -130,28 +131,28 @@ describe("checkGate: D-launch spec §5.2 items 1–3 (review C1), with must-catc
     await writeFile(join(repo, "scripts", "gate-prefilter.mjs"), "process.exit(0);\n");
     const r = await checkGate(repo, await safeEnv());
     expect(r.ok === false && r.reason.startsWith(`${MUST_BLOCK}0`)).toBe(true);
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("K8 the gate code in the worktree changed to allow everything while the settings stay equal (spec §7-2)", async () => {
     const repo = await fixture();
     await writeFile(join(repo, "src", "gate", "hook.ts"), HOOK_TS('return { exitCode: 0, stderr: "" };'));
     const r = await checkGate(repo, await safeEnv());
     expect(r.ok === false && r.reason.startsWith(`${MUST_BLOCK}0`)).toBe(true);
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("K9 an exit 2 that is not the gate's own line", async () => {
     const repo = await fixture();
     await writeFile(join(repo, "src", "gate", "hook.ts"), HOOK_TS('return { exitCode: 2, stderr: "nope\\n" };'));
     const r = await checkGate(repo, await safeEnv());
     expect(r.ok === false && r.reason.startsWith(`${MUST_BLOCK}2, stderr "nope\\n"`)).toBe(true);
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("K10 a gate that blocks everything fails the must-pass sample", async () => {
     const repo = await fixture();
     await writeFile(join(repo, "src", "gate", "hook.ts"), HOOK_TS('return { exitCode: 2, stderr: "orca gate: everything is blocked\\n" };'));
     const r = await checkGate(repo, await safeEnv());
     expect(r.ok === false && r.reason.startsWith("the gate hook blocked the must-pass sample: git status exited 2")).toBe(true);
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("K11 every sample is new: a random uuid session_id, the real cwd, a transcript_path that exists (plan PC-18, review I3(b))", async () => {
     const repo = await fixture();
@@ -184,7 +185,7 @@ describe("checkGate: D-launch spec §5.2 items 1–3 (review C1), with must-catc
     expect(ids.every((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id))).toBe(true);
     expect(new Set(ids).size).toBe(4);
     expect(new Set(fed.map((x) => x.transcript_path)).size).toBe(4);
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("K12 disableAllHooks in the user-level settings under $CLAUDE_CONFIG_DIR fails the check (plan PC-19, review I3(c))", async () => {
     const repo = await fixture();
@@ -221,10 +222,10 @@ describe("checkGate: D-launch spec §5.2 items 1–3 (review C1), with must-catc
     const elapsed = Date.now() - t0;
     // Both samples fell through to the real gate, which blocked the push and passed the status.
     expect(r).toEqual({ ok: true });
-    expect(elapsed).toBeLessThan(30_000);
+    expect(elapsed).toBeLessThan(loadScaledMs(30_000));
     // The escaped sleeps were alive — still holding the pipe — when the check returned; then they are killed here.
     expect(await killEscaped(repo)).toEqual(["sleep 3171", "sleep 3171"]);
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("K15 a prefilter that hangs after leaving an escaped process: gate-check failure on the sample timeout, not a hang (final review Important-1)", async () => {
     const repo = await fixture();
@@ -236,9 +237,9 @@ describe("checkGate: D-launch spec §5.2 items 1–3 (review C1), with must-catc
     const elapsed = Date.now() - t0;
     expect(r).toEqual({ ok: false, reason: 'the gate hook did not finish the git push sample within 10000 ms; its process group was killed, stderr ""' });
     expect(elapsed).toBeGreaterThanOrEqual(10_000);
-    expect(elapsed).toBeLessThan(30_000);
+    expect(elapsed).toBeLessThan(loadScaledMs(30_000));
     expect(await killEscaped(repo)).toEqual(["sleep 3171"]);
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("K17 a prefilter that hangs on the must-pass sample only: gate-check failure naming that sample (final review Important-1)", async () => {
     const repo = await fixture();
@@ -254,8 +255,8 @@ describe("checkGate: D-launch spec §5.2 items 1–3 (review C1), with must-catc
     const t0 = Date.now();
     const r = await checkGate(repo, await safeEnv());
     expect(r).toEqual({ ok: false, reason: 'the gate hook did not finish the git status sample within 10000 ms; its process group was killed, stderr ""' });
-    expect(Date.now() - t0).toBeLessThan(30_000);
-  }, 60_000);
+    expect(Date.now() - t0).toBeLessThan(loadScaledMs(30_000));
+  }, loadScaledMs(60_000));
 
   it("K16 stderr written after the hook's shell exited still counts while the drain lasts (final review Important-1)", async () => {
     const repo = await fixture();
@@ -273,7 +274,7 @@ describe("checkGate: D-launch spec §5.2 items 1–3 (review C1), with must-catc
       ].join("\n"),
     );
     expect(await checkGate(repo, await safeEnv())).toEqual({ ok: true });
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("K18 settling a successful check kills the hook's same-group children before test cleanup (spec §13 item 3)", async () => {
     const repo = await fixture();
@@ -307,5 +308,5 @@ describe("checkGate: D-launch spec §5.2 items 1–3 (review C1), with must-catc
     // Positive control: both samples really launched a live child.
     expect((await children()).length).toBe(2);
     await expect.poll(async () => (await children()).filter((c) => c.command === "sleep 3172"), { timeout: 2_000 }).toEqual([]);
-  }, 30_000);
+  }, loadScaledMs(30_000));
 });

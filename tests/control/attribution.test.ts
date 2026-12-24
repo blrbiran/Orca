@@ -25,6 +25,7 @@ import { controlRoot } from "../../src/panel/controlOptions.js";
 import { git } from "./fixtures/driverHarness.js";
 import { openTestStore } from "./fixtures/store.js";
 import { profileSnapshot, webFixture } from "./fixtures/web.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const OWNER = "tester";
 const PANEL_KEY = "mykey";
@@ -45,7 +46,7 @@ describe("attributionOf (spec §16)", () => {
   });
 });
 
-describe("the writers an opened verb reaches (spec §16 criterion)", { timeout: 60_000 }, () => {
+describe("the writers an opened verb reaches (spec §16 criterion)", { timeout: loadScaledMs(60_000) }, () => {
   it("a correction recorded by mcp:x is stored with by=<owner> and via=mcp:x", async () => {
     const h = await openTestStore();
     const repo = await makeTargetRepo({ remote: "https://example.invalid/o/r.git" });
@@ -123,7 +124,7 @@ describe("the writers an opened verb reaches (spec §16 criterion)", { timeout: 
 // row's recorded `by` (the account name on the Web, the panel's --by on the socket) -- or the panel owner's (its --by).
 // Before, the verb compared the row against the panel's --by only, so a Web owner whose name is not --by could never
 // withdraw the row §16 now records in their name.
-describe("who may withdraw a correction (spec §16, controller's call)", { timeout: 60_000 }, () => {
+describe("who may withdraw a correction (spec §16, controller's call)", { timeout: loadScaledMs(60_000) }, () => {
   it("its author on the Web may; another account may not; the panel owner on the socket may; a member is refused as before", async () => {
     // A short root: the control socket's path must fit (control-socket-path-too-long otherwise).
     const root = await realpath(await mkdtemp(join(tmpdir(), "wd-")));

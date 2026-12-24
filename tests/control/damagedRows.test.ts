@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ControlError } from "../../src/control/errors.js";
 import { readGroup } from "../../src/control/queries.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 type Harness = Awaited<ReturnType<typeof driverHarness>>;
 
@@ -44,7 +45,7 @@ async function drive(t: Harness): Promise<string[]> {
  * One damaged row used to end the round for every group: a scan over the whole store reads JSON in SQL, SQLite throws on a
  * body that is not JSON, and the round stopped at the first pass that threw. The other group's work must go on to done.
  */
-describe("a damaged row stays with its own group", { timeout: 120_000 }, () => {
+describe("a damaged row stays with its own group", { timeout: loadScaledMs(120_000) }, () => {
   afterEach(() => { vi.restoreAllMocks(); });
   // mutation: read one of the driver's scans without overReadable -> the row it meets stops g (or its pass is named), red
   it.each(DAMAGE)("%s: the other group still runs to done", async (_label, sql) => {

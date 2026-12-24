@@ -10,6 +10,7 @@ import { readGroup } from "../../src/control/queries.js";
 import { recordUsage } from "../../src/control/usage.js";
 import { readWebGroup } from "../../src/control/webService.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 type Harness = Awaited<ReturnType<typeof driverHarness>>;
 const M = 1_000_000;
@@ -39,7 +40,7 @@ describe("runCeiling picks the binding bound (plan O2)", () => {
   });
 });
 
-describe("the ceiling a claim holds (spec §2.1)", { timeout: 120_000 }, () => {
+describe("the ceiling a claim holds (spec §2.1)", { timeout: loadScaledMs(120_000) }, () => {
   it("a claim in a finite expectation-model group reserves its ceiling and sends a null grant", async () => {
     const t = await finiteGroup({ expectation: true, limit: 20 * M });
     try {

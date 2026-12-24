@@ -5,6 +5,7 @@ import { buildGraph } from "../../../src/scheduler/graph.js";
 import { disposition, harvest, sameLayerWriteSets } from "../../../src/scheduler/harvest.js";
 import { allocateRunId } from "../../../src/scheduler/runId.js";
 import { headOf, makeSandbox, seedTasks, writeScriptedConfig, agentsFor } from "../sandbox.js";
+import { loadScaledMs } from "../../helpers/loadScale.js";
 
 describe("S6 (spec §7.3 direction one, second tier: out of bounds but disjoint)", () => {
   it("S6: out-of-bounds writes that touch nobody else land anyway, with a boundary decision", async () => {
@@ -59,5 +60,5 @@ describe("S6 (spec §7.3 direction one, second tier: out of bounds but disjoint)
     } finally {
       await s.cleanup();
     }
-  }, 180_000);
+  }, loadScaledMs(180_000));
 });

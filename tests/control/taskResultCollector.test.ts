@@ -30,6 +30,7 @@ import { createExecutionProfileRouter, resolveProfile } from '../../src/control/
 import { profileSnapshot } from './fixtures/web.js';
 import { createCcloopExecutionPort } from '../../src/control/ccloopPort.js';
 import { chmod, symlink } from 'node:fs/promises';
+import { loadScaledMs } from "../helpers/loadScale.js";
 const tick = () => new Promise<void>(r => setImmediate(r));
 const ref = (bytes: Buffer): ArtifactRef => { const hash = createHash('sha256').update(bytes).digest('hex'); return { artifactId: 'task-result-' + hash, hash }; };
 async function fixture() {
@@ -57,7 +58,7 @@ async function fixture() {
     const collector = createTaskResultCollector({ store: t.h.store, resolve, admissionGate: t.deps.admissionGate });
     return { t, runId, input, identity, files, add, manifest, output, execution, m, port, collector, setPage: (p: any) => { page = p; }, page: () => page, dispose: async () => { await collector.stop(); await t.h.dispose(); } };
 }
-describe('independent result retention', { timeout: 30000 }, () => {
+describe('independent result retention', { timeout: loadScaledMs(30000) }, () => {
     it('retains manifest-owned hashes with stable run/attempt membership and results-only projection changes', async () => {
         const f = await fixture();
         try {
@@ -288,7 +289,7 @@ describe('independent result retention', { timeout: 30000 }, () => {
         }
     });
 });
-describe('retention queue and source deletion', { timeout: 30000 }, () => {
+describe('retention queue and source deletion', { timeout: loadScaledMs(30000) }, () => {
     it('permits at most two process-wide jobs and deduplicates one run across schedule/flush', async () => {
         const fixtures = await Promise.all([fixture(), fixture(), fixture()]);
         const held = latch();
@@ -766,7 +767,7 @@ describe('retention queue and source deletion', { timeout: 30000 }, () => {
         }
     });
 });
-describe('optional methods through owned profile routing', { timeout: 30000 }, () => {
+describe('optional methods through owned profile routing', { timeout: loadScaledMs(30000) }, () => {
     it('retains evidence through the real frozen router while absent optional methods remain absent', async () => {
         const f = await fixture();
         try {
@@ -810,7 +811,7 @@ describe('optional methods through owned profile routing', { timeout: 30000 }, (
         }
     });
 });
-describe('collector assembly owner handover', { timeout: 30000 }, () => {
+describe('collector assembly owner handover', { timeout: loadScaledMs(30000) }, () => {
     it('observes the old RPC but lets the new assembly retain the same run without an old stop cancelling it', async () => {
         const f = await fixture(), held = latch(), entered = latch();
         let second: ReturnType<typeof createTaskResultCollector> | undefined;
@@ -869,7 +870,7 @@ describe('collector assembly owner handover', { timeout: 30000 }, () => {
         }
     });
 });
-describe('owner check at artifact registration', { timeout: 30000 }, () => {
+describe('owner check at artifact registration', { timeout: loadScaledMs(30000) }, () => {
     it('registers no result artifacts when the owner changes after publication admission but before the transaction', async () => {
         const f = await fixture();
         try {
@@ -893,7 +894,7 @@ describe('owner check at artifact registration', { timeout: 30000 }, () => {
         }
     });
 });
-describe('last source deletion fence', { timeout: 30000 }, () => {
+describe('last source deletion fence', { timeout: loadScaledMs(30000) }, () => {
     it('does not grant a cleanup guard by joining an ordinary read begun under the old owner', async () => {
         const f = await fixture(), held = latch(), entered = latch();
         let owner = { input: f.input, executionId: f.identity.executionId, port: f.port };
@@ -1008,7 +1009,7 @@ async function httpCoreReader(f: Awaited<ReturnType<typeof fixture>>) {
     const session = await login(`http://127.0.0.1:${address.port}`);
     return { session, close: async () => { server.closeAllConnections(); await new Promise<void>((resolve, reject) => server.close(e => e ? reject(e) : resolve())); } };
 }
-describe('fix round 1 bounded reference staging and attempt authority', { timeout: 30000 }, () => {
+describe('fix round 1 bounded reference staging and attempt authority', { timeout: loadScaledMs(30000) }, () => {
     it('stages one owned reference before the next read, keeps partial cursor/history and denies both real generic GET and result-reader access', async () => {
         const f = await fixture();
         let http: Awaited<ReturnType<typeof httpCoreReader>> | undefined;

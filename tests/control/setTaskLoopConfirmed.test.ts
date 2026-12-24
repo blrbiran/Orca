@@ -11,6 +11,7 @@ import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { change, errorOf, expectConserved, loop, snapshotOf, workAllocation, workBody } from "./fixtures/taskLoop.js";
 import { webFixture } from "./fixtures/web.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Loop plans spec §5.2 steps 6-8 (criteria 9, 10, 11, 12; R2, R3). After confirmation a change moves the budget with the
@@ -134,7 +135,7 @@ describe("the change and the driver (criteria 11, 12)", () => {
       expect(accepted.work.contract.objective.goal).toBe("write a, changed");
       await t.until(driver, () => t.body(runId).state === "settled");
     } finally { await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("a claim before the command: the command is refused as task-already-started", async () => {
     const t = await driverHarness([{ taskId: "a", loop: loop("a") }]);
@@ -156,7 +157,7 @@ describe("the change and the driver (criteria 11, 12)", () => {
       expect(t.body(runA).drive.blockedReason ?? null).toBeNull();
       expect(readConfirmedTaskExecution(t.h.store, "g", "b").contract.objective.goal).toBe("write b, changed");
     } finally { await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });
 
 describe("replaceTaskInSnapshot refuses a snapshot it cannot copy (Rule 9 P3: its two refusal branches)", () => {

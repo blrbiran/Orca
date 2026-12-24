@@ -17,6 +17,7 @@ import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { groupCapWait, reconcileParkedWork } from "../../src/control/usagePause.js";
 import type { StartEnvelope } from "../../src/control/executionPort.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 type Harness = Awaited<ReturnType<typeof driverHarness>>;
 const M = 1_000_000;
@@ -45,7 +46,7 @@ async function settled(t: Harness, driver: ReturnType<Harness["driver"]>, runId:
   catch (error) { throw new Error(`${runId} is ${t.body(runId).state} (${JSON.stringify(t.body(runId).drive?.blockedReason ?? null)}), not ${state}`, { cause: error }); }
 }
 
-describe("group-cap waits re-decided by funding (#717 #718)", { timeout: 300_000 }, () => {
+describe("group-cap waits re-decided by funding (#717 #718)", { timeout: loadScaledMs(300_000) }, () => {
   it("#717: a task parked while a sibling holds budget continues by itself, in its stopped attempt, when the sibling settles", async () => {
     const knobs: Knobs = { exhausted: new Set(["a"]), workTokens: new Map(), holding: new Set(["b"]) };
     const t = await harness(["a", "b"], 6 * M, knobs);

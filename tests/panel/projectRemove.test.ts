@@ -18,6 +18,7 @@ import { createPanelServer, parsePanelArgs, type StartedPanel } from "../../src/
 import { cli } from "../commands/fixtures/fakePanel.js";
 import { seedUser, sessionFor, TEST_PASSWORD } from "./fixtures/auth.js";
 import { overSocket } from "./fixtures/socketPanel.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const started: StartedPanel[] = [];
 afterEach(async () => { while (started.length) await started.pop()!.close(); });
@@ -82,7 +83,7 @@ const archivedIn = (w: World): Record<string, boolean> => {
 };
 const filed = (w: World): string[] => (JSON.parse(readFileSync(w.file, "utf8")) as { projects: Array<{ id: string }> }).projects.map((p) => p.id);
 
-describe("orca project remove (tester #470, spec 2026-11-25 §6)", { timeout: 60_000 }, () => {
+describe("orca project remove (tester #470, spec 2026-11-25 §6)", { timeout: loadScaledMs(60_000) }, () => {
   it("refuses while the project has groups not archived, naming the count by state and the next step; the file is byte-for-byte unchanged", async () => {
     const w = world([{ id: "lab", name: "Lab", dir: "lab" }, { id: "web", name: "Web", dir: "web" }]);
     const { remove } = await boot(w);

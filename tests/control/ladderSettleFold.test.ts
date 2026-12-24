@@ -8,6 +8,7 @@ import { needsAttention } from "../../web/src/groupCategory.js";
 import type { GroupSummaryV1 } from "../../web/src/controlTypes.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { withNeedsYou } from "../../src/panel/controlOverview.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester #332: a ladder's debug run landed, and the ladder then sat `ready` with its task `running` and
@@ -55,7 +56,7 @@ async function ladderWorld(mode: Mode) {
   };
 }
 
-describe("a ladder's debug run that lands is folded or visibly stuck, never silently held (#332)", { timeout: 180_000 }, () => {
+describe("a ladder's debug run that lands is folded or visibly stuck, never silently held (#332)", { timeout: loadScaledMs(180_000) }, () => {
   it("the settle that completes the debug task kicks the pump, whose pass folds the ladder without waiting for another event", async () => {
     const w = await ladderWorld("succeed"); const { t } = w; try {
       // The pump as the panel wires it (controlAssembly.ts kickPump): one system debug pass per kick.

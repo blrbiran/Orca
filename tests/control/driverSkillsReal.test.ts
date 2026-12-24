@@ -7,6 +7,7 @@ import { stepA1, stepA2 } from "../../src/control/executionDriver.js";
 import { FIXTURE_OTHER_AGENT_ID } from "./fixtures/agents.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { loop } from "./fixtures/taskLoop.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Syncskill integration spec §10.8 C5 against a real syncskill built from its main (fix round 1, review I1). Gated at run
@@ -38,7 +39,7 @@ function restoreWrite(path: string): void {
   if (stat.isDirectory()) for (const entry of readdirSync(path)) restoreWrite(join(path, entry));
 }
 
-describe("A2 with a real syncskill (spec §10.8 C5)", { timeout: 60_000 }, () => {
+describe("A2 with a real syncskill (spec §10.8 C5)", { timeout: loadScaledMs(60_000) }, () => {
   it("injects the frozen skill, private and read-only, and records exactly the lock file's entries", async () => {
     const realRoot = join(homedir(), ".syncskill");
     const realBefore = snapshot(realRoot);

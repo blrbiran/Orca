@@ -7,6 +7,7 @@ import { hasValidUsageSettlement, lineageWorkUsage } from "../../src/control/usa
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { estimatorSized, loopUnknown, pass, since, type Harness } from "./fixtures/softLoop.js";
 import { unknownFailure, settle } from "./fixtures/unknownFailure.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 async function settled(options: Parameters<typeof loopUnknown>[0] = { tokenPolicy: "optional-v1", floor: 500 }) {
   const x = await loopUnknown(options);
@@ -23,7 +24,7 @@ function withRow(t: Harness, id: string, set: string, value: string, fn: () => v
   try { fn(); } finally { t.h.store.db.prepare(`UPDATE commands SET ${set}=? WHERE id=?`).run(before as string, id); }
 }
 
-describe("approximate-floor marker", { timeout: 60_000 }, () => {
+describe("approximate-floor marker", { timeout: loadScaledMs(60_000) }, () => {
   it("O4: valid fresh; each forgery is refused", async () => {
     const { t, runId, driver } = await settled(); try {
       const id = t.body(runId).usageSettlement.commandId;

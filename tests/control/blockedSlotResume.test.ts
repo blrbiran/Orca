@@ -6,8 +6,9 @@ import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { active, committedAndUsed, work } from "./fixtures/handoffHarness.js";
 import type { FakeBehaviour } from "./fixtures/driverPort.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
-describe("a terminal blocked run waiting for an explicit remedy (#172)", { timeout: 60_000 }, () => {
+describe("a terminal blocked run waiting for an explicit remedy (#172)", { timeout: loadScaledMs(60_000) }, () => {
   it("does not hold a group slot or create a consumed idle wake when its pause is lifted", async () => {
     const t = await driverHarness([{ taskId: "a", targetPaths: ["a"] }], { behaviour: () => "exhausted" });
     try {
@@ -52,7 +53,7 @@ describe("a terminal blocked run waiting for an explicit remedy (#172)", { timeo
  * for ever -- active=1, no provider call, groupComplete false, so integration never ran. A run that never reached the
  * provider is now settled as a handoff stop settles one; a run ccloop holds (or may hold) is still left to finish.
  */
-describe("a pause settles the runs that never reached the provider (#343, #344)", { timeout: 60_000 }, () => {
+describe("a pause settles the runs that never reached the provider (#343, #344)", { timeout: loadScaledMs(60_000) }, () => {
   const pause = async (t: Awaited<ReturnType<typeof driverHarness>>) =>
     expect(await t.service.pauseDispatch(t.h.command("pause-dispatch", {}))).not.toHaveProperty("error");
   const activeRuns = (t: Awaited<ReturnType<typeof driverHarness>>) => t.h.store.db.prepare("SELECT id FROM runs WHERE group_id='g' AND active=1").all();

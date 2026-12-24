@@ -10,6 +10,7 @@ import type { Principal } from "../../src/panel/permissions.js";
 import type { PathPolicyMissV1 } from "../../src/control/pathPolicyMisses.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { loop } from "./fixtures/taskLoop.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Ruling: human approved necessary criteria changes this round (session 4389b15f, 2026-11-18: 「这一轮必要的判据都允许改。」)
 // Path allowances serve v<=3 contracts only (off-plan writes spec W5): the loop tasks here are archived at version 3.
@@ -73,7 +74,7 @@ describe("#189: what a path allowance covers (§10.4)", () => {
   });
 });
 
-describe("#189: path allowances", { timeout: 180_000 }, () => {
+describe("#189: path allowances", { timeout: loadScaledMs(180_000) }, () => {
   it("allowing a path for the group retries this task now and another task later, but not one with an uncovered miss", async () => {
     const w = await world(); const { t } = w; try {
       const aRun = w.runOf("a")!;

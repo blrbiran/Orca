@@ -4,6 +4,7 @@ import { acceptanceOf } from "../../src/control/groupAcceptanceRecord.js";
 import { reviewSatisfied } from "../../src/control/requirementReviewRecord.js";
 import { editGroup, groupBodyOf, makeDirGroup, reviewActivities } from "./fixtures/folderReviewWorld.js";
 import { reviewWorld } from "./fixtures/reviewWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * #337 (spec 2026-11-19 §4.1, §5.1-§5.2, criterion C1; human: 「可以派agent审。不要卡在」, ruling 2 「同意」): a folder (dir)
@@ -72,5 +73,5 @@ describe("a folder group's requirement review (#337 C1)", () => {
       editGroup(w, (body) => { body.placement = { ...(body.placement as { landedTip: string }), state: "idle", detail: null, tip: (body.placement as { landedTip: string }).landedTip }; });
       expect(prerequisiteDone(w.t.h.store, "g")).toBe(true);
     } finally { await w.t.h.dispose(); }
-  }, 400000);
+  }, loadScaledMs(400000));
 });

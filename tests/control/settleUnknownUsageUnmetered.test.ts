@@ -7,6 +7,7 @@ import { usageSettlementSchema } from "../../src/control/usageSettlementSchema.j
 import { recordUsage } from "../../src/control/usage.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Spec 2026-10-13-unmetered-usage-settlement-design.md §A: an unlimited work token remainder is released, not charged.
 // The shape of the tester's Codex 429: a failed work run (blocked at C) whose work usage is unknown and whose work tokens are unlimited.
@@ -93,7 +94,7 @@ describe("unmetered release of an unlimited run's unknown usage", () => {
       expect(x.body(next).grant.work).toEqual({ tokens: null, activeMs: 14_399_995, attempts: 2, sessions: 2 });
       expect(readControlGroup(x.h.store, "epoch", "g").ledger.usageUnknown).toBe(false);
     } finally { await driver.stop(); await x.h.dispose(); }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("refuses an unmetered release of a finite remainder, and an old marker parses to itself", async () => {
     const { t, runId } = await unknownFailure(); try {

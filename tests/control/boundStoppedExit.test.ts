@@ -5,6 +5,7 @@ import { readControlRecovery } from "../../src/panel/controlViews.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { en } from "../../web/src/locales/en.js";
 import { zh } from "../../web/src/locales/zh.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Salvage narrow fix (plan 2026-11-18 tester batch D, D5; review-salvage-accept.md §1 "Shape B is a dead end", §3; human
@@ -28,7 +29,7 @@ async function outsideWrite() {
 const run = (t: Awaited<ReturnType<typeof driverHarness>>, runId: string) => t.body(runId);
 const active = (t: Awaited<ReturnType<typeof driverHarness>>, runId: string) => Number(t.h.store.db.prepare("SELECT active FROM runs WHERE id=?").get(runId)!.active);
 
-describe("a run Orca's own bound stopped can be seen, closed and retried (salvage narrow fix)", { timeout: 120_000 }, () => {
+describe("a run Orca's own bound stopped can be seen, closed and retried (salvage narrow fix)", { timeout: loadScaledMs(120_000) }, () => {
   it("is listed in recovery list with its out-of-bounds paths, and close-run then task retry end it", async () => {
     const { t, runId } = await outsideWrite();
     try {

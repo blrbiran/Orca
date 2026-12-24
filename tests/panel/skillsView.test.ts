@@ -9,6 +9,7 @@ import type { SyncskillOptions } from "../../src/skills/syncskill.js";
 import { FIXTURE_OTHER_AGENT_ID } from "../control/fixtures/agents.js";
 import { driverHarness } from "../control/fixtures/driverHarness.js";
 import { loop } from "../control/fixtures/taskLoop.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Syncskill integration spec §4.6 / §10.8 C19 (plan Task 7): the group view carries the task's frozen skill names on its
@@ -36,7 +37,7 @@ async function harness(skills: unknown | undefined) {
   return t;
 }
 
-describe("the group view's skills (C19)", { timeout: 60_000 }, () => {
+describe("the group view's skills (C19)", { timeout: loadScaledMs(60_000) }, () => {
   it("gives a confirmed task's frozen names on its loop plan view, and the run's lock without the local directory", async () => {
     const t = await harness({ names: ["alpha"] });
     const runId = await t.claim();

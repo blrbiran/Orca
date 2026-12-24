@@ -13,6 +13,7 @@ import { recoveryViewSchema } from "../../src/control/webProtocol.js";
 import { registerControlReadRoutes } from "../../src/panel/controlApi.js";
 import { readControlRecovery } from "../../src/panel/controlViews.js";
 import { cli, fakePanel, useFakePanels } from "../commands/fixtures/fakePanel.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 useFakePanels();
 
@@ -64,7 +65,7 @@ describe("recovery list shows the handoff rows still in flight (#372)", () => {
         expect(await get("")).toMatchObject({ finishedHidden: 3 });
       } finally { await new Promise<void>((resolve) => server.close(() => resolve())); }
     } finally { store.close(); rmSync(root, { recursive: true, force: true }); }
-  }, 20_000);
+  }, loadScaledMs(20_000));
 
   it("CLI: recovery list says how many finished rows it hides; --all asks the panel for all of them", async () => {
     const base = { schema: "orca-control-recovery-v1", epoch: "e", dispatchBlocked: false, blockers: [] };

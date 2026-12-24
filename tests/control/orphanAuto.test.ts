@@ -8,6 +8,7 @@ import { openControlStore, type ControlStore } from "../../src/control/store.js"
 import { orphanAutoBatch, orphanAutoInFlight, orphanAutoTick, ORPHAN_AUTO_BATCH, type OrphanAutoDeps } from "../../src/control/orphanAuto.js";
 import { ORPHAN_AUTO_META_KEY, readAutoState, writeAutoState } from "../../src/control/orphanMeta.js";
 import { registryKeysOf, type OrphanRegistry } from "../../src/control/orphanGc.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const DAY = 86_400_000;
 const START = Date.UTC(2026, 11, 18);
@@ -199,7 +200,7 @@ describe("#670 automatic orphan reclaim", () => {
 
 describe("#670 Slice B wiring: the driver round starts the pass", () => {
   // Mutation: drop the driver's orphanReclaim call -> the round never starts a batch -> the group stays -> red.
-  it("a round of a driver given orphanReclaim deletes an eligible orphan, detached", { timeout: 120_000 }, async () => {
+  it("a round of a driver given orphanReclaim deletes an eligible orphan, detached", { timeout: loadScaledMs(120_000) }, async () => {
     const { driverHarness } = await import("./fixtures/driverHarness.js");
     const t = await driverHarness([{ taskId: "a" }]);
     try {

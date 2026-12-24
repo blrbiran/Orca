@@ -12,6 +12,7 @@ import { WebControlService } from "../../src/control/webService.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import type { ArtifactRef } from "../../src/control/types.js";
 import type { StartEnvelope } from "../../src/control/executionPort.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Human ruling 2026-10-13: a task lineage inherits only provider-observed usage, never the conservative charge an owner's
 // unmetered release (settle-unknown-usage, acknowledge "release-unmetered") books. The saved-result admission sums the
@@ -131,7 +132,7 @@ describe("a saved-result lineage after an unmetered release inherits observed us
       expect(t.body(recovery).savedRecovery.funding.inheritedUsage).toEqual({ tokens: 10, activeMs: 5, attempts: 1, sessions: 1 });
       expect(t.body(recovery).tokenPolicy.inheritedUsage).toEqual({ tokens: 10, activeMs: 5, attempts: 1, sessions: 1 });
     } finally { await driver.stop(); await t.h.dispose(); }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("admits a recovery after an interrupted, released recovery with both runs' observed work usage, not their charges", async () => {
     const { t, service } = await world(); const driver = t.driver(); try {
@@ -154,7 +155,7 @@ describe("a saved-result lineage after an unmetered release inherits observed us
       expect(t.body(second).savedRecovery.funding.inheritedUsage).toEqual({ tokens: 17, activeMs: 8, attempts: 2, sessions: 2 });
       expect(t.body(second).tokenPolicy.inheritedUsage).toEqual({ tokens: 17, activeMs: 8, attempts: 2, sessions: 2 });
     } finally { await driver.stop(); await t.h.dispose(); }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   // ccloop error codes spec (2026-10-15) §4.3, criterion 4: the saved-result `unavailable` reason names ccloop's code.
   it("names ccloop's code when the saved-result eligibility read fails with a peer exit", async () => {
@@ -166,5 +167,5 @@ describe("a saved-result lineage after an unmetered release inherits observed us
       const failingService = new WebControlService({ ...(t.service as any).deps, profileRouter: createExecutionProfileRouter([resolveProfile(profileSnapshot(), failing as never)]) });
       expect(await failingService.savedResultEligibility(source)).toEqual({ status: "unavailable", reason: "control-features-failed" });
     } finally { await driver.stop(); await t.h.dispose(); }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 });

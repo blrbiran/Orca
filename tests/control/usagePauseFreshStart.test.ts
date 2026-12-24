@@ -19,6 +19,7 @@ import { budgetStateLines } from "../../src/commands/domains/verbs.js";
 import { USAGE_PAUSE_FRESH_START } from "../../src/control/driveRecord.js";
 import type { StartEnvelope } from "../../src/control/executionPort.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 type Harness = Awaited<ReturnType<typeof driverHarness>>;
 const M = 1_000_000;
@@ -62,7 +63,7 @@ async function claimNext(t: Harness, driver: ReturnType<Harness["driver"]>): Pro
   return claimed.runId;
 }
 
-describe("continue at the pause line when the stopped run has no complete checkpoint (tester follow-up I, A and B)", { timeout: 300_000 }, () => {
+describe("continue at the pause line when the stopped run has no complete checkpoint (tester follow-up I, A and B)", { timeout: loadScaledMs(300_000) }, () => {
   it("A: the task starts again as a fresh run from the group branch, and the stopped run's workspace goes", async () => {
     const { t, driver, first } = await paused();
     try {

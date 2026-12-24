@@ -3,6 +3,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * scripts/test-affected.mjs (spec 2026-10-20 §4.1, human ruling session f3a75a90): `npm test` runs the tests a change
@@ -15,7 +16,7 @@ const script = resolve("scripts/test-affected.mjs");
 const realModules = resolve("node_modules");
 const roots: string[] = [];
 // Cleanup only, not a criterion: ~40 throwaway repos, which took over the 10 s hook default beside pinCcloop under `npm test`.
-afterAll(() => { for (const root of roots) rmSync(root, { recursive: true, force: true }); }, 120_000);
+afterAll(() => { for (const root of roots) rmSync(root, { recursive: true, force: true }); }, loadScaledMs(120_000));
 
 function tempRoot(): string {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "affected-")));

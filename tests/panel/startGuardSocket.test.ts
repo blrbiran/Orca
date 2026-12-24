@@ -7,6 +7,7 @@ import { bindControlSocket, buildControlSocketApp, socketPathTooLong } from "../
 import { createOverviewFixtures } from "./controlOverviewFixtures.js";
 import { command, createHarness, GROUP, revision } from "./fixtures/controlPanel.js";
 import { overSocket } from "./fixtures/socketPanel.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const h = createHarness();
 afterAll(() => h.dispose());
@@ -32,5 +33,5 @@ describe("a second start over the control socket and the CLI (spec B criterion 5
         { write: (line) => { printed.push(line); }, readFile: () => "" });
       expect([exit, JSON.parse(printed.join("")).status, JSON.parse(printed.join("")).body.error.code]).toEqual([2, 409, "group-execution-pending"]);
     } finally { await bound.close(); }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 });

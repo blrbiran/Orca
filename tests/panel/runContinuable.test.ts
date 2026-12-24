@@ -12,6 +12,7 @@ import type { ControlStore } from "../../src/control/store.js";
 import type { FakeBehaviour } from "../control/fixtures/driverPort.js";
 import { requestState, stop, work, type Harness } from "../control/fixtures/handoffHarness.js";
 import { insertCommittedCheckpoint } from "../control/fixtures/committedCheckpoint.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Handoff delivery spec §13.1 C-4 (human ruling 2026-09-25, an online contract change): `RunViewV1.continuable`
 // is true only for a run a handoff stopped -- persisted `settled-recoverable` holding a checkpoint whose
@@ -65,7 +66,7 @@ describe("RunViewV1.continuable (handoff delivery C-4)", () => {
       // Ruling: tester #512 -- a normal success no longer borrows the continuable stop's display name.
       expect(viewOf(t.h.store, runId)).toMatchObject({ state: "settled-succeeded", continuable: false });
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("is true for a run a handoff settled recoverably with a partial checkpoint", async () => {
     const { h, runId } = await handedOff("partial"); try {
@@ -97,7 +98,7 @@ describe("RunViewV1.continuable (handoff delivery C-4)", () => {
       expect(persisted(t.h.store, runId).checkpointId ?? null).toBeNull();
       expect(viewOf(t.h.store, runId).checkpointId).toBeNull();
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("is false for a handoff-settled run whose checkpoint says the task completed", async () => {
     const { h, runId } = await handedOff("complete"); try {
@@ -170,7 +171,7 @@ async function continued(behaviour: { value: FakeBehaviour }, after: FakeBehavio
   return { t, driver, predecessor, continuation: claimed.runId };
 }
 
-describe("RunViewV1.continuable after a continuation (final fix wave FR-C1)", { timeout: 60_000 }, () => {
+describe("RunViewV1.continuable after a continuation (final fix wave FR-C1)", { timeout: loadScaledMs(60_000) }, () => {
   it("offers only the newest link of a continuation chain after a second handoff, and the panel's batch is accepted", async () => {
     const behaviour = { value: "stoppable" as FakeBehaviour };
     const { t, driver, predecessor, continuation } = await continued(behaviour, "stoppable"); try {

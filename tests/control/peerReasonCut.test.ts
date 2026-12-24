@@ -4,6 +4,7 @@ import { describeError } from "../../src/control/driverCore.js";
 import { createExecutionProfileRouter, resolveProfile } from "../../src/control/profiles.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { profileSnapshot } from "./fixtures/web.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // ccloop error codes spec (2026-10-15) §4.4, criterion 5: a blocked run's reason used to keep ccloop's whole stderr (up to
 // 24 MiB) and the panel showed it raw. It is stored as `<exit>:<code>: <detail>` with the detail cut to 512 units.
@@ -26,5 +27,5 @@ describe("stored peer-exit reasons are cut (spec A §4.4)", () => {
       await t.until(t.driver(), () => t.body(runId).state === "blocked");
       expect(t.body(runId).drive).toMatchObject({ blockedAt: "B", blockedReason: `accept-refused:2:agent-config-invalid: ${"y".repeat(511)}…` });
     } finally { await t.h.dispose(); }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 });

@@ -8,6 +8,7 @@ import { AccountsRejection, openAccountsStore } from "../../src/panel/accounts/s
 import { createPanelAuth } from "../../src/panel/auth.js";
 import { createPanelServer, parsePanelArgs, type StartedPanel } from "../../src/panel/server.js";
 import { login, seedUser, sessionFor, type Session } from "./fixtures/auth.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 let tmp: string, root: string, env: NodeJS.ProcessEnv;
 const panels: StartedPanel[] = [];
@@ -236,7 +237,7 @@ describe("login and sessions (spec §3.2-§3.4)", () => {
       await fail("bob"); // sweeps amy: her 1 s is over and she has been idle a minute
       expect([await fail("amy"), await fail("amy")]).toEqual([{ ok: false, code: "login-failed" }, { ok: false, code: "login-failed" }]);
     } finally { idle.close(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   // #644 R9-10: the password check yields the event loop, so other requests run while it is in flight. What they change in
   // that time must count: the throttle is not outrun by concurrent guesses, a disabled account does not log in, and of two
@@ -336,5 +337,5 @@ describe("login and sessions (spec §3.2-§3.4)", () => {
     expect([sixth.status, await sixth.json()]).toMatchObject([429, { code: "login-throttled", retryAfterSec: 1 }]);
     const relogin = await fetch(`${panel.url}/api/auth/login`, { method: "POST", headers: json, body: JSON.stringify({ name: "amy", password: "orca-test-password" }) });
     expect(relogin.status).toBe(429);
-  }, 30_000);
+  }, loadScaledMs(30_000));
 });

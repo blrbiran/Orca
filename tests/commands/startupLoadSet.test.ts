@@ -11,6 +11,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const HOOK = "data:text/javascript," + encodeURIComponent(
   'import { registerHooks } from "node:module"; import { writeFileSync } from "node:fs"; const seen = [];' +
@@ -61,7 +62,7 @@ describe("a CLI start loads only what its command needs (#644 round seven)", () 
     // 165 (2026-12-23, CLI output spec): help prints through the one printer every command uses, `src/commands/output.ts`, and
     // its table of next steps, `src/commands/errorNext.ts`; both are leaves.
     expect(files.length).toBeLessThanOrEqual(165);
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("the service command module that orca status loads does not load the panel server", () => {
     const { files, status, stderr } = loaded(["--input-type=module", "-e", "await import('./src/service/command.ts')"]);
@@ -75,5 +76,5 @@ describe("a CLI start loads only what its command needs (#644 round seven)", () 
     // It had pulled in the whole migration file (43); no gate selected this test then.
     // 38 (2026-12-24): `src/service/loginPath.ts`, a leaf of node builtins (spec 2026-12-24 checks decide, P1).
     expect(files.length).toBeLessThanOrEqual(38);
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });

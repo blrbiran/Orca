@@ -16,6 +16,7 @@ import { write } from "../../src/control/driverCore.js";
 import { deliveredAcceptanceSatisfied, deliveredAcceptanceTarget } from "../../src/control/groupAcceptanceRecord.js";
 import { webFixture } from "./fixtures/web.js";
 import { reviewWorld } from "./fixtures/reviewWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const g = (cwd: string, args: string[], options: { input?: string; env?: NodeJS.ProcessEnv } = {}): string =>
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.hooksPath=/dev/null", ...args],
@@ -54,7 +55,7 @@ async function world() {
     setClock: (at: number) => { clock = at; } };
 }
 
-describe("the integration record's delivery facts (delivery tail spec D5, Correction 1.3)", { timeout: 60_000 }, () => {
+describe("the integration record's delivery facts (delivery tail spec D5, Correction 1.3)", { timeout: loadScaledMs(60_000) }, () => {
   it("a transient failure records its message and when it is retried, and writes an integration-backoff activity row", async () => {
     const w = await world(); try {
       w.land({ "a.txt": "a\n" });
@@ -112,7 +113,7 @@ describe("the integration record's delivery facts (delivery tail spec D5, Correc
   });
 });
 
-describe("the delivered acceptance's own gate (review 2026-11-17 findings 1-3)", { timeout: 60_000 }, () => {
+describe("the delivered acceptance's own gate (review 2026-11-17 findings 1-3)", { timeout: loadScaledMs(60_000) }, () => {
   it("does not check a delivery while tasks are not done or no acceptance is recorded for the tip; does once both hold", async () => {
     const w = await world(); try {
       const tip = w.land({ "a.txt": "a\n" });
@@ -153,5 +154,5 @@ describe("a running requirement review does not hold integration (ruling 1, D1)"
       // The review's run was active when the answer was asked for. mutation: count it in groupComplete -> [false], red
       expect(seen).toEqual([true]);
     } finally { await w.t.h.dispose(); }
-  }, 180000);
+  }, loadScaledMs(180000));
 });

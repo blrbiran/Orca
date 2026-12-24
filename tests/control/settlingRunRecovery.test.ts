@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester #332: a debug task's run landed, then sat `landed` and active for five minutes while its settle (archive,
@@ -32,5 +33,5 @@ describe("a landed run still settling (#332)", () => {
       // #332 follow-up: the next is the executable command (this archive again once settled), not only "wait".
       expect(archived.error?.message).toContain(`${runId} landed (orca group archive g once it has settled (orca run show ${runId}))`);
     } finally { release(); await t.h.dispose(); }
-  }, 120000);
+  }, loadScaledMs(120000));
 });

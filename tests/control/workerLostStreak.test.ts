@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readWork, saveWork } from "../../src/control/queries.js";
 import { workerLostCandidates } from "../../src/control/systemDebug.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Worker-lost recovery spec 2026-11-12 §5.4, as corrected in tester follow-up I (Orca session d467cbd2; review of #273,
@@ -34,7 +35,7 @@ function claimedEarlier(t: Awaited<ReturnType<typeof lostTask>>["t"], current: s
 
 const streak = (t: Awaited<ReturnType<typeof lostTask>>["t"]): number[] => workerLostCandidates(t.h.store).map((candidate) => candidate.consecutive);
 
-describe("worker-lost restarts count losses in a row in claim order (tester follow-up I)", { timeout: 120_000 }, () => {
+describe("worker-lost restarts count losses in a row in claim order (tester follow-up I)", { timeout: loadScaledMs(120_000) }, () => {
   it("a real failure, then three losses: the streak is three ('!' sorts before every run id, '~' after)", async () => {
     const { t, runId } = await lostTask(); try {
       claimedEarlier(t, runId, [{ id: "run-~failed", cause: "required-check-failed" }, { id: "run-!lost-1", cause: "worker-lost" }, { id: "run-!lost-2", cause: "worker-lost" }]);

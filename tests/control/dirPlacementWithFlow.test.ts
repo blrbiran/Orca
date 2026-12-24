@@ -23,6 +23,7 @@ import { dirLockHeld, dirLockProbe, withDirLock, type DirLockEvent } from "../..
 import { placementWorld, type PlacementWorld } from "./fixtures/dirPlacementWorld.js";
 import { fakeChildPort } from "../flow/fixtures/childPort.js";
 import { flowWorld } from "../flow/fixtures/flowWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const TWO = { two: { yaml: `format: orca-flow-v1
 id: two
@@ -57,7 +58,7 @@ function expectSerial(events: DirLockEvent[], key: string): void {
   expect(depth).toBe(0);
 }
 
-describe("one folder, a flow run and a dir group (D8)", { timeout: 30_000 }, () => {
+describe("one folder, a flow run and a dir group (D8)", { timeout: loadScaledMs(30_000) }, () => {
   it("the placement pass holds one lock from classification to swap; the flow's snapshot and copy-back take it in turn", async () => {
     const s = await sharedWorld({ "a.md": "A\n", "b.md": "B\n" });
     const events: DirLockEvent[] = [];

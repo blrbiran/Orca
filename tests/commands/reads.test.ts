@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { cli, fakePanel, useFakePanels } from "./fixtures/fakePanel.js";
 import { boot, useSocketPanels, workspace } from "../panel/fixtures/socketPanel.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 useFakePanels();
 useSocketPanels();
@@ -252,7 +253,7 @@ describe("against a real panel", () => {
       const raw = await cli(["control", "get", path], w.state);
       expect(out.json().body).toEqual(raw.json().body);
     }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });
 
 // Issue 146 (session 3cfc2e73): a multi project's row carries its primary member's path for display (multi spec §4.2).

@@ -11,6 +11,7 @@ import type { RunProgress } from "../../src/control/schema.js";
 import type { ControlStore } from "../../src/control/store.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { webFixture } from "./fixtures/web.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Issue-fixes spec §5.2, §5.3: a run's activity rows and wall-clock times, each written in the transaction of the change
 // that causes it and stamped by the injected store clock.
@@ -46,7 +47,7 @@ describe("run-settled and endedAt (issue-fixes spec §5.2)", () => {
         [3_000, { state: "settled", outcome: "succeeded" }],
       ]);
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("a first attempt proved never started settles failed-before-provider with endedAt and its row (saveDispatchRun)", async () => {
     const clock = { value: 1_000 };

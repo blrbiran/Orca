@@ -15,6 +15,7 @@ import { applySetWorkspaceMode } from "../../src/control/workspaceSettings.js";
 import { driverHarness, git, type HarnessOptions } from "./fixtures/driverHarness.js";
 import { requestState, stop } from "./fixtures/handoffHarness.js";
 import { spyOnGit } from "./fixtures/gitSpy.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const alphaKey = controlRepoKey("alpha");
 type Driver = Awaited<ReturnType<typeof driverHarness>>;
@@ -90,7 +91,7 @@ describe("a keyed multi-directory run pins each extra in its own target (§5.7, 
       const incoming = (sha: string) => calls.filter((call) => call.args.includes("update-ref") && call.args.includes(`refs/orca/incoming/${runId}`) && call.args.includes(sha));
       expect([incoming(main!.attemptSha).length, incoming(extra!.attemptSha).length]).toEqual([1, 1]);
     } finally { spy.restore(); await t.h.dispose(); }
-  }, 90_000);
+  }, loadScaledMs(90_000));
 
   // Tester follow-up G §1.1 for a v2 multi run: the no-change proof is measured from each directory's target, where the pins
   // are. Mutation: measure the trees in <sourceDir>/repo and repos/<key> (absent under the key) -> C throws, never landed, red.
@@ -111,7 +112,7 @@ describe("a keyed multi-directory run pins each extra in its own target (§5.7, 
       }
       expect(git(t.repositories[alphaKey]!, "rev-parse", `refs/orca/runs/${runId}^{tree}`)).toBe(dirs[1]!.baseTree);
     } finally { await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   // §5.4 failure paths: a failed terminal is archived at C, which never ran the success branch's pins. Mutation:
   // archiveDriveRun archives the primary only -> alpha has no pin and dirs[1].runRef is absent, red.
@@ -127,14 +128,14 @@ describe("a keyed multi-directory run pins each extra in its own target (§5.7, 
       expect(run.drive.dirs[1].runRef).toEqual({ ref: `refs/orca/runs/${runId}`, sha: alphaSha });
       expect(git(t.repositories[alphaKey]!, "show", `${alphaSha}:alpha/x.txt`)).toBe("x");
     } finally { await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });
 
 /**
  * §5.7 last bullet, §5.8 row 2 as amended: a legacy-envelope (protocol 3) multi run under a ccloop that reads v2 has
  * `repos/<key>`; Orca commits it, pins it in the extra's target, and the copy goes at a settle that did not land.
  */
-describe("a legacy-envelope v2 multi run drops repos/ once every extra is pinned (§5.7)", { timeout: 60_000 }, () => {
+describe("a legacy-envelope v2 multi run drops repos/ once every extra is pinned (§5.7)", { timeout: loadScaledMs(60_000) }, () => {
   const EXTRA = "alpha's result\n";
   const legacy = async (behaviour: "failed" | "stoppable") => {
     let runId = "";

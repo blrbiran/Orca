@@ -4,6 +4,7 @@ import { readGroup } from "../../src/control/queries.js";
 import { deliverScheduledStart, nextClaimableTask } from "../../src/control/webDispatch.js";
 import { replenishStartWakes } from "../../src/control/executionDriver.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Tester follow-up G Part 6 §6.1 (#192): a dependent task is claimable as soon as its dependency's run landed on the
 // group branch -- with a commit, outcome succeeded, no block reason and every usage observed -- not only once the
@@ -32,7 +33,7 @@ describe("#192: a dependency that landed releases its dependent", () => {
       expect(nextClaimableTask(t.h.store, "g")).toEqual({ workItemId: "b" });
       expect(decideFundedAllowance(t.h.store, "g", null, Date.now()).workItemId).toBe("b");
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("a landed dependency whose usage is not fully observed releases nothing", async () => {
     const t = await driverHarness([{ taskId: "a" }, { taskId: "b", dependsOn: ["a"] }]); try {
@@ -46,7 +47,7 @@ describe("#192: a dependency that landed releases its dependent", () => {
       t.h.store.db.prepare("INSERT INTO usage_events(run_id,seq,payload_hash,body) VALUES(?,?,?,?)").run(aRun, highWater + 1, "x", JSON.stringify({ bucket: "work", cumulative: { tokens: 1, activeMs: 0, attempts: 0, sessions: 0 } }));
       expect(nextClaimableTask(t.h.store, "g")).toBeNull();
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("a landed dependency with a block reason, or no commit, releases nothing", async () => {
     const t = await driverHarness([{ taskId: "a" }, { taskId: "b", dependsOn: ["a"] }]); try {
@@ -61,7 +62,7 @@ describe("#192: a dependency that landed releases its dependent", () => {
       patchRun(t, aRun, (run) => { run.drive = drive; });
       expect(nextClaimableTask(t.h.store, "g")).toEqual({ workItemId: "b" });
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("the dependent's fit counts the landed run's usage and its held reserve", async () => {
     const t = await driverHarness([{ taskId: "a" }, { taskId: "b", dependsOn: ["a"] }], { workTokens: () => 40 }); try {
@@ -87,5 +88,5 @@ describe("#192: a dependency that landed releases its dependent", () => {
       expect(t.body(aRun).remaining).toEqual(a.remaining);
       expect(t.body(aRun).state).toBe("landed");
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 });

@@ -8,6 +8,7 @@ import type { DriverRun } from "../../src/control/driverCore.js";
 import { normalizeAgentEntry } from "../../src/control/runLedger.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import { folderState, placementWorld } from "./fixtures/dirPlacementWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const entry = { question: "q", chose: "c", alternatives: [{ option: "o", why_not: "w" }], because: "b", scope: "task", kind: "interface" };
 /** What follows the words that say where to run it. */
@@ -17,7 +18,7 @@ const sh = (cwd: string, command: string, env: NodeJS.ProcessEnv = {}): void => 
 };
 const accepted = (how: string): boolean => normalizeAgentEntry(entry, { ledgerRun: "r", entryIndex: 0, at: "t", evidence: ["e"], undo: { how } }).ok;
 
-describe("the undo of landed work", { timeout: 60_000 }, () => {
+describe("the undo of landed work", { timeout: loadScaledMs(60_000) }, () => {
   it("in a repository: the ledger's command takes the task out of the group branch and of a branch it was delivered to", async () => {
     const t = await driverHarness([{ taskId: "a" }], { decisions: () => [entry] }); try {
       const before = git(t.repo, "rev-parse", "HEAD^{tree}");

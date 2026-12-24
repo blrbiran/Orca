@@ -11,6 +11,7 @@ import { routedCommandContext } from "../../src/panel/controlApi.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import type { Principal } from "../../src/panel/permissions.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester follow-up E §8 ("Attempts in an unlimited group"; human ruling 「其他都按你的建议走」): in a group whose
@@ -61,7 +62,7 @@ async function failedOnce(used: number, attempts?: number) {
   return { t, driver, first };
 }
 
-describe("an explicit retry in an unlimited group starts with fresh attempts and active time (tester follow-up E §8)", { timeout: 180_000 }, () => {
+describe("an explicit retry in an unlimited group starts with fresh attempts and active time (tester follow-up E §8)", { timeout: loadScaledMs(180_000) }, () => {
   it("a person's retry after the lineage used every attempt is admitted; the new run is funded and dispatched with the task's own 2 attempts and active time", async () => {
     const { t, driver, first } = await failedOnce(2);
     try {

@@ -22,8 +22,9 @@ import { acquireRepoLock } from "../../src/scheduler/repoLock.js";
 import type { ExecutionPort } from "../../src/control/executionPort.js";
 import { createHash } from "node:crypto";
 import { hashPayload } from "../../src/control/commands.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 function latch(){let release!:()=>void;const promise=new Promise<void>(r=>{release=r;});return {promise,release};}
-describe("final review regressions",{timeout:30000},()=>{
+describe("final review regressions",{timeout:loadScaledMs(30000)},()=>{
  it("retains reserve until the producer final usage watermark arrives",async()=>{
   const h=await crashCase("after-accept");try{
    const peer=roundPeer(join(h.root,"peer"));let tail=false;

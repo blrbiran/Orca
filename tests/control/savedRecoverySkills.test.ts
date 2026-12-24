@@ -16,6 +16,7 @@ import { loop } from "./fixtures/taskLoop.js";
 import { requestState, stop } from "./fixtures/handoffHarness.js";
 import { settlementArtifact } from "../../src/control/usageSettlement.js";
 import type { StartEnvelope } from "../../src/control/executionPort.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Syncskill integration spec §10.6, D3: a saved-result recovery's inspection input mirrors A2. The source run's envelope
@@ -102,7 +103,7 @@ async function harness(tasks: Parameters<typeof driverHarness>[0], fake: Awaited
   return t;
 }
 
-describe("a saved-result recovery's inspection input", { timeout: 60_000 }, () => {
+describe("a saved-result recovery's inspection input", { timeout: loadScaledMs(60_000) }, () => {
   it("injects the frozen skills for the recovery run and names that copy in the envelope", async () => {
     const fake = await fakeSyncskill();
     const t = await harness([{ taskId: "a", agent: CLAUDE, loop: withSkills("a", ["alpha"]) }], fake);

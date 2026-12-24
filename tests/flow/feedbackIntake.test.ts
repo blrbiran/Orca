@@ -22,6 +22,7 @@ import { getFlowRun, getIntake, listMessages, listPlans, moveIntake } from "../.
 import { readFlowList } from "../../src/flow/views.js";
 import { fakeChildPort } from "./fixtures/childPort.js";
 import { flowWorld } from "./fixtures/flowWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const TPL = {
   yaml: `format: orca-flow-v1
@@ -72,7 +73,7 @@ async function run(w: World, finalFiles: Record<string, string> = { "post.final.
 const feedback = (w: World, flowRunId: string, body: Record<string, unknown>, target: Record<string, unknown> = { kind: "run" }) =>
   acceptMessage(w.deps, flowRunId, msg({ kind: "feedback", target, body }));
 
-describe("feedback intake (gaps §4, G2)", { timeout: 60_000 }, () => {
+describe("feedback intake (gaps §4, G2)", { timeout: loadScaledMs(60_000) }, () => {
   it("anchored run-level feedback on a done run: triage bounded at the last writer, the run stays done until the plan, the location reaches the prompt", async () => {
     const w = await world(); try {
       const id = await run(w);

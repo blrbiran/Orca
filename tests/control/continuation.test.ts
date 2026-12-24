@@ -13,8 +13,9 @@ import { agentsView, caps, resolvedAs } from "./fixtures/store.js";
 import type { ExecutionPort,StartEnvelope } from "../../src/control/executionPort.js";
 import { recordUsage } from "../../src/control/usage.js";
 import { insertCommittedCheckpoint } from "./fixtures/committedCheckpoint.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
-describe("continuation claims",{timeout:30000},()=>{
+describe("continuation claims",{timeout:loadScaledMs(30000)},()=>{
   it("creates a fresh run and reserves predecessor grant minus cumulative without resetting used",async()=>{
     const h=await candidateCase();try{await commitCandidate(h.store,h.candidate);const before=getGroup(h.store,"g1");
       const next=claimContinuation(h.store,{groupId:"g1",predecessorRunId:h.claim.runId,workItemId:"T1",taskId:"T1",graphVersion:3,targetVersion:1,commandId:"continue-1",expectedRevision:3,by:"human"});

@@ -4,6 +4,7 @@ import { readBudgetProposal, readWork } from "../../src/control/queries.js";
 import { reserveCommitment } from "../../src/control/budget.js";
 import type { ReviewRound } from "../../src/control/requirementReviewRecord.js";
 import { reviewWorld } from "./fixtures/reviewWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester #377 (human ruling, session 3ba26002: 「同意」; stuck-runs spec Correction of 2026-11-19): an automatic fix task's
@@ -40,7 +41,7 @@ describe("an automatic fix task is funded from what the group has left (#377)", 
       expect(readWork(store, "g", "review-fix-1").grant.handoff.tokens).toBe(handoff);
       expect(readBudgetProposal(store, "g").explicitUnallocatedReserve.tokens).toBe(0);
     } finally { await w.t.h.dispose(); }
-  }, 300000);
+  }, loadScaledMs(300000));
 
   it("keeps the 1M floor when the group can pay it", async () => {
     const { w, store } = await groupLeftWith((h) => h + 1_500_000);
@@ -51,7 +52,7 @@ describe("an automatic fix task is funded from what the group has left (#377)", 
       // 500,000 is left; the review that follows the fix keeps its 200,000 out of it (spec 2026-12-24-review-spends-its-reserve N2).
       expect(readBudgetProposal(store, "g").explicitUnallocatedReserve.tokens).toBe(300_000);
     } finally { await w.t.h.dispose(); }
-  }, 300000);
+  }, loadScaledMs(300000));
 
   it("stays unfunded only when nothing is left for the fix's work once its handoff is reserved", async () => {
     const { w, store } = await groupLeftWith((h) => h);
@@ -60,5 +61,5 @@ describe("an automatic fix task is funded from what the group has left (#377)", 
       expect(store.transaction(() => openFixTask(store, "g", structuredClone(ROUND), "auto"))).toEqual({ refused: "unfunded", detail: "group-budget-unavailable:tokens" });
       expect(store.db.prepare("SELECT id FROM work_items WHERE group_id='g' AND id LIKE 'review-fix-%'").all()).toEqual([]);
     } finally { await w.t.h.dispose(); }
-  }, 300000);
+  }, loadScaledMs(300000));
 });

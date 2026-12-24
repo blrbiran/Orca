@@ -5,10 +5,11 @@ import { commitCandidate } from "../../src/control/checkpoints.js";
 import { exportResumeBundle } from "../../src/control/resumeBundle.js";
 import { candidateCase } from "./fixtures/candidate.js";
 import { createAdmissionGate } from "../../src/control/admissionGate.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const latch = () => { let release!: () => void; const promise = new Promise<void>((resolve) => { release = resolve; }); return { promise, release }; };
 
-describe("immutable continuation bundle", { timeout: 30_000 }, () => {
+describe("immutable continuation bundle", { timeout: loadScaledMs(30_000) }, () => {
   it("exports a committed recoverable checkpoint and every nested artifact as private regular files", async () => {
     const h = await candidateCase();
     try {

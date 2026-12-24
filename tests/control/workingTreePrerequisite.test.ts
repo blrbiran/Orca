@@ -7,6 +7,7 @@ import { integratePendingGroups, type IntegrationDeps } from "../../src/control/
 import { newGroupIntegration } from "../../src/control/integrationScheme.js";
 import { controlWorkspaceRoots, unsetInheritedGitEnv } from "../../src/control/workspace.js";
 import { webFixture } from "./fixtures/web.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester #434: a `working-tree` delivery that the checkout REFUSED (paths the person had edited) left the group reading
@@ -59,7 +60,7 @@ async function world() {
   return { ...h, repo, commitOn, deps, finish, body };
 }
 
-describe("a refused working-tree write does not read as delivered (#434)", { timeout: 120_000 }, () => {
+describe("a refused working-tree write does not read as delivered (#434)", { timeout: loadScaledMs(120_000) }, () => {
   it("a group whose files conflicted is not done for its dependents", async () => {
     const w = await world();
     try {

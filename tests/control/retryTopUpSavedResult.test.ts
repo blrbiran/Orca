@@ -16,6 +16,7 @@ import { routedCommandContext } from "../../src/panel/controlApi.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import type { ArtifactRef } from "../../src/control/types.js";
 import type { StartEnvelope } from "../../src/control/executionPort.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Retry work top-up spec 2026-11-06 §2 "Saved-result recovery", criterion T11: a recovery of a topped-up task is funded
@@ -150,7 +151,7 @@ describe("T11: a saved-result recovery after a top-up", () => {
       expect(readFundedAllowance(t.h.store, t.body(recovery))).not.toBeNull();
       expect(readFundedAllowance(t.h.store, t.body(first))).not.toBeNull();
     } finally { await driver.stop(); await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });
 
 /** V1–V9: exercise the real command ledger against a saved-result-speaking synthetic port, without a paid provider. */
@@ -193,7 +194,7 @@ describe('verify-only work top-up admission', () => {
       expect(activities(t)).toBe(1);
       expect(readGroupActivity(t.h.store, 'g', 10).find(a => a.kind === 'saved-result-top-up')?.body).toEqual({sourceRunId:first,amount:addition,by:'user:owner',commandId:c.commandId});
     } finally { await driver.stop(); await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it('V2: without work, spent authored work refuses and writes no top-up or run', async () => {
     const {t, service, driver, first} = await exhaustedAllowance(); try {
@@ -202,7 +203,7 @@ describe('verify-only work top-up admission', () => {
       expect(rows(t)).toBe(0);
       expect(t.h.store.db.prepare("SELECT id FROM runs WHERE json_extract(body,'$.mode')='verify-saved-result'").all()).toEqual([]);
     } finally { await driver.stop(); await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it('V3/V5: an agent without a cap and a dispatched run cannot add work, with booked refusals', async () => {
     const {t, service, driver, first} = await exhaustedAllowance(); try {
@@ -212,7 +213,7 @@ describe('verify-only work top-up admission', () => {
       expect(dispatched.result).toHaveProperty('error.code', 'saved-result-top-up-dispatched-run');
       expect(rows(t)).toBe(0);
     } finally { await driver.stop(); await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it('V4: an agent cap counts the group total while a person may still fund verification', async () => {
     const {t, service, driver, first} = await exhaustedAllowance(); try {
@@ -225,7 +226,7 @@ describe('verify-only work top-up admission', () => {
       expect((await verifyWith(t,service,first,request)).result).toHaveProperty('result.kind','saved-result-verification-started');
       expect(rows(t)).toBe(2);
     } finally { await driver.stop(); await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it('V8: insufficient group headroom rolls back the appended grant and source release', async () => {
     const {t, service, driver, first} = await exhaustedAllowance(); try {
@@ -240,7 +241,7 @@ describe('verify-only work top-up admission', () => {
       expect(JSON.stringify(t.body(first))).toBe(before);
       expect(t.h.store.db.prepare("SELECT id FROM runs WHERE json_extract(body,'$.mode')='verify-saved-result'").all()).toEqual([]);
     } finally { await driver.stop(); await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it('V6: empty and ineffectual grants are refused by name', async () => {
     const {t, service, driver, first} = await exhaustedAllowance(); try {
@@ -251,7 +252,7 @@ describe('verify-only work top-up admission', () => {
       expect((await verifyWith(t, service, first, {tokens: 1})).result).toHaveProperty('error.code', 'saved-result-top-up-no-effect');
       expect(rows(t)).toBe(0);
     } finally { await driver.stop(); await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it('V7: a finite-legacy policy refuses a verification top-up without changing the grant', async () => {
     const {t, service, driver, first} = await exhaustedAllowance(); try {
@@ -262,7 +263,7 @@ describe('verify-only work top-up admission', () => {
       expect(rows(t)).toBe(0);
       expect(JSON.stringify(t.body(first).grant)).toBe(grant);
     } finally { await driver.stop(); await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it('rejects a forged source attempt before adding a work grant', async () => {
     const {t, service, driver, first} = await exhaustedAllowance(); try {
@@ -272,5 +273,5 @@ describe('verify-only work top-up admission', () => {
       expect(await withCommandContext(c.commandId,{client:'web',principal:'user:owner',personAuthority:true},()=>service.verifySavedResult(c))).toHaveProperty('error.code','saved-result-source-stale');
       expect(rows(t)).toBe(0);
     } finally { await driver.stop(); await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });

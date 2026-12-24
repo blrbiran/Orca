@@ -3,6 +3,7 @@ import { failureNamesLine, parseFailureSummary } from "../../src/control/failure
 import { buildReviewPrompt, ORCA_RUNTIME_FILES_NOTE, reviewFacts } from "../../src/control/requirementReview.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import { reviewWorld } from "./fixtures/reviewWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester #391 (human ruling: 「统一到验收的『base 也红』口径，再把两侧 not ok 行的摘要交给审阅员作参考，不让它因为名字
@@ -57,7 +58,7 @@ describe("review facts carry both sides' failing names (#391)", () => {
       expect(facts).toContain(`Acceptance on the reviewed tip ${TIP.slice(0, 12)}: passed-relative`);
       expect(facts).toContain("  Suite test-count completeness was not verified.");
     } finally { await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
   it("keeps review facts available when delivered count evidence is malformed", async () => {
     const t = await driverHarness([{ taskId: "a" }]);
     try {
@@ -68,7 +69,7 @@ describe("review facts carry both sides' failing names (#391)", () => {
       expect(facts).toContain(`Acceptance on the reviewed tip ${TIP.slice(0, 12)}: passed-relative`);
       expect(facts).toContain("  Suite-count advisory is unavailable.");
     } finally { await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("tip and base, when the full suite is red at both", async () => {
     const t = await driverHarness([{ taskId: "a" }]);
@@ -77,7 +78,7 @@ describe("review facts carry both sides' failing names (#391)", () => {
       expect(facts).toContain("  failing tests on this tip: 2 failing tests: login rejects a bad password; signup validates email");
       expect(facts).toContain("  failing tests at the group's base: 1 failing test: login rejects a bad password");
     } finally { await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("uses persisted TAP identities when the retained tails contain only counts (#527)", async () => {
     const t = await driverHarness([{ taskId: "a" }]);
@@ -89,7 +90,7 @@ describe("review facts carry both sides' failing names (#391)", () => {
       expect(facts).toContain("  failing tests on this tip: tests/login.test.mjs: auth > login rejects");
       expect(facts).toContain("  failing tests at the group's base: tests/login.test.mjs: auth > login rejects");
     } finally { await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("the tip's names for a red suite even when no base run is recorded (not only passed-relative)", async () => {
     const t = await driverHarness([{ taskId: "a" }]);
@@ -99,7 +100,7 @@ describe("review facts carry both sides' failing names (#391)", () => {
       // mutation: emit a base line without a base run -> red
       expect(facts.some((line) => line.startsWith("  failing tests at the group's base:"))).toBe(false);
     } finally { await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("a flaky suite with no recorded tip tail says the identities are unavailable, not that nothing failed", async () => {
     const t = await driverHarness([{ taskId: "a" }]);
@@ -109,7 +110,7 @@ describe("review facts carry both sides' failing names (#391)", () => {
       const facts = await reviewFacts(t.repo, body, TIP, t.h.store, "g");
       expect(facts).toContain("  failing tests on this tip: the recorded output names no failing test (no output was recorded)");
     } finally { await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   // Review of #383: task runs reported the suite red, both confirmation runs were green. No tip exit is red, so calling
   // this "failing tests" (and telling the reviewer the check was red on the tip) feeds it facts the record denies.
@@ -123,7 +124,7 @@ describe("review facts carry both sides' failing names (#391)", () => {
       expect(facts).toContain("  confirmation-run output on this tip: the recorded output names no failing test (no output was recorded)");
       expect(facts.some((line) => line.startsWith("  failing tests on this tip:"))).toBe(false);
     } finally { await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });
 
 describe("a repository group's review leaves out Orca's own runtime files (#382)", () => {
@@ -148,7 +149,7 @@ describe("a repository group's review leaves out Orca's own runtime files (#382)
       // Mutation: drop ORCA_RUNTIME_FILES_NOTE from buildReviewPrompt -> red.
       expect(prompt).toContain(ORCA_RUNTIME_FILES_NOTE);
     } finally { await w.t.h.dispose(); }
-  }, 300000);
+  }, loadScaledMs(300000));
 });
 
 describe("the prompt's rules for relative pass and off-plan writes (#391, #392)", () => {

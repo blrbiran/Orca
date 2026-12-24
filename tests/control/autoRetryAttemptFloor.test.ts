@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ladderLevelOneCommandId } from "../../src/control/systemDebug.js";
 import { readWebGroup, WebControlService } from "../../src/control/webService.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester follow-up B T2 (#234): the ladder's automatic retry of an optional-policy task is funded with what the task's
@@ -29,7 +30,7 @@ async function failedOnce(workTokens: number) {
   return { t, service, runId, skipped };
 }
 
-describe("no automatic retry on a remainder smaller than one attempt (#234)", { timeout: 120_000 }, () => {
+describe("no automatic retry on a remainder smaller than one attempt (#234)", { timeout: loadScaledMs(120_000) }, () => {
   it("leaves the #234 run to a person and records the fresh grant against the per-attempt cost", async () => {
     const w = await failedOnce(3_204_406);
     try {

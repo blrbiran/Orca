@@ -10,6 +10,7 @@ import { distFingerprint } from "../../src/service/distStamp.js";
 import { readPanelJson } from "../../src/service/instance.js";
 import { LOG_MAX_BYTES } from "../../src/service/logRotate.js";
 import { isProcessAlive, processStartTime } from "../../src/service/processInfo.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const roots: string[] = [];
 const children: Array<ReturnType<typeof spawn>> = [];
@@ -80,7 +81,7 @@ describe("orca panel run --service (spec §5)", () => {
     p.child.kill("SIGTERM");
     expect(await p.exited).toBe(0);
     expect([existsSync(w.json), existsSync(w.lock)]).toEqual([false, false]);
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("exits 78 when the port is held by another program, leaving no lock and no panel.json", async () => {
     const w = await workspace();
@@ -94,7 +95,7 @@ describe("orca panel run --service (spec §5)", () => {
       // Plan D2: the plain panel keeps today's exit code for the same failure (cli.ts's exit-3 arm), not 78.
       expect(await servicePanel(w, ["--port", String((blocker.address() as AddressInfo).port)], false).exited).toBe(3);
     } finally { blocker.close(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("plan D13: exits 78 when the control socket cannot be bound, leaving no lock and no panel.json", async () => {
     const w = await workspace();
@@ -102,7 +103,7 @@ describe("orca panel run --service (spec §5)", () => {
     expect(await Promise.race([p.exited, p.ready().then(() => "ready", () => null)])).toBe(78);
     expect(p.err()).toContain("rejected: panel-bind-failed: control socket: control-socket-path-too-long");
     expect([existsSync(w.json), existsSync(w.lock)]).toEqual([false, false]);
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("exits 0 without binding when a live panel holds the lock", async () => {
     const w = await workspace();
@@ -116,7 +117,7 @@ describe("orca panel run --service (spec §5)", () => {
     // The loser leaves the holder's lock byte for byte, and never copy-truncates the live panel's logs.
     expect(readFileSync(w.lock, "utf8")).toBe(held);
     expect([statSync(w.errLog).size, existsSync(`${w.errLog}.1`)]).toEqual([LOG_MAX_BYTES + 1, false]);
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("closes the bound panel and exits when panel.json cannot be written, leaving no lock", async () => {
     const w = await workspace();
@@ -126,7 +127,7 @@ describe("orca panel run --service (spec §5)", () => {
     const gone = await Promise.race([p.exited, new Promise<string>((resolve) => setTimeout(() => resolve("still running"), 20_000))]);
     expect(gone).toBe(3);
     expect(existsSync(w.lock)).toBe(false);
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("takes over a lock whose pid was reused (start time differs)", async () => {
     const w = await workspace();
@@ -137,7 +138,7 @@ describe("orca panel run --service (spec §5)", () => {
     expect(json.kind === "valid" && json.body.pid !== process.pid && isProcessAlive(json.body.pid)).toBe(true);
     p.child.kill("SIGTERM");
     expect(await p.exited).toBe(0);
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("plan D2: plain orca panel run takes no lock and writes no panel.json", async () => {
     const w = await workspace();
@@ -146,5 +147,5 @@ describe("orca panel run --service (spec §5)", () => {
     expect([existsSync(w.lock), existsSync(w.json)]).toEqual([false, false]);
     p.child.kill("SIGTERM");
     expect(await p.exited).toBe(0);
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });

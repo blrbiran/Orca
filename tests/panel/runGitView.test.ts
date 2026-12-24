@@ -5,6 +5,7 @@ import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness, git } from "../control/fixtures/driverHarness.js";
 import { webFixture } from "../control/fixtures/web.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Board spec 2026-10-03 D4: a run's view carries the git facts of its drive record -- the workspace mode it ran in, the
 // work branch commit it started from, the commit that landed it -- so the panel's Git section shows what happened, not
@@ -22,7 +23,7 @@ describe("RunViewV1.git (board spec D4)", () => {
       expect(tip).not.toBe(main);
       expect(viewOf(t.h.store, runId).git).toEqual({ workspaceMode: "worktree", base: main, landedCommit: tip });
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("gives the mode the run was started in, which is the repository's setting at that time", async () => {
     const t = await driverHarness([{ taskId: "a" }]); try {
@@ -32,7 +33,7 @@ describe("RunViewV1.git (board spec D4)", () => {
       await t.until(t.driver(), () => t.body(runId).drive?.cleanedUp === true);
       expect(viewOf(t.h.store, runId).git?.workspaceMode).toBe("clone");
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("gives null for a run no driver has prepared, rather than inventing a mode", async () => {
     const h = await webFixture(); try {

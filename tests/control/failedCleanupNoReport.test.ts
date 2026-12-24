@@ -8,6 +8,7 @@ import { readArtifact } from "../../src/control/archive.js";
 import { CLEANUP_AWAITING_STOP_RECHECK_MS, stepCleanupFailed } from "../../src/control/executionDriver.js";
 import { saveDriverRun } from "../../src/control/driverCore.js";
 import type { ExecutionPort } from "../../src/control/executionPort.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester #360 (plan 2026-11-18 tester batch D, D1): a settled-failed run with no saved `report:<runId>` is a legal shape
@@ -90,7 +91,7 @@ async function failedWithoutReport(shape: "never-accepted" | "alive" | "proved-s
 const archiveOf = (t: Awaited<ReturnType<typeof driverHarness>>, runId: string) =>
   t.h.store.db.prepare("SELECT body FROM outbox WHERE kind='archive'").all().map((row) => JSON.parse(String(row.body))).find((body) => body.runId === runId);
 
-describe("a settled-failed run with no saved report (#360)", { timeout: 60000 }, () => {
+describe("a settled-failed run with no saved report (#360)", { timeout: loadScaledMs(60000) }, () => {
   it("never accepted by ccloop: archived without a stop proof, workspace removed, cleaned once", async () => {
     const { t, id, workspace } = await failedWithoutReport("never-accepted");
     try {
@@ -221,7 +222,7 @@ describe("a settled-failed run with no saved report (#360)", { timeout: 60000 },
   });
 });
 
-describe("a step failure on a settled run is logged when it changes, not every round (#360)", { timeout: 60000 }, () => {
+describe("a step failure on a settled run is logged when it changes, not every round (#360)", { timeout: loadScaledMs(60000) }, () => {
   it("the same cleanup error on every round writes one stderr line", async () => {
     const t = await driverHarness([{ taskId: "a" }], { behaviour: () => "failed" });
     const driver = t.driver();

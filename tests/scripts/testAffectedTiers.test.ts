@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * The tiers and the gate around them (spec 2026-10-20 §11; human ruling session 2026-11-17 evening, 「测试精简点头同意」;
@@ -27,7 +28,7 @@ const cache = (await import(/* @vite-ignore */ pathToFileURL(resolve("scripts/te
   environmentFacts: (env: Record<string, string | undefined>) => [string, string][];
 };
 const roots: string[] = [];
-afterAll(() => { for (const root of roots) rmSync(root, { recursive: true, force: true }); }, 120_000);
+afterAll(() => { for (const root of roots) rmSync(root, { recursive: true, force: true }); }, loadScaledMs(120_000));
 
 function git(cwd: string, ...args: string[]): string {
   const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8" });
@@ -298,7 +299,7 @@ describe("current gate evidence (#707)", () => {
     expect(out).toContain("gate inputs changed after selection");
     expect(calls()).toEqual([]);
     expect(receipt(repo)).toMatchObject({ status: 1, revisionEvidence: "changed-before-run" });
-  }, 10_000);
+  }, loadScaledMs(20_000));
 
   it("refuses a rerun from the sidecar that this gate rejected as malformed", () => {
     const { repo, run, calls } = tierRepo();
@@ -608,7 +609,7 @@ describe("one gate at a time on the machine, with the load printed", () => {
     expect(r.out.indexOf("load at start: ")).toBeGreaterThan(waiting);
     expect(r.out).toContain("test-affected: load at end: ");
     expect(existsSync(lock)).toBe(false);
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   // Controller, session 2026-11-17: a test of this script runs inside a gate and spawns the script again; with one fixed
   // lock path that nested run waited on its own parent forever (a real wide gate hung 39 min on testAffected.test.ts).
@@ -622,7 +623,7 @@ describe("one gate at a time on the machine, with the load printed", () => {
     expect(vitest.length, r.out).toBeGreaterThan(0);
     // mutation: spawn vitest with the parent's environment -> the child sees the outer lock path, red
     for (const call of vitest) { expect(call.lock).toBeDefined(); expect(call.lock).not.toBe(lock); }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("takes over a lock whose pid is dead", () => {
     const { repo, run, lock } = tierRepo();

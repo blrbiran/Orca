@@ -16,6 +16,7 @@ import { landingPathOf } from "../../src/control/workspace.js";
 import type { FakeBehaviour } from "./fixtures/driverPort.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import { active, allocation, committedAndUsed, crashingAt, requestBody, requestOf, requestState, stop, work } from "./fixtures/handoffHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Handoff delivery spec §3 (with §11 C1-C4, I1-I5, I9; §12(2); §13.1 C-5; §13.2 C-1, I-1..I-3, I-10): the
 // driver's step H against the synthetic ccloop. A stop always ends in a settled request (or outcome-unknown),
@@ -24,7 +25,7 @@ import { active, allocation, committedAndUsed, crashingAt, requestBody, requestO
 // Every scenario drives real git through many rounds; under a loaded machine the vitest default of 5 s is not a
 // bound on correctness (the execution driver round saw the same, tests/control/driverSettle.test.ts).
 
-describe("a running run under handoff-stop (spec §3 accepted row, §11 C2/C3, §13.2 C-1, I-1, I-10)", { timeout: 60_000 }, () => {
+describe("a running run under handoff-stop (spec §3 accepted row, §11 C2/C3, §13.2 C-1, I-1, I-10)", { timeout: loadScaledMs(60_000) }, () => {
   it("delivers one request rebuilt from the outbox, H-settles a partial checkpoint, parks the task held and lands nothing", async () => {
     const modes: Array<boolean | undefined> = [];
     const t = await driverHarness([{ taskId: "a" }], { behaviour: () => "stoppable", wrapPort: (port) => ({
@@ -114,7 +115,7 @@ describe("a running run under handoff-stop (spec §3 accepted row, §11 C2/C3, �
   });
 });
 
-describe("a proved stop with no terminal and no request (spec §3, X1)", { timeout: 60_000 }, () => {
+describe("a proved stop with no terminal and no request (spec §3, X1)", { timeout: loadScaledMs(60_000) }, () => {
   it("is blocked by name at C instead of being waited on forever", async () => {
     const t = await driverHarness([{ taskId: "a" }], { behaviour: () => "orphan-candidate" }); try {
       const runId = await t.claim();
@@ -143,7 +144,7 @@ describe("a proved stop with no terminal and no request (spec §3, X1)", { timeo
   });
 });
 
-describe("a run that provably never started (spec §11 C4, I9; §13.2 I-3; H4)", { timeout: 60_000 }, () => {
+describe("a run that provably never started (spec §11 C4, I9; §13.2 I-3; H4)", { timeout: loadScaledMs(60_000) }, () => {
   it("restarts a starting run: no provider call, the task is ready, and an empty resume claims it afresh", async () => {
     const t = await driverHarness([{ taskId: "a" }], { behaviour: () => "stoppable" }); try {
       const runId = await t.claim();
@@ -204,7 +205,7 @@ describe("a run that provably never started (spec §11 C4, I9; §13.2 I-3; H4)",
   });
 });
 
-describe("a run whose start ccloop cannot confirm under a stop (plan deviation D-STOPINSPECT)", { timeout: 60_000 }, () => {
+describe("a run whose start ccloop cannot confirm under a stop (plan deviation D-STOPINSPECT)", { timeout: loadScaledMs(60_000) }, () => {
   it("counts unknown inspections as B' does and, at the limit, turns the request outcome-unknown and leaves the run alone", async () => {
     const t = await driverHarness([{ taskId: "a" }], { behaviour: () => "unknown" }); try {
       const runId = await t.claim();
@@ -222,7 +223,7 @@ describe("a run whose start ccloop cannot confirm under a stop (plan deviation D
   });
 });
 
-describe("a run already landing is not interrupted (spec §3, §11 C1; H5)", { timeout: 60_000 }, () => {
+describe("a run already landing is not interrupted (spec §3, §11 C1; H5)", { timeout: loadScaledMs(60_000) }, () => {
   it("lands and settles as usual, then its request settles on its own; the task is done, not held", async () => {
     const t = await driverHarness([{ taskId: "a" }]); try {
       const runId = await t.claim();
@@ -254,7 +255,7 @@ describe("a run already landing is not interrupted (spec §3, §11 C1; H5)", { t
   });
 });
 
-describe("nothing arrives (spec §3 grace, §11 I3)", { timeout: 60_000 }, () => {
+describe("nothing arrives (spec §3 grace, §11 I3)", { timeout: loadScaledMs(60_000) }, () => {
   it("turns the request outcome-unknown past deadline + grace, keeps collecting without killing, and H-settles a late candidate", async () => {
     let behaviour: FakeBehaviour = "stoppable-silent";
     const t = await driverHarness([{ taskId: "a" }], { behaviour: () => behaviour }); try {
@@ -288,7 +289,7 @@ describe("nothing arrives (spec §3 grace, §11 I3)", { timeout: 60_000 }, () =>
   });
 });
 
-describe("the grace is the run's own agent killGraceMs plus the fixed minute (spec §3; agent selection spec §6.6)", { timeout: 60_000 }, () => {
+describe("the grace is the run's own agent killGraceMs plus the fixed minute (spec §3; agent selection spec §6.6)", { timeout: loadScaledMs(60_000) }, () => {
   // Rewritten for agent selection (2026-09-26, human ruling: "同意修改几个仓库的现有test"): the killGraceMs is the one frozen at
   // confirmation (7 000 here, unlike the fixture's default 5 000 and the driver port's own answer 0, plan P23 m2), so
   // a grace taken from the port at run time, or from the default, would call the request unknown too early or too late.
@@ -317,7 +318,7 @@ describe("the grace is the run's own agent killGraceMs plus the fixed minute (sp
   });
 });
 
-describe("an unreadable start envelope under a stop (ccloop consolidation step 1, spec §6, §11)", { timeout: 60_000 }, () => {
+describe("an unreadable start envelope under a stop (ccloop consolidation step 1, spec §6, §11)", { timeout: loadScaledMs(60_000) }, () => {
   // Controller ruling M1 (Task 4 fix round 1, Orca session be653b22): a frozen envelope that cannot be read is a corrupt
   // state; its recovery window counts as unusable -- the request still reaches outcome-unknown, instead of the window
   // read throwing and keeping it open for good. Final review I1 (controller ruling, same session): an unusable window
@@ -342,7 +343,7 @@ describe("an unreadable start envelope under a stop (ccloop consolidation step 1
   });
 });
 
-describe("blocked runs under a stop (spec §11 I1, §13.1 C-5, §13.2 I-3; H8)", { timeout: 60_000 }, () => {
+describe("blocked runs under a stop (spec §11 I1, §13.1 C-5, §13.2 I-3; H8)", { timeout: loadScaledMs(60_000) }, () => {
   it("closes a run blocked after its execution ended from its collected result, beside a running run", async () => {
     const t = await driverHarness([{ taskId: "a" }, { taskId: "b" }], { behaviour: (id) => id === "a" ? "exhausted" : "stoppable" }); try {
       const [a, b] = [await t.claim(), await t.claim()];
@@ -400,7 +401,7 @@ describe("blocked runs under a stop (spec §11 I1, §13.1 C-5, §13.2 I-3; H8)",
 // Tester #289 path B (follow-up J): a blocked run under a stop whose collect keeps failing (its workspace's .git was gone,
 // every collect a control-peer-exit) went to recordStepFailure each round: the request stayed `collecting` for good, the
 // stop `handoff-pending`, and the same error was logged every ~2 s. The failure is now named once and the grace decides.
-describe("a blocked run whose collect keeps failing under a stop (tester #289 path B)", { timeout: 120_000 }, () => {
+describe("a blocked run whose collect keeps failing under a stop (tester #289 path B)", { timeout: loadScaledMs(120_000) }, () => {
   it("names the failure once and turns the request outcome-unknown past deadline + grace", async () => {
     let peerGone = false;
     // "stoppable": once the request is latched every collect reaches duringCollect (a silent run answers before it).
@@ -437,7 +438,7 @@ describe("a blocked run whose collect keeps failing under a stop (tester #289 pa
   });
 });
 
-describe("deaths inside H (spec §9.2 R-H)", { timeout: 60_000 }, () => {
+describe("deaths inside H (spec §9.2 R-H)", { timeout: loadScaledMs(60_000) }, () => {
   it("re-delivers the identical request after a death between delivery and its record (H-after-deliver); ccloop runs it once", async () => {
     const t = await driverHarness([{ taskId: "a" }], { behaviour: () => "stoppable" }); try {
       const runId = await t.claim();
@@ -473,7 +474,7 @@ describe("deaths inside H (spec §9.2 R-H)", { timeout: 60_000 }, () => {
 const checkpointsOf = (t: Awaited<ReturnType<typeof driverHarness>>, runId: string): number =>
   Number(t.h.store.db.prepare("SELECT COUNT(*) AS n FROM checkpoints WHERE run_id=?").get(runId)!.n);
 
-describe("a landing whose worktree removal failed after the swap (controller ruling T4-I1)", { timeout: 60_000 }, () => {
+describe("a landing whose worktree removal failed after the swap (controller ruling T4-I1)", { timeout: loadScaledMs(60_000) }, () => {
   it("leaves a run blocked at D whose change is already on orca/g to a person, as D-LANDED does: its request stays open", async () => {
     const t = await driverHarness([{ taskId: "a" }]); try {
       const runId = await t.claim();
@@ -512,7 +513,7 @@ describe("a landing whose worktree removal failed after the swap (controller rul
       const locking = createExecutionDriver({ ...t.deps, beforeCas: async () => {
         for (const id of reconciling()) git(t.repo, "worktree", "lock", landingPathOf(t.deps.roots, id));
       } });
-      const deadline = Date.now() + 30_000;
+      const deadline = Date.now() + loadScaledMs(30_000);
       const blockedAtR = () => ids.find((id) => t.body(id).state === "blocked" && t.body(id).drive.blockedAt === "R");
       while (Date.now() < deadline && !(blockedAtR() !== undefined && ids.some((id) => t.body(id).state === "settled"))) {
         await new Promise((resolve) => setTimeout(resolve, 50));
@@ -553,7 +554,7 @@ describe("a landing whose worktree removal failed after the swap (controller rul
 // Task 4 fix round 1 (review finding 2): each of Web spec §6.2's hard conditions, alone, makes the H-settled
 // checkpoint one a continuation may not start from, and names itself -- a condition that stopped being checked
 // would hand a continuation a checkpoint with an open question, a hole in its evidence or unbooked usage.
-describe("a stop whose checkpoint fails one hard condition is settled unrecoverable by name (Web spec §6.2)", { timeout: 60_000 }, () => {
+describe("a stop whose checkpoint fails one hard condition is settled unrecoverable by name (Web spec §6.2)", { timeout: loadScaledMs(60_000) }, () => {
   const settlesUnrecoverable = async (behaviour: FakeBehaviour, failureCode: string): Promise<void> => {
     const t = await driverHarness([{ taskId: "a" }], { behaviour: () => behaviour }); try {
       const runId = await t.claim();
@@ -574,7 +575,7 @@ describe("a stop whose checkpoint fails one hard condition is settled unrecovera
   it("a handoff usage that turned unknown after it was observed: usage-unsettled", () => settlesUnrecoverable("stoppable-handoff-usage-unknown", "usage-unsettled"));
 });
 
-describe("delivery and inspection under a stop (Task 4 fix round 1, review finding 2)", { timeout: 60_000 }, () => {
+describe("delivery and inspection under a stop (Task 4 fix round 1, review finding 2)", { timeout: loadScaledMs(60_000) }, () => {
   it("does not take an acknowledgement of some other request as delivery of this one: the request stays request-pending", async () => {
     const t = await driverHarness([{ taskId: "a" }], { behaviour: () => "stoppable-wrong-ack" }); try {
       const runId = await t.claim();

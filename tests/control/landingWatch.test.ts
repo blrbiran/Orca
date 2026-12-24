@@ -11,6 +11,7 @@ import { type ExecutionDriver } from "../../src/control/executionDriver.js";
 import { write } from "../../src/control/driverCore.js";
 import { groupAcceptancePathOf, isGroupAcceptancePathOf, isLandingWatchPathOf, landingWatchPathOf } from "../../src/control/workspace.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Tester follow-up G Part 6 §6.2 (#269): on every landing the union of the group's checks runs on the group branch tip, off
 // the round and blocking nothing; a check that was green and turns red after a landing is a problem naming that landing.
@@ -112,7 +113,7 @@ describe("#269: the landing watch", () => {
       expect(states(t)[CHECK]).toBe("green");
       expect(watchRows(t).map((row) => row.transition)).toEqual(["turned-red", "turned-green"]);
     } finally { await t.h.dispose(); }
-  }, 120000);
+  }, loadScaledMs(120000));
 
   it("a tip that moved under a watch is watched next, naming the later landing", async () => {
     const t = await world(); try {
@@ -135,7 +136,7 @@ describe("#269: the landing watch", () => {
       // The first record was the held watch's, for a's tip, covering a only.
       expect(watchRows(t)).toHaveLength(1);
     } finally { await t.h.dispose(); }
-  }, 120000);
+  }, loadScaledMs(120000));
 
   it("a tip after which no task is left to land is not watched (acceptance checks it)", async () => {
     const t = await driverHarness([{ taskId: "a" }]); try {
@@ -146,7 +147,7 @@ describe("#269: the landing watch", () => {
       expect(landingWatchOf(groupBody(t))).toBeNull();
       expect(watchRows(t)).toEqual([]);
     } finally { await t.h.dispose(); }
-  }, 120000);
+  }, loadScaledMs(120000));
 
   it("a group whose tasks are all done is left to acceptance", async () => {
     const t = await driverHarness([{ taskId: "a" }, { taskId: "b", dependsOn: ["a"] }]); try {
@@ -163,5 +164,5 @@ describe("#269: the landing watch", () => {
       await watchLandings({ store: t.h.store, roots: t.deps.roots, resolveRepository: t.deps.resolveRepository, write: (action) => write(t.deps, action), stopped: () => false }, checks);
       expect(checks.size).toBe(0);
     } finally { await t.h.dispose(); }
-  }, 120000);
+  }, loadScaledMs(120000));
 });

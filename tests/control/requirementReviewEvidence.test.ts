@@ -14,6 +14,7 @@ import { groupSummarySchema } from "../../src/control/webProtocol.js";
 import { readControlGroup, readGroupSummary } from "../../src/panel/controlViews.js";
 import { reviewWorld, type ReviewWorld } from "./fixtures/reviewWorld.js";
 import { git } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const IMPORT = 'import { delay } from "./clock.js";';
 const PROHIBITION = [{ id: "AC1", text: "a must not import the policy module" }, { id: "AC2", text: "b says hello" }];
@@ -45,7 +46,7 @@ describe("a prohibition's met carries a listing Orca can check (#544)", () => {
       expect(w.review()!.rounds.at(-1)!.criteria[0]).toEqual({ id: "AC1", verdict: "met", missing: null, fixableBy: "work", prohibition: true,
         evidence: [{ path: "a", line: 1, checked: "a's imports" }], inspected: [{ path: "a", occurrences: [{ line: 1, text: IMPORT }] }] });
     } finally { await w.t.h.dispose(); }
-  }, 240_000);
+  }, loadScaledMs(240_000));
 
   it("unlisted twice: the review still passes, AC1 stays met and is shown unverified -- no person is needed", async () => {
     const w = await reviewWorld({ criteria: PROHIBITION, harness: { files }, answer: () => answer({ verdict: "met", inspected: [] }) });
@@ -70,7 +71,7 @@ describe("a prohibition's met carries a listing Orca can check (#544)", () => {
       });
       expect(groupSummarySchema.safeParse(readGroupSummary(w.t.h.store, "g")).success).toBe(true);
     } finally { await w.t.h.dispose(); }
-  }, 240_000);
+  }, loadScaledMs(240_000));
 
   it("an invalid first answer is asked once more; a second call's lint failure is only shown (no third call)", async () => {
     let n = 0;
@@ -86,7 +87,7 @@ describe("a prohibition's met carries a listing Orca can check (#544)", () => {
       expect(w.review()).toMatchObject({ state: "passed" });
       expect(w.review()!.rounds.at(-1)!.criteria[0]).toMatchObject({ verdict: "met", inspected: [{ path: "a", occurrences: [] }], unverified: ["occurrence-unshown"] });
     } finally { await w.t.h.dispose(); }
-  }, 240_000);
+  }, loadScaledMs(240_000));
 
   it("a not-met prohibition opens its fix at once: an unshown line is dropped and flagged, the shown one reaches the fix goal", async () => {
     const w = await reviewWorld({ criteria: PROHIBITION, harness: { files }, answer: () => answer({ verdict: "not-met",
@@ -100,7 +101,7 @@ describe("a prohibition's met carries a listing Orca can check (#544)", () => {
       const goal = readArchivedContract(w.t.h.store, "g", "review-fix-1").contract.objective.goal;
       expect(goal).toContain(`a:1: ${JSON.stringify(IMPORT)}`);
     } finally { await w.t.h.dispose(); }
-  }, 240_000);
+  }, loadScaledMs(240_000));
 });
 
 describe("a non-ASCII path's slice is found (#544 §2.4)", () => {
@@ -116,7 +117,7 @@ describe("a non-ASCII path's slice is found (#544 §2.4)", () => {
       expect(reviewCalls(w)).toHaveLength(1);
       expect(w.review()!.rounds.at(-1)!.criteria[0]).not.toHaveProperty("unverified");
     } finally { await w.t.h.dispose(); }
-  }, 240_000);
+  }, loadScaledMs(240_000));
 });
 
 describe("files a criterion names are shown whole (#544 §2.5)", () => {
@@ -137,7 +138,7 @@ describe("files a criterion names are shown whole (#544 §2.5)", () => {
       expect(prompt).toContain(`(cut at ${NAMED_FILE_MAX_BYTES} bytes; the rest was not shown to you)`);
       expect(prompt).not.toContain("=== Full content at the reviewed tip: b ===");
     } finally { await w.t.h.dispose(); }
-  }, 240_000);
+  }, loadScaledMs(240_000));
 
   it("adds no section when no criterion names a file", async () => {
     const w = await reviewWorld({ harness: { files } });
@@ -146,7 +147,7 @@ describe("files a criterion names are shown whole (#544 §2.5)", () => {
       await w.t.until(w.driver, () => reviewCalls(w).length > 0, 120);
       expect(reviewCalls(w)[0]!.prompt).not.toContain("Files the criteria name");
     } finally { await w.t.h.dispose(); }
-  }, 240_000);
+  }, loadScaledMs(240_000));
 });
 
 describe("the presented changed-file list is citable (#689)", () => {
@@ -178,7 +179,7 @@ describe("the presented changed-file list is citable (#689)", () => {
       expect(w.review()!.rounds.at(-1)!.criteria[0]).toMatchObject({ verdict: "met", inspected });
       expect(w.review()!.rounds.at(-1)!.criteria[0]).not.toHaveProperty("unverified");
     } finally { await w.t.h.dispose(); }
-  }, 240_000);
+  }, loadScaledMs(240_000));
 
   it("malformed optional material withholds only list citations, not the run view or file evidence", async () => {
     const reply = answer({ verdict: "met", inspected: [{ path: "changed-files", occurrences: [{ line: null, text: "A a" }] },
@@ -203,7 +204,7 @@ describe("the presented changed-file list is citable (#689)", () => {
           { path: "a", occurrences: [{ line: 1, text: IMPORT }] }],
       } } });
     } finally { await w.t.h.dispose(); }
-  }, 240_000);
+  }, loadScaledMs(240_000));
 
   it("an unknown path is refused by name in the next prompt; the second failure is unverified and no third call is made", async () => {
     const separators = String.fromCharCode(0x85, 0x2028, 0x2029);
@@ -224,5 +225,5 @@ describe("the presented changed-file list is citable (#689)", () => {
       expect(w.review()).toMatchObject({ state: "passed" });
       expect(w.review()!.rounds.at(-1)!.criteria[0]).toMatchObject({ verdict: "met", unverified: [reason] });
     } finally { await w.t.h.dispose(); }
-  }, 240_000);
+  }, loadScaledMs(240_000));
 });

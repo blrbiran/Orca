@@ -6,6 +6,7 @@ import { registerControlReadRoutes } from "../../src/panel/controlApi.js";
 import type { Principal } from "../../src/panel/permissions.js";
 import { quotaProbeWorld } from "../control/fixtures/quotaProbeWorld.js";
 import { overSocket } from "./fixtures/socketPanel.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester #348: once Orca's quota probe ran in a group (quotaProbeCall.ts), every task of that group answered 423
@@ -18,7 +19,7 @@ import { overSocket } from "./fixtures/socketPanel.js";
 const agent: Principal = { kind: "agent", client: "mcp:test" };
 const headers = { "x-orca-client": "mcp:test" };
 
-describe("a group holding a quota-probe run (#348)", { timeout: 240_000 }, () => {
+describe("a group holding a quota-probe run (#348)", { timeout: loadScaledMs(240_000) }, () => {
   it("task show of another task and task retry of the probed task answer; run show reads the probe's purpose and verdict", async () => {
     const w = await quotaProbeWorld({ tasks: [{ taskId: "a", agent: { agent: "codex" } }, { taskId: "b", dependsOn: ["a"], agent: { agent: "codex" } }], failing: ["a"] });
     const app = express(); app.use(express.json());

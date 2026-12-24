@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createExecutionDriver } from "../../src/control/executionDriver.js";
 import { DriverCrash } from "../../src/control/driverCore.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const reader = vi.hoisted(() => ({ failing: false }));
 vi.mock("../../src/control/offPlanWrites.js", async (original) => {
@@ -22,7 +23,7 @@ vi.mock("../../src/control/offPlanWrites.js", async (original) => {
   };
 });
 
-describe("a landing found after a death past the swap whose off-plan record cannot be read", { timeout: 120_000 }, () => {
+describe("a landing found after a death past the swap whose off-plan record cannot be read", { timeout: loadScaledMs(120_000) }, () => {
   it("is still marked landed, writes no row, and says why on stderr", async () => {
     const t = await driverHarness([{ taskId: "a", targetPaths: ["a"] }], { files: () => ({ a: "a\n", "notes.md": "n\n" }) });
     const stderr = vi.spyOn(process.stderr, "write");

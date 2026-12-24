@@ -16,6 +16,7 @@ import { permissionRefusal, type Principal } from "../../src/panel/permissions.j
 import { requirementHarness } from "./fixtures/requirementHarness.js";
 import { ROUND_ONE } from "./fixtures/requirementOutputs.js";
 import { groupBody, loopUnknown, settledActivity, stoppedUnknown, workLedger, type Harness } from "./fixtures/softLoop.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const OWNER: Principal = { kind: "user", userId: "owner", name: "owner", roles: ["owner"] };
 const AGENT: Principal = { kind: "agent", client: "cli" };
@@ -57,7 +58,7 @@ describe("charge-observed-floor: who may send it (tester follow-up F §2)", () =
   });
 });
 
-describe("charge-observed-floor on a finite group's loop run (tester follow-up F §2)", { timeout: 120_000 }, () => {
+describe("charge-observed-floor on a finite group's loop run (tester follow-up F §2)", { timeout: loadScaledMs(120_000) }, () => {
   it("books exactly the floor, approximate as the soft path marks it, offered on the view beside the grant form, and readers accept it", async () => {
     const { t, runId, driver } = await loopUnknown({ floor: 500 }); try {
       const before = t.body(runId), used = groupBody(t).used.tokens, reserved = groupBody(t).reserved.tokens, rows = workLedger(t, runId);
@@ -165,7 +166,7 @@ describe("charge-observed-floor on a finite group's loop run (tester follow-up F
   });
 });
 
-describe("charge-observed-floor on a single call (tester follow-up F §2)", { timeout: 120_000 }, () => {
+describe("charge-observed-floor on a single call (tester follow-up F §2)", { timeout: loadScaledMs(120_000) }, () => {
   const STALLED = { outcome: "failed" as const, output: null, tokens: null, errorCode: "omp-stalled", recordExtra: { usageLowerBound: { tokens: 1_234 } } };
   type X = Awaited<ReturnType<typeof requirementHarness>>;
   const retry = (x: X, runId: string, acknowledge: string, who: Principal) => {

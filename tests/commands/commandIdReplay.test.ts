@@ -12,6 +12,7 @@ import { controlRepoKey } from "../../src/control/repoKey.js";
 import { boot, useSocketPanels, workspace } from "../panel/fixtures/socketPanel.js";
 import { cli, commandLookupsOnly, useFakePanels, type Recorded, type Route } from "./fixtures/fakePanel.js";
 import { groupView, world } from "./fixtures/world.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 useFakePanels();
 useSocketPanels();
@@ -173,5 +174,5 @@ describe("against a real panel (criteria 1 and 5 end to end: the CLI's hash is t
     } finally {
       db.close();
     }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });

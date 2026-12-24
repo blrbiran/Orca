@@ -15,6 +15,7 @@ import { readWebGroup } from "../../src/control/webService.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { profileSnapshot } from "./fixtures/web.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const M = 1_000_000;
 const FLOOR = "charge-observed-floor";
@@ -51,7 +52,7 @@ async function stoppedCeilingRun(floor?: number) {
   return { t, id, driver, outstanding, settle, group, view, business };
 }
 
-describe("an expectation-model run's unknown usage may settle at ccloop's observed floor (tester follow-up I)", { timeout: 120_000 }, () => {
+describe("an expectation-model run's unknown usage may settle at ccloop's observed floor (tester follow-up I)", { timeout: loadScaledMs(120_000) }, () => {
   it("I1: with a floor, the explicit form books exactly the floor and frees the held ceiling in the same write", async () => {
     const x = await stoppedCeilingRun(500);
     try {

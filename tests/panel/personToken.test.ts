@@ -14,6 +14,7 @@ import { attributionOf } from "../../src/panel/permissions.js";
 import type { StartedPanel } from "../../src/panel/server.js";
 import { login, seedUser, sessionFor, TEST_PASSWORD } from "./fixtures/auth.js";
 import { boot, overSocket, useSocketPanels, workspace } from "./fixtures/socketPanel.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 useSocketPanels();
 
@@ -41,7 +42,7 @@ async function setUp() {
   return { w, panel, owner, socket, answer, personLogin, setLimit };
 }
 
-describe("the person token on the socket (CLI v2 spec §15.3)", { timeout: 60_000 }, () => {
+describe("the person token on the socket (CLI v2 spec §15.3)", { timeout: loadScaledMs(60_000) }, () => {
   it("mints a cli session of fixed lifetime for the right password only, throttled as the Web login", async () => {
     const { w, socket, answer, personLogin } = await setUp();
     expect(answer(await socket("person/login", { name: "tester", password: "wrong-password-x" }))).toEqual([401, "login-failed"]);
@@ -96,7 +97,7 @@ describe("the person token on the socket (CLI v2 spec §15.3)", { timeout: 60_00
   });
 });
 
-describe("CLI sessions in the Web UI's account settings (spec §15.3)", { timeout: 60_000 }, () => {
+describe("CLI sessions in the Web UI's account settings (spec §15.3)", { timeout: loadScaledMs(60_000) }, () => {
   it("lists the user's browser and CLI sessions; revoking the CLI one kills its token; another user's is not found", async () => {
     const { w, panel, owner, answer, personLogin, setLimit } = await setUp();
     const { body } = await personLogin("tester");

@@ -10,6 +10,7 @@ import { controlRepoKey } from "../../src/control/repoKey.js";
 import { useFakePanels } from "../commands/fixtures/fakePanel.js";
 import { world } from "../commands/fixtures/world.js";
 import { boot, useSocketPanels, workspace } from "../panel/fixtures/socketPanel.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 useSocketPanels();
 useFakePanels();
@@ -49,7 +50,7 @@ describe("orca mcp serve (CLI v2 spec §10)", () => {
     } finally {
       await client.close();
     }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("forwards a command as client mcp:<client name>, with --json", async () => {
     const panel = await world();
@@ -63,7 +64,7 @@ describe("orca mcp serve (CLI v2 spec §10)", () => {
     } finally {
       await client.close();
     }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("runs schedule list as the same client (§13.2)", async () => {
     const body = { schema: "orca-schedules-v1", repoId: "repo-1", schedules: [] };
@@ -78,7 +79,7 @@ describe("orca mcp serve (CLI v2 spec §10)", () => {
     } finally {
       await client.close();
     }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("refuses the panel, user and dev domains without running them, and malformed arguments", async () => {
     const panel = await world();
@@ -93,7 +94,7 @@ describe("orca mcp serve (CLI v2 spec §10)", () => {
     } finally {
       await client.close();
     }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   // CLI browser login spec (2026-11-11) §6.8: `auth login` waits on a person in a browser; over MCP it is refused by name
   // before anything is sent. `auth status` is not.
@@ -111,7 +112,7 @@ describe("orca mcp serve (CLI v2 spec §10)", () => {
     } finally {
       await client.close();
     }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("C14: with no panel, a read answers panel-not-running as an error result", async () => {
     const w = await workspace();
@@ -123,5 +124,5 @@ describe("orca mcp serve (CLI v2 spec §10)", () => {
     } finally {
       await client.close();
     }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });

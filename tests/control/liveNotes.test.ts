@@ -9,6 +9,7 @@ import { groupHandoffsDir, readHandoffRecords, UNDELIVERED_NOTES_HEADING } from 
 import { VERB_ACCESS } from "../../src/panel/humanOnly.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { loop } from "./fixtures/taskLoop.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester follow-up G Part 5: a note added to a task waits in its queue, reaches the agent only at a phase start through
@@ -30,7 +31,7 @@ const send = (t: T, text: string, actorId = "human") => t.service.addLiveNote({ 
 const fileOf = (t: T, runId: string) => join(t.body(runId).drive.sourceDir, "live-notes.json");
 const settle = (t: T) => settleLiveNotes(t.h.store, (action) => write(t.deps, action));
 
-describe("live notes (Part 5)", { timeout: 60_000 }, () => {
+describe("live notes (Part 5)", { timeout: loadScaledMs(60_000) }, () => {
   it("queues a note (any principal, agent:<client> included) and writes it into the running run's live-notes.json 0600", async () => {
     expect(VERB_ACCESS["add-live-note"]).toBe("any");
     const t = await harness();

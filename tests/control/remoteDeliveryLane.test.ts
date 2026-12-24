@@ -12,6 +12,7 @@ import { newGroupIntegration, readGroupIntegration, type GroupIntegration, type 
 import { readGroup, saveGroup } from "../../src/control/queries.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { git } from "../../src/scheduler/gitExec.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 type Harness = Awaited<ReturnType<typeof driverHarness>>;
 const PUSH: IntegrationScheme = { delivery: "push-branch", trigger: "task", target: "main", remote: "origin" };
@@ -59,7 +60,7 @@ async function kicked(driver: ExecutionDriver, done: () => boolean, what: string
 
 afterEach(() => { __setRunChildForTests(null); vi.restoreAllMocks(); });
 
-describe("a delivery to a remote does not hold the round", { timeout: 60_000 }, () => {
+describe("a delivery to a remote does not hold the round", { timeout: loadScaledMs(60_000) }, () => {
   it("another run is claimed, lands and settles while a push hangs, and no second delivery of the group starts", async () => {
     const t = await world(); const { seen, release } = holdPushes(); try {
       const driver = t.driver();

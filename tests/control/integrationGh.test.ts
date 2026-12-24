@@ -14,6 +14,7 @@ import { WebControlService } from "../../src/control/webService.js";
 import { controlWorkspaceRoots, unsetInheritedGitEnv } from "../../src/control/workspace.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { webFixture } from "./fixtures/web.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const FAKE_GH = join(import.meta.dirname, "fixtures", "fakeGh.mjs");
 const GITHUB_URL = "https://github.com/o/r.git";
@@ -123,7 +124,7 @@ function expectRepoOnEveryPrCall(calls: GhCall[]): void {
   }
 }
 
-describe("github-pr, trigger task (integration spec §6.4)", { timeout: 60_000 }, () => {
+describe("github-pr, trigger task (integration spec §6.4)", { timeout: loadScaledMs(60_000) }, () => {
   it("the first integration lists then opens one draft PR; the next one opens none; completion marks it ready once", async () => {
     const w = await world(HUB_TASK); try {
       const first = w.land({ "a.txt": "a\n" });
@@ -235,7 +236,7 @@ describe("github-pr, trigger task (integration spec §6.4)", { timeout: 60_000 }
   });
 });
 
-describe("github-pr, trigger group (ruling R8)", { timeout: 60_000 }, () => {
+describe("github-pr, trigger group (ruling R8)", { timeout: loadScaledMs(60_000) }, () => {
   it("opens the PR ready, never as a draft, once the group is complete", async () => {
     const w = await world(HUB_GROUP); try {
       const tip = w.land({ "a.txt": "a\n" });
@@ -252,7 +253,7 @@ describe("github-pr, trigger group (ruling R8)", { timeout: 60_000 }, () => {
   });
 });
 
-describe("the PR's title and body (integration spec §8)", { timeout: 60_000 }, () => {
+describe("the PR's title and body (integration spec §8)", { timeout: loadScaledMs(60_000) }, () => {
   it("a goal starting with -- is one --title= element of its first line only; the body goes on stdin", async () => {
     const w = await world(HUB_TASK, { goal: "--evil\nsecond line" }); try {
       w.land({ "a.txt": "a\n" });
@@ -276,7 +277,7 @@ describe("the PR's title and body (integration spec §8)", { timeout: 60_000 }, 
   });
 });
 
-describe("gh failures (integration spec §6.5)", { timeout: 60_000 }, () => {
+describe("gh failures (integration spec §6.5)", { timeout: loadScaledMs(60_000) }, () => {
   it("gh not logged in, or not there at all, blocks integration-gh-unavailable after the work branch is pushed", async () => {
     const w = await world(HUB_TASK, { state: { authOk: false } }); try {
       const tip = w.land({ "a.txt": "a\n" });
@@ -330,7 +331,7 @@ describe("gh failures (integration spec §6.5)", { timeout: 60_000 }, () => {
   });
 });
 
-describe("confirm's preflight (integration spec §3.3)", { timeout: 60_000 }, () => {
+describe("confirm's preflight (integration spec §3.3)", { timeout: loadScaledMs(60_000) }, () => {
   it("names gh-auth when gh is not logged in for the remote's host, and passes once it is", async () => {
     const h = await webFixture(undefined, undefined, { integration: HUB_TASK }); try {
       const bare = join(h.root, "remote.git"), repo = join(h.root, "target"), ghDir = join(h.root, "gh");
@@ -355,7 +356,7 @@ describe("confirm's preflight (integration spec §3.3)", { timeout: 60_000 }, ()
   });
 });
 
-describe("fix round 1: PR records across scheme changes, gh timeouts, forks, blank titles", { timeout: 60_000 }, () => {
+describe("fix round 1: PR records across scheme changes, gh timeouts, forks, blank titles", { timeout: loadScaledMs(60_000) }, () => {
   it("R1: a group integrated under push-branch and switched to github-pr opens its PR at the next pass, with nothing new landed", async () => {
     const w = await world({ ...HUB_TASK, delivery: "push-branch" }); try {
       await w.confirm();

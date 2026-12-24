@@ -14,6 +14,7 @@ import { sweepWorkingTreeStaging } from "../../src/control/workingTreeDelivery.j
 import { integrationView } from "../../src/panel/controlViews.js";
 import { controlWorkspaceRoots, unsetInheritedGitEnv } from "../../src/control/workspace.js";
 import { webFixture } from "./fixtures/web.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const WT: IntegrationScheme = { delivery: "working-tree" };
 const LOCAL: IntegrationScheme = { delivery: "local", trigger: "group", method: "merge", target: "main" };
@@ -110,7 +111,7 @@ afterEach(() => { vi.unstubAllEnvs(); });
 const at = (w: World, path: string) => join(w.repo, path);
 const text = (w: World, path: string) => readFileSync(at(w, path), "utf8");
 
-describe("working-tree delivery (spec §4.4)", { timeout: 60_000 }, () => {
+describe("working-tree delivery (spec §4.4)", { timeout: loadScaledMs(60_000) }, () => {
   it("WT-1: an added-only group's files appear untracked; HEAD, every branch and the live index are byte-equal", async () => {
     const w = await world(); try {
       w.land({ "docs/X.md": "x\n", "new.txt": "n\n" });
@@ -474,7 +475,7 @@ describe("working-tree delivery (spec §4.4)", { timeout: 60_000 }, () => {
   });
 });
 
-describe("working-tree delivery guard clauses (spec §4.4 steps 3-6, WT-9)", { timeout: 60_000 }, () => {
+describe("working-tree delivery guard clauses (spec §4.4 steps 3-6, WT-9)", { timeout: loadScaledMs(60_000) }, () => {
   const blockedWith = async (setup: (w: World) => void, ops: Record<string, Op>, reason: string | RegExp, extra: Partial<IntegrationDeps> = {}) => {
     const w = await world(); try {
       w.land(ops);
@@ -587,7 +588,7 @@ describe("working-tree delivery guard clauses (spec §4.4 steps 3-6, WT-9)", { t
 });
 
 // #365 review (session 3ba26002): an adversarial review of the delivery found these; each criterion was seen red first.
-describe("working-tree delivery, review findings (#365 review)", { timeout: 60_000 }, () => {
+describe("working-tree delivery, review findings (#365 review)", { timeout: loadScaledMs(60_000) }, () => {
   it("a path a crashed attempt wrote to its tip, which the moved tip no longer changes, is put back to the tip", async () => {
     const w = await world(); try {
       w.land({ "a.txt": "A1\n", "n1.txt": "1\n" });

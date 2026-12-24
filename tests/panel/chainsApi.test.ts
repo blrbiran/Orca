@@ -29,6 +29,7 @@ import { TSX_CLI } from "../helpers/tsxCli.js";
 import { type FakeClaude, fakeClaude } from "../helpers/fakeClaude.js";
 import { commitFile, tempRepo } from "../helpers/tempRepo.js";
 import { foreignKeyCookie, login, quietPanelAuth, seedUser, sessionFor, type Session } from "./fixtures/auth.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /** A cleanup step; `removes` marks a step that deletes a root a chain writer may still be writing. */
 type Cleanup = (() => Promise<void> | void) & { removes?: string };
@@ -280,7 +281,7 @@ async function newFakeClaudeRoots(before: ReadonlySet<string>): Promise<string[]
 
 /** Polls GET /api/chains until the repository's latest chain has stopped; then waits for the supervisor to be gone. */
 async function untilStopped(p: Target, repo: string, chainId: string): Promise<any> {
-  const deadline = Date.now() + 60_000;
+  const deadline = Date.now() + loadScaledMs(60_000);
   for (;;) {
     const view = ((await (await get(p, "/api/chains")).json()) as { repos: Array<{ chain: any }> }).repos[0];
     if (view.chain?.chainId === chainId && view.chain.state === "stopped") {
@@ -337,7 +338,7 @@ describe("chains in the panel (D-launch spec §6.2, §6.3, §8.2-8)", () => {
     expect(await readFile(join(s.repo, ".orca", "chain-logs", chainId, "supervisor.log"), "utf8")).toContain(`orca chain: started ${chainId}\n`);
     expect([...Object.keys(view.chain)].sort()).toEqual([...CHAIN_VIEW_FIELDS].sort());
     expect((await readFile(argvLog, "utf8")).split("\n").slice(0, 4)).toEqual([join(ORCA_ROOT, "src", "cli.ts"), "dev", "chain", "start"]);
-  }, 120_000);
+  }, loadScaledMs(120_000));
 
   it("C2 an unknown repository is 404 and bad arguments are 400, both before anything is spawned or written", async () => {
     const before = new Set(await readdir(tmpdir()));
@@ -376,7 +377,7 @@ describe("chains in the panel (D-launch spec §6.2, §6.3, §8.2-8)", () => {
     expect.soft(await newFakeClaudeRoots(before)).toEqual([]);
     expect.soft(existsSync(join(s.repo, "scripts", "gate-prefilter.mjs"))).toBe(false);
     expect(existsSync(join(s.repo, "node_modules"))).toBe(false);
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("C4 no `started` line within the wait is 500 by name, naming the log and the pid", async () => {
     const s = await setup({ over: { chainStartWaitMs: 1_000 } });
@@ -387,7 +388,7 @@ describe("chains in the panel (D-launch spec §6.2, §6.3, §8.2-8)", () => {
     const body = (await res.json()) as { code: string; message: string; pid: number };
     expect([res.status, body.code]).toEqual([500, "chain-start-timeout"]);
     expect(body.message).toContain("supervisor.log");
-    const deadline = Date.now() + 30_000;
+    const deadline = Date.now() + loadScaledMs(30_000);
     for (;;) {
       try {
         process.kill(body.pid, 0);
@@ -400,7 +401,7 @@ describe("chains in the panel (D-launch spec §6.2, §6.3, §8.2-8)", () => {
       }
       await new Promise((r) => setTimeout(r, 200));
     }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("C5 stop: shape, repository, existence and state are each refused by name; a running chain gets the request", async () => {
     const before = new Set(await readdir(tmpdir()));
@@ -492,7 +493,7 @@ describe("chains in the panel (D-launch spec §6.2, §6.3, §8.2-8)", () => {
     const { chainId } = started;
     expect((await untilStopped(p, s.repo, chainId)).chain.stop.reason).toBe("done");
     expect(await lockState(s.repo)).toEqual({ kind: "free" });
-  }, 120_000);
+  }, loadScaledMs(120_000));
 
   it('C9 the panel process never commits (panel spec §2.1, D-launch §6.3): no "commit" literal in src/panel/**, no import of the chain\'s committing modules', async () => {
     expect(offending('await git(repo, [...ORCA_IDENTITY, "commit", "-q", "-m", m]);', PANEL_COMMIT_RULE)).toEqual(["commit"]);

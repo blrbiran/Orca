@@ -19,6 +19,7 @@ import { persistedRunProblem } from "../../src/panel/controlViews.js";
 import { WebControlService } from "../../src/control/webService.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import { requestState, stop } from "./fixtures/handoffHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Change-sized runs spec 2026-11-19 §5.5 (P2; #363 #366): every reader of an archived run reads snapshot v2 -- accept-attempt
@@ -55,7 +56,7 @@ async function review(t: T, runId: string) {
   return reviewOf(t, runId);
 }
 
-describe("accept-attempt and the Results review read snapshot v2 (§5.5.1, §5.5.2)", { timeout: 120_000 }, () => {
+describe("accept-attempt and the Results review read snapshot v2 (§5.5.1, §5.5.2)", { timeout: loadScaledMs(120_000) }, () => {
   // §5.5.1 / §8 row "base gone": a v2 snapshot cannot be landed where its base no longer is, and accept-attempt says so by
   // name before any command or landing. The person rewrote the target's history (an orphan branch, every other ref and the
   // reflogs dropped, a pruning gc), so neither the base nor the attempt is in it. Mutation: prepareAcceptAttempt answers a
@@ -108,7 +109,7 @@ describe("accept-attempt and the Results review read snapshot v2 (§5.5.1, §5.5
       const command = t.h.command("accept-attempt", { taskId: "a", runId, note: "the checks decide" }, "acc-1");
       const answer = await withCommandContext(command.commandId, OWNER, () => t.service.acceptAttempt(command));
       expect("error" in answer ? answer : null).toBeNull();
-      const deadline = Date.now() + 60_000;
+      const deadline = Date.now() + loadScaledMs(60_000);
       while (!["landed", "refused"].includes(t.body(runId).operatorAcceptance?.state) && Date.now() < deadline) { await driver.round(); await new Promise((done) => setTimeout(done, 50)); }
       const accepted = t.body(runId).operatorAcceptance;
       expect(accepted?.reason ?? null).toBeNull();
@@ -132,7 +133,7 @@ async function parkedPredecessor(reads: { v2: boolean }) {
   return { t, predecessor, driver, checkpointId: t.body(predecessor).checkpointId as string };
 }
 
-describe("continuation of a v2 predecessor (§5.5.3, §5.8)", { timeout: 120_000 }, () => {
+describe("continuation of a v2 predecessor (§5.5.3, §5.8)", { timeout: loadScaledMs(120_000) }, () => {
   // P2-8. Mutation: export v1's closure (walk the tree) -> not reachable for v2; drop the v2 parse -> snapshot-invalid, red.
   it("exports the checkpoint, its logs, snapshot v2 and the range bundle, and no blob of an unchanged file", async () => {
     const { t, predecessor } = await parkedPredecessor({ v2: true }); try {
@@ -227,7 +228,7 @@ describe("continuation of a v2 predecessor (§5.5.3, §5.8)", { timeout: 120_000
  * a ccloop that does not read v2 is not handed one. The source port answers features as `reads` says and records the
  * authority kind of every source package it is handed; ccloop itself is not asked whether the run is eligible.
  */
-describe("the saved-result source kind of a v2 archive (§5.5.4)", { timeout: 60_000 }, () => {
+describe("the saved-result source kind of a v2 archive (§5.5.4)", { timeout: loadScaledMs(60_000) }, () => {
   async function failedRun(options: { attemptRef: boolean; reads: { v2: boolean } }) {
     const kinds: string[] = [];
     let runId = "";

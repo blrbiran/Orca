@@ -16,6 +16,7 @@ import { createPanelServer, parsePanelArgs, type StartedPanel } from "../../src/
 import { cli } from "../commands/fixtures/fakePanel.js";
 import { seedUser, sessionFor, TEST_PASSWORD } from "./fixtures/auth.js";
 import { overSocket } from "./fixtures/socketPanel.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const started: StartedPanel[] = [];
 afterEach(async () => { while (started.length) await started.pop()!.close(); });
@@ -53,7 +54,7 @@ async function boot(w: World, args: string[] = ["--projects-file", w.file]) {
 
 const registered = (w: World): string[] => (JSON.parse(readFileSync(w.file, "utf8")) as { projects: Array<{ id: string }> }).projects.map((p) => p.id);
 
-describe("POST /api/projects is an owner's (tester follow-up E §9, D21)", { timeout: 60_000 }, () => {
+describe("POST /api/projects is an owner's (tester follow-up E §9, D21)", { timeout: loadScaledMs(60_000) }, () => {
   it("refuses a member owner-required and writes nothing; an owner adds the project", async () => {
     const w = world();
     const { panel } = await boot(w);
@@ -75,7 +76,7 @@ describe("POST /api/projects is an owner's (tester follow-up E §9, D21)", { tim
  * Tester follow-up F §3 (D21): renaming a project and reordering a multi project's folders (`PATCH /api/projects/:id`)
  * take the add's gate -- the Web hides these controls from a member, and the server refuses one that asks anyway.
  */
-describe("PATCH /api/projects/:id is an owner's (tester follow-up F §3, D21)", { timeout: 60_000 }, () => {
+describe("PATCH /api/projects/:id is an owner's (tester follow-up F §3, D21)", { timeout: loadScaledMs(60_000) }, () => {
   it("refuses a member's rename and folder order owner-required and changes nothing; an owner renames", async () => {
     const w = world();
     const { panel } = await boot(w);
@@ -99,7 +100,7 @@ describe("PATCH /api/projects/:id is an owner's (tester follow-up F §3, D21)", 
   });
 });
 
-describe("orca project add over the control socket (tester follow-up E §9, D21)", { timeout: 60_000 }, () => {
+describe("orca project add over the control socket (tester follow-up E §9, D21)", { timeout: loadScaledMs(60_000) }, () => {
   it("wants an owner's person token, refuses a run Orca dispatched with one or without, and writes only for the owner", async () => {
     const w = world();
     const { socket, personToken } = await boot(w);

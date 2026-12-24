@@ -7,6 +7,7 @@ import { commandArgumentsHash } from "../../src/control/commandArguments.js";
 import { controlSummarySchema } from "../../src/control/webProtocol.js";
 import { controlRepoKey } from "../../src/control/repoKey.js";
 import { boot, useSocketPanels, workspace } from "../panel/fixtures/socketPanel.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 useSocketPanels();
 
@@ -53,7 +54,7 @@ describe("orca control against a real panel (C6, C7, C14)", () => {
     expect(JSON.parse(lookup.stdout).body).toEqual({ schema: "orca-command-lookup-v1", originalStatus: 200, body: first.body, argumentsHash });
     const again = await cli(sendArgs, env);
     expect(JSON.parse(again.stdout).body).toEqual(first.body);
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("C14: with no panel the CLI says panel-not-running, exit 1, and creates nothing", async () => {
     const w = await workspace();
@@ -62,7 +63,7 @@ describe("orca control against a real panel (C6, C7, C14)", () => {
     expect(out.code).toBe(1);
     expect(JSON.parse(out.stdout).body.error.code).toBe("panel-not-running");
     await expect(stat(w.state)).rejects.toMatchObject({ code: "ENOENT" });
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("C3: SIGTERM to a spawned panel removes the socket; its stderr names the socket", async () => {
     const w = await workspace();
@@ -84,5 +85,5 @@ describe("orca control against a real panel (C6, C7, C14)", () => {
     } finally {
       child.kill("SIGKILL");
     }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });

@@ -14,6 +14,7 @@ import { evidenceMissingLines } from "../../src/commands/domains/reads.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { openTestStore } from "./fixtures/store.js";
 import { overSocket } from "../panel/fixtures/socketPanel.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester #469 (spec docs/superpowers/specs/2026-11-24-artifact-integrity-design.md, "Review and revisions", step 1): an
@@ -107,7 +108,7 @@ describe("#644 R9-4: archiveFile's duplicate fast path trusts the bytes on disk,
   });
 });
 
-describe("tester #469: a group whose closed run lost its evidence still renders (the tester's shape)", { timeout: 120_000 }, () => {
+describe("tester #469: a group whose closed run lost its evidence still renders (the tester's shape)", { timeout: loadScaledMs(120_000) }, () => {
   // RED on main: readControlGroup threw recovery-blocked:run-closure-invalid:<run> (group show), readRunEntry the same
   // (run show), readRunEvidence a raw ENOENT (control-internal-error). Mutation: make runViews block again on an invalid
   // closure (drop terminalClosureEvidenceMissing's branch) -> red.
@@ -191,7 +192,7 @@ describe("tester #469: a group whose closed run lost its evidence still renders 
 // gone row as evidence-artifact-invalid (artifact-not-found) and an id-only reference as evidence-reference-dangling, so
 // `orca run show` / `orca run evidence` answered 423 for every run of a reclaimed archived group. Mutation: restore the
 // `blocked` on an absent row in archive.ts resolveEvidence -> red.
-describe("tester #723: the run's evidence manifest reads a reclaimed row as missing, tampering as invalid", { timeout: 120_000 }, () => {
+describe("tester #723: the run's evidence manifest reads a reclaimed row as missing, tampering as invalid", { timeout: loadScaledMs(120_000) }, () => {
   const dropRow = async (t: T, id: string): Promise<void> => {
     await rm(join(t.h.store.stateDir, "artifacts", id), { recursive: true, force: true });
     t.h.store.transaction(() => { t.h.store.db.prepare("DELETE FROM artifacts WHERE id=?").run(id); });
@@ -260,7 +261,7 @@ describe("tester #723: the run's evidence manifest reads a reclaimed row as miss
   });
 });
 
-describe("tester #469: no view route answers control-internal-error for missing bytes", { timeout: 120_000 }, () => {
+describe("tester #469: no view route answers control-internal-error for missing bytes", { timeout: loadScaledMs(120_000) }, () => {
   // RED on main: groups/g and runs/<run> answered 423 recovery-blocked, runs/<run>/evidence 500 control-internal-error.
   // The routes are enumerated from the registered table, not a hand list, so a new GET under a group or a run is covered.
   it("every GET under /api/control/groups/:groupId and /api/control/runs/:runId answers without control-internal-error", async () => {
@@ -304,7 +305,7 @@ describe("tester #469: no view route answers control-internal-error for missing 
   });
 });
 
-describe("tester #469: decision paths refuse by name", { timeout: 120_000 }, () => {
+describe("tester #469: decision paths refuse by name", { timeout: loadScaledMs(120_000) }, () => {
   // RED on main: the refusal was a bare run-stop-proof-required, naming nothing. The view of the open run still renders.
   it("settle-usage of a run whose report bytes are gone refuses run-stop-proof-required:artifact-data-missing:<id>", async () => {
     const t = await driverHarness([{ taskId: "a" }], { behaviour: () => "failed-usage-unknown", sealedOwnerProof: true }); try {

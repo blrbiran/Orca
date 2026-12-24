@@ -6,8 +6,9 @@ import { commitCandidate } from "../../src/control/checkpoints.js";
 import { publishPending } from "../../src/control/projection.js";
 import { candidateCase } from "./fixtures/candidate.js";
 import { setGroupStopped } from "../../src/control/commands.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
-describe("D3 handoff projections",{timeout:30000},()=>{
+describe("D3 handoff projections",{timeout:loadScaledMs(30000)},()=>{
  it("builds task JSON from the committed packet and renders markdown without private claim fields",async()=>{const h=await candidateCase();try{await commitCandidate(h.store,h.candidate);const built=await buildTaskHandoff(h.store,"g1","T1"),json=JSON.parse(built.json.toString()),markdown=built.markdown.toString();
   expect(json).toMatchObject({protocol:1,groupId:"g1",workItemId:h.candidate.workItemId,taskId:"T1",runId:h.claim.runId,generation:h.candidate.generation,graphVersion:h.candidate.graphVersion,checkpointId:"cp1",targetVersion:1,unresolvedRequestIds:[],completed:["implemented"],unfinished:["follow-up"],pendingDecisions:["choose"],awaitingHuman:["approve"],validationCommands:["npm test"],continuation:{groupId:"g1",taskId:"T1",predecessorRunId:h.claim.runId,checkpointId:"cp1"}});expect(json.budgetLedger.events).toHaveLength(2);expect(json.snapshot.hash).toBe(h.candidate.snapshot?.hash);expect(markdown).toContain("follow-up");expect(markdown).not.toMatch(/ownerToken|owner-token|\bgrant\b/);
  }finally{await h.dispose();}});

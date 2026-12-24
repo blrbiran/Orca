@@ -4,6 +4,7 @@ import { readArtifact, writeArtifact } from "../../src/control/archive.js";
 import { acceptanceEvidence } from "../../src/control/checkpoints.js";
 import { listPendingDecisions } from "../../src/control/pendingDecisions.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Tester #127 and #138 (design Correction 2): an ordinary task may complete with no net tracked change only when its
 // contract explicitly says its command checks decide the goal. The tree equality is checked against Git; every other
@@ -27,7 +28,7 @@ describe("a checked no-change task completes only by its authored declaration", 
       expect(gitTree(t, drive.attemptSha)).toBe(gitTree(t, drive.base));
       expect(workOf(t, runId)).toBe("done");
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   // Ruling (2026-11-12, tester follow-up G): 「这次批准改写所有必要的判据」 — §10.1: a command-verified empty run asks the goal
   // judge; D14's block remains only for criteria-review verdicts and partial multi runs. Without the declaration the
@@ -43,7 +44,7 @@ describe("a checked no-change task completes only by its authored declaration", 
       const judges = t.h.store.db.prepare("SELECT id FROM runs WHERE group_id='g' AND json_extract(body,'$.purpose')='no-change-judge'").all();
       expect(judges.map((row) => String(row.id))).toEqual([t.body(runId).drive.noChangeJudge.runId]);
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("does not count an acceptance whose proof names another attempt", async () => {
     const t = await driverHarness([{ taskId: "a", commandChecksDecideGoal: true }], { files: () => ({}) }); try {
@@ -56,7 +57,7 @@ describe("a checked no-change task completes only by its authored declaration", 
       t.h.store.db.prepare("UPDATE outbox SET body=? WHERE id=?").run(JSON.stringify({ runId, accepted: true, source: forged }), `acceptance:${runId}`);
       expect(await acceptanceEvidence(t.h.store, runId)).toBe(false);
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("lands a no-change decision with the run's own proof, and any other run's with the undo of its landing", async () => {
     const entry = {
@@ -87,7 +88,7 @@ describe("a checked no-change task completes only by its authored declaration", 
       expect(undo.how).toContain(`Orca-Run: ${runId}`);
       expect(listPendingDecisions(blocked.h.store, "g")).toEqual([]);
     } finally { await blocked.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 });
 
 /** The lines this run's own ledger file holds, parsed; empty when no ledger was written. */

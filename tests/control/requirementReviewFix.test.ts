@@ -11,6 +11,7 @@ import { readRepositorySettingsBody, writeRepositorySettingsBody } from "../../s
 import { git } from "./fixtures/driverHarness.js";
 import { CRITERIA, reviewWorld, verdicts } from "./fixtures/reviewWorld.js";
 import { autoFixTokenCeiling, classifyReviewOutput, fixTaskContract, fixTaskPaths, PRE_EXISTING_TESTS_RULE, requirementReviewResponseSchema } from "../../src/control/requirementReview.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester follow-up G spec §3.4-§3.5 (human: 「自动在同一组里开一个修复任务（把复核的发现当说明）」): a review round with
@@ -47,7 +48,7 @@ describe("a not-met review opens a fix task in the same group (tester follow-up 
       const acceptance = JSON.parse(String(w.t.h.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body)).acceptance;
       expect(acceptance).toMatchObject({ result: "test-change-pending", testChanges: { paths: ["tests/a.test.ts"] } });
     } finally { await w.t.h.dispose(); }
-  }, 180_000);
+  }, loadScaledMs(180_000));
 
   it("an unrelated not-met criterion keeps the existing automatic review-fix action", async () => {
     const before = "it('works', () => { expect(1).toBe(1); });\n";
@@ -65,7 +66,7 @@ describe("a not-met review opens a fix task in the same group (tester follow-up 
       await w.t.until(w.driver, () => w.review()?.state === "fixing", 120);
       expect(w.t.h.store.db.prepare("SELECT id FROM work_items WHERE group_id='g' AND id='review-fix-1'").get()).toBeDefined();
     } finally { await w.t.h.dispose(); }
-  }, 180_000);
+  }, loadScaledMs(180_000));
 
   it("stops before an automatic fix when the reviewer reports a conflict with a person's no-repair instruction (#322)", async () => {
     const command = knownBaseFailureCheck;
@@ -97,7 +98,7 @@ describe("a not-met review opens a fix task in the same group (tester follow-up 
       expect(w.t.h.store.db.prepare("SELECT id FROM work_items WHERE group_id='g' AND id LIKE 'review-fix-%'").all()).toEqual([]);
       expect(group().requirement.idea).toContain("do not repair");
     } finally { await w.t.h.dispose(); }
-  }, 300000);
+  }, loadScaledMs(300000));
 
   it("records a plan-level not-met as left to a person even when another criterion is a check conflict (#502)", async () => {
     const command = knownBaseFailureCheck;
@@ -119,7 +120,7 @@ describe("a not-met review opens a fix task in the same group (tester follow-up 
           checkConflict: expect.objectContaining({ criterionId: "AC2" }) })] });
       expect(w.t.h.store.db.prepare("SELECT id FROM work_items WHERE group_id='g' AND id LIKE 'review-fix-%'").all()).toEqual([]);
     } finally { await w.t.h.dispose(); }
-  }, 300000);
+  }, loadScaledMs(300000));
 
   it("binds a reported check conflict to the acceptance command even when settings change during review (#322)", async () => {
     const command = knownBaseFailureCheck;
@@ -142,7 +143,7 @@ describe("a not-met review opens a fix task in the same group (tester follow-up 
         rounds: [expect.objectContaining({ result: "not-met", summary: expect.stringContaining("check conflict"), checkConflict: expect.objectContaining({ criterionId: "AC1" }) })] });
       expect(w.t.h.store.db.prepare("SELECT id FROM work_items WHERE group_id='g' AND id LIKE 'review-fix-%'").all()).toEqual([]);
     } finally { await w.t.h.dispose(); }
-  }, 300000);
+  }, loadScaledMs(300000));
 
   it("leaves out of the fix task's checks the full suite the acceptance found red at the group's base (#322)", async () => {
     // The tester's review-fix-1: its goal was to revert a repair of a test already red at the base, while its contract still
@@ -167,7 +168,7 @@ describe("a not-met review opens a fix task in the same group (tester follow-up 
       store.db.prepare("UPDATE groups SET body=? WHERE id='g'").run(JSON.stringify(body));
       expect(fixTaskContract(store, "g", round, CRITERIA, "review-fix-1", "a").verification.requiredChecks).toEqual(["true", suite]);
     } finally { await w.t.h.dispose(); }
-  }, 180000);
+  }, loadScaledMs(180000));
 
   it("inherits the traced task's agent, grant and policy when its id sorts after an integration task", async () => {
     const w = await reviewWorld({ tasks: [
@@ -211,7 +212,7 @@ describe("a not-met review opens a fix task in the same group (tester follow-up 
       expect(contract.safetyPolicy.denylistPaths).toEqual(["a-denied", "z-denied"]);
       expect(readArchivedContract(w.t.h.store, "g", "a-integration").contract.executionPolicy.perAttemptTimeoutMs).toBe(60_000);
     } finally { await w.t.h.dispose(); }
-  }, 180000);
+  }, loadScaledMs(180000));
 
   it("chooses the authored first source when two tasks trace the same unmet criterion", async () => {
     const w = await reviewWorld({ tasks: [
@@ -236,7 +237,7 @@ describe("a not-met review opens a fix task in the same group (tester follow-up 
       await w.t.until(w.driver, () => w.review()?.state === "fixing", 120);
       expect(frozenWorkAgent(readWork(w.t.h.store, "g", "review-fix-1")).agent.agent).toBe("claude");
     } finally { await w.t.h.dispose(); }
-  }, 180000);
+  }, loadScaledMs(180000));
 
   it("picks the task that traces more of the unmet criteria", async () => {
     const w = await reviewWorld({ tasks: [
@@ -261,7 +262,7 @@ describe("a not-met review opens a fix task in the same group (tester follow-up 
       await w.t.until(w.driver, () => w.review()?.state === "fixing", 120);
       expect(frozenWorkAgent(readWork(w.t.h.store, "g", "review-fix-1")).agent.agent).toBe("claude");
     } finally { await w.t.h.dispose(); }
-  }, 180000);
+  }, loadScaledMs(180000));
 
   it("a requirement without a stored draft inherits the dependency root instead of the alphabetical first task", async () => {
     const w = await reviewWorld({ tasks: [
@@ -277,7 +278,7 @@ describe("a not-met review opens a fix task in the same group (tester follow-up 
       await w.t.until(w.driver, () => w.review()?.state === "fixing", 120);
       expect(frozenWorkAgent(readWork(w.t.h.store, "g", "review-fix-1")).agent.agent).toBe("claude");
     } finally { await w.t.h.dispose(); }
-  }, 180000);
+  }, loadScaledMs(180000));
 
   it("a not-met round opens one fix task covering every unmet criterion, and the review runs again after it lands", async () => {
     const answers = [verdicts({ AC1: "not-met", AC2: "not-met" }), verdicts({ AC1: "met", AC2: "met" })];
@@ -300,7 +301,7 @@ describe("a not-met review opens a fix task in the same group (tester follow-up 
       expect(git(w.t.repo, "show", "refs/heads/orca/g:a")).toBe("fixed a by review-fix-1");
       await w.t.until(w.driver, () => w.groupStatus() === "done", 60);
     } finally { await w.t.h.dispose(); }
-  }, 300000);
+  }, loadScaledMs(300000));
 
   // Follow-up L (dogfood g-28d9b560): in an expectation-model group (optional-v1, a task's work grant has no token
   // number) the fix task was appended with tokens 0, which deriveContract refuses, so no fix task could ever open -- the
@@ -328,7 +329,7 @@ describe("a not-met review opens a fix task in the same group (tester follow-up 
       await w.t.until(w.driver, () => w.review()?.state === "passed", 120);
       expect(git(w.t.repo, "show", "refs/heads/orca/g:a")).toBe("fixed a by review-fix-1");
     } finally { await w.t.h.dispose(); }
-  }, 300000);
+  }, loadScaledMs(300000));
 
   it("an answer that does not say who can meet a criterion is invalid, like any schema miss (#343)", () => {
     const answer = withReviewEvidenceFields(verdicts({ AC1: "not-met", AC2: "met" })) as ReturnType<typeof verdicts>;
@@ -372,7 +373,7 @@ describe("a not-met review opens a fix task in the same group (tester follow-up 
       // #498 criterion 1: a person's goal carries the test rule too. Mutation: drop PRE_EXISTING_TESTS_RULE from the goal -> red
       expect(readConfirmedTaskExecution(w.t.h.store, "g", "review-fix-1").contract.objective.goal).toContain(PRE_EXISTING_TESTS_RULE);
     } finally { await w.t.h.dispose(); }
-  }, 300000);
+  }, loadScaledMs(300000));
 
   it("an automatic fix covers only the criteria changing files can meet and records the rest as left to the person (#343)", async () => {
     const w = await reviewWorld({ answer: () => ({ outcome: "complete", output: verdicts({ AC1: "not-met", AC2: "not-met" }, { AC2: "plan" }) }) });
@@ -394,7 +395,7 @@ describe("a not-met review opens a fix task in the same group (tester follow-up 
       expect(w.review()).toMatchObject({ state: "fixing", autoFixRounds: 1,
         rounds: [expect.objectContaining({ fixTaskId: "review-fix-1", fixBy: "auto", leftToPerson: ["AC2"] })] });
     } finally { await w.t.h.dispose(); }
-  }, 300000);
+  }, loadScaledMs(300000));
 
   it("reviews the fix on its new tip when group acceptance fails, without waiving the failure", async () => {
     const answers = [verdicts({ AC1: "not-met", AC2: "met" }), verdicts({ AC1: "met", AC2: "met" })];
@@ -425,7 +426,7 @@ describe("a not-met review opens a fix task in the same group (tester follow-up 
       expect(w.groupStatus()).not.toBe("done");
       expect(group().acceptance).toMatchObject({ result: "failed", tip: newTip });
     } finally { await w.t.h.dispose(); }
-  }, 300000);
+  }, loadScaledMs(300000));
 
   // Ruling: #314 (human 2026-11-15 「开始吧，按这个顺序做」). This criterion used to encode the opposite: acceptance truly
   // failing meant no review call at all. Acceptance and review are two gates that both decide `done`, so the failing tip is
@@ -445,7 +446,7 @@ describe("a not-met review opens a fix task in the same group (tester follow-up 
       expect(w.calls.some((call) => call.purpose === "requirement-review")).toBe(true);
       expect(w.groupStatus()).not.toBe("done");
     } finally { await w.t.h.dispose(); }
-  }, 300000);
+  }, loadScaledMs(300000));
 
   it("the third not-met round stops the group in Problems", async () => {
     const w = await reviewWorld({ harness: { files: fixFiles }, answer: () => ({ outcome: "complete", output: verdicts({ AC1: "not-met", AC2: "met" }) }) });
@@ -461,7 +462,7 @@ describe("a not-met review opens a fix task in the same group (tester follow-up 
       expect(w.t.h.store.db.prepare("SELECT COUNT(*) AS n FROM work_items WHERE group_id='g' AND id LIKE 'review-fix-%'").get()!.n).toBe(2);
       expect(w.groupStatus()).not.toBe("done");
     } finally { await w.t.h.dispose(); }
-  }, 600000);
+  }, loadScaledMs(600000));
 });
 
 /**
@@ -550,5 +551,5 @@ describe("the fix task's write set takes the paths a finding says are missing (#
       expect(union.length).toBeGreaterThan(0);
       expect(fixTaskContract(w.t.h.store, "g", recordsOnly, CRITERIA, "review-fix-1", "a").context.targetPaths).toEqual(union);
     } finally { await w.t.h.dispose(); }
-  }, 180000);
+  }, loadScaledMs(180000));
 });

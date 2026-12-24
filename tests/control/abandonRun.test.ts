@@ -13,6 +13,7 @@ import { readGroup, readWork } from "../../src/control/queries.js";
 import { readControlRecovery } from "../../src/panel/controlViews.js";
 import { permissionRefusal } from "../../src/panel/permissions.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 type T = Awaited<ReturnType<typeof driverHarness>>;
 const OWNER = { client: "web", principal: "user:owner" };
@@ -48,7 +49,7 @@ const active = (t: T, runId: string): number => Number(t.h.store.db.prepare("SEL
 const runCount = (t: T): number => Number(t.h.store.db.prepare("SELECT count(*) AS n FROM runs WHERE group_id='g' AND work_item_id='a'").get()!.n);
 const code = (answer: unknown): string | undefined => (answer as { error?: { code?: string } }).error?.code;
 
-describe("a run with no token number carries a watch-only ceiling (spec S2)", { timeout: 120_000 }, () => {
+describe("a run with no token number carries a watch-only ceiling (spec S2)", { timeout: loadScaledMs(120_000) }, () => {
   it("its start envelope carries the ceiling ccloop watches, and the group's reserve holds none of it", async () => {
     const { t } = await world({ honour: true });
     try {
@@ -67,7 +68,7 @@ describe("a run with no token number carries a watch-only ceiling (spec S2)", { 
   });
 });
 
-describe("run abandon on an accepted run (spec S2, acceptance 2)", { timeout: 240_000 }, () => {
+describe("run abandon on an accepted run (spec S2, acceptance 2)", { timeout: loadScaledMs(240_000) }, () => {
   it("lowers the ceiling to the observed tokens, settles the run abandoned when ccloop stops it, dispatches nothing, and task retry works", async () => {
     const { t, sent } = await world({ honour: true });
     try {
@@ -135,7 +136,7 @@ describe("run abandon on an accepted run (spec S2, acceptance 2)", { timeout: 24
   });
 });
 
-describe("a run ccloop does not stop (spec S2 point 4, acceptance 3; S4 third bullet)", { timeout: 240_000 }, () => {
+describe("a run ccloop does not stop (spec S2 point 4, acceptance 3; S4 third bullet)", { timeout: loadScaledMs(240_000) }, () => {
   it("is named abandon-unresolved in recovery list after the grace, and still settles abandoned when it ends", async () => {
     const { t, knobs } = await world({ honour: false });
     try {
@@ -160,7 +161,7 @@ describe("a run ccloop does not stop (spec S2 point 4, acceptance 3; S4 third bu
   });
 });
 
-describe("a run abandoned before it reached the provider (spec S2 point 4)", { timeout: 240_000 }, () => {
+describe("a run abandoned before it reached the provider (spec S2 point 4)", { timeout: loadScaledMs(240_000) }, () => {
   it("a prepared start-pending run is settled abandoned at once, never claimed again, and task retry works", async () => {
     const { t, sent } = await world({ honour: true });
     try {

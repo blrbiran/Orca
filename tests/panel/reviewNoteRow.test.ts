@@ -9,6 +9,7 @@ import { groupSummarySchema } from "../../src/control/webProtocol.js";
 import { readGroupSummary } from "../../src/panel/controlViews.js";
 import { cli, fakePanel, useFakePanels } from "../commands/fixtures/fakePanel.js";
 import { driverHarness } from "../control/fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 useFakePanels();
 
@@ -24,7 +25,7 @@ const setDone = (store: Store, review: unknown): void => {
   store.db.prepare("UPDATE groups SET body=? WHERE id='g'").run(JSON.stringify({ ...JSON.parse(String(row.body)), status: "done", requirementReview: review }));
 };
 
-describe("a noted review is shown, never needs-you (#337 C5)", { timeout: 60_000 }, () => {
+describe("a noted review is shown, never needs-you (#337 C5)", { timeout: loadScaledMs(60_000) }, () => {
   it("is a warn review-note row in the group's Problems, the summary's note, and no group problem", async () => {
     const t = await driverHarness([{ taskId: "a" }]); try {
       setDone(t.h.store, NOTED);

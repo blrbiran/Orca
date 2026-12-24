@@ -5,6 +5,7 @@ import { buildGraph } from "../../../src/scheduler/graph.js";
 import { disposition, harvest, sameLayerWriteSets } from "../../../src/scheduler/harvest.js";
 import { allocateRunId } from "../../../src/scheduler/runId.js";
 import { headOf, makeSandbox, seedTasks, writeScriptedConfig, agentsFor } from "../sandbox.js";
+import { loadScaledMs } from "../../helpers/loadScale.js";
 
 describe("S5 (spec §6.2 / §7.3: succeeded_but_empty)", () => {
   it("S5: a task ccloop calls succeeded but whose tree equals the base does not land", async () => {
@@ -54,5 +55,5 @@ describe("S5 (spec §6.2 / §7.3: succeeded_but_empty)", () => {
     } finally {
       await s.cleanup();
     }
-  }, 180_000);
+  }, loadScaledMs(180_000));
 });

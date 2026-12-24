@@ -14,6 +14,7 @@ import { historySourcePinRef } from "../../src/control/historySource.js";
 import { controlWorkspaceRoots, unsetInheritedGitEnv } from "../../src/control/workspace.js";
 import { webFixture } from "./fixtures/web.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const git = (repo: string, ...args: string[]): string => execFileSync("git",
   ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.hooksPath=/dev/null", ...args],
@@ -76,7 +77,7 @@ async function world(options: { sourceBConflicts?: boolean; artifactMissing?: bo
     commitOn };
 }
 
-describe("literal source-branch history delivery (#328)", { timeout: 60_000 }, () => {
+describe("literal source-branch history delivery (#328)", { timeout: loadScaledMs(60_000) }, () => {
   it("publishes each named source as the direct second parent in order, then carries the group artifact", async () => {
     const w = await world(); try {
       expect(await integratePendingGroups(w.deps)).toBe(true);

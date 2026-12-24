@@ -6,6 +6,7 @@
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 describe("a closed stdout ends the CLI quietly (tester follow-up K)", () => {
   it("orca help into a reader that already closed: exit 0, no stack trace on stderr", async () => {
@@ -16,5 +17,5 @@ describe("a closed stdout ends the CLI quietly (tester follow-up K)", () => {
     const code = await new Promise<number | null>((done) => child.on("close", (exit) => done(exit)));
     expect(stderr).not.toMatch(/EPIPE|Unhandled 'error' event|\n\s+at /);
     expect(code).toBe(0);
-  }, 30_000);
+  }, loadScaledMs(30_000));
 });

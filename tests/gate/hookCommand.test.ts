@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { findCommand } from "../../src/commands/registry.js";
 import { GATE_HOOK_COMMAND, LEVEL_HOOK_COMMAND } from "../../src/gate/settings.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // CLI v2 spec §5 / plan Task 7: the Tier 0 gate hook must keep working at every commit. The hook strings are the single
 // source of what .claude/settings.json runs; each must name a registered `orca dev` command (not an old top-level name
@@ -43,7 +44,7 @@ describe("the hook strings run registered orca dev commands (CLI v2 spec §5)", 
     expect(settings.hooks.PreToolUse.map((entry: { hooks: Array<{ command: string }> }) => entry.hooks[0]!.command)).toEqual([GATE_HOOK_COMMAND]);
     const input = JSON.stringify({ session_id: "s", transcript_path: "/t.jsonl", cwd: "/", hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "git push" } });
     expect(await sh(GATE_HOOK_COMMAND, input)).toEqual({ code: 2, stdout: "", stderr: PUSH_LINE });
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("LEVEL_HOOK_COMMAND resolves to orca dev level, is what .claude/settings.json runs, and answers a missing reading with exit 0", async () => {
     const found = findCommand([...cliWords(LEVEL_HOOK_COMMAND), "--hook", "claude-code"]);
@@ -53,5 +54,5 @@ describe("the hook strings run registered orca dev commands (CLI v2 spec §5)", 
     const out = await sh(LEVEL_HOOK_COMMAND, "not json");
     expect([out.code, out.stderr]).toEqual([0, ""]);
     expect(JSON.parse(out.stdout).hookSpecificOutput.additionalContext).toBe("orca level: no reading — hook input is not JSON");
-  }, 30_000);
+  }, loadScaledMs(30_000));
 });

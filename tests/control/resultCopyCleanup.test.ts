@@ -12,6 +12,7 @@ import { driverHarness } from "./fixtures/driverHarness.js";
 import { requestState, stop } from "./fixtures/handoffHarness.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import type { ExecutionPort } from "../../src/control/executionPort.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Change-sized runs spec 2026-11-19 §5.6 (P0-5, P0-6; review I1): a settled run's `<sourceDir>/repo` goes once the
@@ -41,7 +42,7 @@ describe("step E removes the result copy (change-sized runs §5.6, P0-5)", () =>
       expect(rows.at(-1)!.missing).toEqual([]);
       await verifySnapshot(t.h.store, rows.at(-1)!.snapshot!);
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   // M5.3: write cleanedUp above the crash point -> after the crash the run reads cleaned up with its copy still there, red
   it("a crash between the workspace cleanup and the removal resumes to cleanedUp with the copy gone", async () => {
@@ -58,7 +59,7 @@ describe("step E removes the result copy (change-sized runs §5.6, P0-5)", () =>
       expect(existsSync(repoOf(t, runId))).toBe(false);
       expect(archiveRows(t, runId)).toHaveLength(archived);
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 });
 
 describe("a failed run's cleanup removes the result copy, resumably (change-sized runs §5.6, P0-6, review I1)", () => {
@@ -79,7 +80,7 @@ describe("a failed run's cleanup removes the result copy, resumably (change-size
       expect(archiveRows(t, id)).toHaveLength(archived);
       expect(existsSync(repoOf(t, id))).toBe(false);
     } finally { await driver.stop(); await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   // P0 review M2. M5.6: skip the archive whenever any row exists (the review-I1 test) -> the partial row stays the latest,
   // the copy is kept and no row is added, red
@@ -107,7 +108,7 @@ describe("a failed run's cleanup removes the result copy, resumably (change-size
       expect(t.body(id).drive).toMatchObject({ cleanedUp: true, cleanupError: null });
       expect(existsSync(repoOf(t, id))).toBe(false);
     } finally { await driver.stop(); await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   // M5.5: never archive in the cleanup -> no row, the removal refuses (result-copy-unarchived), red
   it("a failed run with no archive row is archived exactly once by its cleanup", async () => {
@@ -123,7 +124,7 @@ describe("a failed run's cleanup removes the result copy, resumably (change-size
       expect(t.body(id).drive).toMatchObject({ cleanedUp: true, cleanupError: null });
       expect(existsSync(repoOf(t, id))).toBe(false);
     } finally { await driver.stop(); await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 });
 
 /** A run ccloop stops at its live ceiling with the group's room left (liveCeilingSettle.test.ts's first case). */
@@ -142,7 +143,7 @@ const checkpointOf = (t: Harness, runId: string) => String(t.h.store.db.prepare(
 /** The settle's archive held the copy (archiveRun realpaths <sourceDir>/repo), so its absence afterwards is a removal. */
 const archivedWhole = (t: Harness, runId: string) => { const row = archiveRows(t, runId).at(-1)!; return row.missing.length === 0 && row.snapshot !== null; };
 
-describe("recoverable settles and continuations remove the result copy (change-sized runs §5.6, P0-7, review I2)", { timeout: 120_000 }, () => {
+describe("recoverable settles and continuations remove the result copy (change-sized runs §5.6, P0-7, review I2)", { timeout: loadScaledMs(120_000) }, () => {
   // M6.1: drop the ceiling settle's removal -> repo still there, red
   it("a ceiling-settled run has no result copy, and its continuation bundle exports from the archive alone", async () => {
     const t = await ceilingHarness(); const driver = t.driver(); try {

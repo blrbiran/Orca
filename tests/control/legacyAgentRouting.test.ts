@@ -13,6 +13,7 @@ import type { ControlStore } from "../../src/control/store.js";
 import { candidateCase } from "./fixtures/candidate.js";
 import { fakePeer } from "./fixtures/peer.js";
 import { amount, caps, openTestStore, resolvedAs, seedBudgetCase } from "./fixtures/store.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Agent selection spec §6.4 (C3), the surviving legacy (non-Web) entry points of plan T7 (M-7): every capability gate asks ccloop about the
@@ -39,7 +40,7 @@ function freezeAgent(store: ControlStore, table: "work_items" | "runs", id: stri
   store.db.prepare(`UPDATE ${table} SET body=? WHERE ${where}`).run(JSON.stringify({ ...JSON.parse(String(row.body)), agent }), id);
 }
 
-describe("legacy dispatch asks about, and freezes, the selection it dispatches (agent selection spec §6.4)", { timeout: 30_000 }, () => {
+describe("legacy dispatch asks about, and freezes, the selection it dispatches (agent selection spec §6.4)", { timeout: loadScaledMs(30_000) }, () => {
   it("claims a work item after asking about exactly its frozen selection, and the claim and run carry it", async () => {
     const h = await openTestStore(); try {
       seedBudgetCase(h.store);

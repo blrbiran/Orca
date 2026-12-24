@@ -10,6 +10,7 @@ import { readCanonicalRecord } from "../../src/control/snapshot.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { readWebGroup, WebControlService } from "../../src/control/webService.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester #321 C1 (plan 2026-11-18 tester batch D, D2; review-repair-attempt.md C1): ccloop keeps a rejection as Orca's
@@ -88,7 +89,7 @@ async function oneAttemptWorld(artifact: "present" | "missing") {
   return { ...w, stored: () => storeFinalRejection(w.t, w.run, { artifact }) };
 }
 
-describe("the next run is told the check that failed its predecessor's last attempt (#321 C1)", { timeout: 120_000 }, () => {
+describe("the next run is told the check that failed its predecessor's last attempt (#321 C1)", { timeout: loadScaledMs(120_000) }, () => {
   it("one attempt, final verification stored after C: the next run is told the command and its evidence, and its A2 asks for the base check", async () => {
     const { t, run, flushed, next, priorFailures, asked, stored } = await oneAttemptWorld("present");
     try {

@@ -9,6 +9,7 @@ import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import type { FakeBehaviour } from "./fixtures/driverPort.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import { allocation, committedAndUsed, crashingAt, requestState, stop, work, type Harness } from "./fixtures/handoffHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Handoff delivery spec §4 (human ruling plan X), §11 I5, I6, M4, §13.2 C-6, I-5: the driver runs the continuation
 // `resume-from-handoff` registered. It starts from its predecessor's base (never the current tip), carries the
@@ -44,7 +45,7 @@ async function resume(t: Harness, predecessor: string, checkpointId: string): Pr
   return claimResume(t);
 }
 
-describe("a continuation run (spec §4)", { timeout: 60_000 }, () => {
+describe("a continuation run (spec §4)", { timeout: loadScaledMs(60_000) }, () => {
   it("keeps its predecessor's base though the tip moved, carries the checkpoint, is cut to the remaining grant, and lands", async () => {
     const behaviour = { value: "stoppable" as FakeBehaviour };
     const { t, predecessor, driver, checkpointId } = await parked(behaviour); try {
@@ -128,7 +129,7 @@ describe("a continuation run (spec §4)", { timeout: 60_000 }, () => {
   });
 });
 
-describe("a continuation whose registration is not its own (spec §4)", { timeout: 60_000 }, () => {
+describe("a continuation whose registration is not its own (spec §4)", { timeout: loadScaledMs(60_000) }, () => {
   it("is blocked by name at A2, before any bundle or provider attempt, when the task registers a different continuation", async () => {
     const behaviour = { value: "stoppable" as FakeBehaviour };
     const { t, predecessor, checkpointId } = await parked(behaviour); try {
@@ -163,7 +164,7 @@ describe("a continuation whose registration is not its own (spec §4)", { timeou
 
 // Task 5 review fix round 1 (controller ruling 2026-09-25): spec §7 -- a failed removal of the predecessor's workspace
 // is residue recorded on the predecessor, not a reason to block the continuation whose bundle already verified.
-describe("a predecessor whose workspace cannot be removed (spec §4, §7)", { timeout: 60_000 }, () => {
+describe("a predecessor whose workspace cannot be removed (spec §4, §7)", { timeout: loadScaledMs(60_000) }, () => {
   it("does not block the continuation: it still reaches accept, and the predecessor's run body carries the cleanupError", async () => {
     const behaviour = { value: "stoppable" as FakeBehaviour };
     const { t, predecessor, driver, checkpointId } = await parked(behaviour); try {
@@ -190,7 +191,7 @@ describe("withinGrant (spec §13.2 I-5)", () => {
   });
 });
 
-describe("a continuation stopped before it started (spec §13.2 C-6)", { timeout: 60_000 }, () => {
+describe("a continuation stopped before it started (spec §13.2 C-6)", { timeout: loadScaledMs(60_000) }, () => {
   it("hands the task back to its predecessor, which can be chosen again and continued with its checkpoint", async () => {
     const behaviour = { value: "stoppable" as FakeBehaviour };
     const { t, predecessor, driver, checkpointId } = await parked(behaviour); try {
@@ -209,7 +210,7 @@ describe("a continuation stopped before it started (spec §13.2 C-6)", { timeout
   });
 });
 
-describe("A2 of a continuation after a death (spec §11 I5; R-H A2-after-bundle)", { timeout: 60_000 }, () => {
+describe("A2 of a continuation after a death (spec §11 I5; R-H A2-after-bundle)", { timeout: loadScaledMs(60_000) }, () => {
   it("reuses the bundle it already published instead of failing on resume-bundle-exists", async () => {
     const behaviour = { value: "stoppable" as FakeBehaviour };
     const { t, predecessor, checkpointId } = await parked(behaviour); try {

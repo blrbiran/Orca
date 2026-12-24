@@ -4,6 +4,7 @@ import { readOrchestrationSettings } from "../../src/control/orchestration.js";
 import { readWebGroup, WebControlService } from "../../src/control/webService.js";
 import { readControlGroup, readGroupSummary } from "../../src/panel/controlViews.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Failure-cause spec 2026-10-21 §4-§5 (Orca side): ccloop's typed cause decides what Orca does with a failed task. A debug
@@ -33,7 +34,7 @@ async function world(cause: string) {
   return { t, service, runId, clock, setWait, installation, retriedBy, succeedNext: () => { failing = false; } };
 }
 
-describe("the escalation ladder leaves environment causes to the person (§4)", { timeout: 120_000 }, () => {
+describe("the escalation ladder leaves environment causes to the person (§4)", { timeout: loadScaledMs(120_000) }, () => {
   for (const cause of ["auth", "quota", "executable-missing"]) {
     it(`does not escalate a task that failed with ${cause}`, async () => {
       const w = await world(cause); try {
@@ -70,7 +71,7 @@ describe("the escalation ladder leaves environment causes to the person (§4)", 
   }
 });
 
-describe("a quota wait retries the task after the re-probe interval (§5)", { timeout: 120_000 }, () => {
+describe("a quota wait retries the task after the re-probe interval (§5)", { timeout: loadScaledMs(120_000) }, () => {
   it("is off by default, and on for the named installation only after the interval, retrying once as orca-auto", async () => {
     const w = await world("quota"); try {
       const later = () => { w.clock.value += QUOTA_REPROBE_MS; };
@@ -131,7 +132,7 @@ describe("a quota wait retries the task after the re-probe interval (§5)", { ti
   });
 });
 
-describe("the cause reaches the run view and the board card (§5)", { timeout: 120_000 }, () => {
+describe("the cause reaches the run view and the board card (§5)", { timeout: loadScaledMs(120_000) }, () => {
   it("gives the run's cause to the run view, and the card names the typed cause first", async () => {
     const w = await world("rate-limited"); try {
       expect(readControlGroup(w.t.h.store, "epoch-test", "g").runs.find((run) => run.runId === w.runId)).toMatchObject({ failureCause: { cause: "rate-limited", phase: "plan", retries: 0, detail: null } });

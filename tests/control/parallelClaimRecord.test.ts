@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import { controlRepoKey } from "../../src/control/repoKey.js";
 import { readRunDiagnosis } from "../../src/panel/runDiagnosis.js";
 import { driverHarness, git, type HarnessOptions } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const CLAIM = { path: "b", repoKey: null, siblingIds: ["b"] };
 const alphaKey = controlRepoKey("alpha");
@@ -34,7 +35,7 @@ const denylistStop = (path: string): HarnessOptions => ({
   behaviour: (id) => id === "a" ? "blocked-waiting-human" : "succeed", stopReason: (id) => id === "a" ? `denylist match: ${path}` : null,
 });
 
-describe("the driver stores a parallel claim where it records the block", { timeout: 60_000 }, () => {
+describe("the driver stores a parallel claim where it records the block", { timeout: loadScaledMs(60_000) }, () => {
   it("ccloop's denylist stop on b's claim: stored, and still read after a's frozen entry no longer names b", async () => {
     const { t, runId } = await blockedRun(denylistStop("b"));
     let body: any;

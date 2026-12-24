@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AgentModelsView } from "../../src/control/executionPort.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness, type HarnessOptions } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Issue #209: a provider may answer a model it does not serve with a 429, which ccloop reports as `rate-limited`, so an
 // operator reads a quota problem. When such a run used no tokens and its frozen model is missing from the agent's read
@@ -27,7 +28,7 @@ async function failedRun(shape: { listed: string[] | "unread"; own?: boolean; to
   return { t, model: runModel.value, view: () => readControlGroup(t.h.store, "epoch", "g").runs.find((run) => run.runId === runId)! };
 }
 
-describe("a 0-usage rate-limited run on a model the catalog does not list says so (#209)", { timeout: 90_000 }, () => {
+describe("a 0-usage rate-limited run on a model the catalog does not list says so (#209)", { timeout: loadScaledMs(90_000) }, () => {
   it("names the catalog warning in the run's view, in the preview's words", async () => {
     const { t, model, view } = await failedRun({ listed: ["mode-a", "mode-b"], tokens: 0 }); try {
       expect(model).not.toMatch(/^mode-[ab]$/);

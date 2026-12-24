@@ -11,6 +11,7 @@ import { readControlGroup, readRunEntry } from "../../src/panel/controlViews.js"
 import { requirementHarness } from "../control/fixtures/requirementHarness.js";
 import { ROUND_ONE } from "../control/fixtures/requirementOutputs.js";
 import { driverHarness } from "../control/fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 async function serve(store: Parameters<typeof registerControlReadRoutes>[1]["store"], fn: (get: (path: string) => Promise<{ status: number; body: any }>) => Promise<void>) {
   const app = express();
@@ -41,7 +42,7 @@ describe("one run's entry, read by its id (#374 c)", () => {
         expect(await get("runs/run-none")).toMatchObject({ status: 404, body: { error: { code: "run-not-found" } } });
       });
     } finally { await x.dispose(); }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   // Found 2026-12-19 on the live panel: `orca run show` of a requirement call still exited non-zero for a clarifying group
   // (archived or not), because run show also reads runs/:runId/evidence and readRunEvidence read the plan and proposal,
@@ -56,7 +57,7 @@ describe("one run's entry, read by its id (#374 c)", () => {
         expect(await get(`runs/${runId}/evidence`)).toMatchObject({ status: 200, body: { schema: "orca-run-evidence-v1", runId } });
       });
     } finally { await x.dispose(); }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("a split group's run: the very entry the group view lists", async () => {
     const t = await driverHarness([{ taskId: "a" }]);
@@ -69,7 +70,7 @@ describe("one run's entry, read by its id (#374 c)", () => {
       // A split group's entry is the group view's, byte for byte (its validation included).
       expect(readRunEntry(t.h.store, "e", runId)).toEqual({ schema: "orca-run-entry-v1", groupId: "g", run: listed });
     } finally { await t.h.dispose(); }
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("an unknown run is run-not-found", async () => {
     const x = await requirementHarness({ answers: [] });

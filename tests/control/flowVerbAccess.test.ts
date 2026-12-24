@@ -19,6 +19,7 @@ import { flowWorld } from "../flow/fixtures/flowWorld.js";
 import { quietPanelAuth, seedUser, TEST_PASSWORD } from "../panel/fixtures/auth.js";
 import { overSocket } from "../panel/fixtures/socketPanel.js";
 import { articleToDraftBox, SLUG, untilArticleAsks, WECHAT, wechatWorld } from "../flow/fixtures/wechatWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Flow engine spec §14.2, §21 C19 (BC-B5, IR-C1; plan Task 15): every flow verb's access is the spec's table. Starting a
@@ -118,7 +119,7 @@ describe("flow verb access (C19)", () => {
     expect(setFlowSettingsPayloadSchema.safeParse({ set: { rerunAskTimeoutSeconds: 600, paramDefaults: { "wechat-article": { coverImage: "/c.png" } } }, clear: ["paramDefaults.wechat-article.coverImage"] }).success).toBe(true);
   });
 
-  it("an agent's walk on orca flow commands drives the article flow to its first human-only act; the person's token carries it on", { timeout: 120_000 }, async () => {
+  it("an agent's walk on orca flow commands drives the article flow to its first human-only act; the person's token carries it on", { timeout: loadScaledMs(120_000) }, async () => {
     const world = await wechatWorld();
     cleanups.push(() => world.w.dispose());
     const { w, children, child } = world;
@@ -244,7 +245,7 @@ describe("flow verb access (C19)", () => {
    * `flow-effect-needs-person` and the effect stays parked; the owner's token releases it (`defer --effects push=proceed`).
    * The Web: an owner's command succeeds, a member's is rejected (the routes record hasPersonAuthority).
    */
-  it("releasing a held effect over the socket: skip and fill refused to an agent, a dispatched run and a member; the owner's proceed releases it", { timeout: 120_000 }, async () => {
+  it("releasing a held effect over the socket: skip and fill refused to an agent, a dispatched run and a member; the owner's proceed releases it", { timeout: loadScaledMs(120_000) }, async () => {
     const TPL = { yaml: "format: orca-flow-v1\nid: e\nworkspace: {kind: dir}\neffects:\n  wechat-draft: {class: external}\nsteps:\n  - {id: write, kind: draft, prompt: write.md}\n  - {id: push, kind: work, prompt: push.md, effect: wechat-draft}\n",
       assets: { "write.md": "Write.\n", "push.md": "Push it.\n" } };
     const children = fakeChildPort();
@@ -307,7 +308,7 @@ describe("flow verb access (C19)", () => {
     expect(children.opened.has(childGroupIdOf(flowRunId, "push", 2))).toBe(true);
   });
 
-  it("a Web owner releases a held effect with a skip (person authority recorded by the route)", { timeout: 60_000 }, async () => {
+  it("a Web owner releases a held effect with a skip (person authority recorded by the route)", { timeout: loadScaledMs(60_000) }, async () => {
     const TPL = { yaml: "format: orca-flow-v1\nid: e\nworkspace: {kind: dir}\neffects:\n  wechat-draft: {class: external}\nsteps:\n  - {id: write, kind: draft, prompt: write.md}\n  - {id: push, kind: work, prompt: push.md, effect: wechat-draft}\n",
       assets: { "write.md": "Write.\n", "push.md": "Push it.\n" } };
     const w = await flowWorld({ e: TPL }, { children: fakeChildPort().port });

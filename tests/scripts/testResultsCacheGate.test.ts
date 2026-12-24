@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * R10-A (spec 2026-12-10-content-addressed-test-results-design.md §7–§8): the gate reuses a file's green when nothing
@@ -85,7 +86,7 @@ describe("the gate reuses and invalidates", () => {
     expect(second.out).toMatch(/reused 1 test files/);
     expect(second.out).toMatch(/reused root tests\/b\.test\.ts/);
     expect(second.out).not.toMatch(/reused root tests\/a\.test\.ts/);
-  }, 200_000);
+  }, loadScaledMs(200_000));
 
   it("re-runs a file when a fixture it names changes", () => {
     const root = fixture();
@@ -97,7 +98,7 @@ describe("the gate reuses and invalidates", () => {
     // b.test.ts reads the fixture: its key moved. a.test.ts is reused.
     expect(second.out).not.toMatch(/reused root tests\/b\.test\.ts/);
     expect(second.out).toMatch(/reused root tests\/a\.test\.ts/);
-  }, 200_000);
+  }, loadScaledMs(200_000));
 
   it("--force ignores the cache", () => {
     const root = fixture();
@@ -107,5 +108,5 @@ describe("the gate reuses and invalidates", () => {
     dirty(root, "src/leaf.ts", "export const leaf = () => 1; // touched\n");
     const forced = gate(root, ["--full", "--force"]);
     expect(forced.out).toMatch(/reused 0 test files/);
-  }, 200_000);
+  }, loadScaledMs(200_000));
 });

@@ -9,6 +9,7 @@ import { readConfirmedTaskExecution } from "../../src/control/executionSnapshot.
 import { ControlError } from "../../src/control/errors.js";
 import { canonicalBytes } from "../../src/control/canonicalJson.js";
 import { createHash } from "node:crypto";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * #644: the acceptance union maps `readConfirmedTaskExecution` over every task, and that reader re-reads the group's
@@ -50,7 +51,7 @@ describe("group acceptance union read cost (#644)", () => {
     const at15 = measured.find((row) => row.tasks === 15)!;
     expect(at30.sql / at15.sql).toBeLessThan(4);
     expect(at30.parses / at15.parses).toBeLessThan(4);
-  }, 120_000);
+  }, loadScaledMs(120_000));
 
   it("the landed and all views of one group come from a single validation", async () => {
     const { created, dispose } = await fixture(10);
@@ -67,7 +68,7 @@ describe("group acceptance union read cost (#644)", () => {
         expect(counts.executions.filter((execution) => execution.sql.includes("budget_proposals")).length).toBeLessThanOrEqual(2);
       } finally { counter.restore(); }
     } finally { await dispose(); }
-  }, 120_000);
+  }, loadScaledMs(120_000));
 });
 describe("the union still refuses a corrupt group (#644)", () => {
   async function small() {
@@ -93,7 +94,7 @@ describe("the union still refuses a corrupt group (#644)", () => {
       // Name a healthy task explicitly: the corrupt sibling still refuses it.
       expect(() => acceptanceCommands(created.store, groupId, ["t00"])).toThrow();
     } finally { await dispose(); }
-  }, 120_000);
+  }, loadScaledMs(120_000));
 });
 
 /**
@@ -124,7 +125,7 @@ describe("the group reader keys work rows by id, so a handoff row does not stand
       });
       expect(readConfirmedTaskExecution(created.store, groupId, "t00").contractCanonicalJson).toBe(before);
     } finally { await dispose(); }
-  }, 120_000);
+  }, loadScaledMs(120_000));
 });
 
 describe("a schema drift in the stored wrapper is recovery-blocked, not a bare ZodError (#644)", () => {
@@ -159,5 +160,5 @@ describe("a schema drift in the stored wrapper is recovery-blocked, not a bare Z
       expect(() => readConfirmedTaskExecution(created.store, groupId, "t00")).toThrow(ControlError);
       expect(() => readConfirmedTaskExecution(created.store, groupId, "t00")).toThrow(/recovery-blocked/);
     } finally { await dispose(); }
-  }, 120_000);
+  }, loadScaledMs(120_000));
 });

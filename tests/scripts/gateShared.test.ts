@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const shared = pathToFileURL(resolve("scripts/gateShared.mjs")).href;
 const work = mkdtempSync(join(tmpdir(), "gate-queue-"));
@@ -60,7 +61,7 @@ describe("gate lock queue (spec §16.2 item 1)", () => {
     expect(await holder.done).toBe(0);
     expect(await waiter.done).toBe(0);
     expect(lines(events)).toEqual(["H", "W", "H2"]);
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("a ticket whose process is dead, or which was not rewritten for 60 s, does not block the queue", async () => {
     const dir = join(work, "stale");
@@ -80,7 +81,7 @@ describe("gate lock queue (spec §16.2 item 1)", () => {
     expect(await w.done).toBe(0);
     expect(lines(events)).toEqual(["W"]);
     expect(existsSync(lockPath)).toBe(false);
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("refuses a queue that is a symlink or writable by others, rather than racing (Rule 17)", async () => {
     const dir = join(work, "unsafe");
@@ -92,5 +93,5 @@ describe("gate lock queue (spec §16.2 item 1)", () => {
     expect(await w.done).toBe(3);
     expect(readdirSync(join(dir, "elsewhere"))).toEqual([]);
     expect(existsSync(lockPath)).toBe(false);
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });

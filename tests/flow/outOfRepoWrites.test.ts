@@ -11,6 +11,7 @@ import { toDraftBox, wechatWorld, WECHAT } from "./fixtures/wechatWorld.js";
 import { flowWorld } from "./fixtures/flowWorld.js";
 import { vaultWorld } from "./fixtures/vaultWorld.js";
 import { controlRoot } from "../../src/panel/controlOptions.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Flow engine spec §20, §21 C21 (AGENTS.md Rule 17, IR-C4): a whole flow run -- the built-in article flow from the brief
@@ -24,7 +25,7 @@ beforeEach(() => { saved = process.env.HOME; home = realpathSync(mkdtempSync(joi
 afterEach(() => { if (saved === undefined) delete process.env.HOME; else process.env.HOME = saved; rmSync(home, { recursive: true, force: true }); });
 
 // A whole wechat-article run: a drift snapshot before every execution (§5.4) costs seconds under load.
-describe("out-of-repo writes (C21)", { timeout: 60_000 }, () => {
+describe("out-of-repo writes (C21)", { timeout: loadScaledMs(60_000) }, () => {
   // Gaps Task 9 fix round (review I2, Rule 17): every flow world's env names its own control root (0700) -- never one
   // under a home directory -- so a test that stores an attachment or an image without setting ORCA_CONTROL_DIR cannot
   // reach the person's ~/.orca (it did once: t9-green1).

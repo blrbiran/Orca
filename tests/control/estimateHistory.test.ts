@@ -9,6 +9,7 @@ import { taskExpectation } from "../../src/control/expectationModel.js";
 import type { ControlStore } from "../../src/control/store.js";
 import { WebControlService } from "../../src/control/webService.js";
 import { webFixture, type WebFixtureTask } from "./fixtures/web.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const M = 1_000_000;
 
@@ -45,7 +46,7 @@ function seedHistory(store: ControlStore): void {
 
 const TASK: WebFixtureTask = { taskId: "c" };
 
-describe("this repository's history (#173/#224/#266, #718)", { timeout: 120_000 }, () => {
+describe("this repository's history (#173/#224/#266, #718)", { timeout: loadScaledMs(120_000) }, () => {
   it("is the median work tokens of other groups' done tasks of the repository, every run of a task summed", async () => {
     const h = await webFixture(undefined, [TASK]);
     try {

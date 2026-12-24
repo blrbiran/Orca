@@ -7,6 +7,7 @@ import { reviewNote, reviewProblem, reviewSatisfied } from "../../src/control/re
 import { git } from "./fixtures/driverHarness.js";
 import { editGroup, groupBodyOf, holdReview, makeDirGroup, reviewActivities } from "./fixtures/folderReviewWorld.js";
 import { reviewWorld, verdicts, type ReviewWorld } from "./fixtures/reviewWorld.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * #337 (spec 2026-11-19 §5.1, §5.6, §5.7, criterion C3; human ruling 2 「同意」: a folder or multi-directory group's review
@@ -46,7 +47,7 @@ describe("a review that does not pass, by group kind (#337 C3)", () => {
       expect(reviewNote(w.review())).toBeNull();
       expect(reviewSatisfied(w.t.h.store, "g", groupBodyOf(w))).toBe(false);
     } finally { await w.t.h.dispose(); }
-  }, 400000);
+  }, loadScaledMs(400000));
 
   it("noted is satisfied, and its note is not a problem", async () => {
     const w = await reviewWorld();
@@ -57,7 +58,7 @@ describe("a review that does not pass, by group kind (#337 C3)", () => {
       expect(reviewNote(w.review())).toBe("requirement-review-noted:rounds-exhausted");
       expect(reviewProblem(w.review())).toBeNull();
     } finally { await w.t.h.dispose(); }
-  }, 120000);
+  }, loadScaledMs(120000));
 
   it("a claim the group cannot fund ends a folder group's review noted", async () => {
     const { w, release } = await heldDirGroup();
@@ -71,7 +72,7 @@ describe("a review that does not pass, by group kind (#337 C3)", () => {
       expect(reviewActivities(w).at(-1)).toMatchObject({ roundNo: 1, result: "unfunded", state: "noted" });
       expect(w.calls).toEqual([]);
     } finally { await w.t.h.dispose(); }
-  }, 240000);
+  }, loadScaledMs(240000));
 
   it("a call that cannot be prepared ends a folder group's review noted, its activity too", async () => {
     const w = await reviewWorld({ answer: notMet });
@@ -88,7 +89,7 @@ describe("a review that does not pass, by group kind (#337 C3)", () => {
       expect(reviewActivities(w).at(-1)).toMatchObject({ roundNo: 1, result: "failed", state: "noted" });
       expect(w.calls).toEqual([]);
     } finally { await w.t.h.dispose(); }
-  }, 240000);
+  }, loadScaledMs(240000));
 
   it("a folder group whose vault work branch is gone ends noted and leaves its acceptance record as it was", async () => {
     const { w, release } = await heldDirGroup();
@@ -106,7 +107,7 @@ describe("a review that does not pass, by group kind (#337 C3)", () => {
       expect(await reviewRequirements(passDeps(w))).toBe(false);
       expect(w.review()!.rounds).toHaveLength(1);
     } finally { await w.t.h.dispose(); }
-  }, 240000);
+  }, loadScaledMs(240000));
 
   it("a claim error no retry changes (requirement-review-profile) ends a folder group's review noted", async () => {
     const { w, release } = await heldDirGroup();
@@ -123,7 +124,7 @@ describe("a review that does not pass, by group kind (#337 C3)", () => {
       expect(w.review()).toMatchObject({ state: "noted", why: "failed", rounds: [expect.objectContaining({ result: "failed", runId: null, summary: "requirement-review-profile" })] });
       expect(reviewActivities(w).at(-1)).toMatchObject({ roundNo: 1, result: "failed", state: "noted" });
     } finally { await w.t.h.dispose(); }
-  }, 240000);
+  }, loadScaledMs(240000));
 
   it("the person may accept a noted review; rerun and fix stay refused", async () => {
     const w = await reviewWorld();
@@ -139,7 +140,7 @@ describe("a review that does not pass, by group kind (#337 C3)", () => {
       expect(w.review()).toMatchObject({ state: "accepted", accepted: { note: "fine as it is" } });
       expect(reviewNote(w.review())).toBeNull();
     } finally { await w.t.h.dispose(); }
-  }, 120000);
+  }, loadScaledMs(120000));
 
   it("a folder group finished before (its review not-run) is not reviewed now", async () => {
     const w = await reviewWorld({ answer: notMet });
@@ -152,5 +153,5 @@ describe("a review that does not pass, by group kind (#337 C3)", () => {
       expect(w.calls).toEqual([]);
       expect(w.review()).toEqual({ state: "not-run", why: "dir", rounds: [], autoFixRounds: 0 });
     } finally { await w.t.h.dispose(); }
-  }, 240000);
+  }, loadScaledMs(240000));
 });

@@ -24,6 +24,7 @@ import type { DecisionEvent } from "../../src/ledger/schema.js";
 import { registerControlReadRoutes, type ControlChannel } from "../../src/panel/controlApi.js";
 import type { Principal } from "../../src/panel/permissions.js";
 import { FIXTURE_AGENT, webFixture } from "./fixtures/web.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 // Debug task plan Task 10 (design §12.1, ruling C16): a correction's closed state is computed from the integration
 // target's tree, never stored and never `git log --all`. Every assertion reads git, the store or a route's answer; the
@@ -131,7 +132,7 @@ async function world() {
   return { ...h, repo, dir, correction, record, service, open, land, wroteClosing, integrationDeps, pass, list, item, closedRows, body };
 }
 
-describe("a correction's closed state is computed from the integration target (plan Task 10)", { timeout: 60_000 }, () => {
+describe("a correction's closed state is computed from the integration target (plan Task 10)", { timeout: loadScaledMs(60_000) }, () => {
   it("rows on the group branch only leave the correction open", async () => {
     const w = await world(); try {
       const groupId = await w.open(LOCAL_MERGE);
@@ -289,7 +290,7 @@ describe("a correction's closed state is computed from the integration target (p
   });
 });
 
-describe("GET /api/control/corrections (plan Task 10)", { timeout: 60_000 }, () => {
+describe("GET /api/control/corrections (plan Task 10)", { timeout: loadScaledMs(60_000) }, () => {
   async function serve(w: Awaited<ReturnType<typeof world>>, channel: ControlChannel, service: WebControlService | undefined) {
     const app = express();
     app.use((_req, res, next) => { res.locals.orcaPrincipal = (channel === "socket" ? { kind: "agent", client: "cli:test" } : { kind: "user", userId: "o", name: "o", roles: ["owner"] }) satisfies Principal; next(); });

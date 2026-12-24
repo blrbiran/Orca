@@ -10,6 +10,7 @@ import { readControlGroup } from "../../src/panel/controlViews.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 import type { WebFixtureTask } from "./fixtures/web.js";
 import { taskRunNumber } from "../../web/src/runFacts.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Issue fixes spec §4 (issue 16, Orca's side of issue 15): ccloop's failure reason is kept, `retry-task` settles a run
@@ -323,7 +324,7 @@ describe("after retry-task: cleanup, a new run, success (spec §4.2(2), §4.4)",
       expect(git(t.repo, "show", "refs/heads/orca/g:a")).toBe("a");
       expect(new Map(view(t).runs.map((run) => [run.runId, run.state]))).toEqual(new Map([[runId, "settled-failed"], [second, "settled-succeeded"]]));
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("records a cleanup failure on the failed run, keeps it settled-failed, and still runs the new one", async () => {
     const { t, succeedNext } = await failingHarness(); try {
@@ -340,7 +341,7 @@ describe("after retry-task: cleanup, a new run, success (spec §4.2(2), §4.4)",
       expect(t.body(runId).drive.cleanupError).toBeNull();
       expect(work(t, "a").status).toBe("done");
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 
   it("retries twice: a short reserve on the second retry is refused by dimension and shortfall, and run 3 lands (review focus 2)", async () => {
     const { t, succeedNext } = await failingHarness(); try {
@@ -366,7 +367,7 @@ describe("after retry-task: cleanup, a new run, success (spec §4.2(2), §4.4)",
       expect(new Map(view(t).runs.map((run) => [run.runId, run.state]))).toEqual(new Map([[first, "settled-failed"], [second, "settled-failed"], [third, "settled-succeeded"]]));
       expect(work(t, "a")).toMatchObject({ status: "done", currentRunId: third });
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 });
 
 /**
@@ -431,7 +432,7 @@ describe("retry-task on a held task (stuck-runs S3)", () => {
       await t.until(driver, () => work(t, "a").status === "done");
       expect(t.fake.calls.accept.find((e) => e.claim.runId === next)!.inputCheckpoint).toBeNull();
     } finally { await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 
   it("legacy: retries a held run with no outcome, releasing its parked remainder once and re-granting its claim grant", async () => {
     const { t, runId, driver, succeed } = await heldRun();
@@ -451,7 +452,7 @@ describe("retry-task on a held task (stuck-runs S3)", () => {
       const next = await freshRunFinishes(t, driver, runId);
       expect(t.body(next).grant).toEqual(held.grant);
     } finally { await t.h.dispose(); }
-  }, 60_000);
+  }, loadScaledMs(60_000));
 });
 
 // Session 3cfc2e73, issue #150: a finished task answered task-not-retryable:run-state:settled-recoverable, which reads as
@@ -467,5 +468,5 @@ describe("retry on a finished task (#150)", () => {
       expect(refusal(t.service.retryTask(t.h.command("retry-task", { taskId: "a", runId: "run-elsewhere" }))).code).toBe("task-run-moved");
       expect(work(t, "a")).toMatchObject({ status: "done", currentRunId: runId });
     } finally { await t.h.dispose(); }
-  }, 30000);
+  }, loadScaledMs(30000));
 });

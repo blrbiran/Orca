@@ -6,13 +6,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { withCommandContext } from "../../src/control/commandClient.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 vi.mock("../../src/control/offPlanWrites.js", async (original) => ({
   ...(await original<typeof import("../../src/control/offPlanWrites.js")>()),
   landingOffPlanWrite: vi.fn(async () => { throw new Error("frozen contract unreadable"); }),
 }));
 
-describe("an acceptance whose off-plan record cannot be read", { timeout: 120_000 }, () => {
+describe("an acceptance whose off-plan record cannot be read", { timeout: loadScaledMs(120_000) }, () => {
   it("lands, writes no row, and says why on stderr", async () => {
     const t = await driverHarness([{ taskId: "a", targetPaths: ["a"] }], { behaviour: () => "failed", sealedOwnerProof: true, files: () => ({ a: "a\n", "notes.md": "n\n" }) });
     const stderr = vi.spyOn(process.stderr, "write");
@@ -24,7 +25,7 @@ describe("an acceptance whose off-plan record cannot be read", { timeout: 120_00
       await t.until(driver, () => t.body(runId).drive.cleanedUp === true);
       const command = t.h.command("accept-attempt", { taskId: "a", runId, note: "read the diff" }, "acc-1");
       await withCommandContext(command.commandId, { client: "web", principal: "user:owner" }, () => t.service.acceptAttempt(command));
-      const deadline = Date.now() + 60_000;
+      const deadline = Date.now() + loadScaledMs(60_000);
       while (!["landed", "refused"].includes(t.body(runId).operatorAcceptance?.state) && Date.now() < deadline) {
         await driver.round(); await new Promise((resolve) => setTimeout(resolve, 50));
       }

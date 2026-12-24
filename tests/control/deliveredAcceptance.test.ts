@@ -8,6 +8,7 @@ import { withCommandContext } from "../../src/control/commandClient.js";
 import { groupNeedsYou } from "../../src/panel/controlOverview.js";
 import { readGroupSummary } from "../../src/panel/controlViews.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Delivery tail spec D3 (tester #336 addendum, human ruling 3 of session 2026-11-17): after a local delivery whose tree
@@ -50,7 +51,7 @@ async function deliver(onMain: string | null, until: (t: Harness) => boolean, op
   } catch (error) { await t.h.dispose(); throw error; }
 }
 
-describe("acceptance on the delivered commit (delivery tail D3)", { timeout: 240_000 }, () => {
+describe("acceptance on the delivered commit (delivery tail D3)", { timeout: loadScaledMs(240_000) }, () => {
   it("does not let a tip waiver cover a measured delivered-tree shortfall", async () => {
     const module = await import("../../src/control/deliveredAcceptance.js");
     const classify = (module as unknown as { classifyDeliveredAcceptance?: (...args: unknown[]) => unknown }).classifyDeliveredAcceptance;
@@ -178,7 +179,7 @@ describe("acceptance on the delivered commit (delivery tail D3)", { timeout: 240
  * #721 S7 (spec 2026-12-19 R2.9): a test-change disposition on the tip carries to the delivered commit when the delivered
  * tree holds the same bytes for every changed test path; the person is not asked twice for the same files.
  */
-describe("a tip's test-change disposition on the delivered commit (#721)", { timeout: 240_000 }, () => {
+describe("a tip's test-change disposition on the delivered commit (#721)", { timeout: loadScaledMs(240_000) }, () => {
   const lines = Array.from({ length: 12 }, (_, n) => `it('case ${n}', () => { expect(${n}).toBe(${n}); });`);
   const BASE = `${lines.join("\n")}\n`;
   const TIPS = `${BASE}// the group's addition at the end\n`;

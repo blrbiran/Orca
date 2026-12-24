@@ -16,6 +16,7 @@ import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { readWebGroup, WebControlService } from "../../src/control/webService.js";
 import { readGroupSummary } from "../../src/panel/controlViews.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const NARRATION = { cause: "narration-only", phase: "execute" as const, retries: 0,
   detail: "the call ended after a 98-byte final message that is not an execute answer; no tool, command or file change was observed" };
@@ -60,7 +61,7 @@ describe("priorFailureOf: what a narration-only run tells the next run (#347)", 
   });
 });
 
-describe("a narration-only run, collected and re-dispatched (#347)", { timeout: 180_000 }, () => {
+describe("a narration-only run, collected and re-dispatched (#347)", { timeout: loadScaledMs(180_000) }, () => {
   it("is stored as narration-only, named as the group's first failure, and the next run's envelope carries the hint", async () => {
     let failing = true;
     const t = await driverHarness([{ taskId: "a" }], { behaviour: () => (failing ? "failed" : "succeed"), failure: () => ({ failureCause: NARRATION }) });

@@ -6,13 +6,14 @@ import { exportResumeBundle } from "../../src/control/resumeBundle.js";
 import { writeArtifact } from "../../src/control/archive.js";
 import { getRun, readWork } from "../../src/control/queries.js";
 import { candidateCase } from "./fixtures/candidate.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * §6.3's correction: `recoverable` means "this checkpoint can be continued from", which an
  * interrupted run with a whole dirty snapshot satisfies. Whether the task finished is a separate
  * judgement, and these lines are what keeps the two from collapsing back into one boolean.
  */
-describe("checkpoint recoverability is not task completion", { timeout: 30_000 }, () => {
+describe("checkpoint recoverability is not task completion", { timeout: loadScaledMs(30_000) }, () => {
   it("keeps an interrupted run with a whole snapshot continuable, and its work unfinished", async () => {
     const h = await candidateCase();
     try {

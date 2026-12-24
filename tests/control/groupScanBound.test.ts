@@ -3,6 +3,7 @@ import { DISPATCHABLE_GROUP_STATES, replenishStartWakes } from "../../src/contro
 import { autoConfirmCandidates, integrationConflictCandidates, replenishGroupCandidates } from "../../src/control/groupScans.js";
 import { WebControlService } from "../../src/control/webService.js";
 import { webFixture } from "./fixtures/web.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester #541, groups side: after the runs scan was bounded, three passes still decoded every group body on every tick
@@ -11,7 +12,7 @@ import { webFixture } from "./fixtures/web.js";
  * accept, chosen in SQL -- a superset of that test, so the same groups are acted on.
  */
 type Body = Record<string, unknown>;
-describe("the panel's per-tick group scans are bounded by live groups, not history (#541)", { timeout: 120_000 }, () => {
+describe("the panel's per-tick group scans are bounded by live groups, not history (#541)", { timeout: loadScaledMs(120_000) }, () => {
   it("history is not a candidate, every group the passes' own tests accept is, and no pass scans every group", async () => {
     const h = await webFixture(undefined, [{ taskId: "a" }]);
     try {

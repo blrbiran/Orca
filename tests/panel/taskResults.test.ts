@@ -7,12 +7,13 @@ import { readControlGroup } from '../../src/panel/controlViews.js';
 import { readTaskResultState } from '../../src/control/taskResultStore.js';
 import { readArchivedPlan } from '../../src/control/queries.js';
 import { runResultsSchema, groupResultsSchema } from '../../src/control/webProtocol.js';
+import { loadScaledMs } from "../helpers/loadScale.js";
 const approved = (value: boolean) => ({
     approved: value, rejectCategory: value ? 'none' : 'test', primaryTargetPaths: [], failingCommand: null, safeToRetry: true, evidence: [], pauseSignals: [], stopSignals: []
 });
 const view = (f: Awaited<ReturnType<typeof resultFixture>>) => readRunResults(f.store, f.runId, context);
 const mutateState = (f: Awaited<ReturnType<typeof resultFixture>>, fn: (state: any) => void) => { const state = readTaskResultState(f.store, f.runId)!; fn(state); f.store.db.prepare('UPDATE outbox SET body=? WHERE id=?').run(JSON.stringify(state), 'task-results:' + f.runId); };
-describe('admitted run and group result facts', { timeout: 30000 }, () => {
+describe('admitted run and group result facts', { timeout: loadScaledMs(30000) }, () => {
     // Tester #539 (criterion 5): a task retried because a check was red cost more than its one run shows. Each attempt names
     // the checks retried: ccloop's whole re-runs of a red required check inside the attempt (verify.json `checkOutcomes`,
     // plan v5 intermittent checks) and, when a later attempt followed, the rejection it was retried after.

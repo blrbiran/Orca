@@ -13,6 +13,7 @@ import { newGroupIntegration, readGroupIntegration, type GroupIntegration, type 
 import type { ControlStore } from "../../src/control/store.js";
 import { controlWorkspaceRoots, unsetInheritedGitEnv } from "../../src/control/workspace.js";
 import { webFixture } from "./fixtures/web.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const FAKE_GH = join(import.meta.dirname, "fixtures", "fakeGh.mjs");
 const GITHUB_URL = "https://github.com/o/r.git";
@@ -133,7 +134,7 @@ const CASES: [string, IntegrationScheme, IntegrationCrashPoint[]][] = [
 ];
 const ROWS = CASES.flatMap(([name, scheme, points]) => points.map((point) => [name, point, scheme] as const));
 
-describe("a crash after each outward action, then a restart (integration spec §6.1 steps 2, 3, 6)", { timeout: 60_000 }, () => {
+describe("a crash after each outward action, then a restart (integration spec §6.1 steps 2, 3, 6)", { timeout: loadScaledMs(60_000) }, () => {
   it.each(ROWS)("%s, crash %s: published once, recorded as if it never crashed", async (_name, point, scheme) => {
     const control = await world(scheme), crashed = await world(scheme);
     try {

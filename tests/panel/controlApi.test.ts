@@ -33,6 +33,7 @@ import {
   settleRun,
   view,
 } from "./fixtures/controlPanel.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /** The handoff reserve the person sets on task a before confirming. */
 const ESTIMATE_HANDOFF: Amount = { tokens: 100_000, activeMs: 600_000, attempts: 0, sessions: 0 };
@@ -383,7 +384,7 @@ describe("web control acceptance over a real panel (task 10 step 1)", () => {
     expect(next).toMatchObject({ taskId: "a", state: "starting" });
     expect(recoveryViewSchema.parse(await json(await get(panel, "/api/control/recovery"))).blockers).toEqual([]);
     await panel.close();
-  }, 30_000);
+  }, loadScaledMs(30_000));
 
   it("archives and unarchives a group over HTTP, and the summary follows (issue-fixes spec §6.3)", async () => {
     const paths = await h.workspace();
@@ -398,7 +399,7 @@ describe("web control acceptance over a real panel (task 10 step 1)", () => {
     const unarchived = await command(panel, `/api/control/groups/${GROUP}/unarchive`, { commandId: "unarchive-1", expectedRevision: await revision(panel), payload: {} });
     expect(commandSuccessSchema.parse(unarchived.body)).toMatchObject({ verb: "unarchive-group", result: { kind: "unarchived" } });
     await panel.close();
-  }, 30_000);
+  }, loadScaledMs(30_000));
 });
 
 describe("lost answers, restart and a second tab (task 10 step 2)", () => {

@@ -7,6 +7,7 @@ import { reviewLines } from "../../src/commands/domains/verbs.js";
 import { reviewWorld } from "./fixtures/reviewWorld.js";
 import { groupSummarySchema } from "../../src/control/webProtocol.js";
 import { readGroupSummary } from "../../src/panel/controlViews.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * Tester #377 (human ruling, session 3ba26002: 「同意」 -- a not-met criterion that fails only because the repository was
@@ -151,7 +152,7 @@ describe("a relative pass in a review round (#377)", () => {
       expect(reviewLines("g", w.review() as never)).toEqual([`review: passed on ${w.review()!.rounds[0]!.tip.slice(0, 12)} (round 1)`,
         `  AC2 relative pass: \`${SUITE}\` exited 1, 1, 1 on this tip and 1 at the group's base -- red before the group; not counted as not met`]);
     } finally { await w.t.h.dispose(); }
-  }, 300000);
+  }, loadScaledMs(300000));
 
   it("a round with another not-met criterion opens a fix for that one only, and still records the relative pass", async () => {
     const w = await reviewWorld({ criteria: CRITERIA, answer: () => ({ outcome: "complete", output: { summary: "two",
@@ -168,7 +169,7 @@ describe("a relative pass in a review round (#377)", () => {
       expect(contract.objective.goal).not.toContain("AC2");
       expect(contract.objective.successCondition).toBe("the requirement review finds criteria AC1 met");
     } finally { await w.t.h.dispose(); }
-  }, 300000);
+  }, loadScaledMs(300000));
 
   it("a relative pass is not left to the person, whatever the reviewer said could meet it", async () => {
     const w = await reviewWorld({ criteria: CRITERIA, answer: () => ({ outcome: "complete", output: { summary: "two",
@@ -181,5 +182,5 @@ describe("a relative pass in a review round (#377)", () => {
       // mutation: count relative passes among settleNotPassed's not-met criteria -> leftToPerson ["AC2"], red
       expect(w.review()!.rounds[0]!.leftToPerson).toBeUndefined();
     } finally { await w.t.h.dispose(); }
-  }, 300000);
+  }, loadScaledMs(300000));
 });

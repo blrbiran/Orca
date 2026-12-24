@@ -61,7 +61,7 @@ afterAll(async () => {
     await new Promise((r) => setTimeout(r, 100));
   }
   await rm(root, { recursive: true, force: true });
-}, loadScaledMs(15_000));
+}, loadScaledMs(20_000));
 
 describe("real launchd smoke (opt-in)", () => {
   it("install → answering → restart → stop → start → uninstall, under a relocated label", async () => {

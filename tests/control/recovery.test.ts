@@ -6,6 +6,7 @@ import { PublicationError, publishPending } from "../../src/control/projection.j
 import { readControlRecovery } from "../../src/panel/controlViews.js";
 import { ControlError } from "../../src/control/errors.js";
 import { openTestStore, seedBudgetCase } from "./fixtures/store.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 it("names a real missing start intent without pretending it can retry it", async () => {
  const h=await openTestStore();try {
@@ -87,7 +88,7 @@ describe("crash recovery with real SIGKILL",()=>{
    if(point==="after-claim"){expect(first.blockedRunIds).toContain(sample.info.runId);expect(readRun(sample.store,sample.info.runId).state).toBe("claimed");}
    else {expect(first.used.tokens).toBe(1);expect(readRun(sample.store,sample.info.runId).state).toBe("settled");expect(first.referencedHashes.length).toBeGreaterThan(0);}
   }finally{await sample.dispose();}
- },30000);
+ },loadScaledMs(30000));
 });
 
 // Group dead-ends spec 2026-12-23 D1 (review I4): a legacy run is settled by recovery itself, which publishes on the way.
@@ -100,7 +101,7 @@ it("an unrelated row that cannot be published leaves a recovered run settled and
   expect(sample.store.dispatchObligations.map(item=>item.reason)).toEqual(["publication-unresolved"]);
   expect(sample.store.dispatchBlocked).toBe(false);
  }finally{await sample.dispose();}
-},30000);
+},loadScaledMs(30000));
 
 // Tester #393 residual: a recovery that blocks dispatch changes what the overview reports (the global
 // `dispatch-blocked` row), but it never moved the projection cursor, so an incremental poll answered the tiny empty
@@ -113,7 +114,7 @@ it("a recovery that sets the dispatch latch moves the projection cursor (#393)",
   expect(result.blockedRunIds).toContain(sample.info.runId);
   expect(readProjectionChanges(sample.store,before).groups.map((group)=>group.groupId)).toContain("g1");
  }finally{await sample.dispose();}
-},30000);
+},loadScaledMs(30000));
 
 it("advances a partial checkpoint when later isolation evidence arrives",async()=>{
  const sample=await crashCase("after-accept");try{
@@ -127,7 +128,7 @@ it("advances a partial checkpoint when later isolation evidence arrives",async()
   expect(readRun(sample.store,sample.info.runId).state).toBe("settled");
   expect(readRun(sample.store,sample.info.runId).checkpointId).not.toBe(before.checkpointId);
  }finally{await sample.dispose();}
-},30000);
+},loadScaledMs(30000));
 
 it("keeps an unknown accepted run active with its reserved budget",async()=>{
  const sample=await crashCase("after-accept");try{
@@ -137,7 +138,7 @@ it("keeps an unknown accepted run active with its reserved budget",async()=>{
   for(let n=0;n<2;n++){expect((await recoverControl(sample.store,peer)).blockedRunIds).toContain(sample.info.runId);expect(readRun(sample.store,sample.info.runId).remaining).toEqual(before);}
   expect(sample.store.db.prepare("SELECT count(*) AS n FROM runs").get()?.n).toBe(1);expect(readRun(sample.store,sample.info.runId).state).toBe("unknown");
  }finally{await sample.dispose();}
-},30000);
+},loadScaledMs(30000));
 
 it("a driver-enabled restart keeps a legacy accepted run until it has stop proof, then settles that run once (#649)", async () => {
   const sample = await crashCase("after-accept");
@@ -204,4 +205,4 @@ it("a driver-enabled restart keeps a legacy accepted run until it has stop proof
     expect(await launches()).toBe(before);
     expect(await readFile(sourceLog, "utf8")).toBe("raw peer output\n");
   } finally { await sample.dispose(); }
-}, 30_000);
+}, loadScaledMs(30_000));

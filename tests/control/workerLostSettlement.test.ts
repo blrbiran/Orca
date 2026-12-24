@@ -20,6 +20,7 @@ import { routedCommandContext } from "../../src/panel/controlApi.js";
 import { readControlGroup } from "../../src/panel/controlViews.js";
 import { readWebGroup } from "../../src/control/webService.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 const M = 1_000_000, OBSERVED = 61_193;
 const workerLost = { failureCause: { cause: "worker-lost", phase: "execute", retries: 0, detail: "owner pid 97863 does not exist" } } as const;
@@ -53,7 +54,7 @@ async function settle({ t, runId }: Lost, acknowledge: string): Promise<{ error?
 const groupShow = (t: Lost["t"]) => readControlGroup(t.h.store, "epoch-test", "g");
 const zero = { activeMs: 0, attempts: 0, sessions: 0 };
 
-describe("an expectation-model run whose worker was lost settles and stays readable (tester follow-up I, seat K)", { timeout: 120_000 }, () => {
+describe("an expectation-model run whose worker was lost settles and stays readable (tester follow-up I, seat K)", { timeout: loadScaledMs(120_000) }, () => {
   it("K1 (B, C): charge-remaining-grant charges the unused ceiling only in tokens; the group reads, and Orca restarts the task", async () => {
     const lost = await lostRun(); const { t, runId } = lost; try {
       const before = t.body(runId);

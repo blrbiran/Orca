@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { userDataSnapshot } from "./relocateUserData.js";
+import { loadScaledMs } from "../helpers/loadScale.js";
 
 /**
  * #338 (tester): the Rule 17 guard snapshots the real ~/.orca in setup and afterAll; on a 4.6 GB / 410k-file ~/.orca one
@@ -21,8 +22,8 @@ beforeAll(() => {
   mkdirSync(join(home, "control", "panel", "groups"), { recursive: true });
   writeFileSync(join(home, "control", "panel", "control.sqlite"), "db");
   writeFileSync(join(home, "control", "panel", "groups", "g1.json"), "{}");
-}, 600_000);
-afterAll(() => rmSync(home, { recursive: true, force: true }), 600_000);
+}, loadScaledMs(600_000));
+afterAll(() => rmSync(home, { recursive: true, force: true }), loadScaledMs(600_000));
 
 describe("the Rule 17 snapshot is bounded by run state, not by its file count (#338)", () => {
   it(`records a run-state directory of ${RUN_FILES} files by its top-level entries, within a bound`, () => {
