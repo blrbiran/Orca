@@ -18,7 +18,7 @@ acceptance is compared with the base, and a check red once and green on a whole 
 
 - **G1.** The contract line. It belongs to loop plan versions 4 and 5 alone, by a gate of its own; the off-plan line stays from
   version 4 on. Version 6 is defined once, with this change and the setup wording of `2026-12-24-checks-decide-design.md`
-  (S7), before any panel is built from it: a stored recipe must re-expand byte for byte, so a second edit of version 6
+  (S8), before any panel is built from it: a stored recipe must re-expand byte for byte, so a second edit of version 6
   would block every group that uses it. The web names and pins of a plan version (labels, disciplines) gain version 6.
 - **G2.** Reading the marker: the module `preexistingFailure.ts`, its recording when a run is collected, the base run a
   report asks for, and the requirement review's wait for that run.
