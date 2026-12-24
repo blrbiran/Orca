@@ -111,6 +111,8 @@ describe("a group with no requirement review has its test changes read once", { 
     try {
       await settle(w, pendingWith(w, "invalid"));
       expect(calls(w)).toHaveLength(2);
+      // mutation: drop `scope` from the second call's contract -> it is asked as a requirement review
+      expect(calls(w)[1]!.responseSchema).toEqual(calls(w)[0]!.responseSchema);
       expect(calls(w)[1]!.prompt).toContain("citing only ids listed above");
       expect(body(w).acceptance.result).toBe("test-change-pending");
     } finally { await w.t.h.dispose(); }
