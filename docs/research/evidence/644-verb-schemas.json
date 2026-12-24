@@ -2,7 +2,7 @@
   "schema": "orca-verb-schemas-snapshot-v1",
   "capturedFrom": "commandVerbSchema + rawAuthorityCommandSchema + effectiveAuthorityCommandSchema, before S1 batch 2d | APPENDED 2026-12-18 (#670): three optional set-orchestration-settings payload fields (orphanReclaimTtl, orphanHoldAdd, orphanHoldRemove), added by the slice that introduced them | AMENDED 2026-12-19 (tester #670 residue): maxRunningGroups became optional (set is a partial update; an absent field keeps the stored value), changed by that slice | AMENDED 2026-12-21 (#718, spec 2026-12-21-retire-estimate-history-forecast-design.md D1): the retired estimate step's `estimate` verb removed (enum member and both union arms), and set-task-loop's optional workProvenance (the estimate's suggestion provenance), by the slice that retired it",
   "counts": {
-    "verbs": 99
+    "verbs": 97
   },
   "verbs": [
     "abandon-run",
@@ -14,7 +14,6 @@
     "allow-request",
     "answer-preexisting-failure",
     "apply-agent-update",
-    "approve-pending-decision",
     "archive-group",
     "clear-spend-cap",
     "close-group",
@@ -46,7 +45,6 @@
     "ratify-flagged-decision",
     "recheck-acceptance",
     "recovery-retry",
-    "reject-pending-decision",
     "remove-group-dependency",
     "reopen-task",
     "requirement-amend-criterion",
@@ -186,15 +184,6 @@
       "rawPayload": "applyAgentUpdatePayloadSchema",
       "effectiveTarget": "operatorCommandTargetSchema",
       "effectivePayload": "applyAgentUpdatePayloadSchema"
-    },
-    {
-      "verb": "approve-pending-decision",
-      "target": "ZodObject{groupId,kind}",
-      "payload": "ZodObject{pendingId,undoHow}",
-      "rawTarget": "groupCommandTargetSchema",
-      "rawPayload": "approvePendingDecisionPayloadSchema",
-      "effectiveTarget": "groupCommandTargetSchema",
-      "effectivePayload": "approvePendingDecisionPayloadSchema"
     },
     {
       "verb": "archive-group",
@@ -474,15 +463,6 @@
       "rawPayload": "recoveryRetryPayloadSchema",
       "effectiveTarget": "commandTargetSchema",
       "effectivePayload": "recoveryRetryPayloadSchema"
-    },
-    {
-      "verb": "reject-pending-decision",
-      "target": "ZodObject{groupId,kind}",
-      "payload": "ZodObject{because?,pendingId}",
-      "rawTarget": "groupCommandTargetSchema",
-      "rawPayload": "rejectPendingDecisionPayloadSchema",
-      "effectiveTarget": "groupCommandTargetSchema",
-      "effectivePayload": "rejectPendingDecisionPayloadSchema"
     },
     {
       "verb": "remove-group-dependency",
@@ -1081,15 +1061,6 @@
       "effectivePayload": "applyAgentUpdatePayloadSchema"
     },
     {
-      "verb": "approve-pending-decision",
-      "target": "ZodObject{groupId,kind}",
-      "payload": "ZodObject{pendingId,undoHow}",
-      "rawTarget": "groupCommandTargetSchema",
-      "rawPayload": "approvePendingDecisionPayloadSchema",
-      "effectiveTarget": "groupCommandTargetSchema",
-      "effectivePayload": "approvePendingDecisionPayloadSchema"
-    },
-    {
       "verb": "archive-group",
       "target": "ZodObject{groupId,kind}",
       "payload": "ZodObject{derived?}",
@@ -1367,15 +1338,6 @@
       "rawPayload": "recoveryRetryPayloadSchema",
       "effectiveTarget": "commandTargetSchema",
       "effectivePayload": "recoveryRetryPayloadSchema"
-    },
-    {
-      "verb": "reject-pending-decision",
-      "target": "ZodObject{groupId,kind}",
-      "payload": "ZodObject{because?,pendingId}",
-      "rawTarget": "groupCommandTargetSchema",
-      "rawPayload": "rejectPendingDecisionPayloadSchema",
-      "effectiveTarget": "groupCommandTargetSchema",
-      "effectivePayload": "rejectPendingDecisionPayloadSchema"
     },
     {
       "verb": "remove-group-dependency",

@@ -882,7 +882,7 @@ function agentList(body: unknown): string {
 
 interface DecisionsBody {
   // orca-group-decisions-v1 always names its group (webProtocol.ts), so no line needs a `<group>` stand-in (#727).
-  groupId: string; pendingCount?: number; flaggedCount?: number;
+  groupId: string; flaggedCount?: number;
   tasks?: Array<{ taskId: string; runs: Array<{
     runId: string;
     decisions?: Array<{ id: string; question: string; chose: string; importance: string; flag: { state: string } | null }>;
@@ -893,25 +893,20 @@ interface DecisionsBody {
 
 /**
  * Tester #189: `decision list` printed a truncated dump, so the pendingId an approve or reject needs could not be read
- * off it. One line per decision; a pending one still waiting gets the exact commands that answer it.
+ * off it. One line per decision; one no landing could write to the ledger is kept and waits for nobody.
  */
 function decisionList(body: unknown): string {
   const b = body as DecisionsBody;
   const group = b.groupId;
   const said = (question: string | null, chose: string | null) => `${question ?? "?"} -> ${chose ?? "?"}`;
-  const lines = [`group ${group}  pending ${b.pendingCount ?? 0}  flagged ${b.flaggedCount ?? 0}`];
+  const lines = [`group ${group}  flagged ${b.flaggedCount ?? 0}`];
   for (const task of b.tasks ?? []) for (const run of task.runs) {
     for (const d of run.decisions ?? []) lines.push(`landed ${d.id} (${d.importance}): ${said(d.question, d.chose)}${d.flag === null ? "" : ` [${d.flag.state}]`}`);
     for (const p of run.pending ?? []) {
       // Landed-undo spec 2026-12-23 R5: an entry a landing could not write to the ledger is kept and waits for nobody.
-      const kept = p.allowed?.by === "orca";
-      lines.push(`${kept ? "kept" : "pending"} ${p.pendingId} (${run.runId}, ${p.importance}, ${p.reason}): ${said(p.question, p.chose)}${p.state === "pending" || kept ? "" : ` [${p.state}]`}`);
-      if (p.state === "pending") {
-        lines.push(`  approve: orca decision approve ${group} ${p.pendingId} --undo-how '<an executable undo>'`);
-        lines.push(`  reject:  orca decision reject ${group} ${p.pendingId} [--because '<why>']`);
-      }
+      lines.push(`kept ${p.pendingId} (${run.runId}, ${p.importance}, ${p.reason}): ${said(p.question, p.chose)}${p.allowed?.by === "orca" ? "" : ` [${p.state}]`}`);
     }
-    for (const u of run.unlanded ?? []) lines.push(`unlanded ${run.runId} #${u.entryIndex} (${u.importance}): ${said(u.question, u.chose)} (never landed; no pending id to approve)`);
+    for (const u of run.unlanded ?? []) lines.push(`unlanded ${run.runId} #${u.entryIndex} (${u.importance}): ${said(u.question, u.chose)} (never landed)`);
   }
   if (lines.length === 1) lines.push("no decisions");
   return lines.join("\n");

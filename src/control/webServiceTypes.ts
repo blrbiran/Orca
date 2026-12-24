@@ -39,9 +39,8 @@ export interface WebServiceDeps extends ImportDeps {
   /** Syncskill integration spec §10.5: confirm looks up each declared profile through it. Absent means not configured. */
   syncskill?: SyncskillOptions;
   /**
-   * Control run decisions plan Task 10: where reject-pending-decision records its correction (the panel's
-   * correctionsDir, Rule 17), and as whom: the panel's resolved identity `/api/corrections` stamps (cross-plan
-   * resolution 1). Either absent, reject is refused corrections-store-unconfigured.
+   * Where the panel's corrections are recorded and read (its correctionsDir, Rule 17), and as whom: the resolved identity
+   * `/api/corrections` stamps. Either absent, what needs them is refused corrections-store-unconfigured.
    */
   correctionsDir?: string;
   correctionsBy?: string;
@@ -80,6 +79,4 @@ export interface WebServiceDeps extends ImportDeps {
   orphanRegistry?: () => import("./orphanGc.js").OrphanRegistry;
   /** Debug task plan Task 6 (fix round 1): the repoId the panel gives a project key (controlRepoKey); absent, only remote-derived keys match. */
   repoIdOfProjectKey?: (projectKey: string) => string;
-  /** Test seams into approve's and reject's git/store steps (decisionCommands.ts), passed through unchanged. */
-  decisionSeams?: { beforeCas?: () => Promise<void>; beforeRecord?: () => Promise<void>; beforeOpen?: () => Promise<void> };
 }

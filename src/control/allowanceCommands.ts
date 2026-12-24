@@ -4,8 +4,7 @@ import { commandAttributionFor, commandPrincipalFor } from "./commandClient.js";
 import { applyWebCommand } from "./commandLedger.js";
 import { ControlError } from "./errors.js";
 import { readFlaggedDecision, ratifyFlag } from "./flaggedDecisions.js";
-import { allowancesOf, applyDecisionAllowances, flaggedRequestKey, pendingRequestKey, type AllowanceRequest, type GroupAllowance } from "./groupAllowances.js";
-import { allowPendingDecision, readPendingDecision } from "./pendingDecisions.js";
+import { allowancesOf, applyDecisionAllowances, flaggedRequestKey, type AllowanceRequest, type GroupAllowance } from "./groupAllowances.js";
 import { commandSuccess } from "./stopIntent.js";
 import type { ControlStore } from "./store.js";
 import type { CommandErrorBodyV1, CommandSuccessV1, RawAuthorityCommandV1 } from "./webProtocol.js";
@@ -60,14 +59,7 @@ export function applyAllowRequest(deps: { store: ControlStore }, command: AllowR
       let key: AllowanceRequest;
       let from: GroupAllowance["from"];
       let settle: () => string[];
-      if (request.kind === "pending-decision") {
-        const row = readPendingDecision(store, request.pendingId);
-        if (row === null || row.groupId !== groupId) throw new ControlError("pending-decision-not-found");
-        if (row.state === "allowed" && scope === "one") throw new ControlError("no-op-command");
-        if (row.state !== "pending" && row.state !== "allowed") throw new ControlError("pending-decision-settled", row.state);
-        key = pendingRequestKey(row.entry.entry); from = { pendingId: row.pendingId };
-        settle = () => { if (row.state !== "pending") return []; allowPendingDecision(store, row.pendingId, { by, via, at, commandId: command.commandId, allowanceId }); return [row.pendingId]; };
-      } else if (request.kind === "flagged-decision") {
+      if (request.kind === "flagged-decision") {
         const row = readFlaggedDecision(store, request.decisionId);
         if (row === null || row.groupId !== groupId) throw new ControlError("flagged-decision-not-found");
         if (row.state === "ratified" && scope === "one") throw new ControlError("no-op-command");
@@ -88,7 +80,7 @@ export function applyAllowRequest(deps: { store: ControlStore }, command: AllowR
         recordActivity(store, { groupId, kind: "allowance", body: { action: "granted", allowanceId, request: key, from } });
       }
       const settled = settle();
-      if (allowanceId !== null) for (const applied of applyDecisionAllowances(store, groupId)) settled.push(applied.pendingId ?? applied.decisionId!);
+      if (allowanceId !== null) for (const applied of applyDecisionAllowances(store, groupId)) settled.push(applied.decisionId);
       return commandSuccess(context, { kind: "request-allowed", allowanceId, settled });
     },
   }).body;

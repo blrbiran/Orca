@@ -2,9 +2,9 @@
   "schema": "orca-route-behaviour-snapshot-v1",
   "capturedFrom": "controlCommandRoutes + the dispatch switch, before S1 batch 2a moves them | AMENDED 2026-12-21 (#718, spec 2026-12-21-retire-estimate-history-forecast-design.md D1): the retired estimate step's `estimate` verb removed (route and dispatch arm), by the slice that retired it",
   "counts": {
-    "routes": 99,
-    "verbs": 96,
-    "verbsWithDispatch": 96
+    "routes": 97,
+    "verbs": 94,
+    "verbsWithDispatch": 94
   },
   "routes": [
     {
@@ -686,18 +686,6 @@
       }
     },
     {
-      "verb": "approve-pending-decision",
-      "path": "/api/control/groups/:groupId/decisions/approve",
-      "target": "params=>scoped(idSchema.parse(params.groupId))",
-      "probe": {
-        "groupId": "g-probe",
-        "target": {
-          "kind": "group",
-          "groupId": "g-probe"
-        }
-      }
-    },
-    {
       "verb": "ratify-flagged-decision",
       "path": "/api/control/groups/:groupId/decisions/ratify",
       "target": "params=>scoped(idSchema.parse(params.groupId))",
@@ -748,18 +736,6 @@
     {
       "verb": "remove-group-dependency",
       "path": "/api/control/groups/:groupId/dependencies/remove",
-      "target": "params=>scoped(idSchema.parse(params.groupId))",
-      "probe": {
-        "groupId": "g-probe",
-        "target": {
-          "kind": "group",
-          "groupId": "g-probe"
-        }
-      }
-    },
-    {
-      "verb": "reject-pending-decision",
-      "path": "/api/control/groups/:groupId/decisions/reject",
       "target": "params=>scoped(idSchema.parse(params.groupId))",
       "probe": {
         "groupId": "g-probe",
@@ -1181,7 +1157,6 @@
     "allow-request": "await service.allowRequest(command);",
     "answer-preexisting-failure": "service.answerPreexistingFailure(command);",
     "apply-agent-update": "await service.applyAgentUpdate(command, { client, principal: principalLabel(principal) });",
-    "approve-pending-decision": "await service.approvePendingDecision(command);",
     "archive-group": "service.archiveGroup(command);",
     "clear-spend-cap": "service.clearSpendCap(command);",
     "close-group": "service.closeGroup(command);",
@@ -1213,7 +1188,6 @@
     "ratify-flagged-decision": "service.ratifyFlaggedDecision(command);",
     "recheck-acceptance": "service.recheckAcceptance(command);",
     "recovery-retry": "await service.recoveryRetry(command);",
-    "reject-pending-decision": "await service.rejectPendingDecision(command);",
     "remove-group-dependency": "service.removeGroupDependency(command);",
     "reopen-task": "service.reopenTask(command);",
     "requirement-amend-criterion": "service.requirementAmendCriterion(command);",

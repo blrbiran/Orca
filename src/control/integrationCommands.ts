@@ -138,7 +138,7 @@ export function applySetGroupIntegration(
 
 /**
  * Integration spec §6.5: what a retry changes in a blocked or conflicted integration -- back to idle, tried again at the
- * next round. The conflict record is kept: it numbers the next attempt (§7). Also used by approve-pending-decision.
+ * next round. The conflict record is kept: it numbers the next attempt (§7).
  */
 export function resetIntegrationForRetry(current: GroupIntegration): GroupIntegration {
   return { ...current, state: "idle", reason: null, retryAfter: null, transient: 0 };

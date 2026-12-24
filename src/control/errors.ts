@@ -17,8 +17,6 @@ export const durableCommandErrorStatuses = {
   "integration-invalid": 400,
   // Control run decisions plan Task 9: the approved undo.how still fails the tier-0 gate (detail: the reason), or the
   // refused entry is invalid for another reason no undo.how can fix (detail: the reason).
-  "decision-undo-not-executable": 400,
-  "pending-decision-entry-invalid": 400,
   // Debug task plan Task 11 (correction-record / correction-close): the corrections store's and `orca dev correct --close`'s
   // own refusals, booked under their own names (CorrectRejection codes, 1:1). closing-row-refused: the ledger writer
   // refused the closing row (the detail is its reason; an undo.how the tier-0 gate refuses is the usual one).
@@ -48,7 +46,6 @@ export const durableCommandErrorStatuses = {
   // Accounts final review: a `repo:<id>` spend cap for a repository the panel does not hold; the detail names the id.
   "spend-cap-repository-unknown": 404,
   // Control run decisions plan Task 9: no pending decision of this group has the id.
-  "pending-decision-not-found": 404,
   // Kanban spec §9a: no flagged decision of this group has the id.
   "flagged-decision-not-found": 404,
   // Tester follow-up G §6.3 (#189).
@@ -145,8 +142,6 @@ export const durableCommandErrorStatuses = {
   "continuation-identity-conflict": 409,
   // Control run decisions plan Task 9: approve while a run of the group reconciles (the commit would move the tip under
   // it, Review Focus 3); the group branch kept moving past three tries.
-  "decision-approve-reconciling": 409,
-  "decision-approve-tip-moved": 409,
   "execution-identity-conflict": 409,
   "graph-version-conflict": 409,
   "group-already-exists": 409,
@@ -180,10 +175,8 @@ export const durableCommandErrorStatuses = {
   "labels-version-conflict": 409,
   "landing-branch-conflict": 409,
   // Control run decisions plan Task 9: the pending decision was rejected; it cannot be approved now.
-  "pending-decision-settled": 409,
   // Control run decisions plan Task 10: rejecting could not record its correction (detail: the CorrectRejection code);
   // the item stays pending.
-  "pending-decision-correction-failed": 409,
   // Control run decisions plan Task 10 (cross-plan resolution 5): the correction names a pending item, not a recorded
   // decision, so there is no ledger row to overturn. `orca dev correct --close` refuses it by the same name.
   "correction-target-not-a-decision": 409,
@@ -512,8 +505,8 @@ export const durableCommandErrorStatuses = {
   "syncskill-output-too-large": 422,
   "syncskill-timeout": 422,
   "syncskill-unconfigured": 422,
-  // Control run decisions plan Task 10 (review fix 3): this process was given no corrections store or identity, so
-  // reject-pending-decision cannot record its correction. Same shape and reason as control-port-unconfigured.
+  // This process was given no corrections store or identity, so it can neither record nor read a correction. Same shape
+  // and reason as control-port-unconfigured.
   "corrections-store-unconfigured": 422,
   "snapshot-partial": 422,
   "snapshot-invalid": 422,
@@ -669,9 +662,6 @@ export const v1WebErrorCodes = [
   "control-writer-active",
   "correction-target-not-a-decision",
   "corrections-store-unconfigured",
-  "decision-approve-reconciling",
-  "decision-approve-tip-moved",
-  "decision-undo-not-executable",
   "duplicate-proposal-target",
   "execution-policy-unrepresentable",
   "flow-child-managed",
@@ -688,10 +678,6 @@ export const v1WebErrorCodes = [
   "no-op-command",
   "numeric-overflow",
   "panel-draining",
-  "pending-decision-correction-failed",
-  "pending-decision-entry-invalid",
-  "pending-decision-not-found",
-  "pending-decision-settled",
   "plan-version-conflict",
   "profile-changed",
   "proposal-version-conflict",

@@ -34,7 +34,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); window.localStorage.clear(); window.sessionStorage.clear(); vi.restoreAllMocks(); window.history.replaceState(null, "", "/"); });
 
 const groupDecisions: GroupDecisionsViewV1 = { ...DECISIONS_VIEW_DEFAULTS,
-  schema: "orca-group-decisions-v1", groupId: "g", projectKey: PROJECT_KEY, pendingCount: 0,
+  schema: "orca-group-decisions-v1", groupId: "g", projectKey: PROJECT_KEY,
   tasks: [{ taskId: "a", runs: [{ runId: "run-a", settled: true, reported: "array", pending: [], unlanded: [],
     decisions: [{ ...DECISION_DEFAULTS, id: DECISION_ID, where: "working-tree", question: "Which port?", chose: "8080", kind: "interface", scope: "task" }] }] }],
 };

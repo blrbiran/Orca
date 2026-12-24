@@ -323,7 +323,7 @@ describe("a review finding's badge on an involved group's card (spec §7, criter
 });
 
 const decisions = (groupFlags: NonNullable<GroupDecisionsViewV1["groupFlags"]>): GroupDecisionsViewV1 => ({
-  schema: "orca-group-decisions-v1", groupId: "g", projectKey: null, pendingCount: 0, flaggedCount: groupFlags.length, groupFlags, tasks: [],
+  schema: "orca-group-decisions-v1", groupId: "g", projectKey: null, flaggedCount: groupFlags.length, groupFlags, tasks: [],
 });
 const FINDING = { decisionId: "model-review:sysreview-x:f1", state: "flagged" as const, source: "model-review", reason: "contract-drift: two error shapes", evidence: ["g:src/a.ts:3", "h:src/b.ts:9"], severity: "major" as const };
 

@@ -1,6 +1,5 @@
 import { recordActivity } from "./activity.js";
 import { listFlaggedDecisions, ratifyFlag, type FlaggedDecisionRow } from "./flaggedDecisions.js";
-import { allowPendingDecision, listPendingDecisions } from "./pendingDecisions.js";
 import type { PathPolicyMissV1 } from "./pathPolicyMisses.js";
 import type { ControlStore } from "./store.js";
 
@@ -15,6 +14,7 @@ import type { ControlStore } from "./store.js";
  */
 export type AllowanceRequest =
   | { type: "path"; paths: Array<{ repoKey: string | null; path: string }> }
+  /** Only in lists stored before 2026-12-24: refused decisions no longer wait, so it matches nothing. */
   | { type: "pending-decision"; kind: string | null; scope: string | null }
   | { type: "flagged-decision"; source: string; kind: string | null; scope: string | null };
 
@@ -36,22 +36,12 @@ export function activeAllowances(body: unknown, at: number): GroupAllowance[] {
   return allowancesOf(body).filter((allowance) => allowance.revoked === undefined || allowance.revoked.at > at);
 }
 
-const text = (value: unknown): string | null => typeof value === "string" ? value : null;
-
-/** A pending (refused) decision's kind: the reported entry's own `kind` and `scope`. */
-export function pendingRequestKey(entry: unknown): Extract<AllowanceRequest, { type: "pending-decision" }> {
-  const reported = (entry ?? {}) as { kind?: unknown; scope?: unknown };
-  return { type: "pending-decision", kind: text(reported.kind), scope: text(reported.scope) };
-}
-
 export function flaggedRequestKey(row: FlaggedDecisionRow): Extract<AllowanceRequest, { type: "flagged-decision" }> {
   return { type: "flagged-decision", source: row.source, kind: row.kind, scope: row.scope };
 }
 
 export function sameDecisionKind(a: AllowanceRequest, b: AllowanceRequest): boolean {
-  if (a.type === "path" || b.type === "path" || a.type !== b.type) return false;
-  if (a.kind !== b.kind || a.scope !== b.scope) return false;
-  return a.type === "pending-decision" || a.source === (b as { source: string }).source;
+  return a.type === "flagged-decision" && b.type === "flagged-decision" && a.source === b.source && a.kind === b.kind && a.scope === b.scope;
 }
 
 /** The path allowances that together cover every miss (exact repoKey and path), or null when any miss is uncovered. */
@@ -68,26 +58,16 @@ export function pathsCovered(allowances: readonly GroupAllowance[], misses: read
 }
 
 /**
- * Inside the caller's transaction: every open pending decision and flag of this group that an active decision allowance
- * covers is settled -- a pending one as allowed (no ledger line: approve needs a person's undo.how, plan A6), a flag as
- * ratified by the allowance -- with one `allowance` activity row each.
+ * Inside the caller's transaction: every open flag of this group that an active decision allowance covers is ratified by the
+ * allowance, with one `allowance` activity row each.
  */
-export function applyDecisionAllowances(store: ControlStore, groupId: string): Array<{ allowanceId: string; pendingId?: string; decisionId?: string }> {
+export function applyDecisionAllowances(store: ControlStore, groupId: string): Array<{ allowanceId: string; decisionId: string }> {
   const row = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
   if (row === undefined) return [];
   const now = store.now();
-  const allowances = activeAllowances(JSON.parse(String(row.body)), now).filter((allowance) => allowance.request.type !== "path");
+  const allowances = activeAllowances(JSON.parse(String(row.body)), now).filter((allowance) => allowance.request.type === "flagged-decision");
   if (allowances.length === 0) return [];
-  const applied: Array<{ allowanceId: string; pendingId?: string; decisionId?: string }> = [];
-  for (const pending of listPendingDecisions(store, groupId)) {
-    if (pending.state !== "pending") continue;
-    const key = pendingRequestKey(pending.entry.entry);
-    const allowance = allowances.find((candidate) => sameDecisionKind(candidate.request, key));
-    if (allowance === undefined) continue;
-    allowPendingDecision(store, pending.pendingId, { by: `allowance:${allowance.allowanceId}`, via: "panel", at: now, commandId: allowance.commandId, allowanceId: allowance.allowanceId });
-    recordActivity(store, { groupId, runId: pending.runId, kind: "allowance", body: { action: "applied", allowanceId: allowance.allowanceId, pendingId: pending.pendingId } });
-    applied.push({ allowanceId: allowance.allowanceId, pendingId: pending.pendingId });
-  }
+  const applied: Array<{ allowanceId: string; decisionId: string }> = [];
   for (const flag of listFlaggedDecisions(store, groupId)) {
     if (flag.state !== "flagged") continue;
     const allowance = allowances.find((candidate) => sameDecisionKind(candidate.request, flaggedRequestKey(flag)));

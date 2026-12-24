@@ -884,7 +884,7 @@ export function groupCardFlaggedCount(store: ControlStore, groupId: string): num
 
 /**
  * Kanban spec 2026-10-20 §4: the three facts a board card shows. Budget in tokens (limit null = unlimited); decisions
- * waiting for a person (major pending ones plus flags not ratified -- a flag a correction answered still counts here,
+ * waiting for a person (flags not ratified -- a flag a correction answered still counts here,
  * the corrections store is not read for a summary); the first task, in plan order, whose current run failed and why.
  */
 /**
@@ -923,17 +923,6 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
     const n = (value as Record<string, unknown> | undefined)?.[dimension];
     return typeof n === "number" ? n : 0;
   };
-  const pendingRows = store.db.prepare("SELECT run_id,body FROM pending_decisions WHERE group_id=? AND state='pending'").all(groupId)
-    .map((row) => ({ runId: String(row.run_id), body: JSON.parse(String(row.body)) as { reason?: unknown; entry?: { importance?: unknown } } }));
-  const pending = pendingRows.filter((row) => row.body.entry?.importance !== "minor").length;
-  // Tester #328 residual: from the same rows, the pending decisions refused to tier 0 (only a person approves or rejects
-  // them), by the task whose run recorded them -- whatever their importance, as history acceptance waits on every one.
-  const tier0 = new Map<string | null, number>();
-  for (const row of pendingRows) {
-    if (typeof row.body.reason !== "string" || !row.body.reason.startsWith("tier-0:")) continue;
-    const taskId = snapshot.runById.get(row.runId)?.work_item_id ?? null;
-    tier0.set(taskId, (tier0.get(taskId) ?? 0) + 1);
-  }
   const flagged = groupCardFlaggedCount(store, groupId);
   let firstFailure: NonNullable<GroupSummaryV1["card"]>["firstFailure"] = null;
   for (const taskId of taskIds) {
@@ -1028,7 +1017,7 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
       usedActiveMs: figure(body.used, "activeMs"), limitActiveMs: figure(body.limit, "activeMs"),
       usedAttempts: figure(body.used, "attempts"), limitAttempts: figure(body.limit, "attempts"),
       usedSessions: figure(body.used, "sessions"), limitSessions: figure(body.limit, "sessions"),
-      ...(waitingForBudget === 0 ? {} : { waitingForBudget }) }, pendingDecisions: pending + flagged, firstFailure,
+      ...(waitingForBudget === 0 ? {} : { waitingForBudget }) }, pendingDecisions: flagged, firstFailure,
     ...(findings.length === 0 ? {} : { reviewFindings: { major, minor: findings.length - major } }),
     ...(expectation === null ? {} : { expectation }),
     // Spec 2026-12-21-retire-estimate-history-forecast-design.md D4 (review S7): the polled card reads the frozen reference
@@ -1039,7 +1028,6 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
     ...((forecast) => forecast === null ? {} : { forecast })(uses !== null && body.status !== "done" && !Object.hasOwn(body, "archived")
       ? snapshotForecast(store, groupId, body, costReferenceOf(body), taskIds, snapshot, uses, proposal) : null),
     ...(alerts === null ? {} : { budgetAlerts: alerts }),
-    ...(tier0.size === 0 ? {} : { tier0Pending: [...tier0].map(([taskId, count]) => ({ taskId, count })) }),
   };
 }
 

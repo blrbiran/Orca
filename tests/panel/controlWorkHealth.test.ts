@@ -688,11 +688,11 @@ it("cold secondary corruption does not refuse the scoped read, but cannot hide a
   archive(h, "archive");
   const { db } = h.store;
   db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES ('past','archive','a',1,0,'{}')").run();
-  db.prepare("INSERT INTO pending_decisions(id,group_id,run_id,ledger_run,entry_index,state,body) VALUES ('pending','archive','past','ledger',0,'pending','{')").run();
-  // The history-wide summary refuses the malformed pending decision; the current-work read and status do not.
+  db.prepare("UPDATE budget_proposals SET body='{' WHERE group_id='archive'").run();
+  // Ruling (human, 2026-12-24; landed-undo spec 2026-12-23, Correction 1): the summary no longer reads refused decisions, so the
+  // corruption here is the archived group's proposal, which the history-wide summary names; the current-work read never opens it.
   const summary = await h.get("summary");
-  expect(summary.status).toBe(400);
-  expect(JSON.parse(summary.text).error).toMatchObject({ code: "control-non-json-payload" });
+  expect(JSON.parse(summary.text)).toMatchObject({ unreadable: [{ groupId: "archive", reason: "recovery-blocked" }] });
   const cold = await h.get("work-health-v2");
   expect(cold.status).toBe(200);
   expect(JSON.parse(cold.text)).toMatchObject({ blockers: 0, blockersIncomplete: false });

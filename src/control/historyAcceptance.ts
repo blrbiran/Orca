@@ -5,7 +5,6 @@ import { canonicalBytes, sha256Canonical } from "./canonicalJson.js";
 import { readGroupIntegration } from "./integrationScheme.js";
 import { refTip } from "./integrationGit.js";
 import { verifyHistoryChain } from "./historyIntegration.js";
-import { listPendingDecisions } from "./pendingDecisions.js";
 import { readGroup, saveGroup } from "./queries.js";
 import { readCanonicalRecord, writeCanonicalRecord } from "./snapshot.js";
 import { workBranchRef } from "./workspace.js";
@@ -41,7 +40,7 @@ export function historySatisfied(store: ControlStore, groupId: string, body?: un
     if (!chain || !parsed.success || integration.state !== "idle" || integration.pending !== null || integration.conflict !== null
       || integration.lastIntegrated !== chain.groupTip || integration.integratedCommit !== chain.targetTip
       || parsed.data.chainHash !== sha256Canonical(chain) || parsed.data.groupTip !== chain.groupTip || parsed.data.targetTip !== expectedTarget
-      || chain.contractHash !== integration.schemeHash || listPendingDecisions(store, groupId).some(decision => decision.state === "pending")) return false;
+      || chain.contractHash !== integration.schemeHash) return false;
     if (chain.merges.length !== integration.scheme.historyExpectation.sourceRefs.length) return false;
     for (let i = 0; i < chain.merges.length; i++) {
       const merge = chain.merges[i]!, source = integration.scheme.historyExpectation.sourceRefs[i]!;
@@ -103,7 +102,6 @@ export async function refreshHistoryAcceptance(deps: HistoryAcceptanceDeps): Pro
             || !integration.historyBindings?.some(binding => binding.taskId === merge.taskId && binding.runId === merge.runId
               && binding.sourceRef === merge.sourceRef && binding.sourceSha === merge.sourceSha && binding.contractHash === integration.schemeHash)))
           reason = "history-source-binding-invalid";
-        else if (listPendingDecisions(deps.store, groupId).some(decision => decision.state === "pending")) reason = "history-decision-pending";
         else if (!(await verifyHistoryChain(repo, chain))) reason = "history-parent-invalid";
       }
     } catch { reason = "history-proof-unreadable"; }

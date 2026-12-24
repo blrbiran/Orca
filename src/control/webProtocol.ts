@@ -766,7 +766,6 @@ export const groupAllowanceSchema = z.object({
 export const allowRequestPayloadSchema = z.object({
   request: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("path"), runId: idSchema }).strict(),
-    z.object({ kind: z.literal("pending-decision"), pendingId: nonemptyString }).strict(),
     z.object({ kind: z.literal("flagged-decision"), decisionId: nonemptyString }).strict(),
   ]),
   scope: z.enum(["one", "group"]),
@@ -1143,10 +1142,6 @@ const effectiveCommandFields = {
   actorId: nonemptyString,
 } as const;
 
-// Control run decisions plan Task 9: an owner's executable undo.how for a refused decision.
-export const approvePendingDecisionPayloadSchema = z.object({ pendingId: idSchema, undoHow: nonemptyString }).strict();
-// Control run decisions plan Task 10: an owner rejects a refused decision, with an optional line of their own.
-export const rejectPendingDecisionPayloadSchema = z.object({ pendingId: idSchema, because: nonemptyString.optional() }).strict();
 // Kanban spec 2026-10-20 §9a: a person ratifies a landed decision Orca flagged (clears the flag; nothing else changes).
 // Checks spec 2026-10-22 §6.5: dismissing a model-review finding is this ratify, with the person's optional reason.
 export const ratifyFlaggedDecisionPayloadSchema = z.object({ decisionId: nonemptyString, note: z.string().min(1).max(2048).optional() }).strict();
@@ -1290,8 +1285,6 @@ const rawAuthorityCommandVariants = z.discriminatedUnion("verb", [
   // Tester #355: close and unclose, group target, empty payload.
   z.object({ ...rawCommandFields, verb: z.literal("close-group"), target: groupCommandTargetSchema, payload: emptyPayloadSchema }).strict(),
   z.object({ ...rawCommandFields, verb: z.literal("unclose-group"), target: groupCommandTargetSchema, payload: emptyPayloadSchema }).strict(),
-  z.object({ ...rawCommandFields, verb: z.literal("approve-pending-decision"), target: groupCommandTargetSchema, payload: approvePendingDecisionPayloadSchema }).strict(),
-  z.object({ ...rawCommandFields, verb: z.literal("reject-pending-decision"), target: groupCommandTargetSchema, payload: rejectPendingDecisionPayloadSchema }).strict(),
   z.object({ ...rawCommandFields, verb: z.literal("ratify-flagged-decision"), target: groupCommandTargetSchema, payload: ratifyFlaggedDecisionPayloadSchema }).strict(),
   z.object({ ...rawCommandFields, verb: z.literal("set-orchestration-settings"), target: orchestrationCommandTargetSchema, payload: setOrchestrationSettingsPayloadSchema }).strict(),
   z.object({ ...rawCommandFields, verb: z.literal("add-group-dependency"), target: groupCommandTargetSchema, payload: addGroupDependencyPayloadSchema }).strict(),
@@ -1411,8 +1404,6 @@ const effectiveAuthorityCommandVariants = z.discriminatedUnion("verb", [
   // Tester #355: close and unclose, group target, empty payload.
   z.object({ ...effectiveCommandFields, verb: z.literal("close-group"), target: groupCommandTargetSchema, payload: emptyPayloadSchema }).strict(),
   z.object({ ...effectiveCommandFields, verb: z.literal("unclose-group"), target: groupCommandTargetSchema, payload: emptyPayloadSchema }).strict(),
-  z.object({ ...effectiveCommandFields, verb: z.literal("approve-pending-decision"), target: groupCommandTargetSchema, payload: approvePendingDecisionPayloadSchema }).strict(),
-  z.object({ ...effectiveCommandFields, verb: z.literal("reject-pending-decision"), target: groupCommandTargetSchema, payload: rejectPendingDecisionPayloadSchema }).strict(),
   z.object({ ...effectiveCommandFields, verb: z.literal("ratify-flagged-decision"), target: groupCommandTargetSchema, payload: ratifyFlaggedDecisionPayloadSchema }).strict(),
   z.object({ ...effectiveCommandFields, verb: z.literal("set-orchestration-settings"), target: orchestrationCommandTargetSchema, payload: setOrchestrationSettingsPayloadSchema }).strict(),
   z.object({ ...effectiveCommandFields, verb: z.literal("add-group-dependency"), target: groupCommandTargetSchema, payload: addGroupDependencyPayloadSchema }).strict(),
@@ -1696,9 +1687,6 @@ export const groupSummarySchema = z
       forecast: groupForecastSchema.optional(),
       // Tester follow-up G spec §2.4/§2.5: absent unless a task is over its expectation or waits on a person.
       budgetAlerts: z.object({ overExpectation: safeInteger.nonnegative(), waitingDecision: safeInteger.nonnegative(), groupCapReached: safeInteger.nonnegative() }).strict().optional(),
-      // Tester #328 residual: pending decisions refused to tier 0 (a person approves or rejects them), by the task whose run
-      // recorded them (null: the run is not this group's task run); absent when there are none.
-      tier0Pending: z.array(z.object({ taskId: idSchema.nullable(), count: positiveSafeInteger }).strict()).min(1).optional(),
     }).strict().optional(),
     // Kanban spec §3.3: the group's direct prerequisites (a person's edges), only when it has any.
     dependsOn: z.array(idSchema).min(1).optional(),
@@ -2928,8 +2916,6 @@ const commandResultSchema = z.discriminatedUnion("kind", [
   // Tester #355: `at` is the closed mark's time; an unclose pauses a group that would run on its own, as an unarchive does.
   z.object({ kind: z.literal("closed"), groupId: idSchema, at: safeInteger }).strict(),
   z.object({ kind: z.literal("unclosed"), groupId: idSchema, paused: z.literal(true).optional() }).strict(),
-  z.object({ kind: z.literal("pending-decision-approved"), pendingId: idSchema, decisionId: nonemptyString }).strict(),
-  z.object({ kind: z.literal("pending-decision-rejected"), pendingId: idSchema, correctionId: nonemptyString }).strict(),
   z.object({ kind: z.literal("flagged-decision-ratified"), decisionId: nonemptyString }).strict(),
   z.object({ kind: z.literal("orchestration-settings-set"), maxRunningGroups: positiveSafeInteger, revision: positiveSafeInteger }).strict(),
   z.object({ kind: z.literal("group-dependency-added"), groupId: idSchema, dependsOn: idSchema }).strict(),
@@ -3176,7 +3162,7 @@ const decisionWhereSchema = z.enum(["working-tree", "target", "group-branch"]);
 const decisionImportanceSchema = z.enum(DECISION_IMPORTANCES);
 export const groupDecisionsViewSchema = z
   .object({
-    schema: z.literal("orca-group-decisions-v1"), groupId: idSchema, projectKey: z.string().nullable(), pendingCount: safeInteger,
+    schema: z.literal("orca-group-decisions-v1"), groupId: idSchema, projectKey: z.string().nullable(),
     // Kanban spec §9a: flags still waiting for a person (not ratified, not corrected). Shown; nothing waits on them.
     flaggedCount: safeInteger,
     // Checks spec 2026-10-22 §6.6: `severity` (absent = major), and for a flag another group owns (a model-review finding
@@ -3197,8 +3183,8 @@ export const groupDecisionsViewSchema = z
           flag: z.object({ state: z.enum(["flagged", "ratified", "corrected"]), source: nonemptyString, reason: nonemptyString, evidence: z.array(z.string()) }).strict().nullable(),
         }).strict()),
         pending: z.array(z.object({
-          pendingId: z.string(), reason: z.string(), question: z.string().nullable(), chose: z.string().nullable(), undoHow: z.string().nullable(),
-          state: z.enum(["pending", "approved", "rejected", "allowed"]), importance: decisionImportanceSchema,
+          pendingId: z.string(), reason: z.string(), question: z.string().nullable(), chose: z.string().nullable(),
+          state: z.enum(["approved", "rejected", "allowed"]), importance: decisionImportanceSchema,
           // Tester follow-up G §6.3 (#189): who let it through, and by which allowance (null for "this one").
           allowed: z.object({ by: nonemptyString, via: nonemptyString, at: safeInteger, allowanceId: idSchema.nullable() }).strict().optional(),
         }).strict()),

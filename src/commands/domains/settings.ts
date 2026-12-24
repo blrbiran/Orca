@@ -126,16 +126,12 @@ export const SETTINGS_ROWS: CommandDef[] = [
   },
 
   // --- decision (group scope)
-  verb({ domain: "decision", action: "approve", verb: "approve-pending-decision",
-    route: (c) => `groups/${group(c)}/decisions/approve`, payload: (c) => ({ pendingId: c.ids.id, undoHow: str(c, "undo-how") }) }),
-  verb({ domain: "decision", action: "reject", verb: "reject-pending-decision",
-    route: (c) => `groups/${group(c)}/decisions/reject`, payload: (c) => ({ pendingId: c.ids.id, ...(str(c, "because") === undefined ? {} : { because: str(c, "because") }) }) }),
   verb({ domain: "decision", action: "ratify", verb: "ratify-flagged-decision",
     route: (c) => `groups/${group(c)}/decisions/ratify`, payload: (c) => ({ decisionId: c.ids.id, ...(str(c, "note") === undefined ? {} : { note: str(c, "note") }) }) }),
   // Tester follow-up G §6.3 (#189): let a request through -- every one of its kind in this group by default, or only it.
   verb({ domain: "decision", action: "allow", verb: "allow-request",
     route: (c) => `groups/${group(c)}/allowances/allow`,
-    payload: (c) => ({ request: c.ids.id!.startsWith("pending-") ? { kind: "pending-decision", pendingId: c.ids.id } : { kind: "flagged-decision", decisionId: c.ids.id }, scope: c.args.flags.one === true ? "one" : "group" }) }),
+    payload: (c) => ({ request: { kind: "flagged-decision", decisionId: c.ids.id }, scope: c.args.flags.one === true ? "one" : "group" }) }),
   verb({ domain: "decision", action: "allow-paths", verb: "allow-request",
     route: (c) => `groups/${group(c)}/allowances/allow`, payload: (c) => ({ request: { kind: "path", runId: str(c, "run") }, scope: c.args.flags.one === true ? "one" : "group" }) }),
   verb({ domain: "decision", action: "revoke-allowance", verb: "revoke-allowance",

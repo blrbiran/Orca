@@ -12,26 +12,6 @@ a group's landed, pending and unlanded decisions
 - Who may: open over the socket (a flag marked human-only still needs a person token).
 - `<group>`: a group id or a unique prefix
 
-## `orca decision approve <group> <id> --undo-how <undo-how>`
-
-approve a decision a landing refused, with an executable undo.how
-
-- What it does: sends control verb `approve-pending-decision`.
-- Who may: open over the socket (a flag marked human-only still needs a person token).
-- `<group>`: a group id or a unique prefix
-- `<id>`: the pending item's id
-- `--undo-how <undo-how>` (required): the executable undo
-
-## `orca decision reject <group> <id> [--because <because>]`
-
-reject a decision a landing refused (records a correction)
-
-- What it does: sends control verb `reject-pending-decision`.
-- Who may: open over the socket (a flag marked human-only still needs a person token).
-- `<group>`: a group id or a unique prefix
-- `<id>`: the pending item's id
-- `--because <because>`: a line of your own
-
 ## `orca decision ratify <group> <id> [--note <note>]`
 
 accept a landed decision Orca flagged (dismiss a review finding, with --note saying why)
@@ -49,7 +29,7 @@ let a decision request through: every request of its kind in this group (default
 - What it does: sends control verb `allow-request`.
 - Who may: open over the socket (a flag marked human-only still needs a person token).
 - `<group>`: a group id or a unique prefix
-- `<id>`: a pending decision id (pending-...) or a flagged decision id
+- `<id>`: a flagged decision id
 - `--one`: only this request; record no allowance for the group
 
 ## `orca decision allow-paths <group> --run <run> [--one]`

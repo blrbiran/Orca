@@ -1,11 +1,9 @@
-import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { controlRoot } from "../../src/panel/controlOptions.js";
 import type { StartedPanel } from "../../src/panel/server.js";
-import { login, seedUser, sessionFor } from "./fixtures/auth.js";
+import { sessionFor } from "./fixtures/auth.js";
 import { boot, overSocket, useSocketPanels, workspace } from "./fixtures/socketPanel.js";
 import { amountSchema, budgetAmountSchema } from "../../src/control/schema.js";
 import { rawAuthorityCommandSchema, spendTokensSchema } from "../../src/control/webProtocol.js";
@@ -77,31 +75,18 @@ const commandIds = (state: string): string[] => {
   try { return (db.prepare("SELECT id FROM commands ORDER BY id").all() as Array<{ id: string }>).map((row) => row.id); } finally { db.close(); }
 };
 
-// Control run decisions plan Task 9: approving a refused decision writes a line into the ledger in the owner's name.
-describe("approving a pending decision is an owner's (control run decisions Task 9)", () => {
-  // CLI v2 spec §15.1 (plan Task 10; Ruling: 这次批准改写所有必要的判据 (b37f7ce9); 允许改必要的test (8b1469ea)): approve is
-  // open to the socket agent (a person acting through their agent); a Web member is refused as before (I3).
-  it("refuses approve-pending-decision from a member over the Web; routes the socket agent's to the service", async () => {
+// Ruling (human, 2026-12-24, "旧审批流：自动结清旧行并整块删除"; landed-undo spec 2026-12-23, Correction 1): the two commands are gone, with no alias.
+describe("the retired answers to a refused decision", () => {
+  it.each(["approve", "reject"])("has no route for %s, on the socket or for an owner on the Web, and books nothing", async (action) => {
     const w = await workspace();
-    execFileSync("git", ["init", "-q", "-b", "trunk", w.repo], { env: { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))), GIT_CONFIG_NOSYSTEM: "1" } });
     const panel = await boot(w, [], { port: true });
-    seedUser(controlRoot(w.env), "amy", "member");
-    const amy = await login(panel.url, "amy");
-    const route = "/api/control/groups/g/decisions/approve";
-    const payload = { pendingId: "pending-run-x-0", undoHow: `git revert --no-edit ${"e".repeat(40)}` };
-    const socket = await overSocket((panel as StartedPanel).socketPath!, "POST", route, { "x-orca-client": "cli:test" }, { commandId: "ad-a", expectedRevision: 0, payload });
-    const member = await amy.fetch(route, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ commandId: "ad-m", expectedRevision: 0, payload }) });
-    // One assertion over both principals, so a mutation shows each of them answered (mutation A1: VERB_ACCESS "any" ->
-    // the member's red; SOCKET_TIER "token" -> the socket's red).
-    expect({
-      socketAgent: [socket.status, JSON.parse(socket.text).error.code],
-      webMember: [member.status, ((await member.json()) as { error: { code: string } }).error.code],
-    }).toEqual({ socketAgent: [404, "group-not-found"], webMember: [403, "control-verb-human-only"] });
-    expect(commandIds(w.state).filter((id) => id.startsWith("ad-"))).toEqual(["ad-a"]);
-    // The route is the verb's: an owner's is routed to the service, refused there by name and booked.
-    const owner = await sessionFor(panel, w.env);
-    const routed = await owner.fetch("/api/control/groups/nogroup/decisions/approve", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ commandId: "ad-o", expectedRevision: 0, payload }) });
-    expect([routed.status, ((await routed.json()) as { error: { code: string } }).error.code]).toEqual([404, "group-not-found"]);
-    expect(commandIds(w.state)).toContain("ad-o");
+    const route = `/api/control/groups/g/decisions/${action}`;
+    const body = { commandId: `ad-${action}`, expectedRevision: 0, payload: { pendingId: "pending-run-x-0" } };
+    const socket = await overSocket((panel as StartedPanel).socketPath!, "POST", route, { "x-orca-client": "cli:test" }, body);
+    const owner = await (await sessionFor(panel, w.env)).fetch(route, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    // mutation: put the verb's route back -> 404 with group-not-found's code and a booked command, red
+    expect([socket.status, owner.status]).toEqual([404, 404]);
+    expect([socket.text, await owner.text()].filter((text) => text.includes("group-not-found"))).toEqual([]);
+    expect(commandIds(w.state).filter((id) => id.startsWith("ad-"))).toEqual([]);
   });
 });

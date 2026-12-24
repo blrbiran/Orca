@@ -10,23 +10,17 @@
  */
 import type { JSX } from "react";
 import { useTranslation } from "react-i18next";
-import type { GroupDecisionsViewV1, GroupViewV1 } from "./controlTypes.js";
+import type { GroupViewV1 } from "./controlTypes.js";
 import { PR_URL, short, workBranch } from "./GitScheme.js";
 import { enumText } from "./i18n.js";
 import { integrationReasonText, integrationSentence } from "./IntegrationScheme.js";
-import { runNeedsHuman } from "./RunDecisions.js";
 
 export interface ResultsConclusionProps {
   view: GroupViewV1;
-  /** This group's decisions read; null while it is loading, or when it failed. */
-  decisions: GroupDecisionsViewV1 | null;
-  /** The failed read's code (App keeps a failed read as failed, Rule 12); null otherwise. */
-  decisionsFailed: string | null;
   /** The count the Problems tab carries. */
   problemCount: number;
   onOpenProblems: () => void;
   onOpenIntegration: () => void;
-  onOpenTask: (taskId: string) => void;
 }
 
 const copy = (text: string): void => { void navigator.clipboard?.writeText(text); };
@@ -72,15 +66,7 @@ export function ResultsConclusion(props: ResultsConclusionProps): JSX.Element {
   }
   if (summary.deliveredAcceptance?.problem !== undefined) waiting.push(<li key="delivered">{t("control.results.deliveredFailed")}{toProblems}</li>);
   if (summary.requirementReview?.problem !== undefined) waiting.push(<li key="review">{t("control.results.reviewProblem")}{toProblems}</li>);
-  // Review fix 2: while the read loads or after it failed, the summary's count stands in; a failed read says so.
-  if (props.decisionsFailed !== null) waiting.push(<li key="decisions-failed">{t("control.results.decisionsUnread", { code: props.decisionsFailed })}</li>);
-  const pending = props.decisions?.pendingCount ?? summary.card?.pendingDecisions ?? 0;
-  const decisionTask = props.decisions?.tasks.find((task) => task.runs.some(runNeedsHuman))?.taskId;
-  if (pending > 0) waiting.push(
-    <li key="decisions">{t("control.results.decisions", { count: pending })}
-      {decisionTask !== undefined && go(t("control.results.openTask", { taskId: decisionTask }), () => props.onOpenTask(decisionTask))}</li>);
-  // Re-review Minor 1: a failed decisions read says nothing about what waits, so it does not stand in for the fallback.
-  if (summary.needsYou === true && waiting.every((item) => item.key === "decisions-failed")) waiting.push(<li key="needs-you">{t("control.results.needsYou")}{toProblems}</li>);
+  if (summary.needsYou === true && waiting.length === 0) waiting.push(<li key="needs-you">{t("control.results.needsYou")}{toProblems}</li>);
   // Re-review ruling: "Waiting for you" claims no more than the server's needs-you, so the merge Orca leaves to the person
   // (this panel has no button for it, GitScheme, board spec C4) is said under the delivery sentence: a finished keep or
   // push-branch group, and a github-pr group once its pull request is marked ready.

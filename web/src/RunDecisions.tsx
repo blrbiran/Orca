@@ -1,9 +1,7 @@
 /**
  * Control run decisions plan Task 11: one run's decisions, as GET /api/control/groups/:groupId/decisions read them.
  *
- * A decision a landing refused waits for a person (goal.md §1.1): its undo.how field starts as the agent's, the person
- * may change it, and Approve sends what the field holds; Reject sends the person's line only when there is one (the
- * server's schema refuses an empty `because`). 纠正 opens the correction only for a decision in the checked-out working
+ * An entry a landing could not write to the ledger is kept here, with why; it waits for nobody. 纠正 opens the correction only for a decision in the checked-out working
  * tree of a known project, the only place the corrections flow can find it; anywhere else the button stays, disabled,
  * with a note saying why. A settled run that reported nothing says so in so many words (§3.1); an unsettled run may
  * still report, so it says only that its decisions are not final.
@@ -33,54 +31,15 @@ export interface RunDecisionsProps {
 
 const pair = (question: string | null, chose: string | null): string => `${question ?? "—"} → ${chose ?? "—"}`;
 
-/**
- * Whether one of the run's refused decisions still waits for a person. Reported-decisions spec 2026-10-20 §6
- * (goal.md §1.3): a minor one does not demand attention -- like the group's pendingCount -- but stays confirmable.
- */
-export const runNeedsHuman = (run: DecisionRun): boolean => run.pending.some((item) => item.state === "pending" && !isMinor(item));
-
-/** The badge a pending item, its task and its group carry (DESIGN.md: needs-action is warn). */
-export function NeedsHumanBadge(props: { testId?: string }): JSX.Element {
+function PendingRow(props: { item: PendingItem }): JSX.Element {
+  const { item } = props;
   const { t } = useTranslation();
-  return <span className="badge" data-tone="warn" data-testid={props.testId}>{t("control.decisions.needsHuman")}</span>;
-}
-
-function PendingRow(props: { item: PendingItem; groupId: string; revision: number; onCommand: (action: ControlAction) => void; archived: boolean }): JSX.Element {
-  const { item, groupId, revision, onCommand, archived } = props;
-  const { t } = useTranslation();
-  const [undoHow, setUndoHow] = useState(item.undoHow ?? "");
-  const [because, setBecause] = useState("");
-  const open = item.state === "pending";
-  const line = because.trim();
   return (
     <li aria-label={item.pendingId}>
       <MinorTag entry={item} copy="control.decisions" />
-      {open ? <NeedsHumanBadge /> : <span>{t(item.state === "approved" ? "control.decisions.approved" : item.state === "allowed" ? (item.allowed?.by === "orca" ? "control.decisions.kept" : "control.decisions.allowed") : "control.decisions.rejected")}</span>}{" "}
+      <span>{t(item.state === "approved" ? "control.decisions.approved" : item.state === "allowed" ? (item.allowed?.by === "orca" ? "control.decisions.kept" : "control.decisions.allowed") : "control.decisions.rejected")}</span>{" "}
       {pair(item.question, item.chose)}
       <p className="detail-note">{t("control.decisions.reason", { reason: item.reason })}</p>
-      {open && (
-        <>
-          {/* Tester follow-up G §6.3 (#189): let it through, before the approve and reject that stay as they are. */}
-          <AllowRequestButtons groupId={groupId} revision={revision} request={{ kind: "pending-decision", pendingId: item.pendingId }} archived={archived} onCommand={onCommand} />
-          <label>
-            {t("control.decisions.undoHowLabel")}
-            <input value={undoHow} onChange={(event) => setUndoHow(event.target.value)} />
-          </label>
-          <button type="button" disabled={archived || undoHow.trim() === ""}
-            onClick={() => onCommand({ verb: "approve-pending-decision", groupId, expectedRevision: revision, payload: { pendingId: item.pendingId, undoHow: undoHow.trim() } })}>
-            {t("control.decisions.approve")}
-          </button>
-          <label>
-            {t("control.decisions.rejectBecauseLabel")}
-            <input value={because} onChange={(event) => setBecause(event.target.value)} />
-          </label>
-          <button type="button" disabled={archived}
-            onClick={() => onCommand({ verb: "reject-pending-decision", groupId, expectedRevision: revision,
-              payload: line === "" ? { pendingId: item.pendingId } : { pendingId: item.pendingId, because: line } })}>
-            {t("control.decisions.reject")}
-          </button>
-        </>
-      )}
     </li>
   );
 }
@@ -122,7 +81,7 @@ export function RunDecisions(props: RunDecisionsProps): JSX.Element {
       {pending.length > 0 && (
         <ul>
           {pending.map((item) => (
-            <PendingRow key={item.pendingId} item={item} groupId={props.groupId} revision={props.revision} onCommand={props.onCommand} archived={props.archived} />
+            <PendingRow key={item.pendingId} item={item} />
           ))}
         </ul>
       )}

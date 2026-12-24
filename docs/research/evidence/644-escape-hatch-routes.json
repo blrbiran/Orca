@@ -2,7 +2,7 @@
   "schema": "orca-escape-hatch-routes-snapshot-v1",
   "capturedFrom": "skills/orca-control/references/escape-hatch.md section 8 route table, before S1 batch 2f | AMENDED 2026-12-21 (#718, spec 2026-12-21-retire-estimate-history-forecast-design.md D1): the retired estimate step's `estimate` verb removed (its route row), by the slice that retired it",
   "counts": {
-    "rows": 98
+    "rows": 96
   },
   "rows": [
     {
@@ -266,16 +266,6 @@
       "payload": "`{}`"
     },
     {
-      "route": "groups/<groupId>/decisions/approve",
-      "verb": "approve-pending-decision",
-      "payload": "`{\"pendingId\":\"pending-run-x-0\",\"undoHow\":\"git revert --no-edit <sha>\"}`"
-    },
-    {
-      "route": "groups/<groupId>/decisions/reject",
-      "verb": "reject-pending-decision",
-      "payload": "`{\"pendingId\":\"pending-run-x-0\",\"because\":\"the premise was false\"}`"
-    },
-    {
       "route": "groups/<groupId>/decisions/ratify",
       "verb": "ratify-flagged-decision",
       "payload": "`{\"decisionId\":\"run-x/agent-0\"}`"
@@ -283,7 +273,7 @@
     {
       "route": "groups/<groupId>/allowances/allow",
       "verb": "allow-request",
-      "payload": "`{\"request\":{\"kind\":\"pending-decision\",\"pendingId\":\"pending-run-x-0\"},\"scope\":\"group\"}`"
+      "payload": "`{\"request\":{\"kind\":\"flagged-decision\",\"decisionId\":\"run-x/agent-0\"},\"scope\":\"group\"}`"
     },
     {
       "route": "groups/<groupId>/allowances/revoke",

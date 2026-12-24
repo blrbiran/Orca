@@ -47,7 +47,7 @@ export const budgetWaiting = (view: { workItems: readonly WorkItemViewV1[] }): W
 import { archiveOpen, hasFailureOutcome, retryRunOpen, runNumberOf, shownWorkStatus, stoppedUnrecoverable } from "./runFacts.js";
 import { UsageSettlement } from "./UsageSettlement.js";
 import { SkillsGiven } from "./SkillsGiven.js";
-import { NeedsHumanBadge, runNeedsHuman, type GroupDecisionsRead } from "./RunDecisions.js";
+import { type GroupDecisionsRead } from "./RunDecisions.js";
 import type {
   AgentSelectionPreviewV1, AgentsViewV1, AmountDimensionV1, ControlConfigV1, ContinuationSelectionV1, GroupOrchestrationV1, GroupViewV1, ModelListState, OperatorPreferencesV1, RepositoryIntegrationV1, RepositoryWorkspaceV1,
   RunViewV1, WorkItemViewV1,
@@ -609,7 +609,6 @@ export function ControlGroupView(props: ControlGroupViewProps): JSX.Element {
   const read = props.decisions ?? null;
   const decisions = read !== null && !("failed" in read) && read.groupId === groupId ? read : null;
   const decisionsFailed = read !== null && "failed" in read ? read.failed : null;
-  const taskNeedsHuman = (taskId: string): boolean => decisions?.tasks.some((task) => task.taskId === taskId && task.runs.some(runNeedsHuman)) === true;
   // The Problems tab's count; the Results conclusion card says the same number (#319).
   const problemCount = view.recoveryBlockers.length + view.runs.filter(isProblemRun).length + (props.refusal ? 1 : 0) + (view.summary.acceptance?.result === "failed" ? 1 : 0) + (view.summary.landingWatch?.supersededBy === undefined ? view.summary.landingWatch?.regressions.length ?? 0 : 0) + budgetWaiting(view).length + (view.unreadableRuns?.length ?? 0)
     // Pre-existing failures spec L2 (#341): a row waits for the person until it is answered -- only an answerable one: a
@@ -779,7 +778,6 @@ export function ControlGroupView(props: ControlGroupViewProps): JSX.Element {
           </ul>
         </div>
       )}
-      {decisions !== null && decisions.pendingCount > 0 && <p><NeedsHumanBadge testId="group-needs-human" /></p>}
       {/* Kanban spec §9a: flagged decisions are shown at the top, red; nothing waits on them. */}
       {decisions !== null && (decisions.flaggedCount ?? 0) > 0 && (
         <p><span className="badge" data-tone="danger" data-testid="group-flagged">{t("control.decisions.groupFlagged", { count: decisions.flaggedCount })}</span></p>
@@ -921,7 +919,6 @@ export function ControlGroupView(props: ControlGroupViewProps): JSX.Element {
                 </button>
                 {/* Tester round 2 §8.2 (H5): what the task is for, one line; the whole goal in the title. */}
                 {item.objective !== undefined && <> <span className={`task-goal ${taskGoal}`} title={item.objective.goal}>{goalSummary(item.objective.goal)}</span></>}
-                {taskNeedsHuman(item.taskId) && <> <NeedsHumanBadge /></>}
               </td>
               <td>{enumText("workStatus", shownWorkStatus(item))}{view.runs.filter(run => run.runId === item.currentRunId).map(run => <RunReason key={run.runId} run={run} />)}
                 {view.runs.filter(run => run.runId === item.currentRunId).map(run => remedies(run, props.active !== false && region === "progress"))}</td>
@@ -1007,10 +1004,9 @@ export function ControlGroupView(props: ControlGroupViewProps): JSX.Element {
         results: <>
       {/* Tester #319 (proposal 1): the conclusion first; each waiting line leads to the existing place with its action. */}
       {props.active !== false && <SuiteCountNotice group={view.summary} epoch={view.epoch} scope={props.resultsScope} />}
-      <ResultsConclusion view={view} decisions={decisions} decisionsFailed={decisionsFailed} problemCount={problemCount}
+      <ResultsConclusion view={view} problemCount={problemCount}
         onOpenProblems={() => selectRegion("problem")}
-        onOpenIntegration={() => { const target = document.getElementById(overviewRegionId("group", groupId, "integration")); target?.scrollIntoView?.({ block: "start" }); target?.focus(); }}
-        onOpenTask={(taskId) => { if (openTask !== taskId) toggleTask(taskId); }} />
+        onOpenIntegration={() => { const target = document.getElementById(overviewRegionId("group", groupId, "integration")); target?.scrollIntoView?.({ block: "start" }); target?.focus(); }} />
       {/* Working-tree delivery spec §4.2 item 1: beside the card, which itself sends no command. */}
       <DeliveryChoice key={groupId} view={view} integration={props.integrationFor?.(view.plan.repoId) ?? null} archived={archived} onCommand={onCommand} onProjectDelivery={props.onProjectDelivery} />
       <div id={overviewRegionId("group", groupId, "integration")} tabIndex={-1} data-overview-region="integration">

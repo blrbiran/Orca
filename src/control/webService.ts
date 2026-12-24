@@ -70,7 +70,7 @@ import { applyArchiveGroup, applyCloseGroup, applyUnarchiveGroup, applyUncloseGr
 import { applyCloseRun, type CloseRunCommand } from "./terminalRunClosure.js";
 import { refuseUnnamedDebugChecks } from "./debugChecks.js";
 import { readCorrectionList, type CorrectionListItemV1 } from "./correctionState.js";
-import { applyCorrectionDebugOpen, archiveUnstartedDebugGroups, debugGroupIdFor, type CorrectionDebugOpenCommand } from "./debugGroup.js";
+import { applyCorrectionDebugOpen, archiveUnstartedDebugGroups, type CorrectionDebugOpenCommand } from "./debugGroup.js";
 import { DEBUG_SETTLE_FAILED, stuckDebugRun, writeSystemDebugSettled } from "./systemDebug.js";
 import { CRITERIA_REVIEW_BUDGET_EXHAUSTED, modelReviewAdmissionExpired, readSystemDebugMark, refuseModelReviewDelivery, type ModelReviewAdmission, type SystemDebugMark, type SystemDebugSource } from "./systemDebugMark.js";
 import { writeGroupBodyInTransaction } from "./groupWrites.js";
@@ -109,8 +109,8 @@ import { evaluateTrigger, hasElapsedTrigger } from "./checks/trigger.js";
 import { gitChild } from "./integrationGit.js";
 import { applyCorrectionClose, applyCorrectionRecord, applyCorrectionWithdraw, type CorrectionCloseCommand, type CorrectionRecordCommand, type CorrectionWithdrawCommand } from "./correctionCommands.js";
 import { recordActivity } from "./activity.js";
-import { DISPATCHED_PERSON_DIRNAME, commandClientFor, commandContextFor, commandPrincipalFor, withCommandContext } from "./commandClient.js";
-import { applyApprovePendingDecision, applyRatifyFlaggedDecision, applyRejectPendingDecision, prepareApproval, prepareRejection, type ApprovePendingDecisionCommand, type ApprovePrepared, type RatifyFlaggedDecisionCommand, type RejectPendingDecisionCommand, type RejectPrepared } from "./decisionCommands.js";
+import { DISPATCHED_PERSON_DIRNAME, commandContextFor, commandPrincipalFor, withCommandContext } from "./commandClient.js";
+import { applyRatifyFlaggedDecision, type RatifyFlaggedDecisionCommand } from "./decisionCommands.js";
 import { readCorrections } from "../corrections/store.js";
 import { autoConfirmBlocker, autoConfirmCommandId, selectionOperatorOf, workingTreeDefaultCopy } from "./autoConfirm.js";
 import { unsetNamedSuite } from "./fullSuite.js";
@@ -492,8 +492,6 @@ export class WebControlService {
   private installationPreview: AgentPreview | null = null;
   private installationFailure: string | null = null;
   readonly store: ControlStore;
-  /** Final review I3: per group, the tail of the approve/reject chain (see serializeDecision). */
-  private readonly decisionChains = new Map<string, Promise<unknown>>();
   constructor(readonly deps: WebServiceDeps) { this.store = deps.store; }
   private mutate<T>(action: () => T): T { const release = this.deps.admissionGate?.enter(); try { return action(); } finally { release?.(); } }
   /**
@@ -534,18 +532,6 @@ export class WebControlService {
     // gc's own roots, read without creating them (controlWorkspaceRoots would).
     for (const root of [`${this.store.stateDir}.runs`, `${this.store.stateDir}.workspaces`]) for (const dir of await runDirectories(root)) runTouched.set(dir.name, Math.max(runTouched.get(dir.name) ?? 0, dir.mtimeMs));
     return this.mutate(() => applyArtifactReclaim(this.store, { ...options, contents, pinned: publishedArtifactIds(), runTouched }));
-  }
-  /**
-   * Final review I3: approve and reject of a group's pending decisions run one at a time, prepare and apply together.
-   * Unserialized, a reject could find no line while an approve is between its check and its commit, mark the item
-   * rejected, and leave the approve's commit on orca/<groupId> to integrate. One panel process holds the service.
-   */
-  private serializeDecision<T>(groupId: string, action: () => Promise<T>): Promise<T> {
-    const next = (this.decisionChains.get(groupId) ?? Promise.resolve()).then(action);
-    const tail = next.catch(() => undefined);
-    this.decisionChains.set(groupId, tail);
-    void tail.then(() => { if (this.decisionChains.get(groupId) === tail) this.decisionChains.delete(groupId); });
-    return next;
   }
   async importPlan(command: ImportCommand, origin?: ImportOrigin): Promise<WebCommandResult> {
     const release = this.deps.admissionGate?.enter();
@@ -1971,67 +1957,6 @@ export class WebControlService {
       return applyResolveIntegrationConflict({ store: this.store }, command, prepared) as WebCommandResult;
     } finally { release?.(); }
   }
-  /**
-   * Control run decisions plan Task 9: an owner approves a refused decision. A replay, a stale revision or an archived
-   * group answers before any git runs (§10.5: an archived group's item stays pending); the line is committed before the
-   * gate (git, as resolveIntegrationConflict's read), and the transaction marks the item approved.
-   */
-  approvePendingDecision(command: ApprovePendingDecisionCommand): Promise<WebCommandResult> {
-    return this.serializeDecision(command.target.groupId, () => this.approvePendingDecisionNow(command));
-  }
-  private async approvePendingDecisionNow(command: ApprovePendingDecisionCommand): Promise<WebCommandResult> {
-    const early = this.mutate(() => preflightWebCommand<WebCommandResult>(this.store, command));
-    if (early) return early.body;
-    const repoId = this.planRepository(command.target.groupId);
-    // A group with no plan has no runs, so no pending decision; a missing group is refused by name in the transaction.
-    const prepared: ApprovePrepared = repoId === null ? { kind: "refused", code: "pending-decision-not-found" }
-      : await prepareApproval(this.store, controlWorkspaceRoots(this.store.stateDir), this.repositoryPath(repoId), command, { beforeCas: this.deps.decisionSeams?.beforeCas });
-    const release = this.deps.admissionGate?.enter();
-    try {
-      const replay = preflightWebCommand<WebCommandResult>(this.store, command); if (replay) return replay.body;
-      return applyApprovePendingDecision({ store: this.store }, command, prepared) as WebCommandResult;
-    } finally { release?.(); }
-  }
-  /**
-   * Control run decisions plan Task 10: an owner rejects a refused decision. As approve: a replay, a stale revision or an
-   * archived group answers before anything is written; the correction is recorded before the gate, and the transaction
-   * marks the item rejected.
-   */
-  rejectPendingDecision(command: RejectPendingDecisionCommand): Promise<WebCommandResult> {
-    return this.serializeDecision(command.target.groupId, () => this.rejectPendingDecisionNow(command));
-  }
-  private async rejectPendingDecisionNow(command: RejectPendingDecisionCommand): Promise<WebCommandResult> {
-    const result = await this.rejectAndRecord(command);
-    await this.openDebugGroupAfterReject(command, result);
-    return result;
-  }
-  /**
-   * Debug task plan Task 12: a booked reject (first or replayed) opens the correction's debug group as its own command
-   * `<rejectCommandId>.debug-open`. The reject's outcome is never changed by it (anti-goal 1): a refused or failed open
-   * leaves its own booked row, or none, and the corrections list shows the Open button. A replay first looks the
-   * open's row up (controller ruling C23): once the group has moved, re-sending it at a new revision would conflict.
-   */
-  private async openDebugGroupAfterReject(command: RejectPendingDecisionCommand, result: WebCommandResult): Promise<void> {
-    const success = (result as { result?: { kind?: string; correctionId?: string } }).result;
-    if (success?.kind !== "pending-decision-rejected" || success.correctionId === undefined) return;
-    const commandId = `${command.commandId}.debug-open`;
-    if (this.store.db.prepare("SELECT 1 FROM commands WHERE id=? AND original_status IS NOT NULL").get(commandId) !== undefined) return;
-    try {
-      await this.deps.decisionSeams?.beforeOpen?.();
-      const groupId = debugGroupIdFor(this.store, success.correctionId, false);
-      const revision = this.store.db.prepare("SELECT revision FROM groups WHERE id=?").get(groupId);
-      const open: CorrectionDebugOpenCommand = {
-        schema: "orca-raw-command-v1", commandId, actorId: command.actorId, expectedRevision: revision === undefined ? 0 : Number(revision.revision),
-        verb: "correction-debug-open", target: { kind: "group", groupId }, payload: { correctionId: success.correctionId },
-      };
-      const client = commandClientFor(command.commandId), principal = commandPrincipalFor(command.commandId);
-      const send = () => this.openCorrectionDebugGroup(open);
-      await (client === null || principal === null ? send() : withCommandContext(commandId, { client, principal }, send));
-    } catch (error) {
-      // The reject stands and no refusal is booked (a replay retries the open); the failure is kept as one activity row.
-      this.noteDebugOpenFailed(command, success.correctionId, commandId, error);
-    }
-  }
   /** §4.7: one `ladder-skipped` row per run; a later pass finds it and writes none. A failed write is retried next pass. */
   private noteLadderSkipped(candidate: { groupId: string; taskId: string; run: { runId: string; drive?: DriveRecord } }, reason: LadderSkip): void {
     const runId = candidate.run.runId;
@@ -2044,29 +1969,6 @@ export class WebControlService {
         recordActivity(this.store, { groupId: candidate.groupId, taskId: candidate.taskId, runId, kind: "ladder-skipped", body: { reason, ...(command === null ? {} : { command }) } });
       }));
     } catch (error) { process.stderr.write(`orca-control: ladder-skipped note for ${runId}: ${String(error)}\n`); }
-  }
-  /** Never throws: the reject must stand even if the note cannot be written. */
-  private noteDebugOpenFailed(command: RejectPendingDecisionCommand, correctionId: string, commandId: string, error: unknown): void {
-    try {
-      const message = (error instanceof Error ? error.message : String(error)).replace(/\s+/g, " ").trim().slice(0, 200);
-      this.mutate(() => this.store.transaction(() => recordActivity(this.store, {
-        groupId: command.target.groupId, runId: null, kind: "debug-open-failed", body: { correctionId, commandId, error: message },
-      })));
-    } catch (noteError) { process.stderr.write(`orca-control: debug-open-failed note for ${commandId}: ${String(noteError)}\n`); }
-  }
-  private async rejectAndRecord(command: RejectPendingDecisionCommand): Promise<WebCommandResult> {
-    const early = this.mutate(() => preflightWebCommand<WebCommandResult>(this.store, command));
-    if (early) return early.body;
-    const repoId = this.planRepository(command.target.groupId);
-    const { correctionsDir: dir, correctionsBy: by } = this.deps;
-    const prepared: RejectPrepared = repoId === null ? { kind: "refused", code: "pending-decision-not-found" }
-      : dir === undefined || by === undefined ? { kind: "refused", code: "corrections-store-unconfigured" }
-      : await prepareRejection(this.store, this.repositoryPath(repoId), { dir, by }, command, this.deps.now ?? (() => new Date()), { beforeRecord: this.deps.decisionSeams?.beforeRecord });
-    const release = this.deps.admissionGate?.enter();
-    try {
-      const replay = preflightWebCommand<WebCommandResult>(this.store, command); if (replay) return replay.body;
-      return applyRejectPendingDecision({ store: this.store }, command, prepared) as WebCommandResult;
-    } finally { release?.(); }
   }
   /** Debug task plan Task 6: one recorded correction opens (or returns) its debug group; nothing is spent. */
   async openCorrectionDebugGroup(command: CorrectionDebugOpenCommand): Promise<WebCommandResult> {

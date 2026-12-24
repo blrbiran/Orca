@@ -1,4 +1,3 @@
-import { insertWaitingDecisions } from "./fixtures/waitingDecisions.js";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -7,7 +6,7 @@ import { integratePendingGroups, type IntegrationDeps } from "../../src/control/
 import { prerequisiteDone } from "../../src/control/groupEdges.js";
 import { markGroupsDone } from "../../src/control/groupDone.js";
 import { historySatisfied } from "../../src/control/historyAcceptance.js";
-import { settlePendingDecision } from "../../src/control/pendingDecisions.js";
+import { insertPendingDecisions } from "../../src/control/pendingDecisions.js";
 import { pendingIdOf } from "../../src/control/runLedger.js";
 import { applyRetryIntegration } from "../../src/control/integrationCommands.js";
 import { newGroupIntegration, readGroupIntegration, schemeHash, type IntegrationScheme } from "../../src/control/integrationScheme.js";
@@ -119,22 +118,20 @@ describe("literal source-branch history delivery (#328)", { timeout: 60_000 }, (
     } finally { await w.h.dispose(); }
   });
 
-  it("waits for unresolved human decisions but accepts a settled decision's historical row", async () => {
+  // Ruling (human, 2026-12-24, "旧审批流：自动结清旧行并整块删除"; landed-undo spec 2026-12-23, Correction 1): no refused decision waits for a person.
+  it("is not held by a decision kept outside the ledger", async () => {
     const w = await world(); try {
       expect(await integratePendingGroups(w.deps)).toBe(true);
       const pendingId = pendingIdOf("run-a", 0);
       w.h.store.transaction(() => {
         w.h.store.db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES ('run-a','g','a',1,0,?)")
           .run(JSON.stringify({ runId: "run-a", groupId: "g", taskId: "a", state: "settled", drive: { landedCommit: w.groupTip } }));
-        insertWaitingDecisions(w.h.store, "g", "run-a", [{ pendingId, ledgerRun: "run-a", entryIndex: 0,
-          entry: { kind: "review", question: "merge these?" }, reason: "human-review", at: "2026-11-17T00:00:00.000Z", evidence: ["group g"] }]);
+        insertPendingDecisions(w.h.store, "g", "run-a", [{ pendingId, ledgerRun: "run-a", entryIndex: 0,
+          entry: { kind: "review", question: "merge these?" }, reason: "human-review", at: "2026-11-17T00:00:00.000Z", evidence: ["group g"] }], 1);
       });
       const { refreshHistoryAcceptance } = await import("../../src/control/historyAcceptance.js");
       const check = () => refreshHistoryAcceptance({ store: w.h.store, repoPathOf: () => w.repo,
         now: () => 1_000_000, write: action => w.h.store.transaction(action) });
-      expect(await check()).toEqual([]);
-      expect(historySatisfied(w.h.store, "g")).toBe(false);
-      settlePendingDecision(w.h.store, pendingId, { state: "approved", approvedId: "run-a/agent-0" });
       expect(await check()).toEqual(["g"]);
       expect(historySatisfied(w.h.store, "g")).toBe(true);
     } finally { await w.h.dispose(); }

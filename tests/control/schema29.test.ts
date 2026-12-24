@@ -106,7 +106,7 @@ describe("schema 29 (spec 2026-12-21 D3)", () => {
     h.store.close();
     const store = await reopen(h);
     try {
-      expect(version(store.db)).toBe("30");
+      expect(version(store.db)).toBe(schemaVersion);
       expect(bodies(store.db)).toEqual(before);
       expect(tableExists(store.db)).toBe(false);
     } finally { store.close(); await rm(h.root, { recursive: true, force: true }); }

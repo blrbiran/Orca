@@ -32,5 +32,20 @@ const retiredGroupSuccessSchema = commandSuccessObjectSchema.extend({
   }).strict(),
 }).strict();
 
+/**
+ * Landed-undo spec 2026-12-23, Correction 1: the person's answers to a refused decision (`orca decision approve|reject`).
+ * Nothing waits for one any more.
+ */
+export const RETIRED_DECISION_VERBS = ["approve-pending-decision", "reject-pending-decision"] as const;
+const retiredDecisionSuccessSchema = commandSuccessObjectSchema.extend({
+  verb: z.enum(RETIRED_DECISION_VERBS),
+  commandRevision: safeCount,
+  projectionSeq: safeCount,
+  result: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("pending-decision-approved"), pendingId: idSchema, decisionId: z.string().min(1) }).strict(),
+    z.object({ kind: z.literal("pending-decision-rejected"), pendingId: idSchema, correctionId: z.string().min(1) }).strict(),
+  ]),
+}).strict();
+
 /** The read side of a stored success body: today's schema, else a retired verb's. */
-export const storedCommandSuccessSchema = z.union([commandSuccessSchema, retiredSuccessSchema, retiredGroupSuccessSchema]);
+export const storedCommandSuccessSchema = z.union([commandSuccessSchema, retiredSuccessSchema, retiredGroupSuccessSchema, retiredDecisionSuccessSchema]);

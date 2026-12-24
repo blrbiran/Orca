@@ -110,7 +110,7 @@ export async function readGroupDecisionsView(store: ControlStore, repo: string, 
     const pending: RunView["pending"] = pendingRows.filter((p) => p.runId === runId).map((p) => ({
       pendingId: p.pendingId, reason: p.entry.reason, state: p.state,
       question: textOrNull(field(p.entry.entry, "question")), chose: textOrNull(field(p.entry.entry, "chose")),
-      undoHow: textOrNull(field(field(p.entry.entry, "undo"), "how")), importance: importanceOf(p.entry.entry),
+      importance: importanceOf(p.entry.entry),
       // Tester follow-up G §6.3 (#189): who let an allowed one through, and by which allowance.
       ...(p.allowed === null ? {} : { allowed: { by: p.allowed.by, via: p.allowed.via, at: p.allowed.at, allowanceId: p.allowed.allowanceId } }),
     }));
@@ -130,8 +130,6 @@ export async function readGroupDecisionsView(store: ControlStore, repo: string, 
 
   return groupDecisionsViewSchema.parse({
     schema: "orca-group-decisions-v1", groupId, projectKey,
-    // goal.md §1.3: a minor entry must not demand attention, so only major pending entries count toward needs-human.
-    pendingCount: pendingRows.filter((p) => p.state === "pending" && importanceOf(p.entry.entry) === "major").length,
     // A flag counts while it waits: not ratified and no correction names its decision. Counted from the store, so a
     // flagged decision on a ref this read does not reach still counts.
     // Checks spec §6.6 (P5): a minor flag is listed, never counted.

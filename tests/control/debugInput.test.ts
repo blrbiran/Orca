@@ -1,4 +1,4 @@
-import { insertWaitingDecisions } from "./fixtures/waitingDecisions.js";
+import { insertRejectedDecisions } from "./fixtures/rejectedDecisions.js";
 import { execFileSync } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -238,7 +238,7 @@ describe("collectDebugInput (debug task Task 3)", () => {
   it("a pending target carries the pending entry", async () => {
     const w = await world(); try {
       const entry = pendingEntry(RUN, 0);
-      w.store.transaction(() => insertWaitingDecisions(w.store, "g", RUN, [entry]));
+      w.store.transaction(() => insertRejectedDecisions(w.store, "g", RUN, [entry]));
       const input = await collectDebugInput(w.deps, correctionOf({ runId: RUN, pendingId: `pending-${RUN}-0` }));
       expect(input.pending).toEqual(entry);
       expect(input.pending).toEqual(readPendingDecision(w.store, `pending-${RUN}-0`)!.entry);

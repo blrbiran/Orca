@@ -40,24 +40,15 @@ export interface NormalizeCtx {
   entryIndex: number;
   at: string;
   evidence: string[];
-  /** Landed-undo spec 2026-12-23: Orca's, from how the run landed (or the person's, on approve); never the agent's. */
+  /** Landed-undo spec 2026-12-23: Orca's, from how the run landed; never the agent's. */
   undo: LandedUndo;
 }
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-const textOr = (value: unknown, fallback: string): string => typeof value === "string" && value.trim() !== "" ? value : fallback;
-
-/** The agent's own undo text, kept as evidence: a revert is not the whole story of a migration already run or a mail sent. */
-function undoNoteOf(undo: unknown): string[] {
-  const note = isPlainObject(undo) ? undo.how : undo;
-  return typeof note === "string" && note.trim() !== "" ? [`agent's undo note: ${note}`] : [];
-}
-
 /**
- * Orca owns ev/id/at/run/evidence and the undo; the agent's values for the first five are dropped silently, never refused.
- * Of its undo, the cost and blast radius are kept and `how` becomes evidence.
+ * Orca owns ev/id/at/run/evidence and the undo; the agent's values for them are dropped silently, never refused.
  */
 export function normalizeAgentEntry(
   entry: unknown,
@@ -70,12 +61,11 @@ export function normalizeAgentEntry(
   draft.id = agentDecisionId(ctx.ledgerRun, ctx.entryIndex);
   draft.at = ctx.at;
   draft.run = ctx.ledgerRun;
-  draft.evidence = [...ctx.evidence, ...undoNoteOf(draft.undo)];
-  const told: Record<string, unknown> = isPlainObject(draft.undo) ? draft.undo : {};
+  draft.evidence = [...ctx.evidence];
   draft.undo = {
     how: ctx.undo.how,
-    cost: textOr(told.cost, "one revert of this task's landing"),
-    blast_radius: textOr(told.blast_radius, "this task's landed changes"),
+    cost: "one revert of this task's landing",
+    blast_radius: "this task's landed changes",
     // #138: a no-change undo is the controller's own measurement, never the agent's claim.
     ...(ctx.undo.noChange === undefined ? {} : { kind: "no-change", proof: ctx.undo.noChange }),
   };

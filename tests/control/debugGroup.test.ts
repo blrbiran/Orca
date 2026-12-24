@@ -1,4 +1,4 @@
-import { insertWaitingDecisions } from "./fixtures/waitingDecisions.js";
+import { insertRejectedDecisions } from "./fixtures/rejectedDecisions.js";
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -328,7 +328,7 @@ describe("correction-debug-open's refusals leave the corrections store and the c
 
   it("opens a pending-target correction: no ledger line is needed in HEAD", async () => {
     const w = await world({ ledgerAt: "target-not-head" }); try {
-      insertWaitingDecisions(w.store, "g", RUN, [{ pendingId: pendingIdOf(RUN, 0), ledgerRun: RUN, entryIndex: 0, entry: { question: "q" }, reason: "refused", at: "2026-10-18T00:00:00.000Z", evidence: [] }]);
+      insertRejectedDecisions(w.store, "g", RUN, [{ pendingId: pendingIdOf(RUN, 0), ledgerRun: RUN, entryIndex: 0, entry: { question: "q" }, reason: "refused", at: "2026-10-18T00:00:00.000Z", evidence: [] }]);
       const pending = await w.record({ runId: RUN, pendingId: pendingIdOf(RUN, 0) });
       expect(opened(await w.open(pending.id)).created).toBe(true);
     } finally { await w.dispose(); }
@@ -525,7 +525,7 @@ describe("a debug group whose checks are still the placeholder is not confirmed 
   async function placeholderGroup(w: World): Promise<string> {
     // A run with no task (an estimate's) is no original run: the input has no contract.
     w.store.db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES (?,?,?,?,0,?)").run("run-9", "g", "estimate", 1, JSON.stringify({ runId: "run-9", groupId: "g", workItemId: "estimate", taskId: null, generation: 1, state: "settled" }));
-    insertWaitingDecisions(w.store, "g", "run-9", [{ pendingId: pendingIdOf("run-9", 0), ledgerRun: "run-9", entryIndex: 0, entry: { question: "q" }, reason: "refused", at: "2026-10-18T00:00:00.000Z", evidence: [] }]);
+    insertRejectedDecisions(w.store, "g", "run-9", [{ pendingId: pendingIdOf("run-9", 0), ledgerRun: "run-9", entryIndex: 0, entry: { question: "q" }, reason: "refused", at: "2026-10-18T00:00:00.000Z", evidence: [] }]);
     const pending = await w.record({ runId: "run-9", pendingId: pendingIdOf("run-9", 0) });
     const groupId = opened(await w.open(pending.id, { checks: [PLACEHOLDER] })).groupId;
     return groupId;
@@ -580,7 +580,7 @@ describe("correction-debug-open `checks` (debug task Task 7, controller ruling)"
   /** A pending-target correction on a run with no task: the frozen input has no contract. */
   async function noContract(w: World): Promise<string> {
     w.store.db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES (?,?,?,?,0,?)").run("run-9", "g", "estimate", 1, JSON.stringify({ runId: "run-9", groupId: "g", workItemId: "estimate", taskId: null, generation: 1, state: "settled" }));
-    insertWaitingDecisions(w.store, "g", "run-9", [{ pendingId: pendingIdOf("run-9", 0), ledgerRun: "run-9", entryIndex: 0, entry: { question: "q" }, reason: "refused", at: "2026-10-18T00:00:00.000Z", evidence: [] }]);
+    insertRejectedDecisions(w.store, "g", "run-9", [{ pendingId: pendingIdOf("run-9", 0), ledgerRun: "run-9", entryIndex: 0, entry: { question: "q" }, reason: "refused", at: "2026-10-18T00:00:00.000Z", evidence: [] }]);
     return (await w.record({ runId: "run-9", pendingId: pendingIdOf("run-9", 0) })).id;
   }
   const requiredChecks = (w: World, groupId: string) => (JSON.parse(readArchivedPlan(w.store, groupId).plan.tasks[0]!.originalContractCanonicalJson) as

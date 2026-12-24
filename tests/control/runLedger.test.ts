@@ -50,7 +50,7 @@ describe("writeRunLedger", () => {
     });
     const lines = await readLines(dir, run);
     expect(lines.map((l) => l.id)).toEqual([`${run}/agent-0`, `${run}/agent-1`]); // M2
-    expect(lines[0]).toMatchObject({ ev: "decision", run, at, evidence: [...ev, `agent's undo note: git revert --no-edit ${"b".repeat(40)}`] });
+    expect(lines[0]).toMatchObject({ ev: "decision", run, at, evidence: ev });
     expect(lines[1]).toMatchObject({ run, at, undo: { how: undo.how } });
     expect(out.writtenIds).toEqual([`${run}/agent-0`, `${run}/agent-1`]);
     expect(out.pending).toEqual([]);
@@ -85,7 +85,10 @@ describe("writeRunLedger", () => {
   });
 
   // Landed-undo spec 2026-12-23 (#785): the undo is Orca's, so nothing about the agent's can make a decision wait.
-  it("writes Orca's undo whatever the agent said, and keeps the agent's words as evidence", async () => {
+  // Ruling (human, 2026-12-24; landed-undo spec 2026-12-23, Correction 1): agents are no longer asked for an undo, so nothing of
+  // one an older run still reports is kept.
+  // mutation: take the cost or how from the reported undo again -> red
+  it("writes Orca's undo whatever the agent said, and keeps none of the agent's", async () => {
     const noUndo: Record<string, unknown> = good();
     delete noUndo.undo;
     const out = await writeRunLedger(dir, {
@@ -96,12 +99,9 @@ describe("writeRunLedger", () => {
     expect(out.pending).toEqual([]);
     const lines = await readLines(dir, run);
     expect(lines.map((line) => line.undo)).toEqual([
-      { how: undo.how, cost: "none", blast_radius: "this task's landed changes" },
-      ...[1, 2].map(() => ({ how: undo.how, cost: "one revert of this task's landing", blast_radius: "this task's landed changes" })),
+      ...[0, 1, 2].map(() => ({ how: undo.how, cost: "one revert of this task's landing", blast_radius: "this task's landed changes" })),
     ]);
-    expect(lines.map((line) => line.evidence)).toEqual([
-      [...ev, "agent's undo note: No repository change was made for this decision."], ev, [...ev, "agent's undo note: just revert"],
-    ]);
+    expect(lines.map((line) => line.evidence)).toEqual([ev, ev, ev]);
   });
 
   it("turns empty alternatives and a missing because into rejected pending items", async () => {

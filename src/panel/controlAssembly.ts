@@ -181,8 +181,8 @@ export interface ControlAssemblyInput {
   /** Exact ccloop build commit supplied by a paired fixture. Production uses the verified release artifact. */
   evidenceReaderFixtureCommit?: string;
   /**
-   * Control run decisions plan Task 10: the panel's corrections store and resolved identity, the very values
-   * `/api/corrections` records with (cross-plan resolution 1). Absent, reject-pending-decision is refused by name.
+   * The panel's corrections store and resolved identity, the very values
+   * `/api/corrections` records with (cross-plan resolution 1). Absent, what needs them is refused by name.
    */
   corrections?: { dir: string; by: string; panel?: PanelCorrections };
   /** Corrections-to-ccmem spec 2026-10-21 As-built: present when ccmem is configured (and the person did not opt out). */

@@ -2,7 +2,7 @@
   "schema": "orca-cli-registry-snapshot-v1",
   "capturedFrom": "src/commands/registry.ts REGISTRY verb rows, before S1 batch 2c | APPENDED 2026-12-08 (#644 #646): one flag, membership-index, on the orchestration-set row, added by the slice that introduced it; every other byte is the 2026-12-07 capture. | APPENDED 2026-12-18 (#670): three flags, orphan-reclaim, orphan-hold, orphan-unhold, on the same row, added by the slice that introduced them. | AMENDED 2026-12-19 (tester #670 residue): max-running-groups is no longer required and the row summary says a setting left out keeps its current value, changed by that slice. | AMENDED 2026-12-21 (#718, spec 2026-12-21-retire-estimate-history-forecast-design.md D1): the retired estimate step's `estimate` verb removed (its `group estimate` row), by the slice that retired it",
   "counts": {
-    "rows": 125
+    "rows": 123
   },
   "rows": [
     {
@@ -608,7 +608,7 @@
         {
           "name": "id",
           "required": true,
-          "summary": "a pending decision id (pending-...) or a flagged decision id"
+          "summary": "a flagged decision id"
         }
       ],
       "raw": null,
@@ -662,49 +662,6 @@
     },
     {
       "access": "open",
-      "action": "approve",
-      "answersUnmounted": null,
-      "domain": "decision",
-      "examples": [],
-      "exitCodes": null,
-      "flags": [
-        {
-          "name": "undo-how",
-          "required": true,
-          "summary": "the executable undo",
-          "type": "string"
-        }
-      ],
-      "hasConflictDocument": false,
-      "hasFormatWith": false,
-      "hasHint": false,
-      "hasJsonBody": false,
-      "hasNext": false,
-      "hasPayload": true,
-      "hasRoute": true,
-      "hasScopeId": false,
-      "hidden": null,
-      "key": "decision approve",
-      "positionals": [
-        {
-          "name": "group",
-          "required": true,
-          "summary": "a group id or a unique prefix"
-        },
-        {
-          "name": "id",
-          "required": true,
-          "summary": "the pending item's id"
-        }
-      ],
-      "raw": null,
-      "requiresIfRevision": false,
-      "scope": "group",
-      "summary": "approve a decision a landing refused, with an executable undo.how",
-      "verb": "approve-pending-decision"
-    },
-    {
-      "access": "open",
       "action": "ratify",
       "answersUnmounted": null,
       "domain": "decision",
@@ -744,48 +701,6 @@
       "scope": "group",
       "summary": "accept a landed decision Orca flagged (dismiss a review finding, with --note saying why)",
       "verb": "ratify-flagged-decision"
-    },
-    {
-      "access": "open",
-      "action": "reject",
-      "answersUnmounted": null,
-      "domain": "decision",
-      "examples": [],
-      "exitCodes": null,
-      "flags": [
-        {
-          "name": "because",
-          "summary": "a line of your own",
-          "type": "string"
-        }
-      ],
-      "hasConflictDocument": false,
-      "hasFormatWith": false,
-      "hasHint": false,
-      "hasJsonBody": false,
-      "hasNext": false,
-      "hasPayload": true,
-      "hasRoute": true,
-      "hasScopeId": false,
-      "hidden": null,
-      "key": "decision reject",
-      "positionals": [
-        {
-          "name": "group",
-          "required": true,
-          "summary": "a group id or a unique prefix"
-        },
-        {
-          "name": "id",
-          "required": true,
-          "summary": "the pending item's id"
-        }
-      ],
-      "raw": null,
-      "requiresIfRevision": false,
-      "scope": "group",
-      "summary": "reject a decision a landing refused (records a correction)",
-      "verb": "reject-pending-decision"
     },
     {
       "access": "open",

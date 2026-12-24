@@ -131,3 +131,27 @@ describe("the removed estimate verb and the import result's estimate fields", ()
     expect(commandSuccessSchema.safeParse({ ...accepted, result: { ...accepted.result, estimateId: null, estimateState: "none" } }).success).toBe(true);
   });
 });
+
+/** Landed-undo spec 2026-12-23, Correction 1: `orca decision approve|reject` are removed; their stored answers stay readable. */
+describe("the removed answers to a refused decision", () => {
+  // mutation: drop retiredDecisionSuccessSchema from storedCommandSuccessSchema -> the lookup throws control-command-result-invalid, red
+  it.each([
+    ["approve-pending-decision", { pendingId: "pending-r-0", undoHow: "git revert HEAD" }, { kind: "pending-decision-approved", pendingId: "pending-r-0", decisionId: "r/agent-0" }],
+    ["reject-pending-decision", { pendingId: "pending-r-0" }, { kind: "pending-decision-rejected", pendingId: "pending-r-0", correctionId: "c_0123456789abcdef" }],
+  ])("%s is refused as a new command and its stored answer is still read by command id", async (verb, payload, result) => {
+    expect(commandVerbSchema.safeParse(verb).success).toBe(false);
+    const root = await mkdtemp(join(tmpdir(), "removed-decision-db-"));
+    const store = await openControlStore({ stateDir: join(root, "s") });
+    try {
+      const target = { kind: "group", groupId: "g" };
+      const raw = { schema: "orca-raw-command-v1", commandId: "old-1", actorId: "owner", expectedRevision: 1, verb, target, payload };
+      expect(rawAuthorityCommandSchema.safeParse(raw).success).toBe(false);
+      const body = {
+        schema: "orca-command-success-v1", commandId: "old-1", actorId: "owner", verb, target, commandRevision: 2, projectionSeq: 2,
+        effectivePayloadHash: sha256Canonical(payload), authorityCommandHash: sha256Canonical({ ...raw, schema: "orca-authority-command-v1" }), result,
+      };
+      insertStoredSuccess(store, "g", raw, body, 200);
+      expect(lookupCommandResult(store, "g", "old-1")).toMatchObject({ originalStatus: 200, body });
+    } finally { store.close(); await rm(root, { recursive: true, force: true }); }
+  });
+});

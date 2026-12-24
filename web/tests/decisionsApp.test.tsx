@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
  * Control run decisions plan Task 11, fix round 1: the page's own wiring of a group's decisions. App reads the open
- * group's decisions and reads them again when the group's revision moves (an approve moves it without a new
- * changeSeq), so a settled item's 需要人确认 goes away; 纠正 opens the decision's detail in Decisions, read by its
+ * group's decisions and reads them again when the group's revision moves (a ratify moves it without a new
+ * changeSeq), so a ratified flag's red mark goes away; 纠正 opens the decision's detail in Decisions, read by its
  * (projectKey, id); a failed read is said in place, never a silently missing badge (Rule 12). Fake fetch only (Rule 17).
  */
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -10,18 +10,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.js";
 import { rowKey } from "../src/DecisionList.js";
 import type { GroupDecisionsViewV1 } from "../src/controlTypes.js";
-import { run, view, workItem, DECISION_DEFAULTS, IMPORTANCE_DEFAULT, DECISIONS_VIEW_DEFAULTS } from "./fixtures/board.js";
+import { run, view, workItem, DECISION_DEFAULTS, DECISIONS_VIEW_DEFAULTS } from "./fixtures/board.js";
 import { ALPHA, groupSummary, installFakePanel } from "./fixtures/twoProjects.js";
 import type { FakePanel } from "./fixtures/twoProjects.js";
 
 const json = (body: unknown, status = 200): Response => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const DECISION_ID = "run-a/agent-1";
-const decisionsRead = (state: "pending" | "approved"): GroupDecisionsViewV1 => ({ ...DECISIONS_VIEW_DEFAULTS,
-  schema: "orca-group-decisions-v1", groupId: "g", projectKey: "alpha", pendingCount: state === "pending" ? 1 : 0,
+const decisionsRead = (state: "flagged" | "ratified"): GroupDecisionsViewV1 => ({ ...DECISIONS_VIEW_DEFAULTS,
+  schema: "orca-group-decisions-v1", groupId: "g", projectKey: "alpha", flaggedCount: state === "flagged" ? 1 : 0,
   tasks: [{ taskId: "a", runs: [{
     runId: "run-a", settled: true, reported: "array",
-    decisions: [{ ...DECISION_DEFAULTS, id: DECISION_ID, where: "working-tree", question: "Which port?", chose: "8080", kind: "interface", scope: "task" }],
-    pending: [{ ...IMPORTANCE_DEFAULT, pendingId: "pending-run-a-0", reason: 'kind-unknown:"opinion"', question: "Which store?", chose: "sqlite", undoHow: `git revert --no-edit ${"a".repeat(40)}`, state }],
+    decisions: [{ ...DECISION_DEFAULTS, id: DECISION_ID, where: "working-tree", question: "Which port?", chose: "8080", kind: "interface", scope: "task",
+      flag: { state, source: "reconcile", reason: "merged both sides", evidence: [] } }],
+    pending: [],
     unlanded: [],
   }] }],
 });
@@ -58,14 +59,14 @@ async function openTask(): Promise<HTMLElement> {
 }
 
 describe("a group's decisions in the page (control run decisions Task 11, fix round 1)", () => {
-  it("drops 需要人确认 once an approve moves the revision, and 纠正 opens the decision in Decisions", async () => {
+  it("drops the red mark once a ratify moves the revision, and 纠正 opens the decision in Decisions", async () => {
     // Ruling: R1 (plan 2026-11-10-tester-followup-b T8, #219) -- only the current section is mounted, so open Task control first.
-    let current: "pending" | "approved" = "pending";
+    let current: "flagged" | "ratified" = "flagged";
     decisions = () => json(decisionsRead(current));
     panel.onPost = async (url) => {
-      if (url !== "/api/control/groups/g/decisions/approve") return json({ schema: "orca-command-success-v1", commandRevision: 7 });
-      // The approve moves the group's revision but not its changeSeq; only a re-read on the revision sees it settled.
-      current = "approved";
+      if (url !== "/api/control/groups/g/decisions/ratify") return json({ schema: "orca-command-success-v1", commandRevision: 7 });
+      // The ratify moves the group's revision but not its changeSeq; only a re-read on the revision sees it settled.
+      current = "ratified";
       const moved = { ...panel.groupViews.g!.summary, commandRevision: 7 };
       panel.groupViews.g = { ...panel.groupViews.g!, summary: moved };
       panel.summary = { ...panel.summary, groups: [moved] };
@@ -74,11 +75,11 @@ describe("a group's decisions in the page (control run decisions Task 11, fix ro
     window.location.hash = "#tasks";
     render(<App />);
     const detail = await openTask();
-    await within(detail).findByTestId("group-needs-human");
-    const item = await within(detail).findByRole("listitem", { name: "pending-run-a-0" });
-    fireEvent.click(within(item).getByRole("button", { name: "Approve" }));
-    await waitFor(() => expect(panel.posts.map((post) => post.url)).toContain("/api/control/groups/g/decisions/approve"));
-    await waitFor(() => expect(within(screen.getByRole("region", { name: "Control group g" })).queryByTestId("group-needs-human")).toBeNull());
+    await within(detail).findByTestId("group-flagged");
+    const item = await within(detail).findByRole("listitem", { name: DECISION_ID });
+    fireEvent.click(within(item).getByRole("button", { name: "Ratify" }));
+    await waitFor(() => expect(panel.posts.map((post) => post.url)).toContain("/api/control/groups/g/decisions/ratify"));
+    await waitFor(() => expect(within(screen.getByRole("region", { name: "Control group g" })).queryByTestId("group-flagged")).toBeNull());
 
     fireEvent.click(within(screen.getByRole("region", { name: "Control group g" })).getByRole("button", { name: "Correct" }));
     await waitFor(() => expect(document.querySelector('[data-section="decisions"]')?.getAttribute("data-active")).toBe("true"));
@@ -98,7 +99,7 @@ describe("a group's decisions in the page (control run decisions Task 11, fix ro
     const detail = await openTask();
     // mutation: drop the failed read's entry (the earlier behaviour) -> no line, red
     expect((await within(detail).findByTestId("decisions-read-failed")).textContent).toContain("panel-unavailable");
-    expect(within(detail).queryByTestId("group-needs-human")).toBeNull();
+    expect(within(detail).queryByTestId("group-flagged")).toBeNull();
   });
 
   it("says a failed decisions read under the group heading with no task open", async () => {

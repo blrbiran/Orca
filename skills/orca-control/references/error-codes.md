@@ -124,10 +124,7 @@ A `retryable: true` error may be sent again with the same command id; anything e
 | `debug-group-active` | 409 |
 | `debug-group-not-reopenable` | 409 |
 | `debug-multi-dir-unsupported` | 422 |
-| `decision-approve-reconciling` | 409 |
-| `decision-approve-tip-moved` | 409 |
 | `decision-not-found` | 404 |
-| `decision-undo-not-executable` | 400 |
 | `dependency-not-done` | 422 |
 | `dir-folder-missing` | 422 |
 | `dir-group-delivery-fixed` | 422 |
@@ -258,10 +255,6 @@ A `retryable: true` error may be sent again with the same command id; anything e
 | `panel-draining` | 503 |
 | `panel-host-not-allowed` | 403 |
 | `password-change-required` | 403 |
-| `pending-decision-correction-failed` | 409 |
-| `pending-decision-entry-invalid` | 400 |
-| `pending-decision-not-found` | 404 |
-| `pending-decision-settled` | 409 |
 | `plan-library-contract-path-refused` | 422 |
 | `plan-library-doc-too-large` | 422 |
 | `plan-library-entry-in-use` | 409 |

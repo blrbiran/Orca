@@ -167,8 +167,6 @@ command topic to discover the flags available in the installed version.
 ### `orca decision`
 
 - `orca decision list <group>` — a group's landed, pending and unlanded decisions
-- `orca decision approve <group> <id> --undo-how <undo-how>` — approve a decision a landing refused, with an executable undo.how
-- `orca decision reject <group> <id> [--because <because>]` — reject a decision a landing refused (records a correction)
 - `orca decision ratify <group> <id> [--note <note>]` — accept a landed decision Orca flagged (dismiss a review finding, with --note saying why)
 - `orca decision allow <group> <id> [--one]` — let a decision request through: every request of its kind in this group (default), or only this one with --one
 - `orca decision allow-paths <group> --run <run> [--one]` — let a task's allowlist-blocked paths through and retry it: for every task of this group (default), or only this task with --one

@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 /**
- * Control run decisions plan Task 11: a group's decisions in the panel. A refused decision waits for a person (需要人确认
- * on the task and on the group); Approve sends the agent's undo.how as prefilled and then edited (goal.md §1.1); Reject
- * sends no `because` when the person wrote no line; 纠正 opens the correction only for a decision in the working tree
+ * Control run decisions plan Task 11: a group's decisions in the panel. A decision kept outside the ledger says so, with its
+ * reason, and asks for nothing; 纠正 opens the correction only for a decision in the working tree
  * of a known project; a blocked run's entries are listed under 未落地的决定; a settled run that reported nothing says so.
  */
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -17,20 +16,17 @@ import { config, run, view, workItem, DECISION_DEFAULTS, IMPORTANCE_DEFAULT, DEC
 afterEach(async () => { cleanup(); await i18n.changeLanguage("en"); });
 
 type DecisionRun = GroupDecisionsViewV1["tasks"][number]["runs"][number];
-const UNDO = `git revert --no-edit ${"a".repeat(40)}`;
-const EDITED = `git revert --no-edit ${"b".repeat(40)}`;
 const decisionRun = (over: Partial<DecisionRun> = {}): DecisionRun => ({
   runId: "run-a", settled: true, reported: "array", decisions: [], pending: [], unlanded: [], ...over,
 });
 const pendingItem = (over: Partial<DecisionRun["pending"][number]> = {}): DecisionRun["pending"][number] => ({ ...IMPORTANCE_DEFAULT,
-  pendingId: "pending-run-a-0", reason: 'kind-unknown:"opinion"', question: "Which store?", chose: "sqlite", undoHow: UNDO, state: "pending", ...over,
+  pendingId: "pending-run-a-0", reason: 'kind-unknown:"opinion"', question: "Which store?", chose: "sqlite", state: "allowed", allowed: { by: "orca", via: "landing", at: 1, allowanceId: null }, ...over,
 });
 const decision = (where: DecisionRun["decisions"][number]["where"]): DecisionRun["decisions"][number] => ({ ...DECISION_DEFAULTS,
   id: "run-a/agent-1", where, question: "Which port?", chose: "8080", kind: "interface", scope: "task",
 });
 const groupDecisions = (runs: DecisionRun[], projectKey: string | null = "github.com/example/orca"): GroupDecisionsViewV1 => ({ ...DECISIONS_VIEW_DEFAULTS,
   schema: "orca-group-decisions-v1", groupId: "g", projectKey,
-  pendingCount: runs.flatMap((r) => r.pending).filter((p) => p.state === "pending").length,
   tasks: [{ taskId: "a", runs }],
 });
 
@@ -48,56 +44,29 @@ const showGroup = (decisions: GroupDecisionsViewV1, onCorrectDecision = vi.fn())
   return onCorrectDecision;
 };
 
-describe("pending decisions (control run decisions Task 11)", () => {
-  it("shows 需要人确认 on the task and on the group when an item is pending", async () => {
-    await i18n.changeLanguage("zh");
+// Ruling (human, 2026-12-24, "旧审批流：自动结清旧行并整块删除"; landed-undo spec 2026-12-23, Correction 1): nothing here waits for a person.
+describe("decisions kept outside the ledger", () => {
+  it("shows the entry, its reason and who settled it, and offers no action on it", async () => {
     showGroup(groupDecisions([decisionRun({ pending: [pendingItem()] })]));
-    expect(screen.getByTestId("group-needs-human").textContent).toBe("需要人确认");
-    const taskRow = screen.getByRole("button", { name: "a", expanded: false }).closest("tr")!;
-    expect(within(taskRow).getByText("需要人确认")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "a", expanded: false }));
+    const item = screen.getByRole("listitem", { name: "pending-run-a-0" });
+    for (const text of ["Which store?", "sqlite", 'kind-unknown:"opinion"', "Kept here only (not in the ledger)"]) expect(item.textContent).toContain(text);
+    // mutation: give the row an action again -> red
+    expect(within(item).queryAllByRole("button")).toEqual([]);
+    expect(within(item).queryAllByRole("textbox")).toEqual([]);
     cleanup();
-    // An item a person already settled no longer asks for one.
-    showGroup(groupDecisions([decisionRun({ pending: [pendingItem({ state: "approved" })] })]));
-    expect(screen.queryByText("需要人确认")).toBeNull();
-    cleanup();
-    // #785: an entry Orca kept because its form was wrong was never a person's to settle.
-    showRun(decisionRun({ pending: [pendingItem({ state: "allowed", allowed: { by: "orca", via: "landing", at: 1, allowanceId: null } })] }));
-    expect(screen.getByText("只保留在这里（格式有误，未写入台账）")).toBeTruthy();
-    expect(screen.queryByText("需要人确认")).toBeNull();
+    await i18n.changeLanguage("zh");
+    showRun(decisionRun({ pending: [pendingItem()] }));
+    expect(screen.getByText("只保留在这里（未写入台账）")).toBeTruthy();
   });
 
-  it("Approve sends the prefilled undo.how, edited", () => {
-    const onCommand = showRun(decisionRun({ pending: [pendingItem()] }));
-    const item = screen.getByRole("listitem", { name: "pending-run-a-0" });
-    expect(item.textContent).toContain("Which store?");
-    expect(item.textContent).toContain("sqlite");
-    expect(item.textContent).toContain('kind-unknown:"opinion"');
-    // The person edits what the field shows; without the agent's undo.how prefilled there is nothing to edit.
-    const field = within(item).getByLabelText("undo.how") as HTMLInputElement;
-    fireEvent.change(field, { target: { value: field.value.replace("a".repeat(40), "b".repeat(40)) } });
-    fireEvent.click(within(item).getByRole("button", { name: "Approve" }));
-    expect(onCommand.mock.calls).toEqual([[{ verb: "approve-pending-decision", groupId: "g", expectedRevision: 6, payload: { pendingId: "pending-run-a-0", undoHow: EDITED } }]]);
-  });
-
-  it("Reject without a line omits because", () => {
-    const onCommand = showRun(decisionRun({ pending: [pendingItem()] }));
-    const item = screen.getByRole("listitem", { name: "pending-run-a-0" });
-    fireEvent.click(within(item).getByRole("button", { name: "Reject" }));
-    fireEvent.change(within(item).getByLabelText("Why (optional)"), { target: { value: "the premise was false" } });
-    fireEvent.click(within(item).getByRole("button", { name: "Reject" }));
-    // toStrictEqual: a `because: undefined` or `because: ""` key is a different payload from no key.
-    expect(onCommand.mock.calls).toStrictEqual([
-      [{ verb: "reject-pending-decision", groupId: "g", expectedRevision: 6, payload: { pendingId: "pending-run-a-0" } }],
-      [{ verb: "reject-pending-decision", groupId: "g", expectedRevision: 6, payload: { pendingId: "pending-run-a-0", because: "the premise was false" } }],
-    ]);
-  });
-
-  it("offers neither Approve nor Reject on an archived group", () => {
-    const onCommand = showRun(decisionRun({ pending: [pendingItem()] }), { archived: true });
-    const item = screen.getByRole("listitem", { name: "pending-run-a-0" });
-    expect([within(item).getByRole("button", { name: "Approve" }), within(item).getByRole("button", { name: "Reject" })].map((b) => (b as HTMLButtonElement).disabled)).toEqual([true, true]);
-    fireEvent.click(within(item).getByRole("button", { name: "Approve" }));
-    expect(onCommand).not.toHaveBeenCalled();
+  it("names an answer a person gave before", () => {
+    showRun(decisionRun({ pending: [
+      pendingItem({ pendingId: "p-approved", state: "approved", allowed: undefined }), pendingItem({ pendingId: "p-rejected", state: "rejected", allowed: undefined }),
+      pendingItem({ pendingId: "p-allowed", allowed: { by: "ana", via: "web", at: 1, allowanceId: null } }),
+    ] }));
+    const word = (name: string) => screen.getByRole("listitem", { name }).querySelector("span")!.textContent;
+    expect([word("p-approved"), word("p-rejected"), word("p-allowed")]).toEqual(["Approved", "Rejected", "Allowed"]);
   });
 });
 

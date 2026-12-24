@@ -76,7 +76,7 @@ any command (`--json`: as data; ask for one domain, the whole list is large); `o
 | find out why a run failed, or whether its result can be verified | `orca run show <r>`, `run activity`, `run transcript`, `run evidence`, `run results`, `run eligibility` | references/run.md |
 | retry, continue, verify a saved result or settle unknown usage | `orca task retry / continue / verify-saved-result / settle-usage <g> <t>`; accept changed test paths with `orca group accept-test-changes <g> --note <why>` | references/task.md, group.md |
 | change a task's loop or labels | `orca task set-loop <g> <t> --file …`, `orca task set-labels …` | references/task.md |
-| decide a pending or flagged decision | `orca decision list <g>`, `decision approve / reject / ratify <g> <id>` | references/decision.md |
+| answer a flagged decision | `orca decision list <g>`, `decision ratify <g> <id>` | references/decision.md |
 | record, close or withdraw a correction | `orca correction record / close / withdraw / debug` | references/correction.md |
 | see agents and models; read or set preferences; apply an update | `orca agent list`, `orca agent models <i>`, `agent preferences`, `agent set-preferences`, `agent apply-update --accept` | references/agent.md |
 | see spend; set a cap or the calendar | `orca usage show`, `orca usage set-cap / clear-cap / set-calendar` | references/usage.md |

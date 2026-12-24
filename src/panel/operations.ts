@@ -355,7 +355,7 @@ export const OPERATIONS: OperationSurface = {
             },
             {
               "name": "id",
-              "summary": "a pending decision id (pending-...) or a flagged decision id",
+              "summary": "a flagged decision id",
               "required": true
             }
           ],
@@ -475,50 +475,6 @@ export const OPERATIONS: OperationSurface = {
             }
           ],
           "summary": "apply the detected installation changes named by --accept",
-          "examples": []
-        }
-      ]
-    },
-    {
-      "verb": "approve-pending-decision",
-      "routes": [
-        {
-          "path": "/api/control/groups/:groupId/decisions/approve",
-          "target": "from-params"
-        }
-      ],
-      "access": "human-only",
-      "socketTier": "open",
-      "socketTierPredicate": false,
-      "socketTierFields": [],
-      "humanOnlyFields": null,
-      "dispatch": "await service.approvePendingDecision(command);",
-      "cli": [
-        {
-          "domain": "decision",
-          "action": "approve",
-          "access": "open",
-          "positionals": [
-            {
-              "name": "group",
-              "summary": "a group id or a unique prefix",
-              "required": true
-            },
-            {
-              "name": "id",
-              "summary": "the pending item's id",
-              "required": true
-            }
-          ],
-          "flags": [
-            {
-              "name": "undo-how",
-              "type": "string",
-              "summary": "the executable undo",
-              "required": true
-            }
-          ],
-          "summary": "approve a decision a landing refused, with an executable undo.how",
           "examples": []
         }
       ]
@@ -2517,49 +2473,6 @@ export const OPERATIONS: OperationSurface = {
             }
           ],
           "summary": "resume a run (--run) or a group (--group) blocked for a reason other than a terminal failure",
-          "examples": []
-        }
-      ]
-    },
-    {
-      "verb": "reject-pending-decision",
-      "routes": [
-        {
-          "path": "/api/control/groups/:groupId/decisions/reject",
-          "target": "from-params"
-        }
-      ],
-      "access": "human-only",
-      "socketTier": "open",
-      "socketTierPredicate": false,
-      "socketTierFields": [],
-      "humanOnlyFields": null,
-      "dispatch": "await service.rejectPendingDecision(command);",
-      "cli": [
-        {
-          "domain": "decision",
-          "action": "reject",
-          "access": "open",
-          "positionals": [
-            {
-              "name": "group",
-              "summary": "a group id or a unique prefix",
-              "required": true
-            },
-            {
-              "name": "id",
-              "summary": "the pending item's id",
-              "required": true
-            }
-          ],
-          "flags": [
-            {
-              "name": "because",
-              "type": "string",
-              "summary": "a line of your own"
-            }
-          ],
-          "summary": "reject a decision a landing refused (records a correction)",
           "examples": []
         }
       ]
@@ -5361,4 +5274,4 @@ export const OPERATIONS: OperationSurface = {
 };
 
 /** The descriptor's verb names, as a literal union (the wire enum is derived from it). */
-export type OperationVerbName = "abandon-run" | "accept-attempt" | "accept-no-change" | "accept-test-changes" | "add-group-dependency" | "add-live-note" | "allow-request" | "answer-preexisting-failure" | "apply-agent-update" | "approve-pending-decision" | "archive-group" | "clear-spend-cap" | "close-group" | "close-run" | "confirm" | "continue-task" | "correction-close" | "correction-debug-open" | "correction-record" | "correction-withdraw" | "flow-answer" | "flow-effect" | "flow-message" | "flow-plan" | "flow-plan-step" | "flow-pool" | "flow-rerun" | "flow-start" | "handoff-stop" | "import-plan" | "integrate-now" | "multi-dir-landing" | "pause-dispatch" | "plan-library-archive" | "plan-library-import" | "plan-library-save" | "proposal-edit" | "proposal-set-agent" | "ratify-flagged-decision" | "recheck-acceptance" | "recovery-retry" | "reject-pending-decision" | "remove-group-dependency" | "reopen-task" | "requirement-amend-criterion" | "requirement-answer" | "requirement-clarify-more" | "requirement-classify" | "requirement-consensus" | "requirement-draft-accept" | "requirement-draft-edit" | "requirement-draft-feedback" | "requirement-open" | "requirement-resplit" | "requirement-revise" | "requirement-set-agent" | "resolve-folder-change" | "resolve-integration-conflict" | "resume-check" | "resume-dispatch" | "resume-from-handoff" | "retry-integration" | "retry-task" | "review-accept" | "review-fix" | "review-rerun" | "revoke-allowance" | "run-check-now" | "schedule-enable" | "schedule-from-group" | "schedule-remove" | "schedule-resume" | "schedule-set" | "set-agent-preferences" | "set-check-locks" | "set-check-settings" | "set-criteria-review" | "set-flow-locks" | "set-flow-settings" | "set-group-integration" | "set-integration-scheme" | "set-limit" | "set-orchestration-settings" | "set-scheduled-check" | "set-spend-cap" | "set-task-labels" | "set-task-loop" | "set-usage-calendar" | "set-workspace-mode" | "settle-unknown-usage" | "start" | "unarchive-group" | "unclose-group" | "usage-pause-decide" | "verify-saved-result" | "waive-acceptance";
+export type OperationVerbName = "abandon-run" | "accept-attempt" | "accept-no-change" | "accept-test-changes" | "add-group-dependency" | "add-live-note" | "allow-request" | "answer-preexisting-failure" | "apply-agent-update" | "archive-group" | "clear-spend-cap" | "close-group" | "close-run" | "confirm" | "continue-task" | "correction-close" | "correction-debug-open" | "correction-record" | "correction-withdraw" | "flow-answer" | "flow-effect" | "flow-message" | "flow-plan" | "flow-plan-step" | "flow-pool" | "flow-rerun" | "flow-start" | "handoff-stop" | "import-plan" | "integrate-now" | "multi-dir-landing" | "pause-dispatch" | "plan-library-archive" | "plan-library-import" | "plan-library-save" | "proposal-edit" | "proposal-set-agent" | "ratify-flagged-decision" | "recheck-acceptance" | "recovery-retry" | "remove-group-dependency" | "reopen-task" | "requirement-amend-criterion" | "requirement-answer" | "requirement-clarify-more" | "requirement-classify" | "requirement-consensus" | "requirement-draft-accept" | "requirement-draft-edit" | "requirement-draft-feedback" | "requirement-open" | "requirement-resplit" | "requirement-revise" | "requirement-set-agent" | "resolve-folder-change" | "resolve-integration-conflict" | "resume-check" | "resume-dispatch" | "resume-from-handoff" | "retry-integration" | "retry-task" | "review-accept" | "review-fix" | "review-rerun" | "revoke-allowance" | "run-check-now" | "schedule-enable" | "schedule-from-group" | "schedule-remove" | "schedule-resume" | "schedule-set" | "set-agent-preferences" | "set-check-locks" | "set-check-settings" | "set-criteria-review" | "set-flow-locks" | "set-flow-settings" | "set-group-integration" | "set-integration-scheme" | "set-limit" | "set-orchestration-settings" | "set-scheduled-check" | "set-spend-cap" | "set-task-labels" | "set-task-loop" | "set-usage-calendar" | "set-workspace-mode" | "settle-unknown-usage" | "start" | "unarchive-group" | "unclose-group" | "usage-pause-decide" | "verify-saved-result" | "waive-acceptance";

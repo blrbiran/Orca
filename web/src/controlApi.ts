@@ -581,8 +581,6 @@ export type ControlAction =
   | { verb: "requirement-set-agent"; groupId: string; expectedRevision: number; payload: { agent: PanelPartialSelectionV1 } }
   // Control run decisions plan Tasks 9-11: an owner approves a refused decision with an undo.how, or rejects it (no
   // `because` key when the person wrote no line -- the server's schema refuses an empty one).
-  | { verb: "approve-pending-decision"; groupId: string; expectedRevision: number; payload: { pendingId: string; undoHow: string } }
-  | { verb: "reject-pending-decision"; groupId: string; expectedRevision: number; payload: { pendingId: string; because?: string } }
   // Kanban spec 2026-10-20 §9a: a person ratifies a landed decision Orca flagged.
   // Checks spec 2026-10-22 §6.5: a dismissed model-review finding carries the person's note; `groupId` is the flag's owner
   // (the review group), whatever card it was dismissed from.

@@ -11,7 +11,7 @@ import i18n, { enumText } from "../src/i18n.js";
 import { integrationSentence } from "../src/IntegrationScheme.js";
 import { ControlGroupView } from "../src/ControlGroupView.js";
 import type { GroupDecisionsViewV1, GroupIntegrationViewV1, GroupPlacementV1, GroupViewV1, IntegrationSchemeV1 } from "../src/controlTypes.js";
-import { config, run, view, workItem, CARD_BUDGET_DEFAULTS, IMPORTANCE_DEFAULT, DECISIONS_VIEW_DEFAULTS } from "./fixtures/board.js";
+import { config, run, view, workItem, CARD_BUDGET_DEFAULTS } from "./fixtures/board.js";
 import { savedGroup } from "./fixtures/results.js";
 
 const writeText = vi.fn(async (_text: string) => {});
@@ -115,20 +115,6 @@ describe("the conclusion card (#319 proposal 1)", () => {
     fireEvent.click(within(line("waiting") as HTMLElement).getByRole("button", { name: "Go to integration" }));
     // mutation: onOpenIntegration does not focus the region -> red
     expect(document.activeElement?.getAttribute("data-overview-region")).toBe("integration");
-  });
-
-  it("leads a pending decision to the task whose detail answers it", () => {
-    const decisions: GroupDecisionsViewV1 = { ...DECISIONS_VIEW_DEFAULTS, schema: "orca-group-decisions-v1", groupId: "g", projectKey: null, pendingCount: 1, tasks: [
-      { taskId: "a", runs: [{ runId: "run-a", settled: false, reported: "array", decisions: [], unlanded: [],
-        pending: [{ ...IMPORTANCE_DEFAULT, pendingId: "p1", reason: "r", question: "q?", chose: null, undoHow: null, state: "pending" }] }] }] };
-    show(done(), decisions);
-    // mutation: drop the decisions line -> red
-    expect(line("waiting").textContent).toContain("1 decision waits for you");
-    expect(screen.queryByRole("region", { name: "Task a" })).toBeNull();
-    fireEvent.click(within(line("waiting") as HTMLElement).getByRole("button", { name: "Open task a" }));
-    // mutation: the button opens no task -> red
-    expect(selected()).toBe("Results");
-    expect(screen.getByRole("region", { name: "Task a" })).toBeTruthy();
   });
 
   // Re-review ruling: "Waiting for you" claims no more than the server's needs-you; the merge Orca leaves to the person is
@@ -235,31 +221,14 @@ describe("the conclusion card (#319 proposal 1)", () => {
     expect([...line("waiting").querySelectorAll("li")].map((li) => li.firstChild?.textContent)).toEqual(["Integration: the folder is gone or has moved"]);
   });
 
-  // Review fix 2: a decisions read still loading or failed does not make pending decisions vanish.
-  it("counts pending decisions from the summary while the read is loading, and says a failed read failed", () => {
-    const value = done(); value.summary.state = "running";
-    value.summary.card = { budget: { ...CARD_BUDGET_DEFAULTS, usedTokens: 0, limitTokens: null, reservedTokens: 0, headroomTokens: null }, pendingDecisions: 2, firstFailure: null };
-    show(value);
-    // mutation: drop the summary.card fallback -> "Nothing", red
-    expect(line("waiting").textContent).toBe("2 decisions wait for you");
-    cleanup();
-    show(value, { failed: "control-unavailable" });
-    // mutation: drop the failed-read line -> red
-    expect(line("waiting").textContent).toContain("Decisions could not be read (control-unavailable)");
-    expect(line("waiting").textContent).toContain("2 decisions wait for you");
-    cleanup();
-    value.summary.card!.pendingDecisions = 0;
-    show(value, { failed: "control-unavailable" });
-    expect(line("waiting").textContent).toBe("Decisions could not be read (control-unavailable)");
-  });
-  // Re-review Minor 1: a failed read says nothing about what waits, so it does not stand in for the needs-you fallback.
-  it("still says something waits when the group needs you and the only other line is a failed decisions read", () => {
+  // Ruling (human, 2026-12-24, "旧审批流：自动结清旧行并整块删除"; landed-undo spec 2026-12-23, Correction 1): no decision waits, so the card names none
+  // and a failed read of them (said under the group heading) is not a waiting line.
+  it("still says something waits when the group needs you and no line names what, a failed decisions read included", () => {
     const value = done(); value.summary.state = "running"; value.summary.needsYou = true;
     value.integration = integration({ delivery: "local", trigger: "group", method: "merge", target: "main" });
     show(value, { failed: "control-unavailable" });
-    // mutation: the failed-read line counts toward the fallback's check -> no fallback, red
     expect([...line("waiting").querySelectorAll("li")].map((li) => li.firstChild?.textContent))
-      .toEqual(["Decisions could not be read (control-unavailable)", "Something waits for you"]);
+      .toEqual(["Something waits for you"]);
   });
 
   it("gives the work branch and its accepted tip, short with the full sha on hover, each copyable", () => {
@@ -291,14 +260,11 @@ describe("the conclusion card (#319 proposal 1)", () => {
   it("sends no command from any of its buttons (they navigate or copy; an archived group may show them)", () => {
     const value = done(); value.summary.acceptance!.result = "failed";
     value.integration = integration({ delivery: "local", trigger: "group", method: "merge", target: "main" }, { state: "conflict" });
-    const decisions: GroupDecisionsViewV1 = { ...DECISIONS_VIEW_DEFAULTS, schema: "orca-group-decisions-v1", groupId: "g", projectKey: null, pendingCount: 1, tasks: [
-      { taskId: "a", runs: [{ runId: "run-a", settled: false, reported: "array", decisions: [], unlanded: [],
-        pending: [{ ...IMPORTANCE_DEFAULT, pendingId: "p1", reason: "r", question: "q?", chose: null, undoHow: null, state: "pending" }] }] }] };
     const onCommand = vi.fn();
-    render(<ControlGroupView focus={{ kind: "group", groupId: "g", region: "results", taskId: null, runId: null }} view={value} decisions={decisions} config={config} uncertain={[]} drafts={{}} onDraft={vi.fn()} onCommand={onCommand} />);
+    render(<ControlGroupView focus={{ kind: "group", groupId: "g", region: "results", taskId: null, runId: null }} view={value} config={config} uncertain={[]} drafts={{}} onDraft={vi.fn()} onCommand={onCommand} />);
     const buttons = within(card()).getAllByRole("button");
     const names = buttons.map((button) => button.textContent);
-    expect(names).toEqual(["Open Problems", "Go to integration", "Open task a", "Copy branch name", "Copy tip commit"]);
+    expect(names).toEqual(["Open Problems", "Go to integration", "Copy branch name", "Copy tip commit"]);
     // Review fix 5: each carries the structural marker archiveGroup.test.tsx excludes by (not its English name).
     // mutation: drop the marker from any card button -> red
     for (const button of buttons) expect(button.hasAttribute("data-no-command"), button.textContent ?? "").toBe(true);

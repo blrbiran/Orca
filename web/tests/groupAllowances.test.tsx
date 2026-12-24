@@ -20,13 +20,13 @@ const ALLOWANCES: GroupAllowanceV1[] = [
 describe("the allow buttons (tester follow-up G §6.3)", () => {
   it("the default button allows the kind in the group; the second only this one", () => {
     const onCommand = vi.fn();
-    render(<AllowRequestButtons groupId="g" revision={6} request={{ kind: "pending-decision", pendingId: "p1" }} archived={false} onCommand={onCommand} />);
+    render(<AllowRequestButtons groupId="g" revision={6} request={{ kind: "flagged-decision", decisionId: "r/agent-0" }} archived={false} onCommand={onCommand} />);
     const [first, second] = screen.getAllByRole("button");
     expect(first!.textContent).toBe("Allow this kind in this group");
     fireEvent.click(first!);
-    expect(onCommand).toHaveBeenLastCalledWith({ verb: "allow-request", groupId: "g", expectedRevision: 6, payload: { request: { kind: "pending-decision", pendingId: "p1" }, scope: "group" } });
+    expect(onCommand).toHaveBeenLastCalledWith({ verb: "allow-request", groupId: "g", expectedRevision: 6, payload: { request: { kind: "flagged-decision", decisionId: "r/agent-0" }, scope: "group" } });
     fireEvent.click(second!);
-    expect(onCommand).toHaveBeenLastCalledWith({ verb: "allow-request", groupId: "g", expectedRevision: 6, payload: { request: { kind: "pending-decision", pendingId: "p1" }, scope: "one" } });
+    expect(onCommand).toHaveBeenLastCalledWith({ verb: "allow-request", groupId: "g", expectedRevision: 6, payload: { request: { kind: "flagged-decision", decisionId: "r/agent-0" }, scope: "one" } });
   });
 
   it("shows nothing in an archived group, and speaks Chinese", async () => {

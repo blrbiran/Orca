@@ -9,7 +9,8 @@ import { assertEstimateMigrationClear } from "./estimateMigration.js";
 import { amountSchema } from "./schema.js";
 
 // 29 → 30 is a data-format fence. New claims may hold fewer group attempts than their raw grant; v29 cannot book or release them.
-export const schemaVersion = "30";
+// 30 → 31 settles the refused decisions that still waited for a person (settleWaitingDecisions).
+export const schemaVersion = "31";
 export function supportsControlSchema(value: unknown): value is string {
   return typeof value === "string" && /^[1-9][0-9]*$/.test(value) && Number(value) <= Number(schemaVersion);
 }
@@ -768,6 +769,17 @@ function migrateTo28(store: DatabaseSync, fromVersion: string, now: () => number
   if (preLedgerBooked) store.exec("UPDATE usage_ledger SET basis='pre-ledger' WHERE source='pre-ledger'");
 }
 
+/**
+ * Landed-undo spec 2026-12-23, Correction 1: nobody answers a refused decision any more, so a row that still waits is settled
+ * the way a landing settles a new one (pendingDecisions.ts insertPendingDecisions), its entry unchanged. A body that is not
+ * JSON is settled in state only: one unreadable row must not keep the store from opening.
+ */
+function settleWaitingDecisions(store: DatabaseSync, at: number): void {
+  store.prepare(`UPDATE pending_decisions SET state='approved', body=CASE WHEN json_valid(body)
+    THEN json_set(body,'$.allowed',json_object('by','orca','via','migration','at',CAST(? AS INTEGER),'commandId',null,'allowanceId',null)) ELSE body END
+    WHERE state='pending'`).run(at);
+}
+
 /** One transaction (store.ts). 29 → 30 changes only the marker; existing run and ledger bytes retain their authority. */
 export function migrateSchema(store: DatabaseSync, fromVersion: string, now: () => number = Date.now): void {
   if (!supportsControlSchema(fromVersion)) throw new Error("control-schema-unsupported");
@@ -775,5 +787,6 @@ export function migrateSchema(store: DatabaseSync, fromVersion: string, now: () 
     if (fromVersion !== "28") migrateTo28(store, fromVersion, now);
     migrate28To29(store);
   }
+  settleWaitingDecisions(store, now());
   store.prepare("UPDATE meta SET value=? WHERE key='schemaVersion'").run(schemaVersion);
 }

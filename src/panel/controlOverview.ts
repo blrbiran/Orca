@@ -187,9 +187,6 @@ function groupSteps(store: ControlStore, source: Source, add: Add, confirmDefaul
     // the group's Problems region, not in PROBLEM_KINDS: nothing waits on the person, and the group is not held.
     const reviewNoteCode = summary.requirementReview?.note;
     if (reviewNoteCode !== undefined) add("review-note", groupId, repoId, reviewNoteCode, groupDestination("problem"), "requirement-review-noted");
-    // Tester #328 residual: a decision a task's agent recorded that the landing refused to tier 0 waits for a person to
-    // approve or reject it (the task's decisions, or `orca decision approve|reject`); the row names how many, per task.
-    for (const { taskId, count } of summary.card?.tier0Pending ?? []) add("task-attention", groupId, repoId, `decision-tier0-pending:${count}`, groupDestination("problem", taskId), `tier0-decisions:${taskId ?? ""}`, taskId);
     const closedJudge = closedJudgeWithoutVerdict(body.status, summary.systemDebug, () => runs.some(run => run.active));
     for (const work of workItems) {
       const run = work.currentRunId == null ? undefined : runById.get(work.currentRunId);
