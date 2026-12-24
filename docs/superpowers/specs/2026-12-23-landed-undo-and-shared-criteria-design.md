@@ -198,3 +198,25 @@ takes before it switches, then select the older release.
 3. A group whose only open item was that row no longer needs the person: card, board, CLI list and history acceptance.
 4. The two routes answer 404 and the two CLI commands are unknown.
 5. A correction naming the `pendingId` of a rejected row still opens its debug group and still closes.
+
+## Correction 1, revision 1 (independent review, 2026-12-24)
+
+Every finding of the review was taken. These replace the text above where they differ.
+
+- **C1** is one guarded UPDATE outside the `< 29` branch. A row whose body is not JSON is settled in state only; the open never
+  fails on it. Group revisions do not move and no projection is bumped: each panel start has a new epoch.
+- **C2** a command looked up by its id still returns its stored answer (`checks/retired.ts` keeps the two result shapes). A retired
+  verb cannot be sent again, so nothing is replayed. The activity kind `debug-open-failed` stays readable; nothing writes it.
+- **C3** nothing in `pending_decisions` waits for a person; `card.pendingDecisions` is the flagged count, and a flag still does not
+  make a group need the person. `card.tier0Pending` and its reason `decision-tier0-pending`, and the history gate
+  `history-decision-pending`, are deleted. The Results page loses its "decisions wait for you" item.
+- The kept label no longer says "malformed": a settled old row may be well formed. The reason is printed beside it.
+- A pending item's `undoHow` only filled the approve form, so the view loses it.
+- **Rollback** the open takes its own snapshot (`reason: "migration"`) just before it migrates. Restore that one first, then select
+  the older release, which is refused `release-store-schema-incompatible` until then. Work done after the snapshot is lost.
+- **Accepted** an approve that crashed between its commit and its transaction left a ledger line and a waiting row. Both are now
+  listed, the row as not in the ledger. A local-history group that is not archived and was held only by such a row can pass
+  acceptance on the next pass.
+- The ccloop repin ships in the same release. A run started by the older ccloop may still report `undo`; that note is dropped.
+- **Observations added** a waiting row with body `{` settles and the store opens; a looked-up approve and reject command answer
+  their stored result.
