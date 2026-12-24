@@ -917,3 +917,16 @@ disagree, this section holds.
 2. **`origin.planHash` stays the archive's hash.** It names which group the version came from (its identity), not the
    bytes saved; the version's own `sha256` names those.
 3. Criteria: `tests/control/planLibrarySaveEffective.test.ts`.
+
+## Correction 2026-12-24 (session `3cfef477`, ruled by the person): a `waiting` fire ends when its group leaves `draft`
+
+Appended after `d27119969`; the sections above stay as committed. This replaces "write-once" in the amendment above
+(item 2) and the second half of C10.
+
+1. **What was wrong.** The person confirmed a waiting group and its fire stayed `waiting` for good. More than text: a
+   `waiting` fire makes its schedule a live holder of the group (`orphanReclaim.ts`), so such a group was never reclaimed.
+2. **Now.** Step 9 looks at every `waiting` fire. While the group is `draft` nothing changes, as before. Once it is not (the
+   person confirmed it, or stopped it), the fire moves to `started`, with `confirm = {state:
+   "not-auto-confirmed", code: "group-status:<status>"}` where none was recorded. `reason` stays: it says what the fire
+   waited for. The single writer allows `waiting → started` for any reason, and still refuses `waiting → failed`.
+3. Criteria: `tests/control/scheduleWithAutoConfirm.test.ts` (limited, confirmed by the person), `schedulePass.test.ts`.

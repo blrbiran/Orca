@@ -22,7 +22,9 @@ export const KNOWN_FAILURE_CAUSES = ["auth", "quota", "rate-limited", "provider-
   // Tester #349: ccloop's cause for a call that failed only in a cleanup step after its work (not retried in-phase).
   "cleanup-failed",
   // ccloop omp launch isolation (#369 a): a non-retryable 4xx from the provider (HTTP status in the detail).
-  "provider-error", "unknown"] as const;
+  "provider-error",
+  // Orca's own: the task was continued after a context hand-off as often as it may be (contextContinuation.ts).
+  "context-continuations-exhausted", "unknown"] as const;
 export type KnownFailureCause = typeof KNOWN_FAILURE_CAUSES[number];
 export const knownCause = (cause: string): KnownFailureCause => (KNOWN_FAILURE_CAUSES as readonly string[]).includes(cause) ? cause as KnownFailureCause : "unknown";
 

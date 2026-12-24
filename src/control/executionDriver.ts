@@ -2240,12 +2240,13 @@ export function createExecutionDriver(options: ExecutionDriverDeps): ExecutionDr
   if(key==='taskResults')return taskResults;
   const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
  }});
-  const context: DriverContext = { reconciling: new Map(), stopped: false, debugChecks: new Map(), multiPrechecks: new Map(), postMergeChecks: new Map(), acceptChecks: new Map(), acceptanceChecks: new Map(), transientRetries: new Map(), settles: new Map() };
+  const context: DriverContext = { reconciling: new Map(), stopped: false, debugChecks: new Map(), multiPrechecks: new Map(), postMergeChecks: new Map(), acceptChecks: new Map(), acceptanceChecks: new Map(), transientRetries: new Map(), settles: new Map(), remoteDeliveries: new Map() };
   let inFlight: Promise<boolean> | null = null;
   let timer: NodeJS.Timeout | null = null;
   let crashed: CrashPoint | null = null;
   const stopTimer = (): void => { if (timer !== null) { clearInterval(timer); timer = null; } };
   const settles = context.settles!;
+  const deliveries = context.remoteDeliveries!;
 
   /**
    * Tester follow-up G §6.1 (#192): a landed run's step E (archive, checkpoint, publish, cleanup) goes on the settle lane
@@ -2282,6 +2283,24 @@ export function createExecutionDriver(options: ExecutionDriverDeps): ExecutionDr
   const settlesOnLane = (run: DriverRun): boolean =>
     singleCallPurposeOf(run) === null && (run.state === "settled" || (run.state === "landed" && landedAnywhere(run.drive)));
 
+  /**
+   * Spec 2026-12-24 (remote delivery off the round): one group's delivery to a remote, on a lane of its own. A turn never
+   * rejects, or the turns behind it would be skipped. The group stays `busy` until its turn has written its record.
+   */
+  const startDelivery = (groupId: string, turn: () => Promise<boolean>): Promise<boolean> => {
+    const lane = (context.remoteLane ?? Promise.resolve()).then(async (): Promise<boolean> => {
+      if (crashed !== null || context.stopped) return false;
+      try { return await turn(); } catch (error) {
+        if (error instanceof DriverCrash) { crashed = error.point; stopTimer(); }
+        else if (!(error instanceof ControlError && error.code === "panel-draining")) process.stderr.write(`orca-driver: integration ${groupId}: ${logError(error)}\n`);
+        return false;
+      }
+    }).finally(() => { deliveries.delete(groupId); });
+    context.remoteLane = lane;
+    deliveries.set(groupId, lane);
+    return lane;
+  };
+
   /** A pass that failed as a whole is named, once while it repeats, and the round goes on: what another pass does for another group does not wait on it. */
   const passFailed = (name: string, error: unknown): void => {
     if (error instanceof DriverCrash || (error instanceof ControlError && error.code === "panel-draining")) throw error;
@@ -2291,7 +2310,7 @@ export function createExecutionDriver(options: ExecutionDriverDeps): ExecutionDr
     try { await work(); clearPassFailure(context, name); } catch (error) { passFailed(name, error); }
   };
 
-  const pass = async (started: Promise<boolean>[]): Promise<boolean> => {
+  const pass = async (started: Promise<boolean>[], delivering: Promise<boolean>[]): Promise<boolean> => {
     let progressed = false;
     if (replenishStartWakes(deps).length > 0) { progressed = true; deps.kickPump?.(); }
     // Tester follow-up G spec §2.1: a run that ended gives back the unused part of its live ceiling.
@@ -2369,7 +2388,11 @@ export function createExecutionDriver(options: ExecutionDriverDeps): ExecutionDr
       }, context.baseChecks ?? (context.baseChecks = new Map()))) progressed = true;
     });
     // Integration spec §5: the integration pass, once per round after the exports (its git side effects are the driver's).
-    await isolated("integration", async () => { if (await integratePendingGroups(integrationDepsOf(deps, context))) progressed = true; });
+    // A delivery to a remote goes on its own lane: a hung remote holds that delivery, not the round (spec 2026-12-24).
+    await isolated("integration", async () => {
+      const offRound = { busy: (groupId: string) => deliveries.has(groupId), start: (groupId: string, turn: () => Promise<boolean>) => { delivering.push(startDelivery(groupId, turn)); } };
+      if (await integratePendingGroups({ ...integrationDepsOf(deps, context), offRound })) progressed = true;
+    });
     // A named-source delivery is a different claim from group-tree acceptance: prove its actual target parents before done.
     await isolated("history acceptance", async () => {
       const { refreshHistoryAcceptance } = await import("./historyAcceptance.js");
@@ -2450,11 +2473,12 @@ export function createExecutionDriver(options: ExecutionDriverDeps): ExecutionDr
     return progressed;
   };
 
-  const round = (): Promise<boolean> => {
-    if (context.stopped || crashed !== null) return Promise.resolve(false);
-    if (inFlight !== null) return inFlight;
-    const started: Promise<boolean>[] = [];
-    const current = pass(started)
+  /** One pass, or the one in flight: `moved` with its settles, and the deliveries it started, which it does not wait for. */
+  const begin = (): { moved: Promise<boolean>; delivering: Promise<boolean>[] } => {
+    if (context.stopped || crashed !== null) return { moved: Promise.resolve(false), delivering: [] };
+    if (inFlight !== null) return { moved: inFlight, delivering: [] };
+    const started: Promise<boolean>[] = [], delivering: Promise<boolean>[] = [];
+    const current = pass(started, delivering)
       .catch((error: unknown) => {
         if (error instanceof DriverCrash) { crashed = error.point; stopTimer(); return false; }
         // A draining panel refuses every write: the round ends there, and nothing failed.
@@ -2465,11 +2489,23 @@ export function createExecutionDriver(options: ExecutionDriverDeps): ExecutionDr
       .finally(() => { inFlight = null; });
     inFlight = current;
     // #192: the pass is what a re-entrant call joins; the caller of this round also waits for the settles it started.
-    return current.then(async (progressed) => (await Promise.all(started)).some(Boolean) || progressed);
+    return { moved: current.then(async (progressed) => (await Promise.all(started)).some(Boolean) || progressed), delivering };
+  };
+
+  /** A direct caller also waits for the deliveries its round started; the driver's own rounds do not (kick). */
+  const round = async (): Promise<boolean> => {
+    const { moved, delivering } = begin();
+    const progressed = await moved;
+    return (await Promise.all(delivering)).some(Boolean) || progressed;
   };
 
   const kick = (): void => {
-    void round().then((progressed) => { if (progressed && !context.stopped && crashed === null) setImmediate(kick); });
+    const { moved, delivering } = begin();
+    void moved.then((progressed) => {
+      if (progressed && !context.stopped && crashed === null) setImmediate(kick);
+      // A delivery that moved its record is read by a pass that starts after it: one in flight may be past its readers.
+      for (const delivery of delivering) void delivery.then((delivered) => { if (delivered) void (inFlight ?? Promise.resolve()).then(kick); });
+    });
   };
 
   return {
@@ -2498,6 +2534,8 @@ export function createExecutionDriver(options: ExecutionDriverDeps): ExecutionDr
       if (inFlight !== null) await inFlight;
       // #192: a settle on the lane is finished, not cut: its run is written to settled before the store can go away.
       await Promise.all([...settles.values()]);
+      // Spec 2026-12-24: nor is a delivery cut; its children are bounded, and one still queued ends without starting.
+      await Promise.all([...deliveries.values()]);
       // Belt and braces for the guard in startDebugCheck: anything started while the last round finished is aborted too.
       for (const check of context.debugChecks?.values() ?? []) check.controller.abort();
       abortPostMergeChecks(deps, context);

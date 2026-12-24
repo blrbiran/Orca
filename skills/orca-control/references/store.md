@@ -65,7 +65,7 @@ orca store remove pre-20261214-694 pre-20261215-646 --apply
 
 ## `orca store scrub`
 
-verify every stored canonical record: its bytes hash to its id (always) and are the canonical encoding of their JSON (reported, never repaired)
+verify every stored canonical record: its bytes hash to its id (always) and are the canonical encoding of their JSON (reported, never repaired). `orca store restore` runs it by itself, and so does the release gate
 
 - What it does: runs locally.
 - Who may: anyone; runs here, needs no panel.

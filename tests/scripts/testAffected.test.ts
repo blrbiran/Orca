@@ -148,11 +148,15 @@ describe("selection rows (dry run against the real module graph)", () => {
 
   // Ruling 2026-11-24 (「同意你的建议」): the row used to select every transitive importer (vitest `related`), which made
   // tests/b/user.test.ts a row here and the whole suite a row for any hub module. Rewritten: direct importers only.
+  // Ruling: human chose closing this blind spot, session 3cfef477, 2026-12-24: a test that scans all of src/ is a row of
+  // every src change (guardTests.mjs TREE_SCANS). The fixture holds one of them.
+  const SCAN = "root tests/control/artifactReclaim.test.ts";
+
   it("a src module selects its direct importers anywhere plus every test in its mirror directory, not transitive ones", () => {
     const repo = graphRepo();
     write(repo, "src/a/util.ts", "export const a = 2;\n");
     commit(repo);
-    expect(dry(repo).files).toEqual(["root tests/a/other.test.ts", "root tests/a/util.test.ts"]);
+    expect(dry(repo).files).toEqual(["root tests/a/other.test.ts", "root tests/a/util.test.ts", SCAN]);
   });
 
   it("a top-level src file mirrors to tests/entry, a script to tests/scripts", () => {
@@ -160,7 +164,7 @@ describe("selection rows (dry run against the real module graph)", () => {
     write(repo, "src/main.ts", "export const m = 2;\n");
     write(repo, "scripts/tool.mjs", "export const t = 2;\n");
     commit(repo);
-    expect(dry(repo).files).toEqual(["root tests/entry/cli.test.ts", "root tests/scripts/s.test.ts"]);
+    expect(dry(repo).files).toEqual([SCAN, "root tests/entry/cli.test.ts", "root tests/scripts/s.test.ts"]);
   });
 
   it("a non-test file under tests/ (a helper) selects the tests that import it", () => {
@@ -181,7 +185,7 @@ describe("selection rows (dry run against the real module graph)", () => {
     const repo = graphRepo();
     unlinkSync(join(repo, "src/b/user.ts"));
     commit(repo);
-    expect(dry(repo).files).toEqual(["root tests/b/user.test.ts"]);
+    expect(dry(repo).files).toEqual(["root tests/b/user.test.ts", SCAN]);
   });
 
   it("a renamed test file: the path renamed away selects its mirror directory only, the new path selects itself", () => {
@@ -215,7 +219,7 @@ describe("selection rows (dry run against the real module graph)", () => {
     write(plain, "src/b/user.ts", "export const b = 3;\n");
     commit(plain);
     const r = dry(plain);
-    expect(r.files).toEqual(["root tests/b/user.test.ts"]);
+    expect(r.files).toEqual(["root tests/b/user.test.ts", SCAN]);
     expect(r.out).toContain("typecheck: npm run typecheck\n");
   });
 
@@ -694,7 +698,7 @@ describe("a repin that changes only ccloop", () => {
     write(repo, "src/a/util.ts", "export const a = 2;\n");
     commit(repo);
     const r = dry(repo);
-    expect(r.files).toEqual(["root tests/a/other.test.ts", "root tests/a/util.test.ts", ...CCLOOP_TESTS]);
+    expect(r.files).toEqual(["root tests/a/other.test.ts", "root tests/a/util.test.ts", "root tests/control/artifactReclaim.test.ts", ...CCLOOP_TESTS].sort());
   });
 
   // Tester #608: #601 put `package.json` in guardTests.mjs's table (a version bump stales the generated references), so a

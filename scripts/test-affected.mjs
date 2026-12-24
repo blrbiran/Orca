@@ -35,7 +35,7 @@ import { createRequire } from "node:module";
 import { join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { acquireGateLock, gateLockPath, nestedLockEnv, recordedDurations as recordedDurationsOf, releaseGateLock, uptimeText } from "./gateShared.mjs";
-import { guardTestsFor, regularGuardAt } from "./guardTests.mjs";
+import { guardTestsFor, regularGuardAt, treeScansFor } from "./guardTests.mjs";
 import { checkTestPrerequisites } from "./testPrerequisites.mjs";
 import { failureLines, loadFromUptime, neverRanFiles, neverRanLines, summarizeFailures } from "./failureBuckets.mjs";
 // R10-A (spec 2026-12-10-content-addressed-test-results-design.md): the key, the static "cannot be cached" verdict and
@@ -804,6 +804,9 @@ for (const { path: guarded, test: guard } of guardTestsFor(guardPaths)) {
   if (!requiredGuards.has(guard) && !regularGuardAt(root, guard)) fail(`guard-unavailable: ${guard} (required by ${guarded})`);
   requiredGuards.add(guard);
   select("root", [guard], `${guarded} (guard: reads its output)`, guarded);
+}
+for (const { path, test } of treeScansFor(guardPaths)) {
+  if (regularGuardAt(root, test)) select(test.startsWith("web/") ? "web" : "root", [test], `${path} (scan: reads the whole source directory)`, path);
 }
 // A data file nothing names or imports may still be read by a test (a directory listing, a computed name): the whole
 // suite, said out loud, rather than nothing (Rule 12).

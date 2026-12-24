@@ -35,6 +35,22 @@ const GUARD_FILES = [
   { path: "tests/scheduler/graph.test.ts", test: "tests/scripts/testResultsCache.test.ts" },
 ];
 
+/**
+ * Tests that read a whole source directory and judge what they find there: any file below the prefix can turn them red, and
+ * no import edge says so. A batch merged on 2026-12-24 printed a command without `--as-person`, and only test:full saw it.
+ * The selector reads this table; the pre-commit hook does not (the scans take about 25 s together, once per gate).
+ * `tests/scripts/guardTests.test.ts` finds a new scan that is missing here.
+ */
+export const TREE_SCANS = [
+  ...["asPerson", "groupWriteBoundary", "importEachModule", "outboxKinds", "recordPruneRegistry", "artifactReclaim"]
+    .map((name) => ({ path: "src/", test: `tests/control/${name}.test.ts` })),
+  { path: "src/commands/", test: "tests/commands/resultWalk.test.ts" },
+  { path: "src/agents/", test: "tests/commands/resultWalk.test.ts" },
+  { path: "web/src/", test: "tests/control/asPerson.test.ts" },
+  { path: "web/src/", test: "tests/panel/webPathsResolve.test.ts" },
+  { path: "web/src/", test: "web/tests/tailwind.test.ts" },
+];
+
 const matches = (entry, path) => entry.path.endsWith("/") ? path.startsWith(entry.path) : path === entry.path;
 
 export function regularGuardAt(root, test) {
@@ -50,4 +66,11 @@ export function guardTestsFor(paths) {
     for (const test of tests) out.push({ path, test });
   }
   return out;
+}
+
+/** Each tree scan the changed paths reach, once, with the first path that reaches it. */
+export function treeScansFor(paths) {
+  const out = new Map();
+  for (const path of paths) for (const entry of TREE_SCANS) if (matches(entry, path) && !out.has(entry.test)) out.set(entry.test, path);
+  return [...out].map(([test, path]) => ({ path, test }));
 }

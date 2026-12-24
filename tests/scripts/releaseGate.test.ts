@@ -49,6 +49,27 @@ describe("scripts/check-release-gate.mjs", () => {
   });
 });
 
+describe("scripts/check-store-scrub.mjs (refactor spec 2026-12-07 C7)", () => {
+  const cli = (body: unknown, code: number): string => {
+    const file = join(tempRoot(), "orca");
+    writeFileSync(file, `#!/bin/sh\n[ "$*" = "store scrub --json" ] || exit 9\ncat <<'EOF'\n${JSON.stringify({ body })}\nEOF\nexit ${code}\n`, { mode: 0o755 });
+    return file;
+  };
+  it("passes a clean store, skips a machine without one by name, and fails on a problem or an answer it cannot read", () => {
+    const scrub = (ORCA_BIN: string) => run("check-store-scrub.mjs", { ORCA_BIN });
+    expect(scrub(cli({ checked: 3, problems: [] }, 0))).toEqual({ code: 0, out: "store scrub: 3 records verified\n" });
+    const none = scrub(cli({ error: { code: "store-scrub-no-store", message: "no control store at /x" } }, 1));
+    expect(none).toEqual({ code: 0, out: "store scrub: skipped, no control store at /x\n" });
+    // mutations: the problems not read / any error taken for "no store" / an unreadable answer passed -> red
+    expect(scrub(cli({ checked: 3, problems: [{ hash: "h", problem: "p" }] }, 1)).code).toBe(1);
+    expect(scrub(cli({ error: { code: "store-schema-unsupported", message: "m" } }, 1)).code).toBe(1);
+    expect(scrub(join(tempRoot(), "missing")).code).toBe(1);
+  });
+  it("is a step of the release chain", () => {
+    expect((JSON.parse(readFileSync("package.json", "utf8")) as { scripts: { verify: string } }).scripts.verify).toContain("&& node scripts/check-store-scrub.mjs &&");
+  });
+});
+
 describe("scripts/check-gate-env.mjs (the up-front refusal verify:control had, now in front of the single pass)", () => {
   it("refuses when either variable is unset, so the formal control file cannot be reached without them", () => {
     const root = tempRoot();

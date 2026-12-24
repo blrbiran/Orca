@@ -20,6 +20,13 @@ export interface ContextContinuationMark {
   held?: typeof CONTEXT_CONTINUATIONS_EXHAUSTED;
 }
 
+/** What a held task says when that limit is why it waits; null for any other held task. */
+export function contextLimitNote(work: { contextContinuation?: unknown } | undefined): string | null {
+  const mark = work?.contextContinuation as ContextContinuationMark | undefined;
+  return mark?.held === CONTEXT_CONTINUATIONS_EXHAUSTED
+    ? `This task reached its context limit ${mark.count + 1} times in a row and is not converging. Continue it, or split it into smaller tasks.` : null;
+}
+
 /** Whether a handoff request was raised by the context watermark (contextControl.ts writes its outbox row with origin "context"). */
 export function isContextRequest(store: ControlStore, requestId: string): boolean {
   return store.db.prepare(`SELECT 1 FROM outbox WHERE kind='handoff-request' AND json_valid(body)

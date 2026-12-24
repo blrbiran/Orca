@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
@@ -7,6 +7,8 @@ import { describe, expect, it } from "vitest";
 // two red guards shipped on main. The table lives in one module so the selector and the pre-commit hook cannot drift.
 const mod = (await import(/* @vite-ignore */ pathToFileURL(resolve("scripts/guardTests.mjs")).href)) as {
   guardTestsFor: (paths: string[]) => Array<{ path: string; test: string }>;
+  treeScansFor: (paths: string[]) => Array<{ path: string; test: string }>;
+  TREE_SCANS: ReadonlyArray<{ path: string; test: string }>;
 };
 
 describe("the guard table (#591)", () => {
@@ -67,5 +69,29 @@ describe("the hook and the selector share one table (#591)", () => {
     const selector = readFileSync(resolve("scripts/test-affected.mjs"), "utf8");
     expect(selector).toContain('from "./guardTests.mjs"');
     expect(selector).not.toMatch(/const GUARD_FILES = \[/);
+  });
+});
+
+// 2026-12-24: npm test did not select asPerson.test.ts for a change that broke it, because it reads src/ and imports little.
+describe("tests that scan a source directory are selected by any change below it", () => {
+  // How this repository's tests name a source tree they list: join(ROOT, "src"), resolve("src"), files("src"), "../../src".
+  const NAMES_TREE = /(?:resolve|files|sources|literals|walk|scan)\("(?:web\/)?src"\)|join\([^)\n]*(?:ROOT|import\.meta\.dirname)[^)\n]*"src"\)|new URL\("(?:\.\.\/)+src\/?"|"\.\.\/\.\.\/src"|\["src\/[a-z]+"(?:, "src\/[a-z]+")*\]\.flatMap|\["src", "web\/src"\]/;
+  const testFiles = (dir: string): string[] => readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .filter((name) => /\.test\.tsx?$/.test(name)).map((name) => join(dir, name));
+
+  it("every scan is in the table, and every entry exists", () => {
+    const listed = new Set(mod.TREE_SCANS.map((entry) => entry.test));
+    const scans = [...testFiles("tests"), ...testFiles("web/tests")].filter((file) => {
+      const text = readFileSync(file, "utf8");
+      return text.includes("readdirSync(") && NAMES_TREE.test(text) && file !== "tests/scripts/guardTests.test.ts";
+    });
+    expect(scans.sort()).toEqual([...listed].sort());
+    for (const file of listed) expect(existsSync(file), file).toBe(true);
+  });
+
+  it("a change under src/ or web/src/ selects the scan of printed commands; one elsewhere selects none", () => {
+    expect(mod.treeScansFor(["src/panel/server.ts"]).map((row) => row.test)).toContain("tests/control/asPerson.test.ts");
+    expect(mod.treeScansFor(["web/src/locales/en.ts"]).map((row) => row.test)).toEqual(expect.arrayContaining(["tests/control/asPerson.test.ts", "web/tests/tailwind.test.ts"]));
+    expect(mod.treeScansFor(["src2/a.ts", "docs/a.md"])).toEqual([]);
   });
 });

@@ -561,14 +561,15 @@ describe("C10 fire rows", () => {
       expect(() => settleFire(s, { scheduleId: "sch-a", seq: 1, outcome: "starting" as never })).toThrowError(ControlError);
       expect(() => settleFire(s, { scheduleId: "sch-a", seq: 1, outcome: "waiting", reason: "auto-confirm-refused:x" })).not.toThrow();
       expect(() => settleFire(s, { scheduleId: "sch-a", seq: 1, outcome: "failed", reason: "x" })).toThrowError(ControlError);
-      // waiting → started only for auto-confirm-ineligible:8.
+      // Ruling: human chose this change, session 3cfef477, 2026-12-24: waiting → started for any reason; waiting → failed never.
       const second = fireRows(s, "sch-a")[1]!;
       settleFire(s, { scheduleId: "sch-a", seq: Number(second.seq), outcome: "waiting", reason: "auto-confirm-refused:x" });
-      expect(() => settleFire(s, { scheduleId: "sch-a", seq: Number(second.seq), outcome: "started" })).toThrowError(ControlError);
+      expect(() => settleFire(s, { scheduleId: "sch-a", seq: Number(second.seq), outcome: "failed", reason: "x" })).toThrowError(ControlError);
+      expect(() => settleFire(s, { scheduleId: "sch-a", seq: Number(second.seq), outcome: "started" })).not.toThrow();
     } finally { s.close(); }
   });
 
-  it("waiting → started is accepted only for auto-confirm-ineligible:8", async () => {
+  it("waiting → started is accepted for every reason, which stays on the row", async () => {
     const { s, clock } = await openStore();
     try {
       createFlow(s, clock, {}, "sch-a");
@@ -584,7 +585,8 @@ describe("C10 fire rows", () => {
       const second = fireRows(s, "sch-a")[1]!;
       const otherSeq = Number(second.seq);
       settleFire(s, { scheduleId: "sch-a", seq: otherSeq, outcome: "waiting", reason: "auto-confirm-refused:x" });
-      expect(() => settleFire(s, { scheduleId: "sch-a", seq: otherSeq, outcome: "started" })).toThrowError(ControlError);
+      expect(() => settleFire(s, { scheduleId: "sch-a", seq: otherSeq, outcome: "started" })).not.toThrow();
+      expect(readFire(s, "sch-a", otherSeq)).toMatchObject({ outcome: "started", reason: "auto-confirm-refused:x" });
     } finally { s.close(); }
   });
 

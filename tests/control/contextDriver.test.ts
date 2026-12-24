@@ -5,6 +5,7 @@ import type { ExecutionPort, ExecutionReport } from "../../src/control/execution
 import { readWork } from "../../src/control/queries.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { readWebGroup } from "../../src/control/webService.js";
+import { readGroupSummaryFromSnapshot } from "../../src/panel/controlViews.js";
 import { appendTopUp } from "../../src/control/workTopUp.js";
 import type { ExecutionProfileSnapshotV1 } from "../../src/control/webProtocol.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
@@ -226,6 +227,9 @@ describe("a context hand-off continues its task, at most three times in a row (s
       }
       await handedOff(t, driver, runId);
       expect(work(t)).toMatchObject({ status: "held", currentRunId: runId, contextContinuation: { count: 3, held: "context-continuations-exhausted" } });
+      // mutation: the card answers plain `task-held` -> red
+      expect(readGroupSummaryFromSnapshot(t.h.store, "g").card!.firstFailure).toMatchObject({ taskId: "a", cause: "context-continuations-exhausted",
+        next: "orca task continue g a", alternatives: ["orca task retry g a"], note: expect.stringContaining("4 times in a row") });
       // A person continues the held task: a run the context chain did not start, so its own hand-off counts from one.
       const run = t.body(runId);
       const continued = await t.service.continueTask(t.h.taskCommand("continue-task", "a", { predecessorRunId: runId, checkpointId: run.checkpointId }));

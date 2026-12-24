@@ -136,7 +136,7 @@ describe("C7a: a fired group meets R2's pass in the real pump order", () => {
     skippedNext(w.h);
   });
 
-  it("never confirms a limited group in either pass; the owner's one click confirms it and the fire stays waiting limited", async () => {
+  it("never confirms a limited group in either pass; the owner's one click confirms it and ends the fire's wait", async () => {
     const w = await world();
     const { entryId, sha256 } = w.save();
     // A fresh import commits 1,000,000 tokens, so a smaller limit would be refused group-budget-unavailable.
@@ -152,8 +152,9 @@ describe("C7a: a fired group meets R2's pass in the real pump order", () => {
     const second = await w.pump(at(2, 9));
     expect(second.crashes).toEqual([]);
     expect(second.started).toContain(fired());
-    // §22.2: only a condition-8 waiting is re-evaluated; this one is write-once.
-    expect(fireAt(w.h, at(1, 9))).toMatchObject({ outcome: "waiting", reason: "limited" });
+    // Ruling: human chose this change, session 3cfef477, 2026-12-24 (it was write-once): the wait ends with the confirm, and
+    // the row keeps what it waited for. mutation: rule 2 answers null for every other waiting reason -> red
+    expect(fireAt(w.h, at(1, 9))).toMatchObject({ outcome: "started", reason: "limited" });
     skippedNext(w.h);
   });
 

@@ -237,7 +237,8 @@ function BoardCard(props: { group: GroupSummaryV1; epoch?: string; advisoryScope
       ))}
       {facts?.firstFailure?.note !== undefined && (
         <p className="detail-note" data-tone="warn" data-testid="board-card-failure-note">
-          {facts.firstFailure.cause === "usage-paused" ? t("control.budgetState.restartsFresh") : facts.firstFailure.note}
+          {facts.firstFailure.cause === "usage-paused" ? t("control.budgetState.restartsFresh")
+            : facts.firstFailure.cause === "context-continuations-exhausted" ? t("control.failureCause.next.context-continuations-exhausted") : facts.firstFailure.note}
         </p>
       )}
       {/* Checks spec 2026-10-22 §7: a model review's findings this group is involved in -- major red, minor grey (P5). */}

@@ -135,13 +135,13 @@ export function listStartingFires(store: ControlStore): FireListing {
 /** Both tables carry `body`, so the joined read qualifies every column of the fire. */
 const GROUP_FIRE_COLUMNS = "f.schedule_id,f.seq,f.slot,f.at,f.outcome,f.reason,f.flow_run_id,f.group_id,f.\"by\",f.via,f.body";
 
-/** §9.2 step 9: the group fires still open -- a condition-8 `waiting`, or a `started` row with no confirm recorded yet. */
+/** §9.2 step 9: the group fires still open -- a `waiting` one, or a `started` row with no confirm recorded yet. */
 export function listOpenGroupFires(store: ControlStore): ScheduleFire[] {
   // A corrupt body is no decision for this pass; the CASE keeps json_extract away from it (SQLite may test the OR first).
   // Valid JSON that is not an object (`null`, an array) is as corrupt as bytes that do not parse: `fireOf` refuses both.
   return store.db.prepare(`SELECT ${GROUP_FIRE_COLUMNS} FROM schedule_fires f JOIN schedules s ON s.id=f.schedule_id
     WHERE s.kind='group' AND (CASE WHEN json_valid(f.body) THEN json_type(f.body) END)='object'
-      AND ((f.outcome='waiting' AND f.reason='auto-confirm-ineligible:8')
+      AND (f.outcome='waiting'
       OR (f.outcome='started' AND (CASE WHEN json_valid(f.body) THEN json_extract(f.body,'$.confirm') END) IS NULL))
     ORDER BY f.at, f.schedule_id, f.seq`).all().map(fireOf);
 }
@@ -241,8 +241,8 @@ function assertLegalFireMove(current: ScheduleFire, input: FireSettleInput): voi
   }
   if (current.outcome === "starting" && (input.outcome === "started" || input.outcome === "failed")) return;
   if (current.outcome === "started" && input.outcome === "waiting") return;
-  // §9.2: the one waiting → started move, re-evaluated each pass until condition 8 clears.
-  if (current.outcome === "waiting" && input.outcome === "started" && current.reason === "auto-confirm-ineligible:8") return;
+  // §9.2: a wait ends when R2 confirms (condition 8) or the group leaves `draft`; the pass decides which (pass.ts).
+  if (current.outcome === "waiting" && input.outcome === "started") return;
   throw new ControlError("recovery-blocked", "schedule-fire-move-illegal");
 }
 

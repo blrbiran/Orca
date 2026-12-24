@@ -92,7 +92,15 @@ export async function runStoreRestore(args: ParsedArgs, io: LocalIo): Promise<Lo
       throw new EntryRejection("store-restore-panel-running", `a panel socket exists at ${socket}; stop the panel (orca panel stop) and pass --panel-stopped`);
     }
     const result = restore({ force: args.flags.force === true, heldUntil: lock.nonce });
-    return answered({ schema: "orca-store-restore-v1", ...result }, () => `restored ${result.restoredTo} from ${snapshotName(snapshotFile)} (previous store kept at ${result.replaced})`);
+    // Refactor spec 2026-12-07 C7: the canonical-form proof runs right after a restore, still under the lock. The restore
+    // stands whatever it finds: the previous store is kept, and the text and the exit status name the problem.
+    let scrub: StoreScrub | { error: string };
+    try { scrub = scrubStore(join(stateDir, "control.sqlite")); } catch (error) { scrub = { error: error instanceof Error ? error.message : String(error) }; }
+    const restored = answered({ schema: "orca-store-restore-v1", ...result, scrub }, () => [
+      `restored ${result.restoredTo} from ${snapshotName(snapshotFile)} (previous store kept at ${result.replaced})`,
+      "error" in scrub ? `could not verify its records: ${scrub.error}; run: orca store scrub` : scrubText(scrub),
+    ].join("\n"));
+    return "error" in scrub || scrub.problems.length > 0 ? { ...restored, exitCode: 1 } : restored;
   } finally { lock.release(); }
 }
 
@@ -178,6 +186,20 @@ export async function runStoreScrub(args: ParsedArgs, io: LocalIo): Promise<Loca
   const stateDir = stateDirOf(args, io);
   const file = join(stateDir, "control.sqlite");
   if (!existsSync(file)) throw new EntryRejection("store-scrub-no-store", `no control store at ${file}`);
+  const scrub = scrubStore(file);
+  const result = answered({ schema: "orca-store-scrub-v1", ...scrub }, () => scrubText(scrub));
+  return scrub.problems.length === 0 ? result : { ...result, response: { ...result.response, status: 500 }, exitCode: 1 };
+}
+
+interface StoreScrub { checked: number; problems: Array<{ hash: string; problem: string }> }
+
+const scrubText = ({ checked, problems }: StoreScrub): string => {
+  const records = `${checked} record${checked === 1 ? "" : "s"}`;
+  return problems.length === 0 ? `${records} verified: each hashes to its id and is canonical`
+    : [`${records} checked, ${problems.length} problem${problems.length === 1 ? "" : "s"}:`, ...problems.map((problem) => `  ${problem.hash}: ${problem.problem}`)].join("\n");
+};
+
+function scrubStore(file: string): StoreScrub {
   const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
   const db = new DatabaseSync(file, { readOnly: true });
   const problems: Array<{ hash: string; problem: string }> = [];
@@ -193,8 +215,5 @@ export async function runStoreScrub(args: ParsedArgs, io: LocalIo): Promise<Loca
       if (form !== null) problems.push({ hash, problem: form });
     }
   } finally { db.close(); }
-  const records = `${checked} record${checked === 1 ? "" : "s"}`;
-  const result = answered({ schema: "orca-store-scrub-v1", checked, problems }, () => (problems.length === 0 ? `${records} verified: each hashes to its id and is canonical`
-    : [`${records} checked, ${problems.length} problem${problems.length === 1 ? "" : "s"}:`, ...problems.map((problem) => `  ${problem.hash}: ${problem.problem}`)].join("\n")));
-  return problems.length === 0 ? result : { ...result, response: { ...result.response, status: 500 }, exitCode: 1 };
+  return { checked, problems };
 }

@@ -1,4 +1,6 @@
 import { spawn } from "node:child_process";
+import { setTimeout as sleep } from "node:timers/promises";
+import { WORKTREE_IN_FLUX } from "../scheduler/gitExec.js";
 import { QUIET_GIT, unsetInheritedGitEnv } from "./workspace.js";
 
 /**
@@ -130,7 +132,12 @@ export function __setRunChildForTests(runner: RunChild | null): void { override 
 
 export async function runChild(bin: string, args: string[], opts: ChildOptions): Promise<ChildResult> {
   const env = { ...(await sshEnv(bin, args, opts.cwd)), ...opts.env };
-  return (override ?? spawnRunChild)(bin, args, Object.keys(env).length === 0 ? opts : { ...opts, env });
+  // Runs create and remove worktrees of the same repository while a delivery runs; asked again, as gitExec.ts git does.
+  for (let wait = 50; ; wait *= 2) {
+    const answer = await (override ?? spawnRunChild)(bin, args, Object.keys(env).length === 0 ? opts : { ...opts, env });
+    if (answer.code === 0 || wait > 400 || bin !== "git" || !args.includes("worktree") || !WORKTREE_IN_FLUX.test(answer.stderr)) return answer;
+    await sleep(wait);
+  }
 }
 
 /** A quiet git child in `repo`. */

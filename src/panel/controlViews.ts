@@ -29,6 +29,7 @@ import { readAgentPreferences } from "../control/agentPreferences.js";
 import { liveUsageSchema, peerCode, sessionCleanupSchema } from "../control/ccloopPort.js";
 import { groupExecutionPending } from "../control/executionPending.js";
 import { nextClaimableTask } from "../control/webDispatch.js";
+import { CONTEXT_CONTINUATIONS_EXHAUSTED, contextLimitNote } from "../control/contextContinuation.js";
 import { ceilingStopExits, groupCapAction, groupCapWait, personTaskRetry, type CeilingStopExits, type GroupCapWait } from "../control/usagePause.js";
 import { dependencyReady } from "../control/dependencyReady.js";
 import { readDebugMark } from "../control/debugGroup.js";
@@ -963,7 +964,12 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
     const heldRow = typeof runId === "string" ? snapshot.runById.get(runId) : undefined;
     const held = work?.status === "held" && body.stopped !== true && heldRow !== undefined && run !== undefined && run !== null
       ? heldTaskOf(groupId, taskId, run as never, Number(heldRow.active)) : null;
-    if (held !== null) { firstFailure = { taskId, cause: "task-held", next: held.next[0]! }; break; }
+    if (held !== null) {
+      const limit = contextLimitNote(work as { contextContinuation?: unknown });
+      firstFailure = { taskId, cause: limit === null ? "task-held" : CONTEXT_CONTINUATIONS_EXHAUSTED, next: held.next[0]!,
+        ...(limit === null ? {} : { ...(held.next.length > 1 ? { alternatives: held.next.slice(1) } : {}), note: limit }) };
+      break;
+    }
     // Group dead ends spec 2026-12-23 D4: so does a task whose run a handoff stop left with nothing to continue from.
     const stoppedTask = work?.status === "blocked" && body.stopped !== true && heldRow !== undefined && run !== undefined && run !== null
       ? stoppedTaskOf(store, groupId, taskId, run as never, Number(heldRow.active)) : null;

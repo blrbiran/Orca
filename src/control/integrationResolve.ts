@@ -247,7 +247,14 @@ export async function advanceIntegrationResolution(deps: IntegrationDeps, groupI
   const loop = readLoopState(loopDirOf(workdir, key));
   const action = reconcileNextAction({ loopStatus: loop.status, spawning: record.spawning, pid: record.pid, alive: record.pid !== null && processAlive(record.pid), collected: record.outcome !== null });
   if (action === "wait") return false;
-  if (action === "collect") return collect(resolving, groupId, integration, loop);
+  if (action === "collect") {
+    // It publishes: off the round when that means a remote (spec 2026-12-24 remote delivery §3).
+    if (deps.offRound !== undefined && "remote" in integration.scheme) {
+      deps.offRound.start(groupId, () => advanceIntegrationResolution({ ...deps, offRound: undefined }, groupId));
+      return false;
+    }
+    return collect(resolving, groupId, integration, loop);
+  }
   if (!reconcileAffordable(deps.store, groupId, record.tokenBudget)) return failResolution(resolving, groupId, key, "reconcile-budget");
   let slot;
   try { slot = readConfirmedReconcileSlot(deps.store, groupId); }

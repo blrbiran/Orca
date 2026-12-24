@@ -167,6 +167,12 @@ export interface DriverContext {
    */
   settles?: Map<string, Promise<boolean>>;
   settleLane?: Promise<unknown>;
+  /**
+   * Spec 2026-12-24 (remote delivery off the round): the groups whose delivery to a remote is queued or running, and the
+   * lane they run on, one after another. A round starts them and never waits for one.
+   */
+  remoteDeliveries?: Map<string, Promise<boolean>>;
+  remoteLane?: Promise<unknown>;
 }
 
 /** One reproduce-first check running off the driver round: aborted by stop(), its outcome read by a later round. */

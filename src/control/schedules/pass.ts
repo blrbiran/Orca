@@ -136,11 +136,12 @@ function crashOf(scheduleId: string, error: unknown): string {
 
 /**
  * §9.2 step 9: what a fired group's booked facts say now. A `started` fire may move to `waiting` (once), gain the
- * confirmation R2 booked, or stay; a `waiting` fire moves only from the condition-8 reason to `started` on R2's success
- * (§22.2). Nothing here sends a confirm: the only automatic confirmer is R2's pass.
+ * confirmation R2 booked, or stay; a `waiting` fire moves to `started` once its group has left `draft` (2026-12-24: it
+ * was write-once, so the wait outlived the person's confirm and kept the group a live holder), or on R2's success for
+ * the condition-8 reason (§22.2). Nothing here sends a confirm: the only automatic confirmer is R2's pass.
  */
 type GroupFireWrite =
-  | { outcome: "started"; confirm: Record<string, unknown> }
+  | { outcome: "started"; confirm?: Record<string, unknown>; keepReason?: true }
   | { outcome: "waiting"; reason: string; confirm?: Record<string, unknown> };
 
 /**
@@ -179,8 +180,9 @@ function bookedAutoConfirm(store: ControlStore, groupId: string): { commandId: s
 function groupFireWrite(store: ControlStore, fire: ScheduleFire, now: number, defaults: ImportDefaults | null): GroupFireWrite | null {
   const group = firedGroupOf(store, fire);
   if (group === null) return null;
-  // Rule 2: a `waiting` row other than condition 8 is write-once; a started row that already carries its confirm is done.
-  if (fire.outcome === "waiting" && fire.reason !== "auto-confirm-ineligible:8") return null;
+  // Rule 2: a `waiting` row ends when its group is no longer a draft; until then only condition 8 is looked at again. A
+  // started row that already carries its confirm is done. The reason stays on the row: it says what the fire waited for.
+  if (fire.outcome === "waiting" && fire.reason !== "auto-confirm-ineligible:8") return waitOver(fire, group, now);
   if (fire.outcome === "started" && fire.body.confirm !== undefined && fire.body.confirm !== null) return null;
   const groupId = firedGroupId(fire.scheduleId, fire.slot);
   // Rule 3: R2's booked attempt, read from the ledger (never from pass state, C5 (d)).
@@ -199,8 +201,8 @@ function groupFireWrite(store: ControlStore, fire: ScheduleFire, now: number, de
       confirm: { state: "auto-confirm-refused", commandId: booked.commandId, code: booked.code, at: now },
     };
   }
-  // A condition-8 waiting row waits for the success above; nothing else about the group can move it.
-  if (fire.outcome === "waiting") return null;
+  // A condition-8 waiting row waits for the success above, or for the person's own confirm.
+  if (fire.outcome === "waiting") return waitOver(fire, group, now);
   // Rule 4: a person confirmed it (or it moved on) without an automatic attempt: the group's own ledger names them. The
   // fire is settled with that fact so later passes stop re-deriving it; a later reopen is the person's own act on the
   // group, not this fire's confirmation.
@@ -234,14 +236,21 @@ function settledWithoutAutoConfirm(now: number, code: string): GroupFireWrite {
   return { outcome: "started", confirm: { state: "not-auto-confirmed", commandId: null, code, at: now } };
 }
 
+/** The end of a wait for the person: null while the group is still the draft they have to confirm. */
+function waitOver(fire: ScheduleFire, group: Record<string, unknown>, now: number): GroupFireWrite | null {
+  if (group.status === "draft") return null;
+  const recorded = fire.body.confirm !== undefined && fire.body.confirm !== null;
+  return { ...(recorded ? { outcome: "started" as const } : settledWithoutAutoConfirm(now, `group-status:${String(group.status)}`)), keepReason: true } as GroupFireWrite;
+}
+
 /** §9.2 step 9: one fire's derivation, written through the single writer only when it changes the row. */
 function recordGroupFire(deps: SchedulePassDeps, fire: ScheduleFire, now: number, defaults: ImportDefaults | null): void {
   const next = groupFireWrite(deps.store, fire, now, defaults);
   if (next === null) return;
   if (next.outcome === "started") {
     settleFire(deps.store, {
-      scheduleId: fire.scheduleId, seq: fire.seq, outcome: "started", reason: null,
-      body: { confirm: next.confirm },
+      scheduleId: fire.scheduleId, seq: fire.seq, outcome: "started", ...(next.keepReason === true ? {} : { reason: null }),
+      ...(next.confirm === undefined ? {} : { body: { confirm: next.confirm } }),
     });
     return;
   }

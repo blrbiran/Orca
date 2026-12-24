@@ -49,7 +49,7 @@ command topic to discover the flags available in the installed version.
 - `orca store restore --from <from> [--force] [--dry-run] [--panel-stopped]` — replace the control store with a snapshot; refuses to lose newer accepted work unless --force, and refuses while a panel holds it
 - `orca store list` — every copy of the control store under the control state dir, newest first: automatic ones with why Orca took them (release switch, migration, profile carry-over, manual; legacy copies from before 2026-12-20 have no manifest) and named ones
 - `orca store remove <names>... [--apply]` — remove snapshots (and their manifests), or legacy copies by file name, from the control state dir; lists them unless --apply
-- `orca store scrub` — verify every stored canonical record: its bytes hash to its id (always) and are the canonical encoding of their JSON (reported, never repaired)
+- `orca store scrub` — verify every stored canonical record: its bytes hash to its id (always) and are the canonical encoding of their JSON (reported, never repaired). `orca store restore` runs it by itself, and so does the release gate
 
 ### `orca release`
 

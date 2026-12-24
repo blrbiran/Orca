@@ -38,7 +38,7 @@ export async function git(repo: string, args: string[], options: GitOptions = {}
  * one that another process is creating (`failed to read`) or removing (`Invalid path`) at that moment. It has changed nothing
  * by then, so it is asked again, for under a second; files a crash left half-written stay an error.
  */
-const WORKTREE_IN_FLUX = /failed to read \S*worktrees\/.*commondir|Invalid path '[^']*\/worktrees\/[^']*': No such file/;
+export const WORKTREE_IN_FLUX = /failed to read \S*worktrees\/.*commondir|Invalid path '[^']*\/worktrees\/[^']*': No such file/;
 
 /** As `git`, but stdout as the raw bytes git wrote: a path that is not valid UTF-8 survives (N1 Task 11 review). */
 export async function gitBytes(repo: string, args: string[], options: GitOptions = {}): Promise<Buffer> {

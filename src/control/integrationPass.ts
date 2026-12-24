@@ -58,6 +58,12 @@ export interface IntegrationDeps {
   resolution?: { ccloopBin: string; agentsTablePath: string; dispatchedPersonDir?: string; reconciling: Map<string, Promise<void>>; runTask: typeof runTask;
     /** Group dead ends spec 2026-12-23 D5: driverLanding.ts resolveFrozenAgent, asked before the spawn is marked. */
     resolveAgent: (groupId: string, selection: AgentSelection) => Promise<void> };
+  /**
+   * Spec 2026-12-24 (remote delivery off the round): the driver's lane for deliveries that talk to a remote. A due one is
+   * handed to `start` instead of being awaited, and a group the lane holds (`busy`) is not touched by the pass at all.
+   * Absent (a direct caller), every delivery runs in the pass.
+   */
+  offRound?: { busy(groupId: string): boolean; start(groupId: string, turn: () => Promise<boolean>): void };
   /** Test seams of the working-tree delivery (workingTreeDelivery.ts): a path's device, and the staged file's rename. */
   workingTree?: Pick<WorkingTreeHooks, "devOf" | "rename">;
 }
@@ -92,12 +98,16 @@ const fetchedRefOf = (groupId: string, what: "target" | "work"): string => `refs
 /** spec §5: answers whether any group's integration record moved to a new state (a transient failure does not count). */
 export async function integratePendingGroups(deps: IntegrationDeps): Promise<boolean> {
   let moved = false;
+  // A crash point inside a resolution's turn on the lane reaches the driver as it does from this pass.
+  const resolving = deps.offRound === undefined ? deps : { ...deps, offRound: { busy: deps.offRound.busy,
+    start: (groupId: string, turn: () => Promise<boolean>) => deps.offRound!.start(groupId, () => turn().catch((error: unknown) => { throw error instanceof Crashed ? error.error : error; })) } };
   // spec §5: every group whose conflict an agent is resolving is advanced first (spec §7).
   // #644 (2026-12-08 third round): served by the partial index (migrations.ts readPathIndexes), not a scan of every body.
   for (const row of deps.store.db.prepare(`SELECT id FROM groups INDEXED BY groups_integration_resolving
       WHERE CASE WHEN json_valid(body) THEN json_extract(body,'$.integration.state')='resolving' ELSE 0 END ORDER BY id`).all()) {
     if (deps.stopped() || deps.admissionGate?.draining === true) return moved;
-    try { if (await advanceIntegrationResolution(deps, String(row.id))) moved = true; }
+    if (deps.offRound?.busy(String(row.id)) === true) continue;
+    try { if (await advanceIntegrationResolution(resolving, String(row.id))) moved = true; }
     catch (error) {
       if (error instanceof Crashed) throw error.error;
       // Left as it is and tried again next round (a resolution's own failures are recorded by it as a conflict).
@@ -114,6 +124,8 @@ export async function integratePendingGroups(deps: IntegrationDeps): Promise<boo
     // A stopped driver or a draining panel ends the pass before the next group (a draining panel refuses every write).
     if (deps.stopped() || deps.admissionGate?.draining === true) break;
     const groupId = String(row.id);
+    // Before anything else, the copy removal below included: the lane may be making that copy, or using the workspace.
+    if (deps.offRound?.busy(groupId) === true) continue;
     let integration: GroupIntegration | null;
     let archived: boolean;
     try {
@@ -135,23 +147,39 @@ export async function integratePendingGroups(deps: IntegrationDeps): Promise<boo
       try { for (const copy of copies.get(groupId)!) await removeOwnPath(deps.repoPathOf(groupRepoId(deps.store, groupId)), deps.roots, copy); }
       catch (error) { process.stderr.write(`orca-driver: integration ${groupId}: ${describe(error)}\n`); }
     }
-    // A keep group (no record) is never looked at further: no git child runs for it (review focus 1).
-    if (integration === null || !integration.frozen || integration.state !== "idle") continue;
-    if (integration.retryAfter !== null && integration.retryAfter > deps.now()) continue;
-    // Ruling R7: a stopped or person-paused group waits; a budget-blocked one still integrates what it landed.
-    if (groupStopped(deps.store, groupId)) continue;
-    let outcome: Outcome | null;
-    try { outcome = await integrateGroup(deps, groupId, integration, unreachable); }
-    catch (error) {
-      if (error instanceof Crashed) throw error.error;
-      // Anything else is this group's alone (a panel that began draining refuses the settle write below, which ends the
-      // pass) and is retried after the backoff; the round goes on to the next group.
-      process.stderr.write(`orca-driver: integration ${groupId}: ${describe(error)}\n`);
-      outcome = { kind: "transient", message: describe(error) };
-    }
-    if (outcome !== null && await settleAndNote(deps, groupId, integration.schemeHash, outcome)) moved = true;
+    if (integration !== null && await deliverGroup(deps, groupId, integration, unreachable)) moved = true;
   }
   return moved;
+}
+
+/** One group's delivery and its record; answers whether the record moved. A keep group (no record) never gets here. */
+async function deliverGroup(deps: IntegrationDeps, groupId: string, integration: GroupIntegration, unreachable: Set<string>): Promise<boolean> {
+  if (!integration.frozen || integration.state !== "idle") return false;
+  if (integration.retryAfter !== null && integration.retryAfter > deps.now()) return false;
+  // Ruling R7: a stopped or person-paused group waits; a budget-blocked one still integrates what it landed.
+  if (groupStopped(deps.store, groupId)) return false;
+  let outcome: Outcome | null;
+  try { outcome = await integrateGroup(deps, groupId, integration, unreachable); }
+  catch (error) {
+    if (error instanceof Crashed) throw error.error;
+    // Anything else is this group's alone (a panel that began draining refuses the settle write below, which ends the
+    // pass) and is retried after the backoff; the round goes on to the next group.
+    process.stderr.write(`orca-driver: integration ${groupId}: ${describe(error)}\n`);
+    outcome = { kind: "transient", message: describe(error) };
+  }
+  return outcome !== null && await settleAndNote(deps, groupId, integration.schemeHash, outcome);
+}
+
+/**
+ * A handed-over group's turn on the lane. It was queued a while ago, so everything is decided again from its record; one
+ * that no longer names a remote is the round's (a local delivery here would overlap the round's own).
+ */
+async function deliverOffRound(deps: IntegrationDeps, groupId: string): Promise<boolean> {
+  if (deps.stopped() || deps.admissionGate?.draining === true) return false;
+  const group = readGroup(deps.store, groupId);
+  const integration = readGroupIntegration(group);
+  if (integration === null || !("remote" in integration.scheme) || archivedMarkOf(group) !== null) return false;
+  return deliverGroup(deps, groupId, integration, new Set());
 }
 
 /**
@@ -268,6 +296,11 @@ async function integrateGroup(deps: IntegrationDeps, groupId: string, integratio
     // Delivery tail Correction 3 (human 2026-11-17, "按你的建议走"): a finished local group whose tip the target already
     // holds has nothing to carry; its tip is recorded as delivered (no commit made), or its done gate would never be met.
     if (!caughtUp && scheme.delivery === "local" && groupComplete(deps.store, groupId)) return { kind: "done", tip, integrated: null };
+    return null;
+  }
+  // Due, by local git alone. From here on a remote is talked to.
+  if (remoteKey !== null && deps.offRound !== undefined) {
+    deps.offRound.start(groupId, () => deliverOffRound({ ...deps, offRound: undefined }, groupId));
     return null;
   }
   try {

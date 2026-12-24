@@ -56,9 +56,26 @@ describe("orca store restore ownership (#644 P0.4)", () => {
       const out = io({ HOME: root });
       expect(await printed(runStoreRestore, args(stateDir, { from: snap.path, force: true }), out)).toBe(0);
       expect(out.out.join("")).toContain("previous store kept at");
+      expect(out.out.join("")).toContain("0 records verified");
       // The lock the restore took was released: the store opens again in this process.
       const reopened = await openControlStore({ stateDir });
       reopened.close();
+    });
+  });
+
+  // Refactor spec 2026-12-07 C7. mutation: the scrub not run after the restore, or its problems not in the exit -> red
+  it("verifies the restored records: a damaged one is named, the exit is 1, and the restore stands", async () => {
+    await withRoot(async (root) => {
+      const stateDir = join(root, "state");
+      const store = await openControlStore({ stateDir });
+      store.db.exec("PRAGMA foreign_keys=OFF");
+      store.db.prepare("INSERT INTO execution_snapshots (hash,group_id,body) VALUES (?,?,?)").run("f".repeat(64), "g", '{"a":1}');
+      const snap = snapshotStore(stateDir, root, { name: "cli-damaged" });
+      store.close();
+      const out = io({ HOME: root });
+      expect(await printed(runStoreRestore, args(stateDir, { from: snap.path, force: true }), out)).toBe(1);
+      expect(out.out.join("")).toMatch(/^restored [\s\S]*1 record checked, 1 problem:\n {2}f{64}: bytes do not hash to the id/);
+      expect(existsSync(join(stateDir, "control.sqlite"))).toBe(true);
     });
   });
 

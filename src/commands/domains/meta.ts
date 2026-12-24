@@ -129,7 +129,7 @@ export const META_ROWS: CommandDef[] = [
   // A read proves a stored record's bytes hash to its id; the canonical *form* proof lives at the writer and here, once.
   // It reports, it never repairs: a record that is not canonical was written by a path that bypassed writeCanonicalRecord.
   {
-    domain: "store", action: "scrub", summary: "verify every stored canonical record: its bytes hash to its id (always) and are the canonical encoding of their JSON (reported, never repaired)",
+    domain: "store", action: "scrub", summary: "verify every stored canonical record: its bytes hash to its id (always) and are the canonical encoding of their JSON (reported, never repaired). `orca store restore` runs it by itself, and so does the release gate",
     positionals: [], flags: [], access: "panel-local",
     mapsTo: { kind: "local", load: async () => (await import("../local/store.js")).runStoreScrub },
     exitCodes: { 0: "every record verified (or the store has none)", 1: "at least one record is damaged or non-canonical; each is named" },
