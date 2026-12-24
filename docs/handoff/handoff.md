@@ -65,22 +65,26 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-12-18 压缩（协调会话 `c371d66d`）：`3.最新` 原样保留；其下 95 个「3.上一轮」小节（2026-11-14 → 12-18；另有 4 个当时也标作「3.最新」的旧节），以及更早已压过的 3.前几轮、3.0、3.L…3.B、3.A、3.3，合并成 §3.B「仍成立的结论」（按主题，每条带 spec／提交主题行／会话出处）。删去的是过程：门与测试计数、变异清单、付费明细、push／repin／清理请求、worktree 与日志路径、各轮「已本地合入／已推」状态；被后来轮次取代或现查为假的说法不再带下（例：旧 round 删除「阻在不可变回退包」、自动续跑候选 `work/2026-12-17-reusable-capacity-a`、「Board/Requirements 仍用原 reader」、`taskResultPaired` 的固定环境红、ccmem 矛盾审计 700 次／周的旧规模）。压缩时无法廉价核实的保留并标「未现核」。原文：在 `git log --oneline -- docs/handoff/handoff.md` 里找主题行 `docs(handoff): condense section three into topic conclusions and fold old awaiting-human items` 的那一笔，取它的**父提交**里的本文（§十）。§3.1／§3.2 原样保留（只改了指向已删小节的引用），§3.4 只留门的规则。
 
-### 3.最新（2026-12-24 第四批，会话 `3cfef477`）—— 卡住的远端不再拖住整个驱动；定时组的等待会结束；上下文用满有说明；测试门补上盲区；按上下文交接已装好并真跑通过
+### 3.最新（2026-12-24 第五批，会话 `59935efd`）—— 准备命令只准备、检查说了算；面板有了人自己的 PATH；不再问「原本就有的失败」
 
-- **推到远端的交付单独排队**（spec `2026-12-24-remote-delivery-off-the-round-design.md`，以 §7 Revision 1 为准；设计和实现各由独立评审看过一遍，指出的问题都已处理）：
-  - 以前推分支、开 PR 都在驱动的一轮里做，一个不应答的远端每次最多让所有组等 60 秒。现在这类交付在自己的队列里一个接一个做，一轮只负责把到期的交过去，不等它；交付完成后自动再起一轮。
-  - 本地交付不变。冲突由 agent 解决完、要发布到远端的那一步也走这个队列。`stop()` 会等正在推的那一个结束。
-  - 看得见的变化：推远端的组现在通常先显示 `done`，推送随后才完成；欠着交付时 `close-group` 仍会拒绝。
-  - 例外：多目录组里带 `push-target` 成员的，仍在一轮里（见「已知缺口」）。
-- **定时组的「等你确认」会结束**：以前人确认之后那一行永远停在 `waiting`，还让这个组永远不被回收。现在确认、归档或停止后都转成 `started`，原因保留（`2026-10-24-scheduled-flows-and-groups-design.md` 末尾更正）。
-- **上下文连续用满**：任务连着 4 次撞到上下文上限停下时，看板、CLI 和中英文界面都会写明原因和下一步，以前只显示 `task-held`。
-- **测试门**：扫描整棵源码树的 9 个用例（如 `asPerson.test.ts`）现在由 `npm test` 自动选中；以后新增这类用例却没登记，会有一条用例红。
-- **`orca store scrub`**：`store restore` 之后自动跑；发布门也跑一次，本机没有库时写明跳过。
-- **按上下文占用交接已可用**：`worker-context-realtime` 已作为新文件 `~/.orca/profile-context-realtime.json` 装进面板，原有 profile 与默认值不变。要用时确认组加 `--worker-profile worker-context-realtime --handoff-at-context-tokens <n>`。付费验收一次（`scripts/live-driver-acceptance.ts --scenario context-handoff`，隔离目录，claude sonnet，阈值 40,000）：11 次读数，越过阈值后触发交接，run 落成可续跑，任务回到 `ready`；工具报数 1,172,236 token，多数是缓存读，两次调用自报共 1.13 美元。只跑到「交接完成」，没有接着跑续跑。占用在 7.5 万时触发，之后约 16 秒里又涨到 22.4 万交接才生效，所以阈值要给模型窗口留足余量。
-- **更正上一批的一句话**：magpie 的请求存档当时写成「还在记录」是错的，设置早已关闭，只剩旧文件。
-- **ccmem**：`ccmem unarchive <id>` 能恢复任何归档，见 ccmem handoff §1.最新。
-- **验证**：在合入的那个修订上，受影响门 exit 0。因为改了 `package.json`，它选中了整个根套件：根 1,154 文件 10,693 过／49 跳，web 55 文件 515 过；延后的 50 个文件另外直接跑，241 过／9 跳，两组都 exit 0。跳过的不算通过，名单在日志里。变异 22 条最终全部见红，其中 4 条起初存活，补强判据后才红。`npm run test:full` 没跑：没被选中的只有 web 套件的其余文件。
-- **现场**：面板已换到含上述改动的制品（以 `orca status` 为准），schema 仍 31、没有迁移，读回「0 needing you」。切换前快照 `control-2026-12-24T08-58-51-314Z.snapshot`，会轮转。加 profile 是用新制品的 `orca panel install` 做的，先 `--dry-run` 对过，只多一个 `--profile`；旧服务配置备份在 `~/.orca/panel/service.json.bak-20261224-profile`。
+- **准备命令只准备，检查命令判定**（测试者 #805；spec `2026-12-24-checks-decide-design.md`，推翻 2026-11-04 的「准备失败就停」）：
+  - Orca 自己跑检查的每一处都走同一个函数 `src/control/checkCommand.ts prepareForChecks`：准备命令全部跑完，它们留下的、Git 看得见的改动还原（被忽略的文件留着），再跑检查。
+  - 检查绿就是绿，准备失败不拦。准备失败后检查红了，记成「准备命令失败」，不当成代码的问题：不和 base 比、不记进「base 上原本就红」、不进重试阶梯（`setup-failed`）。
+  - **代价**：检查如果依赖准备命令生成的、没被忽略的文件，现在会红。做法是把生成物加进 `.gitignore`，或让检查命令自己生成。
+  - 拆分指令升到第 11 版：没有依赖就不要写准备命令；只写仓库里被忽略的路径；准备命令建了环境，检查就写明那个环境里的程序（如 `.venv/bin/python`）。没有付费评测过。
+- **PATH**（测试者 #807）：检查和准备命令一律 `sh -c`，不再用登录 shell（`/etc/profile` 会重排 PATH）。`orca panel install`／`restart` 从人的登录 shell 只读 PATH 一项存进 `service.json`，登录 shell 的目录在前、缺的补在后；10 秒读不到就警告，restart 保留已存的那份。改了 shell 配置后 `orca panel restart` 一次即可。
+- **不再问「原本就有的失败」**（测试者 #802；推翻 2026-11-18 的 L2，见该 spec 末尾更正）：整套问答删掉，净少一千多行。保留的是：不稳定测试的识别、和 base 对比、开组前提示 base 上已知是红的检查。库里的旧记录不动。
+- **坏的决定行**（#800）：一行读不出来，只把那一行标成读不出，组里其他决定照常显示。
+- **ccmem** #801／#803 和 **syncskill** #804 也在这一批，见 ccmem handoff §1.最新；syncskill 的参数错误在两种输出模式下都 exit 2 并点名命令。#806 不做。
+- **ccloop**：准备／检查的同一套规则在 ccloop 里也改了，Orca 已 repin。
+- **付费真跑一次**（`scripts/live-driver-acceptance.ts --claude … --setup-command 'python3 -m pip install -e .'`，隔离目录，claude haiku）：准备命令确实失败（日志在该 run 的 `setup-1.log`），检查不需要它，任务落地，19 项检查全过；347,378 token，自报 0.21 美元。没真跑过的：准备失败且检查也红的组、codex 与 omp。
+- **验证**：受影响门因为 repin 选中整个根套件，**exit 1**：根 10,897 过／7 红／58 跳，web 1,153 全过。7 红里 2 条是旧数值（计划版本升到 6、多载入一个小文件），1 条是夹具靠「准备失败就停」造失败，都已改；`gateCheck` 4 条是负载约 40 时的 30 秒超时（已登记的那类）。修后四个文件单独重跑全过，**是重跑，不是第二次整门**；门之后只改了测试与验收脚本。延后的 `build.test.ts` 和 `verify:scheduler` 都 exit 0。变异 18 条全部见红，其中 1 条补了判据才红。`test:full` 没跑。
+- **现场**：面板已换到含上述改动的制品（以 `orca status` 为准），schema 仍 31、没有迁移，0 needing you。`service.json` 里的 PATH 现在是人登录 shell 的那份：`python3` 会解析到 anaconda，`node` 到 nvm 24.22.3（以前是 `/usr/local/bin` 的 24.13.0）；面板自己仍用 `/usr/local/bin/node`。切换前快照 `control-2026-12-24T14-15-19-314Z.snapshot`，会轮转。注意：先 `panel stop` 再 `release use` 时它只切换、不启动，要自己 `orca panel restart`。
+- **上一批（第四批，会话 `3cfef477`）仍成立的**：
+  - 推到远端的交付在自己的队列里做，不占驱动的一轮；推远端的组通常先显示 `done`，推送随后完成，欠着交付时 `close-group` 会拒绝（`2026-12-24-remote-delivery-off-the-round-design.md` §7）。例外见「已知缺口」的多目录组。
+  - 定时组的「等你确认」在确认、归档或停止后转成 `started`。连着 4 次撞上下文上限停下时，看板和 CLI 写明原因与下一步。
+  - 扫描整棵源码树的用例由 `npm test` 自动选中；新增却没登记会红。`store restore` 之后自动跑 `orca store scrub`。
+  - 按上下文占用交接：确认组加 `--worker-profile worker-context-realtime --handoff-at-context-tokens <n>`；阈值要留足余量（4 万的阈值，实际交接生效时已到 22.4 万）。只真跑到「交接完成」，没跑过续跑。旧服务配置备份 `~/.orca/panel/service.json.bak-20261224-profile`。
 
 ### 3.C 2026-12-18 → 12-24 各轮仍成立的结论（按主题；2026-12-24 会话 `3cfef477` 第四批压成）
 
@@ -205,7 +209,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 - **#616/#618**：`groupBriefV1Schema` 带 `explanations` 不能 strip；group show 与 brief 的 `--json` 形状都不改（共用 zod schema，summary 键 ⊆ brief 键），show 是 `.body.summary.acceptance.tip`、brief 是 `.body.acceptance.tip`。
 - **#468/#611/#523/#512/#497**：status 在 artifacts ≥1 GiB 时 warn（面板每 15 min 写 `<stateDir>/artifacts-size.json`，status 只读缓存）；`service-code` 行分报 `dist-stale`／`panel-stale`；Web bundle 用 `web/build-stamp.mjs` 的 sha256 比内容；`displayRunState` 把 `settled` 投影为 `settled-succeeded`；组名前缀解析读 `GET /api/control/group-ids`。
 - **#564 Phase 1**：只读 `suite-count-evidence`（`src/shared/suiteCountEvidence.ts`）显示「计数完整性未验证」，不改判定；Phase 2（可信零计数阻断等）未实现。**#605**：最终失败的 required check 命令只在 collector 接纳完整 verification 时展示，按 `drive.finalAttempt` 读（spec `2026-12-01-final-required-check-command-design.md`）。#604／#603／#599 的出口与文案规则见各自 issue（3fed6364）。
-- **#434**：working-tree 只有真写了才算交付；`delivery-blocked:<scheme>:<code>`；`localDeliveryCaughtUp`。**#467**：settle 时把仍 ready 的 ladder/judge 组推到 review。**#341**：已有失败四层（clarify v4、表 `base_check_results`、`brief.knownRedAtBase`、Problems 三个答案）。**#313**：缺 `liveCeilingStop` 的旧行停 `live-ceiling-usage-unknown`，不发明零用量。
+- **#434**：working-tree 只有真写了才算交付；`delivery-blocked:<scheme>:<code>`；`localDeliveryCaughtUp`。**#467**：settle 时把仍 ready 的 ladder/judge 组推到 review。**#341**（2026-12-24 更正：其中「问人」那一层及其问答已整套删除，见 §3.最新；其余几层仍在）：已有失败四层（clarify v4、表 `base_check_results`、`brief.knownRedAtBase`、Problems 三个答案）。**#313**：缺 `liveCeilingStop` 的旧行停 `live-ceiling-usage-unknown`，不发明零用量。
 - **handoff-stop**：`saveHandoffRequest` 在请求结算同事务把 handoff-request outbox 行标 delivered；`deliverHandoffStop` 已删（#170 旧「src 无消费方」结论作废）；recovery 的可选 `handoffOutbox` 分四类。group reader 按行 `id` 给 work 行建索引；wrapper schema 漂移答 `recovery-blocked`。（`fix(control): mark a stop's or context's handoff-request row delivered when its request settles (#644, #170)`）
 - **close-run**：`orca group close-run` 是显式命令、不自动巡检；只收当前最新 `blocked/C` 非成功普通 work run，要原始 report、封存 stop proof、完整已知用量、无未决 handoff；用量未知拒 `run-closure-evidence:usage-unknown`（spec `2026-11-07-terminal-run-closure-design.md`）。权限人裁「暂时不用收窄」（Web member 与无 person token 的 socket 客户端可关）。
 
@@ -394,7 +398,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 ### 4.0 接手顺序
 
-**当前入口（2026-12-24 第四批，会话 `3cfef477`）**：先读 §3.最新与 §八首条，再现核四仓远端与面板制品。没有必须马上做的 agent 活。按价值排：①12-26 后读 #742/#743，12-31 后读 ccmem 会话内替换的一周数据（#698），同时决定攒批重不重开；②看一周 `ccmem admin diagnose --injections`；③看几个真实组：测试改动自动放行了几次、有没有放错，默认预留 200,000 够不够评审用；④Board 预算回退与 #764 的取消／可信启动没有真实需要先别开工。#761 在本机验不出来（见 §八）。
+**当前入口（2026-12-24 第五批，会话 `59935efd`）**：先读 §3.最新与 §八首条，再现核四仓远端与面板制品。没有必须马上做的 agent 活。按价值排：①12-26 后读 #742/#743，12-31 后读 ccmem 会话内替换的一周数据（#698），同时决定攒批重不重开；②看一周 `ccmem admin diagnose --injections`；③看几个真实组：测试改动自动放行了几次、有没有放错，默认预留 200,000 够不够评审用；④Board 预算回退与 #764 的取消／可信启动没有真实需要先别开工。#761 在本机验不出来（见 §八）。⑤测试者拉新代码后重装面板，复测 #800–#805、#807。
 
 > 更早的「上一入口／历史入口」、2026-12-14 的「下一批建议」和 12-10 的「直接入口」已删（2026-12-23 会话 `e9fcad69`）：都是被当前入口取代的指路。各条的结论在 §三，待人的在 §八；原文取本次提交的父提交。
 
@@ -596,7 +600,9 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 ## 八、什么在等人（awaitingHuman）
 
-**当前待人（2026-12-24 第四批，会话 `3cfef477` 更新；取代此前各轮的同名条目）**：
+**当前待人（2026-12-24 第五批，会话 `59935efd` 更新；取代此前各轮的同名条目）**：
+   - **请人过目（第五批，都可逆，依据与代价见 §3.最新）**：推翻了两条旧裁定——准备命令失败就停（2026-11-04）、「原本就有的失败」要问人（2026-11-18 L2）；检查改用 `sh -c`；面板的 PATH 改从登录 shell 读；ccmem 没有向量时的排序变了。
+   - **要人删的临时目录**（agent 的 `rm -r` 会被拒）：`/private/tmp/claude-501/s/476279248145/scratchpad` 整个目录，其中 `evalroot-*` 含 ccmem 真实记忆的副本。
    - **要人在自己终端执行**（agent 按规则不能代跑；命令在会话 `3cfef477` 的最后总结里）：
      - 残留清理：magpie 的旧请求存档（约 930 MB，记录早已关闭，最后写入 2026-12-24 02:05）；`/Users/biran/code/skills/orca/` 下 `.wt-ccloop-305dad1`、`.wt-paid-acceptance-20261203`、`.wt-paid-acceptance-c9926f89`（都核过，没有未提交的内容）；`~/.orca/backups/`（29 MB）；测试副本。人已同意删。
      - 旧分支强删：四仓共 45 支已核对可删，备份在 `/Users/biran/code/skills/orca/branch-backups-20261224/`（四个 bundle 已校验）。
@@ -607,10 +613,10 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
      - 第二批：没有需求评审的组由评审自动放行「计划要的」测试改动（关：`orca project set-criteria-review --off`）；系统调试组与流程子组的测试改动留给人；归档判官组的链接不再打开；做完的组不再因任务状态喊人；ccmem 删 `path_list`。
      - 会话 `0bf4bcd6`：放行规则只留 `sameDecisionKind` 一处；ccmem 会话内替换默认开（`converge.mode: "shadow"` 可停）；规则被事实纠正后仍是规则；替换不带过去的信任分；插件转来的消息不触发召回。
      - 更早：记忆直接进对话且 20 条 prompt 内不重复；置顶记忆在检索里不再优先；撤回的过期标记永久不再自动标；没有 embedding 时不设下限；停放的续跑优先于新任务；撤销命令由 Orca 写；ccmem 参数错误 exit 64；syncskill 的 `--json` 从不提问、要人决定时 exit 4；#766 判据放宽；水位 hook 用同系列模型的窗口估算；第三批的 D1（导出写不出不再停全店）、D2（关机不冻结可接管的 run）、D9（缺 submodule／LFS 内容也算 done）。
-   - **只能等**：#742/#743（12-26 后）；#698 与 ccmem 攒批（12-31 后；代码在 ccmem 分支 `work/2026-12-24-batch-extraction`，没过付费对照，不要合入）；#670（最早 2027-01-19）；#760 #777；等测试者 #629 #686 #758 #761。#761 要在测试者的机器或带严格旧 schema 的库副本上验，本机没有那条 CHECK，修复前后都成功。
+   - **只能等**：#742/#743（12-26 后）；#698 与 ccmem 攒批（12-31 后；代码在 ccmem 分支 `work/2026-12-24-batch-extraction`，没过付费对照，不要合入）；#670（最早 2027-01-19）；#760 #777；等测试者 #629 #686 #758 #761，以及复测 #800–#805、#807。#761 要在测试者的机器或带严格旧 schema 的库副本上验，本机没有那条 CHECK，修复前后都成功。
    - **测试者那台机器**：拉新代码后 `ccmem admin daemon restart` 一次；具名快照清理由测试者决定。
    - `textstats-paid-20261203`、`wordkit-paid-c9926f89` 两个孤儿付费组最早约 2027-01-20 起会被自动回收；要留就 `orca orchestration set --orphan-hold <id>`。
-   - 台账（归档伴随文件不在本机，别在本机关条目）：可关 #717 #718 #725 #762 #763 #765 #774 #776 #795 #796 #798 #799。
+   - 台账（归档伴随文件不在本机，别在本机关条目）：可关 #717 #718 #725 #762 #763 #765 #774 #776 #795 #796 #798 #799；测试者复测后可关 #800–#805、#807；#806 不做。
    - 建议不做：Board 预算回退新协议、#764 的取消／可信启动、结构化 smoke、#796 的补充去重，以及 #644/#646/#716/#694/#696/#697/#699/#700/#701 的剩余。`estimator` 改名不做；归档组证据默认不自动删；#712 pre-push 拦截暂不加。
 
 **回退与行为提醒（仍成立）**：
