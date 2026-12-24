@@ -181,7 +181,8 @@ describe("the board reads flow runs and opens them (§14.1, P6)", () => {
     const dialog = await openDialog();
     const cover = param(dialog, "coverImage");
     // mutation: show no default / the wrong source -> red
-    expect(within(cover).getByTestId("flow-start-default").textContent).toBe("default: /covers/default.png (global preset)");
+    // The presets come from a read of their own, which may answer after the templates.
+    expect((await within(cover).findByTestId("flow-start-default")).textContent).toBe("default: /covers/default.png (global preset)");
     expect(within(param(dialog, "language")).getByTestId("flow-start-default").textContent).toBe("default: zh (template)");
     expect(within(param(dialog, "slug")).getByTestId("flow-start-default").textContent).toBe("default: made from the idea (template)");
     expect(within(param(dialog, "idea")).queryByTestId("flow-start-default")).toBeNull();
