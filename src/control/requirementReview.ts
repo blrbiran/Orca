@@ -587,8 +587,9 @@ export async function reviewRequirements(deps: ReviewPassDeps): Promise<boolean>
     let body: Record<string, unknown>;
     try { body = JSON.parse(String(row.body)) as Record<string, unknown>; } catch { continue; }
     let threw = false;
-    // #337 §5.6: set once a folder or multi-directory group's round is due; a deterministic claim error then ends it.
-    let claiming: { tip: string } | null = null;
+    // #337 §5.6: set once the round of a folder or multi-directory group, or one that asks only about test changes, is due; a
+    // deterministic claim error then ends it.
+    let claiming: { tip: string; scope?: "test-changes" } | null = null;
     try {
       if (body.planHash === undefined || isGroupArchived(store, groupId)) continue;
       const scope = reviewScopeOf(store, groupId, body);
@@ -639,6 +640,7 @@ export async function reviewRequirements(deps: ReviewPassDeps): Promise<boolean>
         // Delivery tail spec D2 (human ruling 1): a satisfied tip waits for its delivery to settle, so a criterion about the
         // delivery is judged when it can be true. A failed acceptance (#314) opens the review at once: it is never delivered.
         if (acceptanceSatisfied(store, groupId, body) && !(await deliverySettled(deps.resolveRepository(groupRepoId(store, groupId)), body, tip))) continue;
+        if (scope === "test-changes") claiming = { tip, scope };
       }
       deps.write(() => {
         const fresh = JSON.parse(String(store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId)!.body)) as unknown;
@@ -670,12 +672,12 @@ export async function reviewRequirements(deps: ReviewPassDeps): Promise<boolean>
       // no profile, no criteria, no base) ends its review, noted, instead of waiting on a person. Decided by class (Rule 5).
       let ended = false;
       if (claiming !== null && error instanceof ControlError && error.code === "recovery-blocked") {
-        const tip = claiming.tip, summary = error.detail ?? error.code;
+        const { tip, scope } = claiming, summary = error.detail ?? error.code;
         try {
           ended = deps.write(() => {
-            const current = reviewOf(JSON.parse(String(store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId)!.body)));
-            if (!roundDue(store, groupId, current)) return false;
-            endRoundFailed(store, groupId, { tip, runId: null, summary: cutUtf8(summary, 500) });
+            const fresh = JSON.parse(String(store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId)!.body)) as Record<string, unknown>, current = reviewOf(fresh);
+            if (!(scope === undefined ? roundDue(store, groupId, current) : testChangeRoundDue(store, fresh, current))) return false;
+            endRoundFailed(store, groupId, { tip, ...(scope === undefined ? {} : { scope }), runId: null, summary: cutUtf8(summary, 500) });
             return true;
           });
           if (ended) moved = true;

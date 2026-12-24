@@ -7,6 +7,8 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { reviewLines } from "../../src/commands/domains/verbs.js";
 import { replenishStartWakes } from "../../src/control/executionDriver.js";
+import { withCommandContext } from "../../src/control/commandClient.js";
+import { endStoppedGroupCall } from "../../src/control/groupCallEnd.js";
 import { listFlaggedDecisions } from "../../src/control/flaggedDecisions.js";
 import { applyReviewAccept, applyReviewFix, applyReviewRerun } from "../../src/control/requirementReviewCommands.js";
 import { readArchivedPlan } from "../../src/control/queries.js";
@@ -119,6 +121,65 @@ describe("a group with no requirement review has its test changes read once", { 
     try {
       await settle(w, pendingWith(w, "failed"));
       expect(calls(w)).toHaveLength(1);
+      expect(tipAcceptanceProblem(body(w))).toBe("test-change-pending");
+    } finally { await w.t.h.dispose(); }
+  });
+
+  it("with the switch off nobody reads; on again, a round that cannot be claimed or asked ends for the person", async () => {
+    const w = await world(() => "pending");
+    const { store } = w.t.h;
+    const enable = (criteriaReview: boolean) => store.transaction(() => writeRepositorySettingsBody(store, "repo", { workspaceMode: "worktree", revision: 1, criteriaReview }));
+    const rerun = () => { const answer = applyReviewRerun({ store }, w.t.h.command("review-rerun" as never, { note: "again" } as never) as never); if ("error" in answer) throw new Error(JSON.stringify(answer)); };
+    const last = () => w.review()!.rounds.at(-1)!;
+    try {
+      enable(false);
+      await settle(w, () => body(w).acceptance?.result === "test-change-pending");
+      for (let i = 0; i < 6; i += 1) await w.driver.round();
+      expect([w.review(), calls(w)]).toEqual([null, []]);
+
+      // The claim itself fails for a reason no retry changes: no work run names its execution profile.
+      const profiles = store.db.prepare("SELECT id, body FROM runs WHERE group_id='g'").all().map((row) => ({ id: row.id!, body: String(row.body) }));
+
+      const setRuns = (edit: (text: string) => string) => { for (const row of profiles) store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(edit(row.body), row.id); };
+      setRuns((text) => { const run = JSON.parse(text) as Record<string, unknown>; delete run.executionProfile; return JSON.stringify(run); });
+      enable(true);
+      // mutation: leave `claiming` unset for this scope -> no record, tried again every round
+      await wait(w.driver, pendingWith(w, "failed"));
+      expect(w.review()).toMatchObject({ scope: "test-changes", rounds: [{ result: "failed", runId: null, summary: "requirement-review-profile" }] });
+      setRuns((text) => text);
+
+      // A call stopped before it was prepared, then one stopped before its answer was used.
+      const reviewRun = () => JSON.parse(String(store.db.prepare("SELECT body FROM runs WHERE group_id='g' AND work_item_id LIKE 'requirement-review-%' ORDER BY rowid DESC").get()!.body));
+      for (const [prepared, summary] of [[false, "could not be prepared"], [true, "stopped before its answer was used"]] as const) {
+        rerun();
+        await wait(w.driver, () => w.review()?.state === "reviewing" && (reviewRun().drive?.prepared === true || !prepared));
+        const run = reviewRun();
+        expect(store.transaction(() => endStoppedGroupCall(store, prepared ? run : { ...run, executionId: null, drive: { ...run.drive, prepared: false } }))).toBe(true);
+        store.db.prepare("UPDATE runs SET active=0 WHERE id=?").run(run.runId);
+        expect(w.review()).toMatchObject({ scope: "test-changes", state: "noted", why: "failed" });
+        expect(last().summary).toContain(summary);
+      }
+
+      // No reader may decide now: the re-run is refused by name instead of waiting for a round that never comes.
+      enable(false);
+      expect(rerun).toThrow("requirement-review-not-open");
+      expect(body(w).acceptance.result).toBe("test-change-pending");
+      expect(tipAcceptanceProblem(body(w))).toBe("test-change-pending");
+    } finally { await w.t.h.dispose(); }
+  });
+
+  it("a group that cannot fund the round keeps the person's question, with the round named unfunded", async () => {
+    const w = await world(() => answers(follows()));
+    const { store } = w.t.h;
+    try {
+      store.transaction(() => writeRepositorySettingsBody(store, "repo", { workspaceMode: "worktree", revision: 1, criteriaReview: false }));
+      await settle(w, () => body(w).acceptance?.result === "test-change-pending");
+      const cap = w.t.h.rawCommand("cap-1", 0, "set-spend-cap", { kind: "spend" } as never, { scope: "all", period: "total", tokens: 1 });
+      withCommandContext(cap.commandId, { client: "web", principal: "user:owner" }, () => w.t.service.setSpendCap(cap as never));
+      store.transaction(() => writeRepositorySettingsBody(store, "repo", { workspaceMode: "worktree", revision: 2, criteriaReview: true }));
+      await wait(w.driver, pendingWith(w, "unfunded"));
+      expect(w.review()).toMatchObject({ scope: "test-changes", rounds: [{ result: "unfunded", runId: null }] });
+      expect(calls(w)).toEqual([]);
       expect(tipAcceptanceProblem(body(w))).toBe("test-change-pending");
     } finally { await w.t.h.dispose(); }
   });

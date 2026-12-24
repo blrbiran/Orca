@@ -39,13 +39,13 @@ export function settledReview(store: ControlStore, groupId: string, review: Requ
 }
 
 /** The current round ends `failed` with no answer, and the review as settledReview says. */
-export function endRoundFailed(store: ControlStore, groupId: string, round: { tip: string; runId: string | null; summary: string }): void {
+export function endRoundFailed(store: ControlStore, groupId: string, round: { tip: string; scope?: "test-changes"; runId: string | null; summary: string }): void {
   const current = reviewOf(JSON.parse(String(store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId)!.body))) ?? { state: "pending" as const, rounds: [], autoFixRounds: 0 };
   const roundNo = current.rounds.length + 1;
   const ended: ReviewRound = { roundNo, tip: round.tip, runId: round.runId, at: store.now(), result: "failed", criteria: [], summary: round.summary,
     ...(current.rerun === undefined ? {} : { note: current.rerun.note }) };
   const { rerun: _rerun, why: _why, ...rest } = current;
-  const next = settledReview(store, groupId, { ...rest, rounds: [...current.rounds, ended], state: "not-passed", why: "failed" });
+  const next = settledReview(store, groupId, { ...rest, ...(round.scope === undefined ? {} : { scope: round.scope }), rounds: [...current.rounds, ended], state: "not-passed", why: "failed" });
   saveReview(store, groupId, next);
   recordActivity(store, { groupId, kind: "requirement-review", body: { roundNo, result: "failed", tip: round.tip, state: next.state } });
 }
