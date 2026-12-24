@@ -3066,7 +3066,7 @@ export const enErrors: Record<string, string> = {
   "resume-handoff-invalid": "The handoff to resume from is not valid.",
   "resume-predecessor-unrecoverable": "The previous run cannot be recovered, so it cannot be resumed.",
   "resume-source-dir-not-absolute": "The resume source directory is not an absolute path.",
-  "revision-conflict": "Another tab or session changed this group first. The group is read again; check it, then try again.",
+  "revision-conflict": "Another tab or session changed this first. Check what it says now, then try again.",
   "route-not-found": "The panel has no such endpoint: {{detail}}",
   "run-usage-not-settleable": "This current failed run cannot be settled.",
   "run-stop-proof-required": "A complete isolated stop proof is required.",

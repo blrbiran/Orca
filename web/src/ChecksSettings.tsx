@@ -270,6 +270,8 @@ export function ChecksSettings(props: { scope: ChecksScope }): JSX.Element {
   const [refusal, setRefusal] = useState<PanelRefusal | null>(null);
   // A failed read is not a refusal of anything the person did: a quiet line, never an alert (OrchestrationSettings).
   const [unread, setUnread] = useState(false);
+  // From a command to the read after it, `view.revision` is the old one: a second command would conflict with the first.
+  const [sending, setSending] = useState(false);
   const read = useCallback(async (): Promise<void> => {
     try { setView(await controlGet<ChecksReadV1>(path)); setUnread(false); } catch { setUnread(true); }
   }, [path]);
@@ -277,6 +279,7 @@ export function ChecksSettings(props: { scope: ChecksScope }): JSX.Element {
 
   const send: Send = (verb, payload) => {
     if (view === null) return;
+    setSending(true);
     void (async () => {
       const answer = await sendControlCommand(checksCommandPath(scope, verb), { commandId: nextCommandId(), expectedRevision: view.revision, payload });
       setRefusal(null);
@@ -284,7 +287,7 @@ export function ChecksSettings(props: { scope: ChecksScope }): JSX.Element {
         : answer.status >= 400 ? refusalFromAnswer(answer) : null;
       await read();
       if (failure !== null) setRefusal(failure);
-    })();
+    })().finally(() => setSending(false));
   };
   const layer: Layer = scope === "global" ? "global" : "project";
   return (
@@ -296,11 +299,11 @@ export function ChecksSettings(props: { scope: ChecksScope }): JSX.Element {
       {!may && <p role="note">{t("settings.checks.ownerOnly")}</p>}
       {view !== null && (
         // Keyed by what was read, so every draft starts again from what the server holds after a change.
-        <div key={JSON.stringify([view.revision, view.kinds, view.scheduled, view.locks])}>
+        <fieldset className="m-0 border-0 p-0" disabled={sending} key={JSON.stringify([view.revision, view.kinds, view.scheduled, view.locks])}>
           {KINDS.map((kind) => <KindSection key={kind} kind={kind} view={view} layer={layer} may={may} send={send} />)}
           <Scheduled view={view} layer={layer} may={may} send={send} />
           {scope === "global" && may && <Locks locks={view.locks} send={send} />}
-        </div>
+        </fieldset>
       )}
     </section>
   );

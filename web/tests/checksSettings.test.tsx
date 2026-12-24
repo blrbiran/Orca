@@ -169,6 +169,31 @@ describe("a check's state and the person's acts on it (spec §5.4, §7, criterio
     expect(posts[0]).toEqual({ url: "/api/control/repositories/repo/checks/run", body: expect.objectContaining({ expectedRevision: 3, payload: { kind: "model-review" } }) });
   });
 
+  it("takes no second act until the first is answered and read back, so it never carries the revision the first used up", async () => {
+    let revision = 3;
+    serve(() => projectRead({ revision }));
+    const answered = globalThis.fetch;
+    let release = (): void => {};
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const answer = await answered(input, init);
+      if (init?.method === "POST" && posts.length === 1) { await new Promise<void>((resolve) => { release = resolve; }); revision = 4; }
+      return answer;
+    }) as typeof fetch;
+    render(as(owner, <ChecksSettings scope={{ repoId: "repo" }} />));
+    await shown();
+    const runNow = (): HTMLElement => screen.getAllByRole("button", { name: "Run now" })[0]!;
+    fireEvent.click(runNow());
+    await waitFor(() => expect(posts).toHaveLength(1));
+    // mutation: leave the controls on while a command is out -> not disabled, red
+    expect(runNow().matches(":disabled")).toBe(true);
+    release();
+    // mutation: never clear it -> still disabled, red
+    await waitFor(() => expect(runNow().matches(":disabled")).toBe(false));
+    fireEvent.click(runNow());
+    await waitFor(() => expect(posts).toHaveLength(2));
+    expect(posts.map((post) => post.body.expectedRevision)).toEqual([3, 4]);
+  });
+
   it("a paused check says so and offers Resume, which sends resume-check", async () => {
     serve(projectRead({ state: [{ kind: "integration-check", target: "main", state: state({ failureStreak: 3, paused: true, last: { ...state().last!, state: "errored", detail: "spawn failed" } }) }] }));
     render(as(owner, <ChecksSettings scope={{ repoId: "repo" }} />));

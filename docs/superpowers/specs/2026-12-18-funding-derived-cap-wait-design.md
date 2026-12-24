@@ -135,3 +135,14 @@ driver pass, took the budget, the parked task stayed parked, and a person was as
 Parked work the calculation does not evaluate or skips (an older model, no verified predecessor, a multi-directory group, a spent
 grant) holds no fresh task, not even while a sibling lands: no returned budget revives it. The group condition is one predicate,
 `usesParkedFunding`, for the calculation and the reconciliation.
+
+### Correction (2026-12-24, session 3cfef477): a person's hard cap bounds the continuation minimum
+
+D1's minimum is `min(AUTO_CONTINUE_MIN_TOKENS, remaining.tokens, hard cap - tokens the task has used)`, at least 1. The claim already
+gives a capped task no more than that (`claimCeiling`), so the printed limit asked for tokens the task could not use: two tasks
+capped at 400 tokens were answered with a limit above two million.
+
+The two scenarios this spec left to a real agent ran in the isolated acceptance (`scripts/live-driver-acceptance.ts --scenario
+cap-restart`, claude sonnet, one run): both tasks parked at about 120,000 of a 240,000 group limit, Orca printed 1,000,001, one
+`set-limit` with that number restarted both at the same time in the attempts they had started, and both landed. 803,201 tokens in
+all. The answer was sent through the service, not typed at the CLI with `--as-person`.
