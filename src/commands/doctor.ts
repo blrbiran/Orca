@@ -22,7 +22,7 @@ export async function agentPathCheck(ctx: CheckContext): Promise<StatusCheck> {
   const config = readServiceConfig(paths);
   const missing = missingAgentPathDirs(config, ctx.env.PATH ?? "");
   if (missing.length > 0) {
-    return { level: "fail", subject: "agent-path", fact: `the service PATH in ${paths.configFile} lacks ${missing.join(", ")}, which the agents table needs`, fix: "orca panel install (restart keeps the stored PATH; install recomputes it)" };
+    return { level: "fail", subject: "agent-path", fact: `the service PATH in ${paths.configFile} lacks ${missing.join(", ")}, which the agents table needs`, fix: "orca panel restart (it reads the PATH from your login shell again)" };
   }
   return { level: "ok", subject: "agent-path", fact: `the service PATH reaches every agent the table names` };
 }

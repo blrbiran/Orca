@@ -449,6 +449,26 @@ describe("group acceptance and the project's full suite (spec §4)", { timeout: 
     } finally { await t.h.dispose(); }
   });
 
+  // Spec 2026-12-24 checks decide S6: the same red at the tip and at the base after a failed setup would read as a relative
+  // pass; what both runs met is the missing preparation.
+  it.each([["at the tip and the base", "exit 9", "failed", undefined], ["only at the base", "test -f a", "failed", "baseline-unavailable"]] as const)(
+    "a suite red the same way after a setup that failed %s is no relative pass", async (_where, setup, expected, reason) => {
+      const command = `printf '%s' '${tapFailure("known flaky check")}'; exit 1`;
+      const context = { contextExtra: { setupCommands: [setup] } };
+      const t = await driverHarness([{ taskId: "a", ...context }, { taskId: "b", ...context }]); try {
+        setSuite(t, command);
+        await t.claim(); await t.claim();
+        await untilDeadline(t.driver(), () => group(t).acceptance !== undefined);
+        const record = group(t).acceptance;
+        expect(record.result).toBe(expected);
+        expect(record.identityComparisons?.[0]?.reason).toBe(reason);
+        expect(acceptanceProblem(record)).toBe(`group-acceptance-failed:${reason === undefined ? `setup: ${setup}` : command}`);
+        // mutation: record the unprepared base's red -> a row a later group would be excused by, red.
+        expect(t.h.store.db.prepare("SELECT count(*) AS n FROM acceptance_failure_baselines").get()!.n).toBe(0);
+        expect(t.h.store.db.prepare("SELECT count(*) AS n FROM acceptance_suite_baselines").get()!.n).toBe(0);
+      } finally { await t.h.dispose(); }
+    });
+
   // Spec 2026-12-02 §4: red then green on a whole re-run, the failing test not in a file the group changed, passes as
   // intermittent whatever the base had. These two cases used to encode #383 (a red attempt counted after a green retry).
   it.each([["new failure", "passed", "new regression"], ["known failure", "passed", "known flaky check"]] as const)(

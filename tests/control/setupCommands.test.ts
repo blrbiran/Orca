@@ -1,5 +1,6 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -14,24 +15,41 @@ import { setupCommandsOf, unionSetup } from "../../src/control/setupUnion.js";
 const dirs: string[] = [];
 afterEach(async () => { for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true }); });
 
-describe("runSetup (spec §4.6)", () => {
-  it("runs each command in order in the directory, and stops at the first that fails, naming it", async () => {
-    const dir = await realpath(await mkdtemp(join(tmpdir(), "orca-setup-")));
-    dirs.push(dir);
+async function repoDir(): Promise<string> {
+  const dir = await realpath(await mkdtemp(join(tmpdir(), "orca-setup-")));
+  dirs.push(dir);
+  await writeFile(join(dir, ".gitignore"), "*.txt\n");
+  await writeFile(join(dir, "kept"), "kept\n");
+  for (const args of [["init", "-q"], ["add", "-A"], ["commit", "-qm", "base"]]) execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: dir });
+  return dir;
+}
+
+describe("runSetup (spec §4.6; spec 2026-12-24 checks decide S1, S2)", () => {
+  it("runs every command in order in the directory, also after one that failed, and names the first that did", async () => {
+    const dir = await repoDir();
     const log = join(dir, "log.txt");
-    expect(await runSetup(dir, ["printf 'one\\n' >> log.txt", "printf 'two\\n' >> log.txt"], 10_000, { runId: "run-t" })).toEqual({ ok: true });
+    expect(await runSetup(dir, ["printf 'one\\n' >> log.txt", "printf 'two\\n' >> log.txt"], 10_000, { runId: "run-t" })).toEqual({ failed: null, ready: true });
     // Relative paths: the commands ran in `dir`, in the order given.
     expect(readFileSync(log, "utf8")).toBe("one\ntwo\n");
-    // A failure stops the list: the command after it never runs.
-    expect(await runSetup(dir, ["printf 'three\\n' >> log.txt", "exit 4", "touch after.txt"], 10_000, { runId: "run-t" })).toEqual({ ok: false, command: "exit 4" });
+    expect(await runSetup(dir, ["printf 'three\\n' >> log.txt", "exit 4", "touch after.txt", "exit 5"], 10_000, { runId: "run-t" })).toEqual({ failed: "exit 4", ready: true });
     expect(readFileSync(log, "utf8")).toBe("one\ntwo\nthree\n");
-    expect(existsSync(join(dir, "after.txt"))).toBe(false);
+    expect(existsSync(join(dir, "after.txt"))).toBe(true);
+  });
+
+  it("puts back what a command changed that Git can see, and keeps ignored files", async () => {
+    const dir = await repoDir();
+    expect(await runSetup(dir, ["echo x > kept; touch new; touch ignored.txt"], 10_000, { runId: "run-t" })).toEqual({ failed: null, ready: true });
+    expect(readFileSync(join(dir, "kept"), "utf8")).toBe("kept\n");
+    expect([existsSync(join(dir, "new")), existsSync(join(dir, "ignored.txt"))]).toEqual([false, true]);
+  });
+
+  it("a tree that cannot be put back is not ready for a check", async () => {
+    const dir = await repoDir();
+    expect(await runSetup(dir, ["git -c user.name=t -c user.email=t@t commit -qm moved --allow-empty"], 10_000, { runId: "run-t" })).toEqual({ failed: "(put the worktree back)", ready: false });
   });
 
   it("a command that outlives its bound is a failure, not a hang", async () => {
-    const dir = await realpath(await mkdtemp(join(tmpdir(), "orca-setup-")));
-    dirs.push(dir);
-    expect(await runSetup(dir, ["sleep 5"], 200, { runId: "run-t" })).toEqual({ ok: false, command: "sleep 5" });
+    expect(await runSetup(await repoDir(), ["sleep 5"], 200, { runId: "run-t" })).toEqual({ failed: "sleep 5", ready: true });
   });
 });
 

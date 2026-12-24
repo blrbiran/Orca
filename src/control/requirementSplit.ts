@@ -108,6 +108,7 @@ const IMPLIED_PATH_RULE = "- Give a task every file its `successCondition` requi
  * conflicts, the standing feedback and the runtime-data rule at its own version 6 (SPLIT_INSTRUCTION_MULTI_V6).
  * In-flight calls keep their frozen envelope.
  */
+const SETUP_RULE_HEAD = "- Each task may give \"setup\": the commands that make its checks runnable in a fresh clone (install dependencies, generate code).";
 const SPLIT_INSTRUCTION_V5 = [
   SPLIT_PROMPT_HEAD,
   "",
@@ -136,7 +137,7 @@ const SPLIT_INSTRUCTION_V5 = [
   CHECK_OWNERSHIP_RULE,
   REGRESSION_CRITERIA_RULE,
   NO_VERIFY_ONLY_RULE,
-  "- Each task may give \"setup\": the commands that make its checks runnable in a fresh clone (install dependencies, generate code). Infer them from \"manifests\" for the directories the task touches; use the lockfile's installer in its clean form (npm ci, pnpm install --frozen-lockfile, yarn install --immutable). " + NO_LOCKFILE_RULE + " Prefer the repository's own install and check scripts; in an npm workspace, install at the root. Omit \"setup\" (or give null) when nothing is needed.",
+  `${SETUP_RULE_HEAD} Infer them from "manifests" for the directories the task touches; use the lockfile's installer in its clean form (npm ci, pnpm install --frozen-lockfile, yarn install --immutable). ${NO_LOCKFILE_RULE} Prefer the repository's own install and check scripts; in an npm workspace, install at the root. Omit "setup" (or give null) when nothing is needed.`,
   "- A check that runs a package script must name one already in that package's \"scripts\" in \"manifests\" (and a workspace the root lists); never plan to add a script so that a check exists. Checks that are not package scripts are fine.",
   "- Before the tasks run, Orca commits the agreed requirement document to the repository at `.orca/requirements/<date>-<slug>.md`. Orca's own files (that document, and `.decisions/` when present) are in the repository while the tasks and their checks run. A check must not assert that a directory holds only certain files, and must not fail because Orca's files exist; prefer checks that read the delivered files.",
   "",
@@ -223,6 +224,19 @@ export const SPLIT_INSTRUCTION_V10 = SPLIT_INSTRUCTION_V9
   .replace(SPLIT_PROMPT_HEAD_V9, SPLIT_PROMPT_HEAD_V10)
   .replace(`${REGRESSION_CRITERIA_RULE}\n`, `${REGRESSION_CRITERIA_RULE}\n${NAMED_BASELINE_SAMPLING_RULE}\n`)
   .replace(`${DELIVERY_GRAPH_RULE}\n`, `${DELIVERY_GRAPH_RULE}\n${SPLIT_DELIVERY_ORDER_RULE}\n`);
+
+/** The single-directory head a new split call sends since testers #805 and #807 (version 11). */
+export const SPLIT_PROMPT_HEAD_V11 = "Orca requirement split, instruction version 11.";
+/**
+ * Testers #805 and #807 (spec 2026-12-24 checks decide, S9): splits wrote `pip install -e .` for a project with no
+ * dependencies, and the install failed on the machine's managed Python. Setup only prepares, and what it leaves that Git
+ * can see is put back, so it is told where to write and the checks are told to name the environment it makes.
+ */
+export const SETUP_SCOPE_RULE = "Give \"setup\" only when \"manifests\" names something to install or the checks need generated files; a project with no dependencies needs none. Setup only prepares and the checks alone decide the task. A setup command writes only inside the repository, in paths the repository ignores (any other change it makes is put back before the checks run); never install globally, with --user or with --break-system-packages. When setup creates an environment, each check names that environment's program (such as .venv/bin/python -m pytest), because no check sees an activated one.";
+/** Version 11 is version 10 plus the setup scope. The schema is v9's. The multi-directory split has no setup. */
+export const SPLIT_INSTRUCTION_V11 = SPLIT_INSTRUCTION_V10
+  .replace(SPLIT_PROMPT_HEAD_V10, SPLIT_PROMPT_HEAD_V11)
+  .replace(SETUP_RULE_HEAD, `${SETUP_RULE_HEAD} ${SETUP_SCOPE_RULE}`);
 
 const str = { type: "string" }, strings = { type: "array", items: str };
 /**
@@ -1174,7 +1188,7 @@ export async function validateSplitDraft(input: { output: SplitOutput; plan: Spl
  * `project-overview`; absent, the bytes are the single-repository ones. With `multi`, `instructionVersion` is the multi
  * instruction's own: 5, 6, or 7 (the default).
  */
-export function buildSplitPrompt(input: { document: string; overview: { canonicalJson: string; hash: string }; earlierDrafts: DraftBody[]; multi?: boolean; instructionVersion?: 5 | 6 | 7 | 8 | 9 | 10;
+export function buildSplitPrompt(input: { document: string; overview: { canonicalJson: string; hash: string }; earlierDrafts: DraftBody[]; multi?: boolean; instructionVersion?: 5 | 6 | 7 | 8 | 9 | 10 | 11;
   /** Review M1: the latest draft when a revision withdrew the consensus (consensusWithdrawn.lastDraftNo); feedback before it is not carried. */
   revisionBoundary?: number | null }): string {
   const nonce = input.overview.hash.slice(0, 16);
@@ -1192,7 +1206,7 @@ export function buildSplitPrompt(input: { document: string; overview: { canonica
   const instruction = input.multi === true ? (input.instructionVersion === 5 ? SPLIT_INSTRUCTION_MULTI_V5 : input.instructionVersion === 6 ? SPLIT_INSTRUCTION_MULTI_V6 : SPLIT_INSTRUCTION_MULTI_V7)
     : input.instructionVersion === 5 ? SPLIT_INSTRUCTION_V5 : input.instructionVersion === 6 ? SPLIT_INSTRUCTION_V6
     : input.instructionVersion === 7 ? SPLIT_INSTRUCTION_V7 : input.instructionVersion === 8 ? SPLIT_INSTRUCTION_V8
-    : input.instructionVersion === 9 ? SPLIT_INSTRUCTION_V9 : SPLIT_INSTRUCTION_V10;
+    : input.instructionVersion === 9 ? SPLIT_INSTRUCTION_V9 : input.instructionVersion === 10 ? SPLIT_INSTRUCTION_V10 : SPLIT_INSTRUCTION_V11;
   const contextName = input.multi === true ? "project-overview" : "repository-overview";
   // Dogfood finding (3), single version 8 and multi version 6 only (older versions keep their bytes): a draft Orca drafts
   // again after code handed back a draft written after the person's feedback carries that feedback, the draft it was given
@@ -1201,7 +1215,7 @@ export function buildSplitPrompt(input: { document: string; overview: { canonica
   // exactly as v8 does.
   // v10 (tester #548) is v9 plus the delivery-order rule; it carries both as v9 does. Multi v7 (spec 2026-12-02) is multi
   // v6 plus the unit rule; it carries both as multi v6 does.
-  const carries = instruction === SPLIT_INSTRUCTION_V8 || instruction === SPLIT_INSTRUCTION_V9 || instruction === SPLIT_INSTRUCTION_V10 || instruction === SPLIT_INSTRUCTION_MULTI_V6
+  const carries = instruction === SPLIT_INSTRUCTION_V8 || instruction === SPLIT_INSTRUCTION_V9 || instruction === SPLIT_INSTRUCTION_V10 || instruction === SPLIT_INSTRUCTION_V11 || instruction === SPLIT_INSTRUCTION_MULTI_V6
     || instruction === SPLIT_INSTRUCTION_MULTI_V7;
   const standing = carries && latest !== undefined && latest.feedback === null ? standingFeedback(input.earlierDrafts, input.revisionBoundary ?? null) : null;
   // Review M5: the revised draft's conflicts go with the carried feedback only (the spec correction's words).
@@ -1209,7 +1223,7 @@ export function buildSplitPrompt(input: { document: string; overview: { canonica
   const revision = latest === undefined ? [] : [fence("earlier-draft", nonce, JSON.stringify({
     draftNo: latest.draftNo, tasks: latest.output?.tasks ?? null,
     // Tester #551: a v9 hand-back names units, so the model sees the unit graph it is asked to fix (older versions keep their bytes).
-    ...((instruction === SPLIT_INSTRUCTION_V9 || instruction === SPLIT_INSTRUCTION_V10) && latest.output !== null && "deliveryGraph" in latest.output && latest.output.deliveryGraph !== undefined
+    ...((instruction === SPLIT_INSTRUCTION_V9 || instruction === SPLIT_INSTRUCTION_V10 || instruction === SPLIT_INSTRUCTION_V11) && latest.output !== null && "deliveryGraph" in latest.output && latest.output.deliveryGraph !== undefined
       ? { deliveryGraph: latest.output.deliveryGraph } : {}),
     feedback: standing?.feedback ?? latest.feedback,
     ...(standing === null ? {} : { feedbackOnDraft: standing.draftNo }),

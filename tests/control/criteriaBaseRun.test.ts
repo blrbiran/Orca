@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -147,13 +147,20 @@ describe("runChecksAtBase (spec §4.2)", () => {
     expect(existsSync(join(w.repo, "node_modules", "y"))).toBe(true);
   });
 
-  it("a failing setup is base-setup-failed, not base-failed", async () => {
+  // Spec 2026-12-24 checks decide S3 (the person approved rewriting the criteria that said otherwise, 2026-12-24).
+  it("a red check after a failed setup is base-setup-failed, not base-failed; a green one passed", async () => {
     const w = await workspace(BASE, { "tests/value.test.txt": "expect 4 # reworded\n" });
-    const seen = join(w.repo, "..", `${w.repo.split("/").pop()!}-checked`);
+    // Mutation A4-M2 (report it as base-failed) -> red.
+    expect(await ran(w, ["tests/value.test.txt"], ["exit 4"], undefined, ["true", "exit 7"])).toEqual({ kind: "base-setup-failed", command: "exit 7" });
+    expect(await ran(w, ["tests/value.test.txt"], [CHECK], undefined, ["exit 7"])).toEqual({ kind: "base-passed" });
+  });
+
+  it("setup is put back to the reverted tree the checks must see, not to the attempt's", async () => {
+    const w = await workspace(BASE, { "tests/value.test.txt": "expect 4 # reworded\n" });
+    const seen = join(w.repo, "..", `${w.repo.split("/").pop()!}-seen`);
     dirs.push(seen);
-    // Mutation A4-M2 (report it as base-failed) -> red; the check after a failed setup never runs.
-    expect(await ran(w, ["tests/value.test.txt"], [`touch '${seen}'`], undefined, ["true", "exit 7"])).toEqual({ kind: "base-setup-failed", command: "exit 7" });
-    expect(existsSync(seen)).toBe(false);
+    await ran(w, ["tests/value.test.txt"], [`cat tests/value.test.txt > '${seen}'`], undefined, ["echo other > tests/value.test.txt"]);
+    expect(await readFile(seen, "utf8")).toBe(BASE["tests/value.test.txt"]);
   });
 
   it("restores the workspace and rethrows when the run is aborted", async () => {
@@ -225,7 +232,7 @@ describe("the driver re-runs a modified check at base before landing (spec §7a.
   // base run's own could-not-run result, named as the base-run-failed text with the command shown as `setup: <cmd>`.
   it("a base re-run whose setup fails lands and flags, naming the setup command", async () => {
     const t = await driverHarness([{ taskId: "a", targetPaths: ["tests/**", "src/**", "a"], contextExtra: { setupCommands: ["exit 3"] } }],
-      { files: () => ({ "tests/value.test.txt": "expect 4 # reworded\n" }), requiredChecks: [CHECK] });
+      { files: () => ({ "tests/value.test.txt": "expect 4 # reworded\n" }), requiredChecks: [`${CHECK} && false`] });
     try {
       await mkdir(join(t.repo, "tests"), { recursive: true }); await mkdir(join(t.repo, "src"), { recursive: true });
       await writeFile(join(t.repo, "tests", "value.test.txt"), TEST); await writeFile(join(t.repo, "src", "value.txt"), "4\n");
@@ -233,7 +240,7 @@ describe("the driver re-runs a modified check at base before landing (spec §7a.
       const runId = await t.claim();
       await land(t, runId);
       expect(t.body(runId).drive.landedCommit).not.toBeNull();
-      // Without the setup the checks would pass at base (the reworded test): the failure is the setup's.
+      // The check is red there too, but after a failed setup the failure is the setup's.
       expect(t.body(runId).drive.criteriaBase).toEqual({ result: "failed", command: "setup: exit 3" });
       const decision = JSON.parse(ledgerOf(t, runId).split("\n").find((line) => line.includes("orca-criteria"))!) as { evidence: string[] };
       expect(decision.evidence).toContain("base-run-failed: setup: exit 3");
@@ -246,7 +253,7 @@ describe("the driver re-runs a modified check at base before landing (spec §7a.
   const SETUP = "sh scripts/setup.sh";
   async function setupLanding(baseScript: string) {
     const t = await driverHarness([{ taskId: "a", targetPaths: ["scripts/**", "a"], contextExtra: { setupCommands: [SETUP] } }],
-      { files: () => ({ "scripts/setup.sh": "exit 0\n" }), requiredChecks: ["true"] });
+      { files: () => ({ "scripts/setup.sh": "exit 0\n" }), requiredChecks: ["false"] }); // red after the setup, so the setup is named
     await mkdir(join(t.repo, "scripts"), { recursive: true });
     await writeFile(join(t.repo, "scripts", "setup.sh"), baseScript);
     hgit(t.repo, "add", "scripts"); hgit(t.repo, "commit", "-qm", "setup script");

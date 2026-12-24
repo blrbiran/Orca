@@ -35,6 +35,9 @@ process.env.ORCA_SERVICE_UNIT = "orca-panel-test";
 // Spec 2026-12-20-dev-checkpoints-outside-repo D1 (review S7): the person's level.json. A criterion that forgets reads
 // an empty relocated directory (the defaults), never the person's own thresholds.
 process.env.ORCA_DEV_DIR = join(relocated, "dev");
+// Spec 2026-12-24 checks decide P1: install and restart run the login shell SHELL names. No criterion runs the person's own;
+// one that needs an answer names a fake.
+process.env.SHELL = "/usr/bin/false";
 
 /**
  * ⚠️ The relocation above is NOT a guard on its own, and saying it was is how this got missed once.

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 /**
  * Spec 2026-12-02 (test outcomes, Revision 1, V1-b): a judged check whose first run is red is re-run whole, unchanged, up to
  * twice; it passes only when a re-run exits 0 and no failing test is in a file the change touched. Real `node --test`
@@ -101,14 +102,17 @@ describe("a judged check", { timeout: 60_000 }, () => {
 
   it("a sequence lists each run, goes on after an intermittent pass, and never re-runs setup", async () => {
     const { cwd, command } = tree([1]);
+    for (const args of [["init", "-q"], ["commit", "-qm", "base", "--allow-empty"]]) execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd });
     const counter = join(cwd, "..", `${cwd.split("/").pop()}-s`);
     const setup = `n=$(( $(cat '${counter}' 2>/dev/null || echo 0) + 1 )); echo $n > '${counter}'; true`;
     const outcome = await runCheckSequence(cwd, [setup], [command, "true"], 30_000, as, undefined, judge([]));
     expect(outcome.failure).toBeNull();
     expect(outcome.commands.map((entry) => [entry.command, entry.exit])).toEqual([[`setup: ${setup}`, "0"], [command, "1"], [command, "0"], ["true", "0"]]);
     expect(outcome.intermittent).toEqual([{ command, classification: "intermittent", exits: ["1", "0"], tests: [{ file: "test/flaky.test.js", testPath: ["sometimes"] }] }]);
-    const failingSetup = await runCheckSequence(cwd, ["exit 3"], [command], 30_000, as, undefined, judge([]));
-    expect(failingSetup.commands).toHaveLength(1);
-    expect(failingSetup.failure?.command).toBe("setup: exit 3");
+    // Spec 2026-12-24 S3: the check decides; only a red one after a failed setup is a failure, and it is the setup's.
+    const failingSetup = await runCheckSequence(cwd, ["exit 3"], ["exit 4", "true"], 30_000, as);
+    expect(failingSetup.commands.map((entry) => [entry.command, entry.exit])).toEqual([["setup: exit 3", "3"], ["exit 4", "4"]]);
+    expect(failingSetup.failure).toMatchObject({ command: "setup: exit 3", exit: "3" });
+    expect((await runCheckSequence(cwd, ["exit 3"], ["true"], 30_000, as)).failure).toBeNull();
   });
 });

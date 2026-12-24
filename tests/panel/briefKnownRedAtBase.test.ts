@@ -24,9 +24,9 @@ vi.mock("node:child_process", async (importOriginal) => {
 const BASE = "b".repeat(40), OTHER = "c".repeat(40), EARLIER_BASE = "a".repeat(40);
 const DAY = Date.UTC(2026, 10, 17, 9, 30);
 /** An earlier group's acceptance: the union green, the full suite red twice at its tip, and red twice at its own base. */
-const acceptance = (tip: string, baseline: string) => ({
+const acceptance = (tip: string, baseline: string, setupExit = "0") => ({
   tip, result: "passed-relative", at: DAY,
-  commands: [{ command: "setup: npm ci", exit: "1", ms: 1 }, { command: "node check.js", exit: "0", ms: 1 }, { command: "npm test", exit: "1", ms: 1 }, { command: "npm test", exit: "1", ms: 1 },
+  commands: [{ command: "setup: npm ci", exit: setupExit, ms: 1 }, { command: "node check.js", exit: "0", ms: 1 }, { command: "npm test", exit: "1", ms: 1 }, { command: "npm test", exit: "1", ms: 1 },
     { command: "baseline: npm test", exit: "1", ms: 1 }, { command: "baseline: npm test", exit: "1", ms: 1 }],
   fullSuite: { command: "npm test", suggestion: null, exits: ["1", "1"], flaky: false, baseline: { tip: baseline, exits: ["1", "1"] } },
 });
@@ -71,9 +71,19 @@ describe("group brief names a check already known red at this group's base (#341
       // mutation: drop `id<>?` from the acceptance read -> group g's entry comes first -> red
       w.h.store.db.prepare("UPDATE groups SET body=json_set(body,'$.acceptance',json(?)) WHERE id='g'").run(JSON.stringify({ ...acceptance(OTHER, BASE), at: DAY - 1 }));
       // mutation: drop `...(knownRed.length === 0 ? {} : { knownRedAtBase: knownRed })` from the brief route -> red
-      // mutation: drop the `setup: ` exclusion -> `npm ci` appears -> red
-      // A setup that failed is not a check that was red; the green union command is not either: only `npm test`.
+      // The green union command is not named: only `npm test`.
       expect((await w.brief()).knownRedAtBase).toEqual([{ command: "npm test", base: BASE, source: "acceptance", groupId: "old", at: DAY }]);
+    } finally { await w.done(); }
+  });
+
+  // Spec 2026-12-24 checks decide S3 (it replaces reading such a red): a red check after a failed setup proves nothing.
+  it("a check that was red after a failed setup is not known red, and neither is the setup", async () => {
+    const w = await world();
+    try {
+      group(w.h, "old", { status: "done", plan: { repoId: "repo" }, acceptance: acceptance(BASE, EARLIER_BASE, "1") });
+      workRunAt(w.h, BASE);
+      // mutation: drop `tipUnprepared` -> npm test, red; drop the `setup: ` exclusion -> npm ci, red
+      expect(await w.brief()).not.toHaveProperty("knownRedAtBase");
     } finally { await w.done(); }
   });
 

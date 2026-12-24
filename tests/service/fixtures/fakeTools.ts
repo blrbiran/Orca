@@ -76,6 +76,7 @@ export function fakeContext(fake: FakeTools, paths: ServicePaths, over: Partial<
     sleep: async (ms) => { clock += ms; await new Promise((resolve) => setImmediate(resolve)); }, now: () => clock,
     isAlive: () => false, startTimeOf: () => null,
     bootstrapDeadlineMs: 2_000, exitWaitMs: 30_000, startWaitMs: 30_000,
+    loginPath: async () => ({ why: "a criterion asks no shell" }),
     ...over,
   };
   return { ctx, out, err };

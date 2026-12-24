@@ -159,7 +159,7 @@ export function classifyDeliveredAcceptance(target: { tip: string; commit: strin
   carried?: AcceptanceTestChangeDisposition): DeliveredAcceptance {
   const comparisons = outcome.identityComparisons ?? [];
   const comparison = comparisons.find((item) => item.reason !== undefined) ?? comparisons[0];
-  const failing = comparison?.command ?? outcome.commands.find((item) => item.exit !== "0" && !item.command.startsWith("baseline:"))?.command ?? null;
+  const failing = comparison?.command ?? outcome.failure?.command ?? null;
   let result: Exclude<DeliveredAcceptance["result"], "test-change-pending" | "not-needed"> = acceptanceResultOf(outcome);
   let waived: DeliveredAcceptance["waived"];
   const unresolved = comparisons.filter((item) => item.reason !== undefined || item.tipAttempts.some((attempt) => attempt.exit !== "0"));

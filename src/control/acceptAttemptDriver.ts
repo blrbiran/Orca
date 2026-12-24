@@ -6,7 +6,7 @@ import { observeHistorySource, recordHistoryBinding } from "./historySource.js";
 import { landingCommit, landingMessageOf, revertLandingCommand } from "./landingMessage.js";
 import { readArtifact, within, writeArtifact } from "./archive.js";
 import { operatorAcceptanceOf, type OperatorAcceptance, type StagedAcceptance } from "./acceptAttempt.js";
-import { checkPassed, runCheckRecorded, taskChangeJudge, type CheckFailure, type TaskChange } from "./checkCommand.js";
+import { checkPassed, prepareForChecks, runCheckRecorded, setupFailureOf, taskChangeJudge, type CheckFailure, type TaskChange } from "./checkCommand.js";
 import { completeAcceptedAttempt } from "./checkpoints.js";
 import { classifyCriteriaChange, flagged } from "./criteriaProtection.js";
 import { groupRepoId } from "./dirGroup.js";
@@ -245,7 +245,8 @@ async function mergeOnTip(
 
 type TaskContract = ReturnType<typeof readConfirmedTaskExecution>["contract"];
 
-/** As the post-merge check (driverLanding.ts), recording every command's exit and output: setup first, the first red stops. */
+/** As the post-merge check (driverLanding.ts), recording every command's exit and output: setup first, the first red check stops
+ * (after a failed setup that red is the setup's, and `--accept-red` does not cover it: spec 2026-12-24 S3). */
 async function runAcceptChecks(deps: ExecutionDriverDeps, targetRepo: string, runId: string, next: string, contract: TaskContract, signal: AbortSignal,
   acceptRed: ReadonlySet<string> = new Set(), change: TaskChange | null = null): Promise<{ outcomes: CheckFailure[]; failure: CheckFailure | null }> {
   const path = acceptCheckPathOf(deps.roots, runId);
@@ -255,15 +256,15 @@ async function runAcceptChecks(deps: ExecutionDriverDeps, targetRepo: string, ru
   const timeoutMs = contract.executionPolicy.perAttemptTimeoutMs;
   const outcomes: CheckFailure[] = [];
   try {
-    for (const command of contract.context.setupCommands ?? []) {
-      const outcome = { ...await runCheckRecorded(path, command, timeoutMs, as, signal), command: `setup: ${command}` };
-      outcomes.push(outcome);
-      if (outcome.exit !== "0") return { outcomes, failure: outcome };
-    }
+    const prepared = await prepareForChecks(path, contract.context.setupCommands ?? [], timeoutMs, as, signal);
+    const setupFailure = setupFailureOf(prepared);
+    outcomes.push(...prepared.steps.map(({ answer }) => ({ ...answer, command: `setup: ${answer.command}` })));
+    if (!prepared.ready) return { outcomes, failure: setupFailure };
     for (const command of contract.verification.requiredChecks) {
       // Spec 2026-12-02 V1-b: judged against the task's own diff, so another task's flaky test does not block this one.
       const outcome = await runCheckRecorded(path, command, timeoutMs, as, signal, taskChangeJudge(path, change));
       outcomes.push(outcome);
+      if (!checkPassed(outcome) && setupFailure !== null) return { outcomes, failure: setupFailure };
       // #539 Revision 4: a red the person named is recorded and the sequence goes on -- but only an ordinary non-zero
       // exit; a timeout, a signal or a command that could not run is never accepted.
       if (!checkPassed(outcome) && !(acceptRed.has(command) && /^[1-9]\d*$/.test(outcome.exit))) return { outcomes, failure: outcome };

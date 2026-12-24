@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import type { taskContractSchema } from "../scheduler/planFile.js";
 import { DEBUG_DEFAULT_BUILD_TEST_COMMANDS, DEBUG_TEST_DIRS } from "./debugPlan.js";
-import { firstFailingSetup, runAsCheck } from "./checkCommand.js";
+import { prepareForChecks, runAsCheck } from "./checkCommand.js";
 import type { DispatchedAs } from "./commandClient.js";
 import { gitChild, oneLine } from "./integrationGit.js";
 import type { DebugResult } from "./reportedDecisions.js";
@@ -48,7 +48,7 @@ async function addedTests(workdir: string, base: string, attemptSha: string): Pr
 
 /**
  * True when the command exits 0. It runs as ccloop runs a contract's required checks (runLoop.js runRequiredChecks):
- * `sh -lc` in the workspace with the environment inherited unchanged. A timeout kills its process group and counts as a
+ * `sh -c` in the workspace with the environment inherited unchanged. A timeout kills its process group and counts as a
  * non-zero exit, at head and at base alike; an abort (the driver's stop) is thrown, never read as an exit.
  * The command is agent-written and runs in the panel's environment, so it runs `as` the run Orca dispatched (CLI v2 spec
  * §15.3-§15.4, review I1): ORCA_DISPATCHED_RUN and ORCA_PERSON_DIR over the inherited variables.
@@ -59,15 +59,13 @@ export async function exitsZero(workdir: string, command: string, timeoutMs: num
 
 /**
  * Task setup spec 2026-11-04 §4.6: Orca runs a task's required checks itself in directories that would otherwise have no
- * dependencies (the criteria base run, the reproduce-first check), so the task's setup commands run there first, each as
- * a check runs (exitsZero), in order, stopping at the first that does not exit 0. The integration check runs its setup
- * through its own spawn path (integrationCheck.ts), not through here.
- * ERRATUM (human ruling 2026-11-05, session e2ad4802): both now share one loop, checkCommand.ts firstFailingSetup; the
- * integration check calls it directly for the failure's exit and tail, this wrapper keeps only the command.
+ * dependencies (the criteria base run, the reproduce-first check), so the task's setup commands run there first, through
+ * checkCommand.ts prepareForChecks as everywhere else. `failed`: the first command that failed, which names a red check
+ * after it (spec 2026-12-24 S3); `ready` false: no check may run.
  */
-export async function runSetup(workdir: string, commands: readonly string[], timeoutMs: number, as: DispatchedAs, signal?: AbortSignal): Promise<{ ok: true } | { ok: false; command: string }> {
-  const failure = await firstFailingSetup(workdir, commands, timeoutMs, as, signal);
-  return failure === null ? { ok: true } : { ok: false, command: failure.command };
+export async function runSetup(workdir: string, commands: readonly string[], timeoutMs: number, as: DispatchedAs, signal?: AbortSignal): Promise<{ failed: string | null; ready: boolean }> {
+  const prepared = await prepareForChecks(workdir, commands, timeoutMs, as, signal);
+  return { failed: prepared.failure?.command ?? null, ready: prepared.ready };
 }
 
 /**
@@ -164,10 +162,12 @@ export async function checkReproduction(input: {
   let verdict: ReproVerdict;
   try {
     // stepC's commitAttempt has just made HEAD `attemptSha`, every change committed; a resumed check restored it first.
-    // Task setup spec §4.6: setup runs first, once (what it installs stays for the base run, and the restore removes it); a
-    // failure is its own reason.
-    if (!(await runSetup(workdir, input.setupCommands ?? [], timeoutMs, as, signal)).ok) verdict = { kind: "failed", reason: "setup-failed" };
-    else if (!(await exitsZero(workdir, command, timeoutMs, as, signal))) verdict = { kind: "failed", reason: "red-at-head" };
+    // Task setup spec §4.6: setup runs first, once (what it installs stays for the base run, and the restore removes it).
+    // Spec 2026-12-24 S6: a red at the attempt after a failed setup is the setup's; a green there shows the environment
+    // works, so the base run is judged as always.
+    const setup = await runSetup(workdir, input.setupCommands ?? [], timeoutMs, as, signal);
+    if (!setup.ready) verdict = { kind: "failed", reason: "setup-failed" };
+    else if (!(await exitsZero(workdir, command, timeoutMs, as, signal))) verdict = { kind: "failed", reason: setup.failed !== null ? "setup-failed" : "red-at-head" };
     else {
       await git(workdir, ["checkout", "--force", "--detach", base]);
       await git(workdir, ["checkout", attemptSha, "--", ...tests.map(literal)]);

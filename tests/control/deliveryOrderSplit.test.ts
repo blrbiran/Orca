@@ -3,7 +3,7 @@ import { CLOSING_NOTE_V5 } from "../../src/control/requirementClarify.js";
 import { newDraft, readDraft, readRequirementGroup, readRound, saveRequirementGroup, writeRound } from "../../src/control/requirementRecords.js";
 import type { DeliveryOrder, DraftBody, SplitOutput } from "../../src/control/requirementSchemas.js";
 import {
-  buildSplitPrompt, deliveryGraphProblems, deliveryOrderProblems, explainSplitReason, NAMED_BASELINE_SAMPLING_RULE, SPLIT_INSTRUCTION_V9, SPLIT_INSTRUCTION_V10, SPLIT_PROMPT_HEAD_V10,
+  buildSplitPrompt, deliveryGraphProblems, deliveryOrderProblems, explainSplitReason, NAMED_BASELINE_SAMPLING_RULE, SPLIT_INSTRUCTION_V9, SPLIT_INSTRUCTION_V10, SPLIT_INSTRUCTION_V11, SPLIT_PROMPT_HEAD_V10, SPLIT_PROMPT_HEAD_V11,
 } from "../../src/control/requirementSplit.js";
 import { readRequirementView } from "../../src/panel/controlViews.js";
 import { requirementHarness } from "./fixtures/requirementHarness.js";
@@ -174,7 +174,7 @@ describe("the split is checked against the frozen order (#548 criteria 6, 9b, 12
       expect([1, 2, 3].map((n) => [readDraft(x.store, "r", n).state, readDraft(x.store, "r", n).autoRetry])).toEqual([["invalid", 0], ["invalid", 1], ["failed", 2]]);
       expect(readDraft(x.store, "r", 3)).toMatchObject({ reasonCode: "split-validation-exhausted", reasons: ["delivery-order-missing:U1:U2"] });
       const second = promptAt(x, 1);
-      expect(second.split("\n", 1)[0]).toBe(SPLIT_PROMPT_HEAD_V10);
+      expect(second.split("\n", 1)[0]).toBe(SPLIT_PROMPT_HEAD_V11);
       const block = /<<<ORCA-DATA earlier-draft ([0-9a-f]{16})\n([\s\S]*?)\nORCA-DATA earlier-draft \1>>>/.exec(second)!;
       const earlier = JSON.parse(block[2]!) as { deliveryGraph?: unknown; handedBackFor: string[] };
       expect(earlier.deliveryGraph).toEqual(PARALLEL.deliveryGraph);
@@ -183,11 +183,11 @@ describe("the split is checked against the frozen order (#548 criteria 6, 9b, 12
   });
 
   // Review A8: mutation "leave v10 out of the standing-feedback branch" -> the redraft loses the person's feedback, red.
-  it("a v10 redraft after the person's feedback still carries that feedback", () => {
+  it("a v11 redraft after the person's feedback still carries that feedback", () => {
     const rejected: DraftBody = { ...newDraft(1, 0), state: "rejected", feedback: "Keep U2 after U1.", output: PARALLEL, reasons: [] };
     const invalid: DraftBody = { ...newDraft(2, 0), state: "invalid", output: PARALLEL, reasons: ["delivery-order-missing:U1:U2"] };
     const prompt = buildSplitPrompt({ document: "D.", overview: { canonicalJson: "{}", hash: "a".repeat(64) }, earlierDrafts: [rejected, invalid] });
-    expect(prompt.startsWith(`${SPLIT_INSTRUCTION_V10}\n`)).toBe(true);
+    expect(prompt.startsWith(`${SPLIT_INSTRUCTION_V11}\n`)).toBe(true);
     expect(prompt).toContain("\"feedback\":\"Keep U2 after U1.\",\"feedbackOnDraft\":1");
     // v10 adds the delivery-order and named baseline sampling rules and changes the head.
     expect(SPLIT_INSTRUCTION_V10

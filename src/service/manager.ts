@@ -1,4 +1,5 @@
-import { userInfo } from "node:os";
+import { homedir, userInfo } from "node:os";
+import { readLoginPath, type LoginPath } from "./loginPath.js";
 import type { ServicePaths } from "./paths.js";
 import { isProcessAlive, processStartTime } from "./processInfo.js";
 import { runTool, type RunTool } from "./tools.js";
@@ -11,6 +12,8 @@ export interface ServiceContext {
   sleep(ms: number): Promise<void>; now(): number;
   isAlive(pid: number): boolean; startTimeOf(pid: number): string | null;
   bootstrapDeadlineMs: number; exitWaitMs: number; startWaitMs: number;
+  /** The person's PATH as their login shell sets it (spec 2026-12-24 checks decide, P1). */
+  loginPath(): Promise<LoginPath>;
 }
 export interface ServiceManager {
   readonly kind: "launchd" | "systemd" | "detached";
@@ -39,13 +42,15 @@ export function tailLogs(ctx: ServiceContext, opts: { follow: boolean; lines: nu
 }
 
 export function defaultContext(env: NodeJS.ProcessEnv, paths: ServicePaths, io: ServiceIo): ServiceContext {
+  const user = env.USER !== undefined && env.USER.length > 0 ? env.USER : userInfo().username;
   return {
     paths, env, run: runTool as RunTool,
     uid: process.getuid?.() ?? 0,
-    user: env.USER !== undefined && env.USER.length > 0 ? env.USER : userInfo().username,
+    user,
     out: (line) => io.stdout(`${line}\n`), err: (line) => io.stderr(`${line}\n`),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)), now: () => Date.now(),
     isAlive: isProcessAlive, startTimeOf: processStartTime,
     bootstrapDeadlineMs: 30_000, exitWaitMs: 30_000, startWaitMs: 30_000,
+    loginPath: () => readLoginPath({ shell: env.SHELL, home: homedir(), user }),
   };
 }

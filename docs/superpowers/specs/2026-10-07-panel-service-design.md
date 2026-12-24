@@ -153,3 +153,11 @@ is loaded nowhere. Measured on this machine: a shell outside the login session (
 `not loaded; nothing to stop`, `status` said `launchd not loaded` beside an answering panel, and `restart` would have
 bootstrapped a second panel into `user/501`. The domain is now `gui/<uid>` also when `launchctl print gui/<uid>/<label>`
 exits 0 (the label is loaded there); otherwise §4's rule applies unchanged. An Aqua shell runs no extra command.
+
+## Correction of 2026-12-24 (Orca session `59935efd`): the service's PATH
+
+§3's `PATH` line and issue #72's rule ("never the shell's whole PATH") are replaced by
+`2026-12-24-checks-decide-design.md` P1-P3 (testers #805 and #807; the person, 2026-12-24: 「都按你的建议走」). Install and
+restart ask the person's login shell once for PATH alone and store its directories first; node's, the agents' and the system
+directories follow. Restart therefore no longer keeps the stored PATH, except when that shell cannot be read. Code:
+`src/service/loginPath.ts`, `servicePathOf` in `src/service/config.ts`. No new file is written.

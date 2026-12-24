@@ -582,7 +582,8 @@ async function runPostMergeCheck(deps: ExecutionDriverDeps, targetRepo: string, 
   // The commands are the task's; they run as this run, with the panel's empty person directory (as the debug checks).
   const as = { runId, ...(deps.dispatchedPersonDir === undefined ? {} : { personDir: deps.dispatchedPersonDir }) };
   try {
-    // Task setup spec 2026-11-04 §4.6: a fresh worktree has no dependencies; a failed setup is named as `setup: <cmd>`.
+    // Task setup spec 2026-11-04 §4.6: a fresh worktree has no dependencies; a red check after a failed
+    // setup is named as `setup: <cmd>`.
     return await runCheckSequence(path, contract.context.setupCommands ?? [], contract.verification.requiredChecks, contract.executionPolicy.perAttemptTimeoutMs, as, signal, taskChangeJudge(path, change));
   } finally {
     await removeOwnPath(targetRepo, deps.roots, path).catch(() => undefined);

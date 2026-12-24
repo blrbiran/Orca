@@ -369,3 +369,11 @@ Appended by the change-sized runs P2 implementer (Orca session `3ba26002`, branc
 unchanged. Pointer only: `2026-11-19-change-sized-runs-design.md` (its §5.3, and its "Correction (2026-11-19, change-sized
 runs P2 as built against ccloop P1)") is what ships. §4.6, §4.9: a v2 run's debug and criteria-base checks run in a check worktree `<workspacesRoot>/check-<runId>` of the target at the attempt, removed after the verdict and made again on restart. Applies only to a run whose A2 found a ccloop advertising
 `features.attemptRef "v1"`; every other run behaves as this spec says.
+
+## Correction of 2026-12-24 (Orca session `59935efd`): setup prepares, the checks decide
+
+`2026-12-24-checks-decide-design.md` (testers #805 and #807; the person, 2026-12-24: 「都按你的建议走」) replaces the ruling of
+2026-11-04 that a failed setup command stops the task (「对，就是第一类，这样分没问题」), and with it §4.6's "stopping at the first
+that does not exit 0" and "no check runs after it". Every setup command runs, what they change that Git can see is put back,
+the checks run, and a check that is red after a failed setup is reported as the setup's failure at every site. §4.7 stands: the
+ladder leaves out such a run (`setup-failed`), now also read from its stored rejection. Checks and setup run through `sh -c`.

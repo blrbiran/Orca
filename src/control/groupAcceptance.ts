@@ -2,7 +2,7 @@ import { clearGroupFailure, logGroupFailureOnce } from "./passFailures.js";
 import { unmarkedFilter } from "./groupMembershipProjection.js";
 import { recordActivity } from "./activity.js";
 import { isGroupArchived } from "./archivedMark.js";
-import { checkPassed, intermittentOf, runCheckObserved, runCheckRecorded, type CheckFailure, type CheckJudge, type IntermittentCheck, type ObservedCheck, type PostMergeOutcome } from "./checkCommand.js";
+import { checkPassed, intermittentOf, prepareForChecks, runCheckObserved, setupFailureOf, setupRuns, type CheckFailure, type CheckJudge, type IntermittentCheck, type ObservedCheck, type PostMergeOutcome } from "./checkCommand.js";
 import { testIdKey } from "ccloop/test-outcomes";
 import { acceptanceSetupDigest, readAcceptanceBaselineShape, readAcceptanceFailureIdentities, recordAcceptanceFailureIdentities, type AcceptanceFailureIdentity } from "./acceptanceFailureIdentity.js";
 import { existingTestChanges, type ExistingTestChanges } from "./acceptanceTestChanges.js";
@@ -113,17 +113,15 @@ async function loadSuiteBaseline(
   const loaded = await loadSuiteCountBaselineOnce(deps.store, key, async () => runOnScratchTip(
     deps, repo, groupAcceptancePathOf(deps.roots, groupId, ++checkSeq),
     (name) => isGroupAcceptancePathOf(name, groupId), key.base, async (tree) => {
-      for (const command of setup) {
-        const started = performance.now();
-        const answer = await runCheckRecorded(tree, command, timeoutMs, as, signal);
-        commands.push({ command: `baseline setup: ${command}`, exit: answer.exit, ms: Math.round(performance.now() - started) });
-        if (answer.exit !== "0") return null;
-      }
+      const prepared = await prepareForChecks(tree, setup, timeoutMs, as, signal);
+      commands.push(...setupRuns(prepared, "baseline setup: "));
+      if (!prepared.ready) return null;
       const started = performance.now();
       const observed = await runCheckObserved(tree, key.command, timeoutMs, as, signal);
       const answer = observed.answer;
       commands.push({ command: `baseline: ${key.command}`, exit: answer.exit, ms: Math.round(performance.now() - started) });
-      if (!/^\d+$/.test(answer.exit)) return null;
+      // Spec 2026-12-24 S6: after a failed setup only a green is a record; a red's identities and count say nothing.
+      if (!/^\d+$/.test(answer.exit) || (prepared.failure !== null && answer.exit !== "0")) return null;
 
       const tests = countedTests(observed);
       if (answer.exit !== "0" && answer.failureIdentityStatus === "complete" && (answer.failureIdentities?.length ?? 0) > 0) {
@@ -378,6 +376,8 @@ export async function runAcceptance(deps: GroupAcceptanceDeps, repo: string, gro
   const judged = new Map<string, CheckFailure>();
   const intermittent: IntermittentCheck[] = [];
   const baseRuns = new Map<string, { exit: string; tail: string; failureIdentityStatus?: "complete" | "unsupported" | "ambiguous"; failureIdentities?: AcceptanceFailureIdentity[]; tests: number | null }>();
+  // Spec 2026-12-24 S6: a red check after a failed setup is compared with nothing; the acceptance fails, named after the setup.
+  let unprepared = false;
   const outcome: AcceptanceOutcome = { ...await runOnScratchTip(deps, repo, path, (name) => isGroupAcceptancePathOf(name, groupId), tip, async (tree) => {
     const evidence: AcceptanceEvidence = { cwd: tree, head: null, trackedFiles: null, testFiles: null, tests: null };
     try {
@@ -388,14 +388,10 @@ export async function runAcceptance(deps: GroupAcceptanceDeps, repo: string, gro
     } catch { /* the counts stay unknown; the exits are still the evidence */ }
 
     const commands: PostMergeOutcome["commands"] = [];
-    let failure: PostMergeOutcome["failure"] = null;
-    let setupFailed = false;
-    for (const command of setup) {
-      const started = performance.now();
-      const answer = await runCheckRecorded(tree, command, timeoutMs, as, signal);
-      commands.push({ command: `setup: ${command}`, exit: answer.exit, ms: Math.round(performance.now() - started) });
-      if (answer.exit !== "0") { failure = { ...answer, command: `setup: ${command}` }; setupFailed = true; break; }
-    }
+    const prepared = await prepareForChecks(tree, setup, timeoutMs, as, signal);
+    const setupFailure = setupFailureOf(prepared);
+    commands.push(...setupRuns(prepared));
+    let failure: PostMergeOutcome["failure"] = prepared.ready ? null : setupFailure;
 
     // The change being judged is the group's: its diff from the base, read in this scratch tree only after a green re-run.
     const judge: CheckJudge | undefined = baselineTip === null ? undefined : {
@@ -411,14 +407,14 @@ export async function runAcceptance(deps: GroupAcceptanceDeps, repo: string, gro
       passedTests.set(command, observed.passedTests);
       const passed = intermittentOf(answer);
       if (passed !== null) intermittent.push(passed);
-      if (!checkPassed(answer) && failure === null) failure = answer;
+      if (!checkPassed(answer) && failure === null) failure = setupFailure ?? answer;
       return answer;
     };
-    if (!setupFailed) for (const command of checks) await run(command);
+    if (prepared.ready) for (const command of checks) await run(command);
 
     const suiteExits: string[] = [];
     let tests: number | null = null;
-    if (!setupFailed && suite !== null && (failure === null || attemptsByCommand.has(suite))) {
+    if (prepared.ready && suite !== null && (failure === null || attemptsByCommand.has(suite))) {
       if (!attemptsByCommand.has(suite)) await run(suite);
       const suiteAttempts = attemptsByCommand.get(suite)!;
       suiteExits.push(...suiteAttempts.map((attempt) => attempt.exit));
@@ -430,10 +426,11 @@ export async function runAcceptance(deps: GroupAcceptanceDeps, repo: string, gro
       tests = checkPassed(judged.get(suite)!) ? passedTests.get(suite) ?? perAttempt.at(-1) ?? null
         : counts.length === 0 ? null : Math.min(...counts);
     }
+    unprepared = setupFailure !== null && failure !== null;
     return { failure, commands, suiteExits, tests, evidence };
   }), ...(intermittent.length === 0 ? {} : { intermittent }) };
   let suiteBaselineLoad: SuiteBaselineLoad | null = null;
-  if (suite !== null && baselineTip !== null && attemptsByCommand.has(suite)) {
+  if (suite !== null && baselineTip !== null && !unprepared && attemptsByCommand.has(suite)) {
     try {
       suiteBaselineLoad = await loadSuiteBaseline(deps, repo, groupId,
         { repoId, base: baselineTip, command: suite, setupDigest, reporter: "node-test-tap-v1" }, setup, timeoutMs, signal, as);
@@ -453,7 +450,7 @@ export async function runAcceptance(deps: GroupAcceptanceDeps, repo: string, gro
   if (outcome.evidence !== undefined) outcome.evidence.tests = outcome.tests ?? null;
 
   // A judged check that passed (red first, green on a re-run, nothing owned) is not red: it is in `intermittent` instead.
-  const redCommands = [...attemptsByCommand.entries()].filter(([command, attempts]) => attempts.some((attempt) => attempt.exit !== "0")
+  const redCommands = unprepared ? [] : [...attemptsByCommand.entries()].filter(([command, attempts]) => attempts.some((attempt) => attempt.exit !== "0")
     && (judged.get(command) === undefined || !checkPassed(judged.get(command)!)));
   const comparisons: AcceptanceIdentityComparison[] = [];
   const missingBaselines: string[] = [];
@@ -495,15 +492,9 @@ export async function runAcceptance(deps: GroupAcceptanceDeps, repo: string, gro
   if (missingBaselines.length > 0 && baselineTip !== null) {
     try {
       await runOnScratchTip(deps, repo, groupAcceptancePathOf(deps.roots, groupId, ++checkSeq), (name) => isGroupAcceptancePathOf(name, groupId), baselineTip, async (tree) => {
-        const baselineCommands: PostMergeOutcome["commands"] = [];
-        let setupFailure = false;
-        for (const command of setup) {
-          const started = performance.now();
-          const answer = await runCheckRecorded(tree, command, timeoutMs, as, signal);
-          baselineCommands.push({ command: `baseline setup: ${command}`, exit: answer.exit, ms: Math.round(performance.now() - started) });
-          if (answer.exit !== "0") { setupFailure = true; break; }
-        }
-        if (setupFailure) {
+        const prepared = await prepareForChecks(tree, setup, timeoutMs, as, signal);
+        const baselineCommands = setupRuns(prepared, "baseline setup: ");
+        if (!prepared.ready) {
           for (const command of missingBaselines) {
             const comparison = comparisons.find((item) => item.command === command)!;
             comparison.baselineSource = "unavailable";
@@ -520,6 +511,11 @@ export async function runAcceptance(deps: GroupAcceptanceDeps, repo: string, gro
           const tests = countedTests(observed);
           baselineCommands.push({ command: `baseline: ${command}`, exit: answer.exit, ms: Math.round(performance.now() - started) });
           const comparison = comparisons.find((item) => item.command === command)!;
+          if (prepared.failure !== null && answer.exit !== "0") {
+            comparison.baselineSource = "unavailable";
+            comparison.reason = "baseline-unavailable";
+            continue;
+          }
           comparison.baselineSource = "collected";
           if (answer.exit !== "0" && answer.failureIdentityStatus === "complete" && (answer.failureIdentities?.length ?? 0) > 0) {
             deps.write(() => recordAcceptanceFailureIdentities(deps.store, {

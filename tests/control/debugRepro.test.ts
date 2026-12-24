@@ -179,13 +179,19 @@ describe("checkReproduction (design §12.8)", () => {
 
   it("a failing setup is the setup-failed reproduction failure", async () => {
     const w = await workspace({ branch: true });
-    const marker = join(await tempDir(), "ran");
-    // Mutation "a setup failure read as red-at-head" -> red; the reproduction command after it never runs.
-    const verdict = await checkReproduction({ workdir: w.repo, base: w.base, attemptSha: w.attemptSha, result: { reproTests: ["tests/repro.test.txt"], reproCommand: `touch ${marker}` }, contract: contract("true"), timeoutMs: 10_000, as: { runId: "run-t" }, setupCommands: ["exit 9"] });
+    // Mutation "a setup failure read as red-at-head" -> red.
+    const verdict = await checkReproduction({ workdir: w.repo, base: w.base, attemptSha: w.attemptSha, result: { reproTests: ["tests/repro.test.txt"], reproCommand: "exit 4" }, contract: contract("true"), timeoutMs: 10_000, as: { runId: "run-t" }, setupCommands: ["exit 9"] });
     expect(verdict).toEqual({ kind: "failed", reason: "setup-failed" });
-    expect(existsSync(marker)).toBe(false);
     expect(git(w.repo, "symbolic-ref", "-q", "HEAD")).toBe("refs/heads/work");
     expect(git(w.repo, "status", "--porcelain", "--untracked-files=all")).toBe("");
+  });
+
+  // Spec 2026-12-24 S6: green at the attempt shows the environment works, so the base run is judged as always.
+  it("a failed setup the reproduction does not need changes nothing", async () => {
+    const w = await workspace();
+    const check = (reproCommand: string) => checkReproduction({ workdir: w.repo, base: w.base, attemptSha: w.attemptSha, result: { reproTests: ["tests/repro.test.txt"], reproCommand }, contract: contract("true"), timeoutMs: 10_000, as: { runId: "run-t" }, setupCommands: ["exit 9"] });
+    expect(await check(REPRO)).toMatchObject({ kind: "passed" });
+    expect(await check("true")).toEqual({ kind: "failed", reason: "green-at-base" });
   });
 
   it("counts a command past its deadline at head as red", async () => {
@@ -333,9 +339,10 @@ describe("stepC runs the check only for a debug group's run (plan Task 8)", () =
   });
 
   // A4 fix round 1: the driver hands the contract's setup to the reproduce-first check. The command needs what setup
-  // leaves (an untracked marker, still there at base), so without it the check is red at head and the run blocks.
+  // leaves (an ignored marker, still there at base), so without it the check is red at head and the run blocks.
   it("a debug run's reproduction runs the task's setup first", async () => {
     const t = await debugHarness(() => ({ reproCommand: "test -f setup-ran && test -f a" }), { setupCommands: ["touch setup-ran"] });
+    writeFileSync(join(t.repo, ".gitignore"), "setup-ran\n"); hgit(t.repo, "add", ".gitignore"); hgit(t.repo, "commit", "-qm", "ignore");
     const driver = t.driver();
     try {
       const runId = await t.claim();

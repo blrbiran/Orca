@@ -37,8 +37,13 @@ async function setup() {
     ORCA_PANEL_DIR: join(r, "p"), ORCA_LAUNCH_AGENTS_DIR: join(r, "la"), ORCA_SYSTEMD_USER_DIR: join(r, "su"),
     ORCA_SERVICE_LABEL: "dev.orca.panel.cmd", ORCA_CCMEM_BIN: "/usr/local/bin/ccmem", ORCA_UNRELATED: "x",
   };
+  // The login shell: a fake zsh whose profile sets the PATH the file names.
+  const shell = join(r, "zsh"), loginPath = join(r, "login-path");
+  await writeFile(loginPath, "/usr/bin:/bin");
+  await writeFile(shell, `#!/bin/sh\nPATH=$(/bin/cat '${loginPath}') exec /bin/sh -c "$4"\n`, { mode: 0o755 });
+  vi.stubEnv("SHELL", shell);
   for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
-  return { r, fake, checkout, paths: servicePaths(process.env) }; // the env the CLI reads (the setup file sets ORCA_SERVICE_UNIT)
+  return { r, fake, checkout, loginPath, paths: servicePaths(process.env) }; // the env the CLI reads (the setup file sets ORCA_SERVICE_UNIT)
 }
 const install = ["panel", "install", "--by", "ann", "--port", "7777", "--repo", "orca=/src/orca-web"];
 
@@ -228,19 +233,20 @@ describe("orca panel <subcommand> (spec §4)", () => {
     writeTable({ omp: { kind: "omp", command: [join(ompBin, "omp")] } });
     vi.stubEnv("ORCA_AGENTS_TABLE", table);
     vi.stubEnv("PATH", `${bunBin}:${process.env.PATH}`);
+    vi.stubEnv("SHELL", ""); // the login shell cannot be asked, so the stored PATH stands (P3)
     const url = await answeringPanel();
     expect((await run("install", install.slice(2), seams(() => plantPanel(s.paths, url, 4242)))).result).toBe(0);
 
     // Freshly installed: PATH already carries both directories, so restart has nothing to say.
     const current = await run("restart", [], seams(() => plantPanel(s.paths, url, 4343)));
     expect(current.result).toBe(0);
-    expect(current.stderr).not.toContain("warning");
+    expect(current.stderr).not.toContain("lacks");
 
     // A command directory that does not exist is one install leaves out too: re-running install would not add it,
     // so restart must not ask for it.
     writeTable({ omp: { kind: "omp", command: [join(ompBin, "omp")] }, gone: { kind: "claude", command: [join(s.r, "no-such-dir", "claude")] } });
     const absent = await run("restart", [], seams(() => plantPanel(s.paths, url, 4444)));
-    expect(absent.stderr).not.toContain("warning");
+    expect(absent.stderr).not.toContain("lacks");
 
     // The service.json a pre-#72 install wrote: node's dir and the system dirs only.
     const config = JSON.parse(readFileSync(s.paths.configFile, "utf8")) as { env: Record<string, string> };
@@ -251,8 +257,27 @@ describe("orca panel <subcommand> (spec §4)", () => {
     expect(stale.stderr).toContain(`orca panel: warning: the service PATH in ${s.paths.configFile} lacks ${ompBin}, ${bunBin}`);
     expect(stale.stderr).toContain(table);
     expect(stale.stderr).toContain("re-run orca panel install");
-    // Restart does not recompute PATH: that is install's job.
+    expect(stale.stderr).toContain("your login shell's PATH could not be read (SHELL is not set); restart keeps the stored one");
     expect(readFileSync(s.paths.envFile, "utf8")).not.toContain(bunBin);
+  });
+
+  // Tester #807, spec 2026-12-24 checks decide P1-P2: the service's PATH is the person's, as their login shell sets it.
+  it("install and restart put the login shell's directories first and add what it lacks", async () => {
+    const s = await setup();
+    const mine = join(s.r, "mine"), later = join(s.r, "later");
+    await mkdir(mine); await mkdir(later);
+    writeFileSync(s.loginPath, `${mine}:/usr/bin:relative:${join(s.r, "gone")}:/bin`);
+    const url = await answeringPanel();
+    expect((await run("install", install.slice(2), seams(() => plantPanel(s.paths, url, 4242)))).result).toBe(0);
+    const pathOf = () => (JSON.parse(readFileSync(s.paths.configFile, "utf8")) as { env: Record<string, string> }).env.PATH!.split(":");
+    expect(pathOf().slice(0, 3)).toEqual([mine, "/usr/bin", "/bin"]);
+    expect(pathOf()).toContain(dirname(process.execPath));
+    writeFileSync(s.loginPath, `${later}:${mine}:/usr/bin:/bin`);
+    const again = await run("restart", [], seams(() => plantPanel(s.paths, url, 4343)));
+    expect(pathOf().slice(0, 4)).toEqual([later, mine, "/usr/bin", "/bin"]);
+    expect(again.stdout).toContain("the service PATH now follows your login shell");
+    expect(readFileSync(s.paths.envFile, "utf8")).toContain(later);
+    expect((await run("restart", [], seams(() => plantPanel(s.paths, url, 4444)))).stdout).not.toContain("now follows");
   });
 
   /**

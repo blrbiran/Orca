@@ -134,6 +134,18 @@ describe("the ladder leaves out what another try cannot fix (spec §4.7)", { tim
     } finally { await t.h.dispose(); }
   });
 
+  // Tester #805, spec 2026-12-24 checks decide S7: the run goes on after a failed setup, so its cause is the red check's.
+  it("a run whose red check followed a failed setup command is left out as setup-failed", async () => {
+    const w = await levelOneWorld(() => ({ failureCause: CAUSE, lastFailure: LAST })); const { t } = w; try {
+      const run = await w.blockedRun(await t.claim());
+      // mutation: read only the exit -> "could-not-run", red.
+      await storeRejection(t, run, rejection("node check.js", [NOT_FOUND, "setup command failed: pip install -e . exit=1"]));
+      const pass = await w.service.systemDebugPass();
+      expect([pass.redispatched, pass.opened, levelOneIssued(t)]).toEqual([[], [], false]);
+      expect(skippedRows(t)).toMatchObject([[run, "a", { reason: "setup-failed" }]]);
+    } finally { await t.h.dispose(); }
+  });
+
   it("the level-1 retry whose check could not run opens no debug group", async () => {
     const w = await levelOneWorld(() => ({ failureCause: CAUSE, lastFailure: LAST })); const { t } = w; try {
       await w.blockedRun(await t.claim());

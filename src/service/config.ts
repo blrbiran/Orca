@@ -17,6 +17,8 @@ export interface ServiceConfigInput {
   args: string[]; env: NodeJS.ProcessEnv; execPath: string; checkout: string; home: string; panelDir: string;
   /** P0.2: run the current release artifact's `dist/cli.js` instead of the checkout's build. Default: the checkout. */
   entryOverride?: string;
+  /** P2 (spec 2026-12-24 checks decide): the login shell's PATH directories, in order; null when it could not be read. */
+  loginDirs?: readonly string[] | null;
   isDirectory?: (path: string) => boolean;
   /** The agents table's text, or null when it cannot be read. A seam so a criterion never reads the real ~/.orca. */
   readTable?: (path: string) => string | null;
@@ -45,18 +47,17 @@ function firstLine(path: string): string {
 
 /**
  * Issue #72: the directories the agents the service will run need on PATH. Each absolute agent command's own directory,
- * and, for a `#!/usr/bin/env <name>` script, the directory the installing shell's PATH resolves <name> to (omp is
- * `#!/usr/bin/env bun` under ~/.bun/bin). Never the shell's whole PATH: the service must not depend on whatever the
- * installing terminal happened to carry.
+ * and, for a `#!/usr/bin/env <name>` script, the first directory of `searchPath` that holds <name> (omp is
+ * `#!/usr/bin/env bun` under ~/.bun/bin).
  */
-function agentPathDirs(tablePath: string, shellPath: string, readTable: (path: string) => string | null): { dirs: string[]; warnings: string[] } {
+function agentPathDirs(tablePath: string, searchPath: string, readTable: (path: string) => string | null): { dirs: string[]; warnings: string[] } {
   const text = readTable(tablePath);
   let installations: unknown;
   try { installations = text === null ? undefined : (JSON.parse(text) as { installations?: unknown }).installations; } catch { installations = undefined; }
   if (installations === null || typeof installations !== "object") {
     return { dirs: [], warnings: [`agents table ${tablePath} could not be read as an agents table; the service PATH carries no agent directories. Re-run orca panel install once it can.`] };
   }
-  const searched = shellPath.split(":").filter((dir) => isAbsolute(dir));
+  const searched = searchPath.split(":").filter((dir) => isAbsolute(dir));
   const dirs: string[] = [], warnings: string[] = [];
   for (const [id, installation] of Object.entries(installations as Record<string, unknown>)) {
     const command = (installation as { command?: unknown } | null)?.command;
@@ -67,9 +68,27 @@ function agentPathDirs(tablePath: string, shellPath: string, readTable: (path: s
     if (name === undefined) continue;
     const found = searched.find((dir) => isExecutableFile(join(dir, name)));
     if (found !== undefined) dirs.push(found);
-    else warnings.push(`agent ${id}: ${executable} starts with #!/usr/bin/env ${name}, but ${name} is not on this shell's PATH; the service PATH leaves it out and ${id} will fail to start under the service`);
+    else warnings.push(`agent ${id}: ${executable} starts with #!/usr/bin/env ${name}, but ${name} is not on the PATH searched for it; the service PATH leaves it out and ${id} will fail to start under the service`);
   }
   return { dirs, warnings };
+}
+
+/**
+ * P2 (spec 2026-12-24 checks decide): the service's PATH. The login shell's directories in their order, then whichever of
+ * node's own, the agents' and the system's it lacks; an agent's interpreter is looked up there too, so nothing depends on
+ * the terminal that ran the command. With no login PATH (P3): the list from before, with the interpreter looked up on that
+ * terminal's PATH. Existing directories only.
+ */
+export function servicePathOf(input: {
+  loginDirs: readonly string[] | null; node: string; agentsTable: string | undefined; shellPath: string;
+  isDirectory?: (path: string) => boolean; readTable?: (path: string) => string | null;
+}): { path: string; warnings: string[] } {
+  const isDirectory = input.isDirectory ?? defaultIsDirectory;
+  const login = (input.loginDirs ?? []).filter(isDirectory);
+  const searchPath = login.length > 0 ? [...login, dirname(input.node), ...SYSTEM_PATH_DIRS].join(":") : input.shellPath;
+  const agents = input.agentsTable === undefined ? { dirs: [], warnings: [] } : agentPathDirs(input.agentsTable, searchPath, input.readTable ?? defaultReadTable);
+  const dirs = [...login, dirname(input.node), ...agents.dirs, ...SYSTEM_PATH_DIRS].filter((dir, index, all) => all.indexOf(dir) === index && isDirectory(dir));
+  return { path: dirs.join(":"), warnings: agents.warnings };
 }
 
 export function buildServiceConfig(input: ServiceConfigInput): { config: ServiceConfigV1; warnings: string[] } {
@@ -95,13 +114,12 @@ export function buildServiceConfig(input: ServiceConfigInput): { config: Service
     if (!isAbsolute(value)) throw new ServiceRejection("service-path-not-absolute", `${name}=${value}: the service does not run in this shell's directory; give an absolute path`);
     env[name] = value;
   }
-  const isDirectory = input.isDirectory ?? defaultIsDirectory;
-  const agents = env.ORCA_AGENTS_TABLE === undefined
-    ? { dirs: [], warnings: [] }
-    : agentPathDirs(env.ORCA_AGENTS_TABLE, input.env.PATH ?? "", input.readTable ?? defaultReadTable);
-  const pathDirs = [dirname(input.execPath), ...agents.dirs, ...SYSTEM_PATH_DIRS].filter((dir, index, all) => all.indexOf(dir) === index && isDirectory(dir));
+  const servicePath = servicePathOf({
+    loginDirs: input.loginDirs ?? null, node: input.execPath, agentsTable: env.ORCA_AGENTS_TABLE, shellPath: input.env.PATH ?? "",
+    ...(input.isDirectory === undefined ? {} : { isDirectory: input.isDirectory }), ...(input.readTable === undefined ? {} : { readTable: input.readTable }),
+  });
   env.HOME = input.home;
-  env.PATH = pathDirs.join(":");
+  env.PATH = servicePath.path;
   env.NODE_OPTIONS = "";
   env.ORCA_PANEL_DIR = input.panelDir;
   const sorted = Object.fromEntries(Object.keys(env).sort().map((key) => [key, env[key]!]));
@@ -109,20 +127,20 @@ export function buildServiceConfig(input: ServiceConfigInput): { config: Service
   const warnings = VERSION_MANAGER.test(input.execPath)
     ? [`node ${input.execPath} is managed by a version manager; uninstalling that version stops the service. Re-run orca panel install after changing node.`]
     : [];
-  warnings.push(...agents.warnings);
+  warnings.push(...servicePath.warnings);
   return { config: { schema: SERVICE_CONFIG_SCHEMA, node: input.execPath, entry, args: [...args], env: sorted }, warnings };
 }
 
 /**
- * Issue #72 follow-up: restart rewrites the files from service.json and keeps its PATH, so a service.json written before
- * install put agent directories on it keeps failing them. The directories the agents table service.json names needs
- * (computed as install computes them, existing ones only) that the stored PATH lacks. No table named: none needed.
+ * Issue #72 follow-up: a restart that cannot read the login shell keeps service.json's PATH, so one written before install
+ * put agent directories on it keeps failing them. An interpreter the stored PATH reaches needs nothing. The directories the agents table service.json names needs
+ * (existing ones only) that the stored PATH lacks. No table named: none needed.
  */
 export function missingAgentPathDirs(config: ServiceConfigV1, shellPath: string): string[] {
   const table = config.env.ORCA_AGENTS_TABLE;
   if (table === undefined) return [];
   const stored = (config.env.PATH ?? "").split(":");
-  return agentPathDirs(table, shellPath, defaultReadTable).dirs.filter((dir) => !stored.includes(dir) && defaultIsDirectory(dir));
+  return agentPathDirs(table, `${config.env.PATH ?? ""}:${shellPath}`, defaultReadTable).dirs.filter((dir) => !stored.includes(dir) && defaultIsDirectory(dir));
 }
 
 /** Spec §3: the service runs the built dist/cli.js; a missing or stale build is refused by name. */

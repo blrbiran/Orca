@@ -24,7 +24,9 @@ export function GroupAcceptanceProblem(props: { groupId: string; acceptance: Gro
     return <p role="note" data-acceptance-branch-missing={props.groupId}>{t("control.groupAcceptance.branchMissing", { branch: `orca/${props.groupId}` })}</p>;
   }
   if (acceptance === undefined || acceptance.result !== "failed") return null;
-  const last = acceptance.commands.at(-1);
+  // As the server names it (groupAcceptanceRecord.ts failedCommandOf): a failed setup, else the last command.
+  const last = (acceptance.evidence?.shortfall !== undefined ? undefined : acceptance.commands.find((command) => command.command.startsWith("setup: ") && command.exit !== "0"))
+    ?? acceptance.commands.at(-1);
   const failingComparison = acceptance.identityComparisons?.find((comparison) => comparison.reason !== undefined)
     ?? acceptance.identityComparisons?.find((comparison) => comparison.tipAttempts.some((attempt) => attempt.exit !== "0"));
   const redAttempt = failingComparison?.tipAttempts.filter((attempt) => attempt.exit !== "0").at(-1);

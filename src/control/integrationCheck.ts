@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { firstFailingSetup, runAsCheck, type CheckFailure } from "./checkCommand.js";
+import { prepareForChecks, runAsCheck, type CheckFailure } from "./checkCommand.js";
 import { join } from "node:path";
 import { taskContractSchema } from "../scheduler/planFile.js";
 import { isGroupArchived } from "./archivedMark.js";
@@ -62,19 +62,19 @@ export function landedGroups(store: ControlStore, repoId: string, options: { inc
 
 export type { CheckFailure };
 /**
- * `setupFailure`: task setup spec 2026-11-04 §4.6 (controller ruling, A4 fix round 1) -- the first setup command that did
- * not exit 0 (its own command, no prefix). The check could not run, so it is no check verdict: `failures` stays empty and
- * no check ran.
+ * `setupFailure`: the first setup command that did not exit 0 (its own command, no prefix), set only when a check was red
+ * after it or the tree could not be put back (spec 2026-12-24 S3). The check could not run, so it is no check verdict:
+ * `failures` stays empty.
  */
 export interface IntegrationCheckRun { commit: string; failures: CheckFailure[]; commands: string[]; setupFailure: CheckFailure | null }
 
 /**
  * Run the commands in a detached worktree of `target`'s head under the driver's workspaces root (removed afterwards).
- * Each command as ccloop runs a required check (`sh -lc`, inherited environment); a timeout is a failure.
+ * Each command as ccloop runs a required check (`sh -c`, inherited environment); a timeout is a failure.
  * `personDir`: the panel's empty `dispatched-person` directory, the commands' ORCA_PERSON_DIR (CLI v2 spec §15.3, review M1).
  * Task setup spec 2026-11-04 §4.6: the fresh worktree has no dependencies, so `setup` (the landed tasks' setup commands,
- * de-duplicated by the caller) runs first, each the same way and with the same bound; the first that fails is answered as
- * `setupFailure` (a could-not-run, never a check failure), and no check runs after it.
+ * de-duplicated by the caller) runs first (prepareForChecks); a check that is red after one failed is answered as
+ * `setupFailure` (a could-not-run, never a check failure).
  */
 export async function runIntegrationCheck(repo: string, roots: WorkspaceRoots, repoId: string, target: string, commands: string[], setup: readonly string[], at: number, personDir: string, rev: string = `refs/heads/${target}`): Promise<IntegrationCheckRun> {
   const head = await gitChild(repo, ["rev-parse", "--verify", `${rev}^{commit}`]);
@@ -88,10 +88,13 @@ export async function runIntegrationCheck(repo: string, roots: WorkspaceRoots, r
   let setupFailure: CheckFailure | null = null;
   const as = { runId: checkId, personDir }; // CLI v2 spec §15.3-§15.4 (review M1)
   try {
-    setupFailure = await firstFailingSetup(path, setup, INTEGRATION_CHECK_COMMAND_TIMEOUT_MS, as);
-    if (setupFailure === null) for (const command of commands) {
+    const prepared = await prepareForChecks(path, setup, INTEGRATION_CHECK_COMMAND_TIMEOUT_MS, as);
+    if (!prepared.ready) setupFailure = prepared.failure;
+    else for (const command of commands) {
       const failure = await runAsCheck(path, command, INTEGRATION_CHECK_COMMAND_TIMEOUT_MS, as);
-      if (failure !== null) failures.push(failure);
+      if (failure === null) continue;
+      if (prepared.failure !== null) { setupFailure = prepared.failure; break; }
+      failures.push(failure);
     }
   } finally {
     await removeOwnPath(repo, roots, path).catch(() => undefined);

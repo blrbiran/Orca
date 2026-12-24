@@ -322,3 +322,6 @@ describe; this narrows when an agent-only row asks the person.
 every correction above about L2, the ruling of 2026-11-18 included: no contract from loop plan version 6 on asks for the
 report, nothing reads the marker, and no person is asked for an answer. L1, L3 and L4 stand. The requirement review learns of
 a check that was red before the work from L3's base runs alone.
+
+The same day's `2026-12-24-checks-decide-design.md` S6 also changes L3: a base run whose setup failed still runs the check. A
+green there is the base's green; a red is `unknown: setup-failed`, as before.

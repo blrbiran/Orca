@@ -221,8 +221,18 @@ describe("L3: a failed check is run once at the group's base", { timeout: 180_00
       await w.settle(() => w.row()?.result !== undefined && w.row()!.result !== "pending");
       // mutation "setup failure read as the check's" -> red, red here.
       expect(w.row()).toMatchObject({ result: "unknown", why: "setup-failed", tail: "no-setup", runId: first });
-      expect(runsOf(counter)).toBe(0);
+      // The check ran and was red: after a failed setup that says nothing about the base (spec 2026-12-24 S3).
+      expect(runsOf(counter)).toBe(1);
       expect(baseCheckEvidence(t.h.store, "g", counted(counter, "red"), 4096)).toBeNull();
+    } finally { await t.h.dispose(); }
+  });
+
+  it("a check that passes at the base although the setup failed is a green base", async () => {
+    const counter = join(tempDir(), "runs");
+    const w = await world(counted(counter, "green"), { setup: ["exit 3"] }); const { t } = w; try {
+      await w.blocked(await t.claim());
+      await w.settle(() => w.row()?.result !== undefined && w.row()!.result !== "pending");
+      expect(w.row()).toMatchObject({ result: "green", why: null });
     } finally { await t.h.dispose(); }
   });
 

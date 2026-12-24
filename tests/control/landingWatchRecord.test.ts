@@ -35,6 +35,19 @@ describe("#603: a check of a task not yet landed is counted as not run, not carr
   });
 });
 
+describe("spec 2026-12-24 S3: a failed setup", () => {
+  const run = (n: number, setupExit: string, needed: boolean) => ({
+    tip: tip(n), at: n, coveredRunIds: [`r${n}`], landedTaskIds: [`t${n}`], notRun: [],
+    outcome: { ...outcome([{ command: "setup: pip install", exit: setupExit }]), setupFailure: needed ? { command: "setup: pip install", exit: setupExit, tail: "" } : null },
+  });
+  it("is a regression only when a check needed it", () => {
+    const first = nextLandingWatch(null, run(1, "0", false)).record;
+    // mutation: read the setup by its exit alone -> a regression, red.
+    expect(nextLandingWatch(first, run(2, "1", false)).record).toMatchObject({ states: { "setup: pip install": "green" }, regressions: [] });
+    expect(nextLandingWatch(first, run(2, "1", true)).turnedRed).toMatchObject([{ command: "setup: pip install" }]);
+  });
+});
+
 describe("#494/#603: a check that ran is read by its exit, never by its output", () => {
   it("a landed task's check that cannot find its file is red, not not-run", () => {
     const first = nextLandingWatch(null, {

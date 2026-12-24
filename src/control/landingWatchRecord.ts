@@ -3,7 +3,8 @@
  * green-to-red rule. Type imports only (as groupAcceptanceRecord.ts), so the views read it without the runner.
  *
  * Controller's calls (plan Part D, A4/A5): the first watch of a group records states only -- a check red there was never
- * green, so it is no regression. A setup failure leaves the checks unrun; they keep their previous state. A regression
+ * green, so it is no regression. A check that is red after a failed setup is not in the
+ * outcome and keeps its previous state; a failed setup no check needed is no regression (spec 2026-12-24 S3). A regression
  * names the tasks whose landings the previous record did not cover, keeps that first attribution while it stays red, and
  * clears when the check is green again.
  */
@@ -38,7 +39,8 @@ export function landingWatchOf(body: unknown): LandingWatch | null {
  */
 export function nextLandingWatch(previous: LandingWatch | null, run: { tip: string; at: number; coveredRunIds: string[]; landedTaskIds: string[]; notRun: readonly string[]; outcome: EveryCheckOutcome }): { record: LandingWatch; turnedRed: LandingRegression[]; turnedGreen: string[] } {
   const states: Record<string, CheckState> = { ...(previous?.states ?? {}) };
-  for (const command of run.outcome.commands) states[command.command] = command.exit === "0" ? "green" : "red";
+  const green = (command: { command: string; exit: string }): boolean => command.exit === "0" || (run.outcome.setupFailure === null && command.command.startsWith("setup: "));
+  for (const command of run.outcome.commands) states[command.command] = green(command) ? "green" : "red";
   for (const command of run.notRun) states[command] ??= "not-run";
   const turnedRed: LandingRegression[] = [];
   const turnedGreen: string[] = [];
@@ -47,7 +49,7 @@ export function nextLandingWatch(previous: LandingWatch | null, run: { tip: stri
     if (states[kept.command] === "green") turnedGreen.push(kept.command); else regressions.push(kept);
   }
   for (const command of run.outcome.commands) {
-    if (command.exit === "0" || previous?.states[command.command] !== "green") continue;
+    if (green(command) || previous?.states[command.command] !== "green") continue;
     if (regressions.some((regression) => regression.command === command.command)) continue;
     const regression: LandingRegression = { command: command.command, landedTaskIds: [...run.landedTaskIds], tip: run.tip, exit: command.exit, ...(command.tail === undefined || command.tail === "" ? {} : { tail: command.tail }), since: run.at };
     turnedRed.push(regression);

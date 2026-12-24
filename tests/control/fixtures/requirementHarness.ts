@@ -55,7 +55,7 @@ const HEADS = { clarify: ["Orca requirement clarification, instruction version 4
   // Ruling: human 「这次批准改写所有必要的判据」 (Orca session, 2026-11-23): split instruction v9 (tester #385) adds the
   // optional deliveryGraph; v5-v8 and multi v5/v6 stay known.
   // human 2026-12-02 (controller, session b1bc857e), spec 2026-12-02-multi-dir-delivery-order-design.md Revision 1 R1.2: multi split v7 (a task's `unit`); multi v5/v6 stay known.
-  split: ["Orca requirement split, instruction version 5.", "Orca requirement split, instruction version 6.", "Orca requirement split, instruction version 7.", "Orca requirement split, instruction version 8.", "Orca requirement split, instruction version 9.", "Orca requirement split, instruction version 10.", "Orca requirement split (several directories), instruction version 5.", "Orca requirement split (several directories), instruction version 6.", "Orca requirement split (several directories), instruction version 7."] } as const;
+  split: ["Orca requirement split, instruction version 5.", "Orca requirement split, instruction version 6.", "Orca requirement split, instruction version 7.", "Orca requirement split, instruction version 8.", "Orca requirement split, instruction version 9.", "Orca requirement split, instruction version 10.", "Orca requirement split, instruction version 11.", "Orca requirement split (several directories), instruction version 5.", "Orca requirement split (several directories), instruction version 6.", "Orca requirement split (several directories), instruction version 7."] } as const;
 const sha = (bytes: Buffer): string => createHash("sha256").update(bytes).digest("hex");
 
 function queuedPort(answers: QueuedAnswer[], stoppable: boolean) {

@@ -50,7 +50,7 @@ import { readDraft, readRequirementGroup, readRound } from "../../src/control/re
 // the fake claude queue matches that head (this criterion still encodes: the queue answers the split call Orca sends).
 // Ruling: human 「这次批准改写所有必要的判据」 (Orca session, 2026-11-23): tester #385 makes a new single-directory split
 // call send instruction version 9; the fake claude queue matches that head (still: the queue answers the split call Orca sends).
-import { SPLIT_PROMPT_HEAD_V10 as SPLIT_PROMPT_HEAD } from "../../src/control/requirementSplit.js";
+import { SPLIT_PROMPT_HEAD_V11 as SPLIT_PROMPT_HEAD } from "../../src/control/requirementSplit.js";
 import type { ControlStore } from "../../src/control/store.js";
 import { controlWorkspaceRoots } from "../../src/control/workspace.js";
 import { writeRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";

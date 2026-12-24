@@ -7,6 +7,7 @@ import { listFlaggedDecisions } from "../../src/control/flaggedDecisions.js";
 import { withCommandContext } from "../../src/control/commandClient.js";
 import { isGroupAcceptancePathOf } from "../../src/control/workspace.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
+import { acceptanceProblem } from "../../src/control/groupAcceptanceRecord.js";
 import { DRIVER_WAIT_MS, driverWait } from "../helpers/driverWait.js";
 import { loadScaledMs } from "../helpers/loadScale.js";
 
@@ -96,11 +97,12 @@ describe("a group is accepted on its final tip before it is done (tester follow-
     } finally { await t.h.dispose(); }
   });
 
-  it("stops the acceptance union when setup fails", async () => {
+  // Spec 2026-12-24 checks decide S3, S6.
+  it("a red check after a failed setup fails the acceptance by the setup's name, compared with nothing", async () => {
     const dir = mkdtempSync(join(tmpdir(), "orca-acceptance-setup-failure-"));
     const log = join(dir, "commands");
     const setup = `case "$PWD" in *group-acceptance-*) echo setup >> '${log}'; exit 9 ;; *) true ;; esac`;
-    const check = `case "$PWD" in *group-acceptance-*) echo check >> '${log}'; true ;; *) true ;; esac`;
+    const check = `case "$PWD" in *group-acceptance-*) echo check >> '${log}'; exit 4 ;; *) true ;; esac`;
     const t = await driverHarness([
       { taskId: "a", contextExtra: { setupCommands: [setup] } },
       { taskId: "b", contextExtra: { setupCommands: [setup] } },
@@ -111,8 +113,29 @@ describe("a group is accepted on its final tip before it is done (tester follow-
       const record = group(t).acceptance;
       expect(record.result).toBe("failed");
       expect(record.commands.slice(0, 1).map((command: { command: string; exit: string }) => [command.command, command.exit])).toEqual([[`setup: ${setup}`, "9"]]);
-      expect(readFileSync(log, "utf8").trim().split("\n")).toEqual(["setup"]);
+      // Only the tip's own runs (one setup, the check and its two re-runs): no base run is made to excuse the red.
+      expect(readFileSync(log, "utf8").trim().split("\n")).toEqual(["setup", "check", "check", "check"]);
+      expect(record).not.toHaveProperty("identityComparisons");
+      expect(acceptanceProblem(record)).toBe(`group-acceptance-failed:setup: ${setup}`);
     } finally { await t.h.dispose(); }
+  });
+
+  it("a failed setup its checks do not need is accepted, and a check green only on setup's visible change is red", async () => {
+    const t = await driverHarness([
+      { taskId: "a", contextExtra: { setupCommands: ["exit 9"] } }, { taskId: "b" },
+    ], { requiredChecks: ["test -f a"] }); try {
+      await t.claim(); await t.claim();
+      await untilDeadline(t.driver(), () => group(t).status === "done");
+      expect(group(t).acceptance).toMatchObject({ result: "passed" });
+      expect(group(t).acceptance.commands[0]).toMatchObject({ command: "setup: exit 9", exit: "9" });
+    } finally { await t.h.dispose(); }
+    const u = await driverHarness([
+      { taskId: "a", contextExtra: { setupCommands: ["echo made > made-by-setup"] } }, { taskId: "b" },
+    ], { requiredChecks: ["case \"$PWD\" in *group-acceptance-*) test -f made-by-setup ;; *) true ;; esac"] }); try {
+      await u.claim(); await u.claim();
+      await untilDeadline(u.driver(), () => group(u).acceptance !== undefined);
+      expect(group(u).acceptance.result).toBe("failed");
+    } finally { await u.h.dispose(); }
   });
 
   it("a passing acceptance runs the tasks' setup union, then their checks once each, and the group is done after it", async () => {

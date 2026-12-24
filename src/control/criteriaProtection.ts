@@ -376,7 +376,7 @@ export function criteriaDecision(runId: string, groupId: string, base: string, c
 
 /**
  * §4.2: what the required checks did with the base versions of the changed check-defining files. Task setup spec
- * 2026-11-04 §4.6: a setup command that failed first is its own verdict, never a check's.
+ * 2026-11-04 §4.6: a check that is red after a setup command failed is the setup's verdict, never the check's (spec 2026-12-24 S3).
  */
 export type CriteriaBaseVerdict = { kind: "base-passed" } | { kind: "base-failed"; command: string } | { kind: "base-setup-failed"; command: string };
 
@@ -388,11 +388,11 @@ async function gitOk(workdir: string, args: string[]): Promise<void> {
 /**
  * §4.2 and §7a.1/§7a.4: in the run's own workspace at `attemptSha` (its dependencies are installed there), every changed
  * check-defining file goes back to its base version -- a `package.json` only in its `scripts` -- and the required checks
- * run as debugRepro.ts runs a command (`sh -lc`, inherited environment, each bounded by `timeoutMs`). A file the attempt
+ * run as debugRepro.ts runs a command (`sh -c`, inherited environment, each bounded by `timeoutMs`). A file the attempt
  * added stays (it has no base version). The workspace is restored to the snapshot whatever happens; a check that throws
  * (an abort) is rethrown after the restore. Failed and could-not-run give the same verdict (§7a.4: flag). Task setup
- * spec 2026-11-04 §4.6: the task's `setupCommands` run first (runSetup, each bounded by `timeoutMs`); one that fails is
- * `base-setup-failed` and no check runs.
+ * spec 2026-11-04 §4.6: the task's `setupCommands` run first (runSetup, each bounded by `timeoutMs`); a check
+ * that is red after one failed is `base-setup-failed`, naming it.
  */
 export async function runChecksAtBase(input: {
   workdir: string; base: string; attemptSha: string; files: readonly string[]; requiredChecks: readonly string[]; timeoutMs: number;
@@ -422,9 +422,12 @@ export async function runChecksAtBase(input: {
       await gitOk(workdir, ["checkout", base, "--", `:(literal)${path}`]);
     }
     const setup = await runSetup(workdir, input.setupCommands ?? [], timeoutMs, as, signal);
-    if (!setup.ok) verdict = { kind: "base-setup-failed", command: setup.command };
+    if (!setup.ready) verdict = { kind: "base-setup-failed", command: setup.failed! };
     else for (const command of input.requiredChecks) {
-      if (!(await exitsZero(workdir, command, timeoutMs, as, signal))) { verdict = { kind: "base-failed", command }; break; }
+      if (!(await exitsZero(workdir, command, timeoutMs, as, signal))) {
+        verdict = setup.failed !== null ? { kind: "base-setup-failed", command: setup.failed } : { kind: "base-failed", command };
+        break;
+      }
     }
   } catch (error) {
     // P0 review M5: a failed restore after a failed check is named beside it, never swallowed.

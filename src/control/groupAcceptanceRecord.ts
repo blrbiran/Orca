@@ -202,7 +202,9 @@ export function fullSuiteWarning(record: GroupAcceptance | null): string | null 
 /** The command a failed acceptance stopped at (the last one it ran). */
 export function failedCommandOf(record: GroupAcceptance): string {
   const comparison = record.identityComparisons?.find((item) => item.reason !== undefined) ?? record.identityComparisons?.[0];
-  return comparison?.command ?? record.commands.slice().reverse().find((command) => !command.command.startsWith("baseline:"))?.command ?? "?";
+  // Spec 2026-12-24 S6: a red check after a failed setup is compared with nothing; the setup is what failed.
+  const setup = record.evidence?.shortfall !== undefined ? undefined : record.commands.find((command) => command.command.startsWith("setup: ") && command.exit !== "0");
+  return comparison?.command ?? setup?.command ?? record.commands.slice().reverse().find((command) => !command.command.startsWith("baseline:"))?.command ?? "?";
 }
 
 /** The problem a failed acceptance shows (Board, Problems, `group show`); null otherwise. */

@@ -17,6 +17,8 @@ export type LadderSkip = "setup-failed" | "could-not-run" | "authored-budget-exh
 export type LadderRun = { run: { runId: string; drive?: DriveRecord }; exempt: boolean };
 
 const SEPARATOR = " | ";
+/** ccloop's evidence entry for a setup command that failed before the check that was red (setupCommands.ts SETUP_EVIDENCE_PREFIX). */
+const SETUP_FAILED_ENTRY = "setup command failed: ";
 const NOT_RUNNABLE_EXIT = new Set(["exit=127", "exit=126"]);
 const NOT_RUNNABLE_STDERR = ["command not found", "Missing script:"];
 
@@ -57,7 +59,8 @@ export type LadderDecision = LadderSkip | "held" | null;
 
 /**
  * Why the ladder leaves this run out, "held" to look again next pass, or null to keep today's ladder. `setup-failed`: its
- * cause is exempt (§4.7, first bullet). `could-not-run`: its last rejection is `required-check-failed` and the stored
+ * cause is exempt (§4.7, first bullet), or its last rejection carries ccloop's entry for a failed setup command -- another
+ * try would meet the same setup (spec 2026-12-24 checks decide, S7). `could-not-run`: its last rejection is `required-check-failed` and the stored
  * copy shows the failing command never ran. ccloop's repeated-failure stop is not a reason (§4.7: it would skip ordinary
  * failures).
  *
@@ -74,7 +77,7 @@ export async function ladderDecisionOf(store: ControlStore, candidate: LadderRun
   if (last === undefined || last.rejectCategory !== "required-check-failed" || last.failingCommand === null) return null;
   let stored: Awaited<ReturnType<typeof readStoredRejection>>;
   try { stored = await readStoredRejection(store, candidate.run.runId, last); } catch { return null; }
-  if (stored !== null) return couldNotRun(stored.failingCommand, stored.evidence) ? "could-not-run" : null;
+  if (stored !== null) return stored.evidence.some((entry) => entry.startsWith(SETUP_FAILED_ENTRY)) ? "setup-failed" : couldNotRun(stored.failingCommand, stored.evidence) ? "could-not-run" : null;
   // A rejection whose paths were dropped (boundLastFailure: over its bound) has no fingerprint to find, so no stored copy
   // ever matches: waiting for one would only delay the ladder. Decided now, as before the hold.
   if (last.primaryTargetPaths === undefined) return null;

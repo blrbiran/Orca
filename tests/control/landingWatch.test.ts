@@ -10,7 +10,7 @@ import { createWebWakeHandlers } from "../../src/control/webDispatch.js";
 import { type ExecutionDriver } from "../../src/control/executionDriver.js";
 import { write } from "../../src/control/driverCore.js";
 import { groupAcceptancePathOf, isGroupAcceptancePathOf, isLandingWatchPathOf, landingWatchPathOf } from "../../src/control/workspace.js";
-import { driverHarness } from "./fixtures/driverHarness.js";
+import { driverHarness, git } from "./fixtures/driverHarness.js";
 
 // Tester follow-up G Part 6 §6.2 (#269): on every landing the union of the group's checks runs on the group branch tip, off
 // the round and blocking nothing; a check that was green and turns red after a landing is a problem naming that landing.
@@ -62,10 +62,15 @@ describe("#269: runEveryCheck", () => {
     expect(outcome.commands.map((c) => c.exit)).toEqual(["1", "0"]);
   });
 
-  it("a failed setup runs no check", async () => {
-    const outcome = await runEveryCheck(mkdtempSync(join(tmpdir(), "every-")), ["false"], ["true"], 5000, AS);
-    expect(outcome.setupFailure?.command).toBe("setup: false");
-    expect(outcome.commands.length).toBe(1);
+  // Spec 2026-12-24 S3: a green check is green whatever setup did; a red one after a failed setup is no reading at all.
+  it("after a failed setup a green check is recorded and a red one is the setup's failure", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "every-"));
+    git(dir, "init", "-q"); git(dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base", "--allow-empty");
+    const mixed = await runEveryCheck(dir, ["false"], ["exit 4", "true"], 5000, AS);
+    expect(mixed.setupFailure?.command).toBe("setup: false");
+    expect(mixed.commands.map((c) => [c.command, c.exit])).toEqual([["setup: false", "1"], ["true", "0"]]);
+    const green = await runEveryCheck(dir, ["false"], ["true"], 5000, AS);
+    expect(green.setupFailure).toBeNull();
   });
 
   it("a check that times out is red with the bound it hit", async () => {

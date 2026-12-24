@@ -202,13 +202,13 @@ describe("the integration check (kanban spec §7 layer 1)", () => {
     } finally { await h.dispose(); }
   });
 
-  // Controller ruling (A4 fix round 1): a setup that fails means the check could not run -- errored like an unreadable
+  // Controller ruling (A4 fix round 1), spec 2026-12-24 S3: a red check after a setup that failed means the check could not run -- errored like an unreadable
   // target (the watermark stays, the streak grows), never a red check, so no system debug group is opened.
-  it("a failing setup is a could-not-run: errored, no debug group, the watermark kept, and its checks do not run", async () => {
+  it("a failing setup is a could-not-run: errored, no debug group, and the watermark kept; with a green check it is no failure", async () => {
     const out = await realpath(await mkdtemp(join(tmpdir(), "orca-integration-setup-")));
     const ran = join(out, "ran");
     const w = await world([{ taskId: "a", contextExtra: { setupCommands: ["exit 5"] } }]); const { h } = w; try {
-      w.setCheck(true, `touch '${ran}'`);
+      w.setCheck(true, `test -e '${ran}'`);
       w.land("old");
       await w.pass();
       const watermark = w.state()!.watermark, streak = w.state()!.failureStreak;
@@ -219,7 +219,10 @@ describe("the integration check (kanban spec §7 layer 1)", () => {
       expect(h.store.db.prepare("SELECT COUNT(*) AS n FROM groups WHERE substr(id,1,9)='sysdebug-'").get()?.n).toBe(0);
       expect(w.state()!.watermark).toBe(watermark);
       expect(w.state()!.failureStreak).toBe(streak + 1);
-      expect(existsSync(ran)).toBe(false);
+      await writeFile(ran, "");
+      await w.commitLand("g3");
+      await w.pass();
+      expect(w.state()?.last).toMatchObject({ state: "passed" });
     } finally { await h.dispose(); await rm(out, { recursive: true, force: true }); }
   });
 

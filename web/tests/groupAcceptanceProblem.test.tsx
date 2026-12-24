@@ -77,6 +77,13 @@ describe("the Problems row of a failed group acceptance (tester follow-up E §5)
     expect(onCommand).toHaveBeenCalledWith({ verb: "waive-acceptance", groupId: "g", expectedRevision: 7, payload: { note: "known flake" } });
   });
 
+  // Spec 2026-12-24 checks decide S6: the red check ran after the setup that failed, so it is last; the setup is named.
+  it("names a failed setup, not the red check after it", () => {
+    const setup = { ...FAILED, commands: [{ command: "setup: npm ci", exit: "9", ms: 1 }, ...FAILED.commands], problem: "group-acceptance-failed:setup: npm ci" };
+    expect(show(setup).view.container.textContent).toContain("setup: npm ci");
+    expect(show(setup).view.container.textContent).not.toContain("npm test");
+  });
+
   it("an archived group shows the problem and no buttons", () => {
     show(FAILED, ["owner"], true);
     expect(screen.queryAllByRole("button")).toEqual([]);

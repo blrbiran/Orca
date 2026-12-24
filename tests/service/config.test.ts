@@ -172,6 +172,21 @@ describe("agent directories on the service PATH (issue #72)", () => {
     expect(warnings.join("\n")).toContain(`ghost: ${ghost} starts with #!/usr/bin/env no-such-interpreter`);
   });
 
+  // Spec 2026-12-24 checks decide P2: with the login shell's PATH known, the installing terminal's is not read at all.
+  it("looks an interpreter up on the login shell's PATH, not the terminal's", async () => {
+    const m = await machine();
+    const t = m.table({ omp: { kind: "omp", command: [join(m.dir("omp-bin"), "omp")] } });
+    await writeFile(t.path, t.text);
+    const built = async (loginDirs: string[]) => buildServiceConfig(await input({
+      execPath: "/usr/local/bin/node", env: { ...PANEL_SH_ENV, ORCA_AGENTS_TABLE: t.path, PATH: m.dir("bun-bin") }, readTable: undefined, loginDirs,
+    }));
+    const found = await built([m.dir("unrelated-bin"), "/usr/bin"]);
+    expect(found.config.env.PATH).toBe(`${m.dir("unrelated-bin")}:/usr/bin:/usr/local/bin:${m.dir("omp-bin")}:/opt/homebrew/bin:/bin:/usr/sbin:/sbin`);
+    expect(found.warnings).toEqual([]);
+    // mutation: search the terminal's PATH -> no warning, red.
+    expect((await built(["/usr/bin"])).warnings.join("\n")).toContain("bun is not on the PATH searched for it");
+  });
+
   it("reads no table when ORCA_AGENTS_TABLE is unset: the service then runs no agents", async () => {
     const { ORCA_AGENTS_TABLE: _unset, ...env } = PANEL_SH_ENV;
     const { config } = buildServiceConfig(await input({

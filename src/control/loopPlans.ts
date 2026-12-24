@@ -301,7 +301,7 @@ function maxFilesOf(plan: LoopPlanDefinition, inputs: LoopInputs): number {
 const shellPath = (path: string): string => `'./${path.replace(/'/g, "'\\''")}'`;
 
 /**
- * C4: a check ccloop runs (`sh -lc`, in the attempt's worktree) that the target document exists and is not empty. An
+ * C4: a check ccloop runs (`sh -c`, in the attempt's worktree) that the target document exists and is not empty. An
  * exact path must be a non-empty regular file; `<prefix>/**` must hold at least one non-empty regular file.
  */
 export function documentCheck(target: string): string {

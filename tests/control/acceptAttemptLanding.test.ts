@@ -252,11 +252,21 @@ describe("accept-attempt refuses by name and lands nothing (criteria 18, 19)", {
     try { expect(intent.reason).toMatch(/^criteria-(modified|weakening):.*base\.txt/); } finally { await t.h.dispose(); }
   });
 
-  it("names a failing setup command as `setup: <cmd>` and runs no check", async () => {
-    const { t, intent } = await refusedCase({ taskId: "a", targetPaths: ["a"], contextExtra: { setupCommands: ["exit 3"] } }, { requiredChecks: ["test -f a"] });
+  // Spec 2026-12-24 checks decide S3 (the person approved rewriting the criteria that said otherwise, 2026-12-24).
+  it("names a check that is red after a failed setup as `setup: <cmd>`", async () => {
+    const { t, intent } = await refusedCase({ taskId: "a", targetPaths: ["a"], contextExtra: { setupCommands: ["exit 3"] } }, { requiredChecks: ["test -f a", "exit 4"] });
     try {
       expect(intent.reason).toBe("check-failed:setup: exit 3");
       expect(intent.failure).toMatchObject({ command: "setup: exit 3", exit: "3" });
+    } finally { await t.h.dispose(); }
+  });
+
+  it("lands when its checks pass although its setup failed", async () => {
+    const { t, runId, driver } = await closedFailure({ taskId: "a", targetPaths: ["a"], contextExtra: { setupCommands: ["exit 3"] } }, { requiredChecks: ["test -f a"] });
+    try {
+      await accept(t, runId);
+      await untilDeadline(driver, settledAcceptance(t, runId));
+      expect(t.body(runId).operatorAcceptance).toMatchObject({ state: "landed", reason: null });
     } finally { await t.h.dispose(); }
   });
 

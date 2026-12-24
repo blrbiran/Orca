@@ -101,10 +101,14 @@ function acceptanceFacts(store: ControlStore, groupId: string, repoId: string, c
     if (record === null || !Array.isArray(record.commands)) continue;
     try { if (groupRepoId(store, other, body) !== repoId) continue; } catch { continue; }
     const last = new Map<string, { commit: string; exit: string }>();
+    // Spec 2026-12-24 S3: a red check after a failed setup says nothing about the tree it ran in.
+    const unprepared = (prefix: string): boolean => record.commands.some((entry) => typeof entry?.command === "string" && entry.command.startsWith(prefix) && entry.exit !== "0");
+    const tipUnprepared = unprepared("setup: "), baseUnprepared = unprepared("baseline setup: ");
     for (const entry of record.commands) {
-      if (typeof entry?.command !== "string" || typeof entry.exit !== "string" || entry.command.startsWith("setup: ")) continue;
+      if (typeof entry?.command !== "string" || typeof entry.exit !== "string" || entry.command.startsWith("setup: ") || entry.command.startsWith("baseline setup: ")) continue;
       const baseline = entry.command.startsWith(BASELINE);
       const at = baseline ? record.fullSuite?.baseline?.tip : record.tip;
+      if (entry.exit !== "0" && (baseline ? baseUnprepared : tipUnprepared)) continue;
       if (typeof at !== "string" || (commit !== null && at !== commit)) continue;
       last.set(JSON.stringify([at, baseline ? entry.command.slice(BASELINE.length) : entry.command]), { commit: at, exit: entry.exit });
     }

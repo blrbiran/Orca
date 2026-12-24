@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildServiceConfig, CAPTURED_ENV, missingAgentPathDirs } from "./config.js";
+import { buildServiceConfig, CAPTURED_ENV, missingAgentPathDirs, servicePathOf } from "./config.js";
 import { detached } from "./detached.js";
 import { readServiceConfig, tailLines, writeServiceFiles } from "./files.js";
 import { identifyPanel } from "./identify.js";
@@ -139,7 +139,10 @@ export async function runServiceCommand(sub: string, args: string[], env: NodeJS
     switch (sub) {
       case "install": {
         const installEnv = keepStoredEnv(env, paths, ctx.err);
+        const login = await ctx.loginPath();
+        if (!("dirs" in login)) ctx.err(`orca panel: warning: your login shell's PATH could not be read (${login.why}); the service PATH is node's, the agents' and the system's directories only`);
         const { config, warnings } = buildServiceConfig({
+          loginDirs: "dirs" in login ? login.dirs : null,
           // config.ts does not check these: a relative checkout would put a relative entry into run.sh.
           args: rest, env: installEnv, execPath: process.execPath, checkout: resolve(env.ORCA_SERVICE_CHECKOUT || defaultCheckout()), home: homedir(), panelDir: paths.panelDir,
           // P0.2: when a release artifact is current, the service runs that immutable build, not the checkout's mutable
@@ -174,8 +177,16 @@ export async function runServiceCommand(sub: string, args: string[], env: NodeJS
         // P0.2: if a release artifact became current since install (or `use previous` ran), the restart follows it.
         const currentEntry = currentReleaseEntry(paths.panelDir);
         if (currentEntry !== null) stored.entry = currentEntry;
-        const missing = missingAgentPathDirs(stored, env.PATH ?? "");
         assertNoOtherManager(ctx, manager, platform, "restart"); // issue #120
+        // Spec 2026-12-24 checks decide P1-P3 (tester #807): the PATH the person has now, not the one at install.
+        const login = await ctx.loginPath();
+        if ("dirs" in login) {
+          const { path, warnings } = servicePathOf({ loginDirs: login.dirs, node: stored.node, agentsTable: stored.env.ORCA_AGENTS_TABLE, shellPath: env.PATH ?? "" });
+          for (const warning of warnings) ctx.err(`orca panel: warning: ${warning}`);
+          if (path !== stored.env.PATH) ctx.out(`orca panel: the service PATH now follows your login shell: ${path}`);
+          stored.env.PATH = path;
+        } else ctx.err(`orca panel: warning: your login shell's PATH could not be read (${login.why}); restart keeps the stored one`);
+        const missing = "dirs" in login ? [] : missingAgentPathDirs(stored, env.PATH ?? "");
         if (missing.length > 0) ctx.err(`orca panel: warning: the service PATH in ${paths.configFile} lacks ${missing.join(", ")}, which the agents in ${stored.env.ORCA_AGENTS_TABLE} need; restart keeps the stored PATH, re-run orca panel install to recompute it`);
         for (const warning of await staleBuildWarnings(dirname(dirname(stored.entry)))) ctx.err(`orca panel: warning: ${warning}`);
         writeServiceFiles(paths, stored); // plan D20

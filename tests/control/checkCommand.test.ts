@@ -1,13 +1,13 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { firstFailingSetup, runAsCheck, runCheckRecorded } from "../../src/control/checkCommand.js";
+import { runAsCheck, runCheckRecorded } from "../../src/control/checkCommand.js";
 
 // Human ruling 2026-11-05 (session e2ad4802): every command Orca runs itself as a check -- the criteria base run, the
 // reproduce-first check and the integration check, setup and checks alike -- goes through one runner, so a failure reads
-// the same everywhere: the exit (or the bound that killed it), the output's tail, and nothing after the first failed setup.
+// the same everywhere: the exit (or the bound that killed it), the output's tail, and one preparation (setupCommands.test.ts).
 const dirs: string[] = [];
 afterEach(async () => { for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true }); });
 const workdir = async (): Promise<string> => { const dir = await mkdtemp(join(tmpdir(), "orca-check-command-")); dirs.push(dir); return dir; };
@@ -51,13 +51,17 @@ describe("runAsCheck", () => {
   });
 });
 
-describe("firstFailingSetup", () => {
-  it("runs in order and stops at the first failure, answering it whole", async () => {
-    const dir = await workdir();
-    expect(await firstFailingSetup(dir, ["touch one", "echo broke; exit 3", "touch three"], 10_000, { runId: "run-c" }))
-      .toEqual({ command: "echo broke; exit 3", exit: "3", tail: "broke", failureIdentities: [], failureIdentityStatus: "unsupported" });
-    expect(existsSync(join(dir, "one"))).toBe(true);
-    expect(existsSync(join(dir, "three"))).toBe(false);
-    expect(await firstFailingSetup(dir, [], 10_000, { runId: "run-c" })).toBeNull();
+// Tester #807, spec 2026-12-24 checks decide P4: a login shell reads /etc/profile, whose path_helper on macOS puts /usr/bin
+// before the directories the panel's PATH names first.
+describe("the shell a check runs in", () => {
+  it("keeps the inherited PATH order", async () => {
+    const dir = await workdir(), bin = join(dir, "bin"), before = process.env.PATH;
+    await mkdir(bin);
+    await writeFile(join(bin, "ls"), "#!/bin/sh\necho mine\n"); await chmod(join(bin, "ls"), 0o755);
+    process.env.PATH = `${bin}:/usr/bin:/bin`;
+    try {
+      // mutation: `sh -lc` again -> the system's ls, red (macOS).
+      expect((await runCheckRecorded(dir, "ls", 10_000, { runId: "run-c" })).tail).toBe("mine");
+    } finally { process.env.PATH = before; }
   });
 });
