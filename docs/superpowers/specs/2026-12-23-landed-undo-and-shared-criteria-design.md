@@ -157,3 +157,44 @@ Where this section and an earlier one disagree, this section wins.
   by this build, gives contracts equal to its plan.
 - **R9 observations added**: every form of the undo passes `validateLine`; the repository command works on the group branch and
   on a branch the group was merged or squashed into; the folder command restores the folder, and refuses after a later edit.
+
+# Correction 1 (2026-12-24, session `0bf4bcd6`): approve and reject are retired
+
+Ruling: the person, 2026-12-24, chose "settle the old rows automatically and delete the whole flow". This replaces the last two
+sentences of R6 (old rows keep the approve form) and carries out the ccloop half named in §8.
+
+**Why now.** Since R5 nothing enters `pending_decisions` waiting. The verbs, routes, forms, counts and refusal codes that answer a
+waiting row serve only rows older than that; the development store holds one, in an archived group whose commands are refused.
+
+**Invariants**
+
+- **C1 no store this build opens holds a waiting row.** Migration 30 → 31 settles each one the way R5 settles a new one: `approved`
+  with `allowed: { by: "orca", via: "migration", at, commandId: null, allowanceId: null }`. The entry and its reason are unchanged.
+  It is the last step for every older version too. Rows already approved, rejected or allowed are not touched.
+- **C2 what a person did earlier stays readable.** The group's decisions still list approved, rejected and allowed rows. A
+  correction that a reject recorded still names its `pendingId`; its debug group, close and withdraw read the row as before. A
+  replayed or looked-up command written by a retired verb still returns its stored answer.
+- **C3 one word for "waits for a person".** `card.pendingDecisions` counts flagged decisions only. The decisions view loses
+  `pendingCount`, and a pending row's `state` loses the value `pending`.
+- **C4 allowances keep path and flagged requests.** `allow-request` no longer takes a pending decision. A stored allowance of that
+  kind stays listed and can be revoked; it matches nothing.
+
+**Deleted**: verbs `approve-pending-decision` and `reject-pending-decision` with their routes, CLI commands, Web forms, service methods,
+per-group serialisation and test seams; the debug group a reject opened by itself (a correction opens one as before); the
+refusal codes only they used. The table and its CHECK stay: dropping a CHECK value means rebuilding the table for no reader.
+
+**The agent's undo.** ccloop's prompt and Codex's output schema no longer ask for `undo`; an effect that a revert leaves in place goes
+in `because`. Orca therefore stops reading it: `cost` and `blast_radius` are always Orca's sentences and no `agent's undo note` is
+added. An answer that still carries `undo` is accepted and the field is replaced whole. This narrows R4 and I3.
+
+**Rollback.** A release that knows only schema 30 cannot open the store after this. Restore the snapshot that `orca release use`
+takes before it switches, then select the older release.
+
+**Failing observations first**
+
+1. A schema-30 store with one waiting, one approved, one rejected and one allowed row: after opening, none waits, the waiting one
+   reads `allowed` by `orca` via `migration` with its entry unchanged, and the other three rows are byte-equal.
+2. The same waiting row in a store from schema 14 is settled by the same open.
+3. A group whose only open item was that row no longer needs the person: card, board, CLI list and history acceptance.
+4. The two routes answer 404 and the two CLI commands are unknown.
+5. A correction naming the `pendingId` of a rejected row still opens its debug group and still closes.
