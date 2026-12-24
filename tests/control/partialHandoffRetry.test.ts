@@ -59,7 +59,7 @@ async function claimNext(t: Harness, driver: ReturnType<Harness["driver"]>): Pro
   return claimed.runId;
 }
 /** What the group itself keeps back for a reconciliation; every reservation beyond it is a task's. */
-const HOLD = { tokens: 1_000_000, activeMs: 3_600_000, attempts: 1, sessions: 1 };
+const HOLD = { tokens: 200_000, activeMs: 3_600_000, attempts: 1, sessions: 1 };
 const plus = (a: Record<string, number>, b: Record<string, number>) => Object.fromEntries(ds.map((d) => [d, a[d]! + b[d]!]));
 const resume = (t: Harness, selections: unknown[] = []) => t.service.resumeFromHandoff(t.h.command("resume-from-handoff", { selections } as never));
 const retry = (t: Harness, taskId = "a") => t.service.retryTask(t.h.command("retry-task", { taskId }));
