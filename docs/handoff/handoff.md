@@ -65,22 +65,27 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 > 2026-12-18 压缩（协调会话 `c371d66d`）：`3.最新` 原样保留；其下 95 个「3.上一轮」小节（2026-11-14 → 12-18；另有 4 个当时也标作「3.最新」的旧节），以及更早已压过的 3.前几轮、3.0、3.L…3.B、3.A、3.3，合并成 §3.B「仍成立的结论」（按主题，每条带 spec／提交主题行／会话出处）。删去的是过程：门与测试计数、变异清单、付费明细、push／repin／清理请求、worktree 与日志路径、各轮「已本地合入／已推」状态；被后来轮次取代或现查为假的说法不再带下（例：旧 round 删除「阻在不可变回退包」、自动续跑候选 `work/2026-12-17-reusable-capacity-a`、「Board/Requirements 仍用原 reader」、`taskResultPaired` 的固定环境红、ccmem 矛盾审计 700 次／周的旧规模）。压缩时无法廉价核实的保留并标「未现核」。原文：在 `git log --oneline -- docs/handoff/handoff.md` 里找主题行 `docs(handoff): condense section three into topic conclusions and fold old awaiting-human items` 的那一笔，取它的**父提交**里的本文（§十）。§3.1／§3.2 原样保留（只改了指向已删小节的引用），§3.4 只留门的规则。
 
-### 3.最新（2026-12-25，会话 `83785f19`）—— 真跑补齐，真跑又挖出三处「付了钱才看得见」的缺口；用例的时限跟着负载走
+### 3.最新（2026-12-25，会话 `1ada9bbd`）—— 写错的检查／准备命令，在结束那次运行的命令里改正
 
-- **目标评审会结束**（测试者 #760；`2026-10-22-checks-and-triggers-design.md` 末尾具名更正）：真跑一次评审，自动确认没问题（偏好全空，开、确认、启动都是 `orca-auto`，agent 是组里的）。但它花光 1,000,000 token 后一直等人加钱，谁也没被告知，还占着唯一的评审名额。现在：
-  - 额度用完就以 `errored: budget: tokens` 结束；无论怎么结束，评审组都转成 `done`，不进「等你处理」。
-  - 默认预算改用任务的工作预算 `TASK_WORK.tokens`（3,000,000）。修后重跑同一场景完成，用了 945,595 token。样本只有 2 次、都是 haiku。
-- **重试阶梯按「最后因为什么被拒」判**（`src/control/ladderSkip.ts` `ladderDecisionOf`）：只有一次尝试的 run，以前先被记成「额度用完」，准备失败或检查跑不起来就看不出来，会再付一次。现在记 `setup-failed` 并停下等人。
-- **ccloop 两处**（已 repin）：交接撞上刚启动的准备命令，以前算「准备失败」并越过交接继续跑，现在算交接；codex 的 `unexpected status 5xx` 原地重试。
-- **用例时限**：显式写的时限一律经 `loadScaledMs` 按负载放大，`scripts/scan-explicit-timeouts.mjs` 是唯一的规则，新写裸时限会红。整机的门锁本来就有，不用再造。
-- **付费真跑**（隔离目录，只记工具报数；脚本 `scripts/live-driver-acceptance.ts`，新增 `--scenario setup-red|model-review`）：
-  - 准备失败、检查不需要它：codex 0.176.1 过，159,932 token；omp（deepseek）落地，39,575 token。codex 指定模型 `gpt-6-sol` 时本地代理回 503，用默认模型才跑通。
-  - 准备失败、检查也红：claude haiku，295,738 token，0.149 美元；停下等人、没落地、没再付。
-  - 评审：修前 1,007,230 token 没跑完；修后 945,595 token 完成，0 条发现。
-- **真实组的数据**（只读，15 组 82 个 run）：评审用量 9 次，最多 48,665 token，默认预留 200,000 够；测试改动标记 3 次，都是新功能带新用例，没有放错的。**没有一个任务用过准备命令。**
-- **准备命令暂时不再加东西**。重开条件：有真实项目的准备命令在每个任务里都要重复花很久，且量得出来。
-- **验证**：ccloop 的门 exit 0（326 文件、3,242 过、2 跳）。Orca 因为 repin 选中整个套件：**exit 1**，10,825 过、1 红、58 跳（日志里具名），1,253 秒，结束时负载 112；延后的 4 个文件直接跑，86 条全过；网页端整套直接跑，2,512 条全过。那 1 红是 `driverPostMergeRecord` 的夹具：落地观察也跑同一条检查，抢走了「第一次红」的计数；同样并发下修前 48 次红 10 次，修后 48 次全过。修后只**重跑**了失败文件，不是第二次整门；门之后只改了这一个测试文件和文档。上一批登记的 `gateCheck` 30 秒超时这次没再出现。变异都见红（阶梯、评审收尾 4 条、交接竞态、codex 状态行、时限扫描 4 条）。`test:full` 没跑。
-- **现场**：面板已换到含本轮改动的制品（以 `orca status` 为准，12 项全 ok），schema 仍 31、没有迁移，0 needing you。**坑**：repin 之后主检出要跑 `npm ci`；`npm install` 说「up to date」却不换 ccloop 的文件（版本号一直是 0.1.0），`orca status` 的 `ccloop` 一项会报 fail。这次先切上去的制品就带着旧 ccloop，随即重装重切；所以现在的 `--artifact previous` 指向那份坏的，要退回请指名 `1fbd77762ee4-2026-12-24T14-15-01-104Z`。
+- **改正写在两条出口上**（测试者 #805／#807；`docs/superpowers/specs/2026-12-25-correct-commands-on-exit-design.md`；推翻 12-24「不做」的裁定，那份 spec §3 有具名更正）：
+  - 已存的改动是好的：`orca task accept-attempt <组> <任务> --run <run> --note <原因> --check <命令>… --as-person`。Orca 用新清单重判那次改动，不调模型；run 还停在 `blocked` 时它自己结账，不用先 `close-run`。
+  - 要重新跑：`orca task retry … --setup <命令>…`（有人值守的 agent 可以）或 `--check <命令>…`（只有人）。派出去的 run 都不行。
+  - 每个参数给的是**整张新清单**，不是追加；`--no-setup` 清空准备。检查红了，更正也留着。组卡片会打印填好当前清单的命令，原样发送会被拒（`task-commands-unchanged`）。
+  - 没放进 `set-loop`：它只管没开始的任务，而写错的检查要跑过才知道。
+- **怎么存的**：和「放宽路径」同一条哈希链（`contractAmendment.ts` 是唯一写入处，`taskCommands.ts` 是唯一规则）。要读任务的合同就走 `effectivePlanTaskOf`／`effectivePlan`，**不要直接读归档计划**——这次有五个读者因此看不到更正，其中从组建定时计划的那个连 `set-loop` 的改动也会丢。
+- **一次还没办完的接受独占这个任务**：重试、已存结果复核、自动阶梯都等它。以前两边会同时动。同一个 run 被拒后再接受一次，以前必报 `run-ref-conflict`，已修。
+- **阶梯**：`python -m pytest` 这类工具没装，算「跑不起来」，不再付费重试；`No module named` 是任务自己的模块时不算。
+- **限制**：文件夹组和多目录组不支持；旧的有限额策略（`finite-legacy`，只有迁移前的老组）下，合同改过或结过账后 `retry --after` 按名拒绝；退回比这批更旧的制品后，做过更正的组答 `recovery-blocked`。
+- **验证**：影响门（`npm test -- --base main`）有 3 条红，都是登记表计数（记录读取点、活动种类），改表后只重跑了这两个文件、全绿，**没有再跑第二次整门**；其余 5,041 过、3 跳（`ccloopProtocol.integration`）。延后的 25 个文件用 pin 的真 ccloop 跑过：115 过、5 跳。变异覆盖 31 处守卫，最后都见红，其中 2 处第一次没红（一条由另一道守卫兜住，换判据；一条用例不对，重写）。规格与代码各有一次独立评审。**没有付费真跑**：接受这条路不调模型，端到端用的是真 git 加假 ccloop。`test:full` 没跑。
+- **syncskill 合入 main 就自动构建**：仓里的 `scripts/githooks/post-merge` 只在主检出、main、且构建输入变了时编译 `dist`，编不过就不动已装的命令。本机已生效（#804、#489 的修复现在是活的）；别的机器 `npm install` 一次即可（`prepare` 设 `core.hooksPath`）。
+- **现场**：面板已部署含这批改动的制品，`orca status` 全 ok；没有 repin ccloop。工作树的 `web/dist` 若软链到主检出，跑门会把网页构建写进主检出（未跟踪，重新构建即可）。
+- **上一轮（会话 `83785f19`）仍成立的**：
+  - 目标评审（#760）：额度花完以 `errored: budget: tokens` 结束，评审组一律转 `done`，不等人；默认预算 `TASK_WORK.tokens`（3,000,000）。修前花 1,007,230 token 没跑完，修后 945,595 完成，样本只有 2 次、都是 haiku。
+  - 重试阶梯按「最后因为什么被拒」判（`ladderSkip.ts` `ladderDecisionOf`）。ccloop：交接撞上刚启动的准备命令算交接；codex 的 `unexpected status 5xx` 原地重试。
+  - 用例时限一律经 `loadScaledMs`，`scripts/scan-explicit-timeouts.mjs` 是唯一的规则。`driverPostMergeRecord` 的夹具修过，再红就是新问题。
+  - 付费真跑过的场景：准备失败而检查不需要它（claude haiku、codex 0.176.1、omp 都落地）；准备失败且检查也红（claude haiku，停下等人、没再付）。脚本 `scripts/live-driver-acceptance.ts --scenario setup-red|model-review`。codex 指定 `gpt-6-sol` 时本地代理回过 503。
+  - 真实组（15 组 82 个 run，只读）：评审预留 200,000 够用（9 次最多 48,665）；没有一个任务用过准备命令。**准备命令暂时不再加功能**，除非有真实项目量得出它在每个任务里重复花很久。
+  - repin 之后主检出要跑 `npm ci`；`npm install` 说「up to date」却不换 ccloop 的文件，`orca status` 的 `ccloop` 一项会报 fail。
 - **上一批（第五批，会话 `59935efd`）仍成立的**：
   - 准备命令只准备，检查命令判定（`2026-12-24-checks-decide-design.md`）。Orca 每一处检查都走 `src/control/checkCommand.ts prepareForChecks`：准备全部跑完，它们留下的、Git 看得见的改动还原，再跑检查。准备失败后检查红了，记「准备命令失败」，不和 base 比、不进重试阶梯。**代价**：检查若依赖准备生成的、没被忽略的文件会红，要加进 `.gitignore` 或让检查自己生成。拆分指令第 11 版没有付费评测过。
   - 检查和准备一律 `sh -c`。面板的 PATH 在 `panel install`／`restart` 时从人的登录 shell 读一次，存进 `service.json`；改了 shell 配置后 `orca panel restart` 一次。先 `panel stop` 再 `release use` 时它只切换、不启动。
@@ -155,7 +160,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 - 门没选中的文件红着不会有人知道（出过 7 条过期判据、一次漏命令前缀）；2026-12-24 起扫描整棵源码树的用例由门自动选中。
 - 推送经本机代理会间歇 `Connection closed`，重试即成；这与 Tier 0 闸门、自动模式拒绝是三种不同原因。闸门要字面路径、一条命令一个 git 动作。
 - 台账里写「本机」的读数都是**测试者那台机器**的。
-- 归档清单：`/Users/biran/code/skills/orca/orca_archived_files/worktrees-20261223/`。Qoder 的 git 钩子已改名 `*.qoder-backup.20261218`。
+- Qoder 的 git 钩子已改名 `*.qoder-backup.20261218`。
 
 #### C9 只有候选或设计、没有启用的
 
@@ -403,7 +408,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 ### 4.0 接手顺序
 
-**当前入口（2026-12-25，会话 `83785f19`）**：先读 §3.最新与 §八首条，再现核四仓远端与面板制品。没有必须马上做的 agent 活。按时间排：①12-26 后读 #742/#743；②12-27 的周综合在测试者机器上验 #761；③12-31 后读 #698 的一周数据，同时定攒批重不重开；④看一周 `ccmem admin diagnose --injections`；⑤测试者拉新代码、重装面板后复测 #760、#800–#805、#807。Board 预算回退、#764 的取消／可信启动没有真实需要先别开工。
+**当前入口（2026-12-25，会话 `1ada9bbd`）**：先读 §3.最新与 §八首条，再现核四仓远端与面板制品。没有必须马上做的 agent 活。按时间排：①12-26 后读 #742/#743；②12-27 的周综合在测试者机器上验 #761；③12-31 后读 #698 的一周数据，同时定攒批重不重开；④看一周 `ccmem admin diagnose --injections`；⑤测试者拉新代码、重装面板后复测 #760、#800–#805、#807。Board 预算回退、#764 的取消／可信启动没有真实需要先别开工。
 
 > 更早的「上一入口／历史入口」、2026-12-14 的「下一批建议」和 12-10 的「直接入口」已删（2026-12-23 会话 `e9fcad69`）：都是被当前入口取代的指路。各条的结论在 §三，待人的在 §八；原文取本次提交的父提交。
 
@@ -420,7 +425,7 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 - **push** 由人择时做，或人在消息开头授权且闸门识别后由 agent 做；`365ff5f9` 那轮的拒绝只限那次会话，本轮人的 `allow-push` 已被闸门识别，Orca 普通 main push 成功。授权不跨会话；远端一律以 `/usr/bin/git ls-remote` 现测（本文不写当前哈希）。
 - **审与裁**：见 §八「待人审的控制器裁定」。
 - 已办（会话 `ffec7b28`，人授权）：`~/.orca/control/flow-attachments` 的 5 个测试残留已删；`~/.cache/ccloop/agent-catalog` 只删了能归到 0e13a9b7 沙箱时段的两条缓存行（`codex-home/` 与其余行保留）。
-- `~/.syncskill/config.json` 的 `runskills`、`aifusion` 本地源仍指已搬走的路径（人的文件未动）；想开「纠正写回 ccmem」用面板 flag `--ccmem-corrections`。
+- 想开「纠正写回 ccmem」用面板 flag `--ccmem-corrections`。
 
 ### 4.2 agent 的活
 
@@ -605,12 +610,14 @@ node_modules/.bin/tsx src/cli.ts resume           # 从最近的检查点接手
 
 ## 八、什么在等人（awaitingHuman）
 
-**当前待人（2026-12-25，会话 `83785f19` 更新；取代此前各轮的同名条目）**：
-   - **请人过目（本轮，都可逆，见 §3.最新）**：评审默认预算 1,000,000 → 3,000,000，花完就结束、不问人加钱；重试阶梯按最后的拒绝原因判；codex 的 5xx 原地重试；用例时限随负载放大。
+**当前待人（2026-12-25，会话 `1ada9bbd` 更新；取代此前各轮的同名条目）**：
+   - **请人过目（会话 `1ada9bbd`，见 §3.最新）**：更正放在 `accept-attempt`／`retry` 上，不是先前说的 `set-loop`；`accept-attempt` 自己结账；更正在命令执行时就写下，检查红了也保留；`retry --check` 只有人能用、`--setup` 有人值守的 agent 也能用；syncskill 的 `core.hooksPath` 指到仓内钩子。
+   - **请人过目（会话 `83785f19`，都可逆）**：评审默认预算 1,000,000 → 3,000,000，花完就结束、不问人加钱；重试阶梯按最后的拒绝原因判；codex 的 5xx 原地重试；用例时限随负载放大。
    - **请人过目（第五批）**：推翻两条旧裁定——准备失败就停（2026-11-04）、「原本就有的失败」要问人（2026-11-18 L2）；检查改用 `sh -c`；面板的 PATH 从登录 shell 读；ccmem 没有向量时的排序变了。
    - **要人的令牌**：真面板上改组的合入方案（`orca group set-integration`）要人的令牌，agent 没有绕过；所以真跑都在隔离目录做。
-   - **要人决定删不删的残留**（都不是本轮建的，没动）：`Orca/.worktrees/` 里 12-22 前后的临时目录与日志约 3 GB；`Orca-670-slot-a`、`Orca-670-spec`、`ccmem-686-inspect`；`/private/tmp/claude-501`（约 23 GB）；`branch-backups-20261224/` 建议留一两周。未合入的分支：Orca 7 支、ccmem 2 支（其中 `work/2026-12-24-batch-extraction` 要留）、syncskill 7 支。上轮列的强删分支、`.wt-*`、scratchpad 476279248145 人已处理。
-   - `~/.orca/dev/level.json` 的 `windows` 没有 `claude-opus-5-6`，水位 hook 用同系列的窗口估。要准就由人补一行。
+   - **残留**：`Orca/.worktrees`、三个旧克隆（`Orca-670-slot-a`、`Orca-670-spec`、`ccmem-686-inspect`）和 5 个草稿目录已进废纸篓（`~/.Trash/orca-*-20261225`），要不要清空由人定。`/private/tmp/claude-501` 里约 21 GB 是别的项目的，没动。`branch-backups-20261224/`（四仓已删分支的 bundle）建议留一两周。
+   - **没合入的分支**：ccmem `work/2026-12-24-batch-extraction`（留）；syncskill `design/link-editor-grouping`、`prototype/link-editor-on-q1`（设计稿，留）、`fix/source-move-owner-relocate`（可删，备份里有；要人 `git branch -D`）。
+   - `~/.orca/dev/level.json` 已补 `claude-opus-5-6: 1000000`（备份 `level.json.bak-20261225`）。
    - **没问过人、先放着**：ccmem 的 7 份 plist 备份；`~/.codex/worktrees/` 下多支。
    - **请人过目的可逆决定**：
      - 第四批：推到远端的交付不再占用驱动的一轮；定时组的「等你确认」在人确认、归档或停止后结束，原因保留；`store restore` 之后自动查一遍记录，有问题 exit 1（还原仍算数）；ccmem 任何归档都能用 `ccmem unarchive` 恢复，恢复后不再自动过期。
