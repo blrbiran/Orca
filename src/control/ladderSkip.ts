@@ -1,5 +1,5 @@
 import type { DriveRecord } from "./driveRecord.js";
-import { readStoredRejection } from "./priorFailures.js";
+import { endedOnVerificationRejection, finalRejectionOf, readStoredRejection } from "./priorFailures.js";
 import type { ControlStore } from "./store.js";
 import { readTaskResultState, type TaskResultState } from "./taskResultStore.js";
 
@@ -54,15 +54,23 @@ export function couldNotRun(failingCommand: string | null, evidence: readonly st
 /** Fix round 1 (controller ruling, session af2ceee1): how long the pass waits for the collector before it fails open. */
 export const COLLECTOR_HOLD_MS = 10 * 60_000;
 
-/** What the pass does with a ladder candidate: leave it out (and say why), hold it for a later pass, or keep the ladder (null). */
-export type LadderDecision = LadderSkip | "held" | null;
+/**
+ * What the pass does with a ladder candidate: leave it out and say why, hold it for a later pass, or keep the ladder (null).
+ * `command` is the check that could not run, for the task page; a failed setup is named by the run's own reason line.
+ */
+export type LadderDecision = { reason: LadderSkip; command: string | null } | "held" | null;
 
 /**
  * Why the ladder leaves this run out, "held" to look again next pass, or null to keep today's ladder. `setup-failed`: its
- * cause is exempt (§4.7, first bullet), or its last rejection carries ccloop's entry for a failed setup command -- another
- * try would meet the same setup (spec 2026-12-24 checks decide, S7). `could-not-run`: its last rejection is `required-check-failed` and the stored
+ * cause is exempt (§4.7, first bullet), or the rejection it ended on carries ccloop's entry for a failed setup command -- another
+ * try would meet the same setup (spec 2026-12-24 checks decide, S7). `could-not-run`: that rejection is `required-check-failed` and the stored
  * copy shows the failing command never ran. ccloop's repeated-failure stop is not a reason (§4.7: it would skip ordinary
  * failures).
+ *
+ * Which rejection (live run 2026-12-25): a run that ended on a verification rejection is judged by its final attempt's
+ * stored one, as rejectionOf judges it (priorFailures.ts, #321). `lastFailure` holds only a rejection ccloop retried after,
+ * so a one-attempt run has none, and it was paid for again under the same failed setup. Any other run is judged by
+ * `lastFailure`, matched by its fingerprint.
  *
  * Final-review fix wave (session af2ceee1, I1): the collector runs on every live round, so a settled-looking state
  * (`missing` 0/0, or an earlier attempt's page) is usually there before the final verification is stored. A
@@ -72,18 +80,22 @@ export type LadderDecision = LadderSkip | "held" | null;
  * re-schedules the collector for a held run, since nothing else collects a blocked run again.
  */
 export async function ladderDecisionOf(store: ControlStore, candidate: LadderRun, now: number): Promise<LadderDecision> {
-  if (candidate.exempt) return "setup-failed";
-  const last = candidate.run.drive?.lastFailure;
-  if (last === undefined || last.rejectCategory !== "required-check-failed" || last.failingCommand === null) return null;
-  let stored: Awaited<ReturnType<typeof readStoredRejection>>;
-  try { stored = await readStoredRejection(store, candidate.run.runId, last); } catch { return null; }
-  if (stored !== null) return stored.evidence.some((entry) => entry.startsWith(SETUP_FAILED_ENTRY)) ? "setup-failed" : couldNotRun(stored.failingCommand, stored.evidence) ? "could-not-run" : null;
+  if (candidate.exempt) return { reason: "setup-failed", command: null };
+  const drive = candidate.run.drive, runId = candidate.run.runId, last = drive?.lastFailure;
+  const ended = endedOnVerificationRejection(drive?.failureCause);
+  if (ended ? drive!.failureCause!.cause !== "required-check-failed" : last === undefined || last.rejectCategory !== "required-check-failed" || last.failingCommand === null) return null;
+  let stored: { failingCommand: string | null; evidence: string[] } | null;
+  try { stored = ended ? await finalRejectionOf(store, runId, drive!.finalAttempt) : await readStoredRejection(store, runId, last!); } catch { return null; }
+  if (stored !== null) {
+    if (stored.evidence.some((entry) => entry.startsWith(SETUP_FAILED_ENTRY))) return { reason: "setup-failed", command: null };
+    return couldNotRun(stored.failingCommand, stored.evidence) ? { reason: "could-not-run", command: stored.failingCommand } : null;
+  }
   // A rejection whose paths were dropped (boundLastFailure: over its bound) has no fingerprint to find, so no stored copy
   // ever matches: waiting for one would only delay the ladder. Decided now, as before the hold.
-  if (last.primaryTargetPaths === undefined) return null;
+  if (!ended && last!.primaryTargetPaths === undefined) return null;
   let state: TaskResultState | null;
-  try { state = readTaskResultState(store, candidate.run.runId); } catch { return null; } // unreadable: fail open
+  try { state = readTaskResultState(store, runId); } catch { return null; } // unreadable: fail open
   if (state !== null && (state.status === "stale" || state.status === "unavailable" || state.status === "unsupported")) return null;
-  const blocked = store.db.prepare("SELECT MAX(at) AS at FROM activity WHERE run_id=? AND kind='run-blocked'").get(candidate.run.runId)?.at;
+  const blocked = store.db.prepare("SELECT MAX(at) AS at FROM activity WHERE run_id=? AND kind='run-blocked'").get(runId)?.at;
   return typeof blocked === "number" && now - blocked < COLLECTOR_HOLD_MS ? "held" : null;
 }

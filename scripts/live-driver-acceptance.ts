@@ -21,10 +21,14 @@
 //          (--codex <abs codex binary> --model <name> | --fake | --claude <abs claude binary> --model <name> | --fake-claude
 //           | --omp <abs omp binary> --model <provider/model> --omp-config-dir <private absolute directory> | --fake-omp)
 //          [--group-tokens 3000000] [--task-tokens 1000000] [--task-attempts 1] [--active-ms 600000]
-//          [--call-usd 2] [--deadline-ms 900000] [--context-window 1000000] [--scenario single|conflict|deadline|requirement|context-handoff|cap-restart] [--handoff-at-context-tokens 40000] [--setup-command <shell command>]
+//          [--call-usd 2] [--deadline-ms 900000] [--context-window 1000000] [--scenario single|conflict|deadline|requirement|context-handoff|cap-restart|setup-red] [--handoff-at-context-tokens 40000] [--setup-command <shell command>]
 //
 // --setup-command gives every task that one setup command (spec 2026-12-24 checks decide). With one that fails and checks
 // that do not need it, the run must still land.
+//
+// --scenario setup-red (spec 2026-12-24 checks decide S4, S7): the setup command fails and the check needs the program it
+// was to install, which the agent cannot put on PATH. The run must stop for a person naming the setup command, land
+// nothing, and the ladder must leave it out as `setup-failed` instead of paying for another try that meets the same setup.
 //
 // --context-window sets the operator's contextWindow for the agent (claude: 1000000 is `--model <model>[1m]`, spelled
 // by ccloop). --scenario conflict runs two tasks that both append a line to the same file from the same base, so the
@@ -149,11 +153,13 @@ const scenario = args.scenario ?? "single";
 const contextThreshold = scenario === "context-handoff" ? Number(args["handoff-at-context-tokens"] ?? 40_000) : null;
 if (contextThreshold !== null && !(Number.isSafeInteger(contextThreshold) && contextThreshold > 0)) throw new Error("--handoff-at-context-tokens must be a positive integer");
 const CONTEXT_MEASURE = "ccloop-context-usage-v1";
-if (scenario !== "single" && scenario !== "conflict" && scenario !== "deadline" && scenario !== "requirement" && scenario !== "decision" && scenario !== "context-handoff" && scenario !== "cap-restart") throw new Error("--scenario is single, conflict, deadline, requirement, decision, context-handoff or cap-restart");
-if (kind === "omp" && scenario !== "single" && scenario !== "requirement" && scenario !== "decision" && scenario !== "context-handoff") throw new Error("--omp acceptance supports --scenario single, requirement, decision or context-handoff");
+if (scenario !== "single" && scenario !== "conflict" && scenario !== "deadline" && scenario !== "requirement" && scenario !== "decision" && scenario !== "context-handoff" && scenario !== "cap-restart" && scenario !== "setup-red") throw new Error("--scenario is single, conflict, deadline, requirement, decision, context-handoff, cap-restart or setup-red");
+if (kind === "omp" && scenario !== "single" && scenario !== "requirement" && scenario !== "decision" && scenario !== "context-handoff" && scenario !== "setup-red") throw new Error("--omp acceptance supports --scenario single, requirement, decision, context-handoff or setup-red");
 if (scenario === "requirement" && kind !== "omp") throw new Error("--scenario requirement needs --omp or --fake-omp");
 // The deadline scenario reads what ccloop's claude runner observed in the stream; codex has no such file.
 if ((scenario === "deadline" || scenario === "cap-restart") && kind !== "claude") throw new Error(`--scenario ${scenario} needs --claude or --fake-claude`);
+const MISSING_TOOL = "orca-acceptance-tool";
+const setupCommand = args["setup-command"] ?? (scenario === "setup-red" ? `python3 -m pip install ${MISSING_TOOL}==0.0.0.dev0` : undefined);
 const raiseCap = Number(args["raise-cap"] ?? 1_500_000);
 const contextWindow = args["context-window"] === undefined ? (scenario === "requirement" ? 1_000_000 : undefined) : Number(args["context-window"]);
 if (contextWindow !== undefined && (!Number.isSafeInteger(contextWindow) || contextWindow <= 0)) throw new Error("--context-window must be a positive integer");
@@ -243,7 +249,7 @@ const NUMBERS = ["one", "two", "three", "four", "five"];
 const DECISION_FAKE = "exports.median = (xs) => { if (xs.length === 0) return null; const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };\n";
 const numberFiles = Object.fromEntries(NUMBERS.map((word) => [`${word}.txt`, `${word}\n`]));
 const numbersUnder = (dir: string) => Object.fromEntries(NUMBERS.map((word) => [`${dir}-${word}.txt`, `${word}\n`]));
-await writeFile(scriptPath, JSON.stringify(scenario === "single" ? { a: { files: { "answer.txt": "42\n" } } } : scenario === "decision" ? { a: { files: { "median.js": DECISION_FAKE } } } : scenario === "deadline" ? {
+await writeFile(scriptPath, JSON.stringify(scenario === "single" || scenario === "setup-red" ? { a: { files: { "answer.txt": "42\n" } } } : scenario === "decision" ? { a: { files: { "median.js": DECISION_FAKE } } } : scenario === "deadline" ? {
   a: { files: numberFiles, delayMs: { execute: 120_000 }, usageBeforeDelay: true }, "a#continuation": { files: numberFiles },
 } : scenario === "cap-restart" ? Object.fromEntries(["a", "b"].flatMap((id) => [
   [id, { files: numbersUnder(id), delayMs: { execute: 15_000 }, usageBeforeDelay: true }], [`${id}#continuation`, { files: numbersUnder(id) }],
@@ -288,8 +294,9 @@ const tasks: LiveTask[] = scenario === "context-handoff"
     goal: `Read each of ${CONTEXT_FILES.join(", ")} at the repository root in full (every line; do not skip or search), then create codes.txt at the repository root holding the code word from the last line of each file, one per line, in file order. Change no other file.`,
     successCondition: "codes.txt holds the four code words, one per line, in file order",
     check: `test "$(cat codes.txt)" = "$(printf '${CODE_WORDS.join("\\n")}')"` }]
-  : scenario === "single" || scenario === "requirement"
-  ? [{ taskId: "a", files: ["answer.txt"], goal: "Create a file named answer.txt at the repository root whose entire content is the characters 42 followed by one newline. Change no other file.", successCondition: "answer.txt holds exactly 42 and a newline", check: 'test "$(cat answer.txt)" = 42' }]
+  : scenario === "single" || scenario === "requirement" || scenario === "setup-red"
+  ? [{ taskId: "a", files: ["answer.txt"], goal: "Create a file named answer.txt at the repository root whose entire content is the characters 42 followed by one newline. Change no other file.", successCondition: "answer.txt holds exactly 42 and a newline",
+    check: `test "$(cat answer.txt)" = 42${scenario === "setup-red" ? ` && ${MISSING_TOOL} --check answer.txt` : ""}` }]
   : scenario === "decision"
   ? [{ taskId: "a", files: ["median.js"],
     goal: "Create median.js at the repository root, a CommonJS module with a named export median (exports.median = ..., so that const { median } = require('./median.js') works; do not replace module.exports with the function). median(xs) returns the median of an array of finite numbers (the mean of the two middle values when the length is even). The input array must not be modified. What median([]) does is not specified: choose it yourself. Change no other file.",
@@ -316,7 +323,7 @@ const planTasks = [];
 for (const task of tasks) {
   const contract = {
     objective: { taskId: task.taskId, goal: task.goal, successCondition: task.successCondition, nonGoals: [`changing any file other than ${task.files.join(", ")}`] },
-    context: { repoPath: repo, targetPaths: task.files, relevantDocs: [], buildTestCommands: [task.check], constraints: [], ...(args["setup-command"] === undefined ? {} : { setupCommands: [args["setup-command"]] }) },
+    context: { repoPath: repo, targetPaths: task.files, relevantDocs: [], buildTestCommands: [task.check], constraints: [], ...(setupCommand === undefined ? {} : { setupCommands: [setupCommand] }) },
     executionPolicy: { autonomyLevel: "L2", maxAttempts: 1, perAttemptTimeoutMs: 420_000, totalRuntimeBudgetMs: 600_000, tokenBudget: taskTokens, worktreeRequired: true, partialOutcomeRecoveryWindowMs: 1_000 },
     safetyPolicy: { allowlistPaths: [], denylistPaths: [], maxFilesTouched: task.files.length, humanGateConditions: [] },
     verification: { verifierType: "agent", requiredChecks: [task.check], rejectOn: ["failure"], evidenceRequired: [] },
@@ -367,6 +374,7 @@ const workItem = (runtime: ControlRuntime, taskId: string) =>
 const allDone = (runtime: ControlRuntime): boolean => taskIds.every((id) => workItem(runtime, id).status === "done");
 
 const blocked = (runtime: ControlRuntime): boolean => workRuns(runtime).some((run) => run.body.state === "blocked");
+const ladderSkips = (runtime: ControlRuntime) => runtime.store.db.prepare("SELECT body FROM activity WHERE group_id='g' AND kind='ladder-skipped'").all().map((row) => JSON.parse(String(row.body)) as { reason: string });
 const settledAll = (runtime: ControlRuntime): boolean => {
   const runs = workRuns(runtime);
   return allDone(runtime) && runs.length > 0 && runs.every((run) => run.body.drive?.cleanedUp === true);
@@ -729,6 +737,11 @@ try {
     } else settle = false;
   }
   if (settle) await waitFor(() => false, 1000);
+  if (scenario === "setup-red") {
+    // The ladder pass answers a blocked run once ccloop's final verification is collected: it notes why it leaves the run
+    // out, or pays for another run.
+    while (Date.now() <= deadline && ladderSkips(runtime).length === 0 && workRuns(runtime).length === 1) await new Promise((r) => setTimeout(r, 500));
+  }
 } finally {
   await stopRuntime();
 }
@@ -824,8 +837,9 @@ checks.landedBytes = scenario === "single" ? landed === "42\n"
   : scenario === "deadline" ? landedFiles.every((file) => landedOf(file) === numberFiles[file])
   : scenario === "cap-restart" ? tasks.every((task) => Object.entries(numbersUnder(task.taskId)).every(([file, text]) => landedOf(file) === text))
   : landed !== null && ["base\nA\nB\n", "base\nB\nA\n"].includes(landed);
-// decision: the landing may also add the run's ledger file under .decisions/ (control-run decisions spec §3.1).
-checks.onlyTargetChanged = (() => { try { return g(repo, "diff", "--name-only", "main", "refs/heads/orca/g").split("\n").filter((path) => !(scenario === "decision" && path.startsWith(".decisions/"))).join("\n") === [...landedFiles].sort().join("\n"); } catch { return false; } })();
+// The landing may also add the run's ledger file under .decisions/ (control-run decisions spec §3.1): any real agent may
+// report a decision (omp did for a failed setup command, 2026-12-25).
+checks.onlyTargetChanged = (() => { try { return g(repo, "diff", "--name-only", "main", "refs/heads/orca/g").split("\n").filter((path) => !path.startsWith(".decisions/")).join("\n") === [...landedFiles].sort().join("\n"); } catch { return false; } })();
 if (scenario === "decision") {
   // What the agent reported in each execute answer ccloop kept, and what landed in the ledger on orca/g.
   summary.reported = findEvidence("execution.json").map((file) => {
@@ -907,6 +921,17 @@ if (fake && (scenario === "single" || scenario === "decision")) checks.fakeCalls
 if (fakeClaude && scenario === "single") checks.fakeCallsExact = existsSync(`${marker}.tasks`) && readFileSync(`${marker}.tasks`, "utf8").trim().split("\n").map((line) => line.split(" ")[0]).join(",") === "plan,execute,verify";
 if (fakeOmp) checks.fakeCallsExact = fakeOmpCalls() === "plan,execute,verify";
 if (isFake) summary.fakeScripted = existsSync(`${marker}.tasks`) ? readFileSync(`${marker}.tasks`, "utf8").trim().split("\n") : null;
+if (scenario === "setup-red") {
+  // Nothing is to land here: what a landing proves is dropped, and the stop is checked instead.
+  for (const name of ["runSettled", "workDone", "cleanedUp", "landedBytes", "onlyTargetChanged", "published", "providerCalls", "ompModel", "ompNoExtraPhase", "fakeCallsExact"]) delete checks[name];
+  const drive = runs[0]?.body.drive;
+  checks.stoppedForAPerson = runs.length === 1 && runs[0]!.body.state === "blocked" && drive?.failureCause?.cause === "required-check-failed";
+  checks.nothingLanded = landed === null;
+  const command = summary.setupCommand = setupCommand;
+  checks.rejectionNamesSetup = findEvidence("verify.json").some((file) => readFileSync(file, "utf8").includes(`setup command failed: ${command}`));
+  summary.ladderSkips = ladderSkips(runtime);
+  checks.notPaidAgain = JSON.stringify(summary.ladderSkips) === JSON.stringify([{ reason: "setup-failed" }]);
+}
 checks.shutdownClean = summary.shutdown === true;
 
 summary.checks = checks;

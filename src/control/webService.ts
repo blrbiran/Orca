@@ -1021,7 +1021,7 @@ export class WebControlService {
       // Its final verification may not be collected yet: collected again (nothing else re-collects a blocked run) and
       // re-examined next pass, bounded (ladderDecisionOf).
       if (decision === "held") { this.deps.scheduleTaskResults?.(candidate.run.runId); continue; }
-      if (decision !== null) { this.noteLadderSkipped(candidate, decision); continue; }
+      if (decision !== null) { this.noteLadderSkipped(candidate, decision.reason, decision.command); continue; }
       let funding: ReturnType<typeof autoRetryFundingRefusal>;
       try { funding = autoRetryFundingRefusal(this.store, candidate.groupId, candidate.taskId, candidate.run.runId); }
       catch (error) { if (!(error instanceof ControlError)) throw error; funding = "retry-funding-missing"; }
@@ -1889,11 +1889,8 @@ export class WebControlService {
     } finally { release?.(); }
   }
   /** §4.7: one `ladder-skipped` row per run; a later pass finds it and writes none. A failed write is retried next pass. */
-  private noteLadderSkipped(candidate: { groupId: string; taskId: string; run: { runId: string; drive?: DriveRecord } }, reason: LadderSkip): void {
+  private noteLadderSkipped(candidate: { groupId: string; taskId: string; run: { runId: string; drive?: DriveRecord } }, reason: LadderSkip, command: string | null = null): void {
     const runId = candidate.run.runId;
-    // Final-review fix wave (I4): the failing command the decision read, for the task page -- only for could-not-run (a
-    // setup failure names its command in the run's reason line); absent when there is none.
-    const command = reason === "could-not-run" ? candidate.run.drive?.lastFailure?.failingCommand ?? null : null;
     try {
       this.mutate(() => this.store.transaction(() => {
         if (this.store.db.prepare("SELECT 1 FROM activity WHERE run_id=? AND kind='ladder-skipped'").get(runId) !== undefined) return;

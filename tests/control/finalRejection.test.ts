@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { writeArtifact } from "../../src/control/archive.js";
 import { listBaseChecks, recordBaseCheck } from "../../src/control/baseCheckRecord.js";
+import { COLLECTOR_HOLD_MS } from "../../src/control/ladderSkip.js";
 import { redAtBaseFactLines } from "../../src/control/redAtBase.js";
 import { finalRejectionOf, latestPriorRejection, priorFailureOf } from "../../src/control/priorFailures.js";
 import { saveTaskResultState } from "../../src/control/taskResultStore.js";
@@ -56,8 +57,8 @@ const storeFinalRejection = (t: Harness, runId: string, options: { artifact: "pr
  * criterion plays by calling storeRejections itself once the run is blocked. The next run is claimed and prepared as
  * baseCheck.test.ts does it.
  */
-async function failedWorld(options: { attempts: number; lastFailure?: { rejectCategory: string; failingCommand: string; primaryTargetPaths: string[] } }) {
-  const t = await driverHarness([{ taskId: "a" }], { behaviour: () => "failed", requiredChecks: [LINT, CHECK], workAttempts: () => options.attempts,
+async function failedWorld(options: { attempts: number; lastFailure?: { rejectCategory: string; failingCommand: string; primaryTargetPaths: string[] }; storeNow?: () => number }) {
+  const t = await driverHarness([{ taskId: "a" }], { behaviour: () => "failed", ...(options.storeNow === undefined ? {} : { storeNow: options.storeNow }), requiredChecks: [LINT, CHECK], workAttempts: () => options.attempts,
     // ccloop's terminal states the attempt the run ended on (terminalSchema currentAttempt); the port maps it through.
     failure: () => ({ failureCause: CAUSE, currentAttempt: options.attempts, ...(options.lastFailure === undefined ? {} : { lastFailure: options.lastFailure }) }) });
   const limit = readWebGroup(t.h.store, "g").ledger.groupLimit;
@@ -70,8 +71,9 @@ async function failedWorld(options: { attempts: number; lastFailure?: { rejectCa
   const service = new WebControlService({ ...t.h.deps, knownRepository: (repoId: string) => repoId === "repo", resolveRepository: () => t.repo, scheduleTaskResults: () => undefined });
   const run = await t.claim();
   await t.until(driver, () => t.body(run).state === "blocked", 120);
+  const pass = async (): Promise<string[]> => (await service.systemDebugPass()).redispatched;
   const next = async (): Promise<string> => {
-    expect((await service.systemDebugPass()).redispatched).toEqual(["g:a"]);
+    expect(await pass()).toEqual(["g:a"]);
     replenishStartWakes({ store: t.h.store, admissionGate: t.h.deps.admissionGate });
     const delivered = await deliverScheduledStart(t.dispatch, "g");
     if (delivered.kind !== "claimed") throw new Error(`claim refused: ${JSON.stringify(delivered)}`);
@@ -80,7 +82,7 @@ async function failedWorld(options: { attempts: number; lastFailure?: { rejectCa
   };
   const priorFailures = (runId: string) => (JSON.parse(readCanonicalRecord(t.h.store, t.body(runId).drive.envelopeHash)) as { work: { priorFailures?: unknown[] } }).work.priorFailures;
   const asked = () => listBaseChecks(t.h.store).map((row) => [row.command, row.runId, row.taskId]);
-  return { t, driver, run, flushed, next, priorFailures, asked };
+  return { t, driver, run, flushed, pass, next, priorFailures, asked };
 }
 
 /** A one-attempt run (ccloop's row-6 shape: no lastFailure). */
@@ -160,7 +162,8 @@ describe("the next run is told the check that failed its predecessor's last atte
   // Review 3 (I-B): the collector's page lags at attempt 1 (a collect it missed) while ccloop's terminal said the run ended
   // on attempt 2. The page's currentAttempt named attempt 1 as final, so the next run was told attempt 1's command.
   it("review 3: the collector page lags at attempt 1 while ccloop's terminal says 2 -- the next run is not told attempt 1's command", async () => {
-    const w = await failedWorld({ attempts: 2, lastFailure: { rejectCategory: "required-check-failed", failingCommand: LINT, primaryTargetPaths: ["a"] } });
+    const clock = { value: 1_000_000 };
+    const w = await failedWorld({ attempts: 2, storeNow: () => clock.value, lastFailure: { rejectCategory: "required-check-failed", failingCommand: LINT, primaryTargetPaths: ["a"] } });
     const { t, run } = w;
     try {
       await storeRejections(t, run, 1, [{ attempt: 1, command: LINT, evidence: LINT_EVIDENCE }]);
@@ -168,6 +171,11 @@ describe("the next run is told the check that failed its predecessor's last atte
       expect.soft(t.body(run).drive.finalAttempt).toBe(2);
       // mutation: filter on the page's currentAttempt again -> attempt 1's LINT, red here.
       expect.soft(await finalRejectionOf(t.h.store, run, t.body(run).drive.finalAttempt)).toBeNull();
+      // Ruling: 2026-12-25 session 83785f19, human 「这一轮批准改写所有必要的判据」: the ladder judges by the final attempt's copy
+      // too, so it waits for that copy (COLLECTOR_HOLD_MS, then it fails open) instead of deciding on attempt 1's.
+      // mutation: the ladder judges by lastFailure again -> ["g:a"] at once, red here.
+      expect.soft(await w.pass()).toEqual([]);
+      clock.value += COLLECTOR_HOLD_MS;
       const second = await w.next();
       // mutation: filter on the page's currentAttempt again -> told LINT, red here.
       expect.soft(w.priorFailures(second)).toEqual([expect.objectContaining({ runId: run, rejectCategory: "run-failed:required-check-failed", failingCommand: null })]);

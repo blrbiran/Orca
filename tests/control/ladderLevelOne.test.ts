@@ -147,6 +147,22 @@ describe("the ladder leaves out what another try cannot fix (spec §4.7)", { tim
     } finally { await t.h.dispose(); }
   });
 
+  // Live run 2026-12-25 (setup-red scenario): ccloop keeps a rejection in lastFailure only when it retries after it.
+  it.each([
+    ["setup-failed", [NOT_FOUND, "setup command failed: pip install -e . exit=1"], { reason: "setup-failed" }],
+    ["could-not-run", [NOT_FOUND], { reason: "could-not-run", command: "node check.js" }],
+  ])("a run that ended on its only attempt, so with no lastFailure, is left out as %s", async (_name, evidence, body) => {
+    const w = await levelOneWorld(() => ({ failureCause: CAUSE })); const { t } = w; try {
+      const run = await w.blockedRun(await t.claim());
+      expect(t.body(run).drive?.lastFailure).toBeUndefined();
+      await storeRejection(t, run, rejection("node check.js", evidence));
+      const pass = await w.service.systemDebugPass();
+      // mutation: judge by lastFailure alone -> ["g:a"], red.
+      expect([pass.redispatched, pass.opened, levelOneIssued(t)]).toEqual([[], [], false]);
+      expect(skippedRows(t)).toEqual([[run, "a", body]]);
+    } finally { await t.h.dispose(); }
+  });
+
   it("the level-1 retry whose check could not run opens no debug group", async () => {
     const w = await levelOneWorld(() => ({ failureCause: CAUSE, lastFailure: LAST })); const { t } = w; try {
       await w.blockedRun(await t.claim());
@@ -243,8 +259,11 @@ describe("the ladder leaves out what another try cannot fix (spec §4.7)", { tim
 
   // Scoped fix (re-review item 1): a rejection over its path bound is stored without primaryTargetPaths, so no stored copy
   // can ever match it; the run is not held for nothing.
+  // Ruling: 2026-12-25 session 83785f19, human 「这一轮批准改写所有必要的判据」: a run that ended on a verification rejection is
+  // now judged by its final attempt's copy, which needs no paths, so the fingerprint rule is measured on a run that ended
+  // elsewhere (as priorFailures' own fingerprint case is).
   it("a rejection without paths is not held: the ladder decides at once", async () => {
-    const w = await levelOneWorld(() => ({ failureCause: CAUSE, lastFailure: { rejectCategory: "required-check-failed", failingCommand: "node check.js" } })); const { t } = w; try {
+    const w = await levelOneWorld(() => ({ failureCause: { cause: "unknown", phase: null, retries: 0, detail: null }, lastFailure: { rejectCategory: "required-check-failed", failingCommand: "node check.js" } })); const { t } = w; try {
       const run = await w.blockedRun(await t.claim());
       expect(t.body(run).drive?.lastFailure?.primaryTargetPaths).toBeUndefined();
       t.h.store.transaction(() => saveTaskResultState(t.h.store, run, "g", { schema: "orca-task-result-store-v1", identity: { runId: run } as never, revision: 0, sourceRevision: 0, currentAttempt: 0, observations: [], status: "missing", reason: null }));
