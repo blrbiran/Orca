@@ -166,7 +166,7 @@ function BoardCard(props: { group: GroupSummaryV1; epoch?: string; advisoryScope
         </p>
       ))}
       {/* Tester follow-up E §5 (#241): the group's final tree failed its tasks' checks, so it is not done. */}
-      {(group.requirementReview?.state === "reviewing" || group.requirementReview?.state === "not-passed") && (
+      {group.requirementReview?.scope === undefined && (group.requirementReview?.state === "reviewing" || group.requirementReview?.state === "not-passed") && (
         <p className="detail-note" data-tone={group.requirementReview.state === "not-passed" ? "danger" : "info"} data-testid="board-card-review">{t("control.review.board", { state: t(`control.review.state.${group.requirementReview.state}`) })}</p>
       )}
       {props.epoch !== undefined && <SuiteCountNotice group={group} epoch={props.epoch} scope={props.advisoryScope} />}

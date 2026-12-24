@@ -1,7 +1,7 @@
 import { PROJECTED_ATTEMPTS } from "../control/runAttemptAccounting.js";
 import { asPerson } from "../control/asPerson.js";
 import { autoConfirmView } from "../control/autoConfirm.js";
-import { acceptanceAnswers, acceptanceTestChangeAnswers, archivedPrerequisiteAnswers, deliveredAcceptanceAnswers, hasWorkFixable, leftToPerson, reviewAnswers } from "../control/groupProblemAnswers.js";
+import { acceptanceAnswers, acceptanceTestChangeAnswers, archivedPrerequisiteAnswers, deliveredAcceptanceAnswers, hasWorkFixable, leftToPerson, reviewAnswers, reviewRerunCommand } from "../control/groupProblemAnswers.js";
 import {validSavedNoDispatch} from "../control/savedResultNoDispatch.js";
 import { flowGroupOf, flowRoleSql } from "../flow/groups.js";
 import {savedDispatchSchema,recoveryOfSchema,savedRecoverySchema,savedSourceSchema} from "../control/savedResultProtocol.js";
@@ -38,7 +38,8 @@ import { readMultiLanding } from "../control/multiLandingRecord.js";
 import { criteriaReviewsOf, escalationsOf } from "../control/systemDebug.js";
 import { finishedGroup } from "../control/groupStatus.js";
 import { criteriaJudgeSettlement, readSystemDebugMark } from "../control/systemDebugMark.js";
-import { acceptanceOf, acceptanceProblem, countLandedTasks, deliveredAcceptanceOf, deliveredAcceptanceProblem, fullSuiteWarning } from "../control/groupAcceptanceRecord.js";
+import { readerCanDecide, tipAcceptanceProblem } from "../control/testChangeApproval.js";
+import { acceptanceOf, countLandedTasks, deliveredAcceptanceOf, deliveredAcceptanceProblem, fullSuiteWarning } from "../control/groupAcceptanceRecord.js";
 import { landingWatchOf, watchHasNothingLeft } from "../control/landingWatchRecord.js";
 import { allowancesOf } from "../control/groupAllowances.js";
 import type { ExecutionPort } from "../control/executionPort.js";
@@ -1054,8 +1055,8 @@ function groupProblemsOf(store: ControlStore, groupId: string, body: unknown, wa
 export function groupProblemsFrom(groupId: string, body: unknown, exhaustedFix: ReturnType<typeof terminalExhaustedReviewFix>): GroupProblem[] {
   const problems: GroupProblem[] = [];
   const review = reviewOf(body);
-  const acceptanceProblemCode = acceptanceProblem(acceptanceOf(body));
-  const reviewOnlyTestChange = review?.why === "test-change-only";
+  const acceptanceProblemCode = tipAcceptanceProblem(body);
+  const reviewOnlyTestChange = review?.why === "test-change-only" && review.scope === undefined;
   let reviewFolded = false;
   // A test-change approval on either tip also answers a review that failed only on those test changes.
   const testChange = (tip: string | null | undefined, digest: string | undefined): GroupProblem["next"] => {
@@ -1069,7 +1070,9 @@ export function groupProblemsFrom(groupId: string, body: unknown, exhaustedFix: 
   if (acceptanceProblemCode !== null) {
     const acceptance = acceptanceOf(body);
     problems.push(acceptance?.result === "test-change-pending"
-      ? { code: acceptanceProblemCode, why: reviewOnlyTestChange ? "test-change-review" : "test-change-pending", next: testChange(acceptance.tip, acceptance.testChanges?.digest) }
+      ? { code: acceptanceProblemCode, why: reviewOnlyTestChange ? "test-change-review" : "test-change-pending", next: [...testChange(acceptance.tip, acceptance.testChanges?.digest),
+        // Spec 2026-12-24 rule 5: a round that ended without a verdict may be asked again.
+        ...(review?.scope === "test-changes" && review.state === "noted" && readerCanDecide(acceptance) ? [reviewRerunCommand(groupId)] : [])] }
       : { code: acceptanceProblemCode, why: "group-acceptance-failed", next: doctorFirst(acceptance, acceptanceAnswers(groupId, acceptance?.evidence?.shortfall !== undefined)) });
   }
   const delivered = deliveredAcceptanceProblem(body);
@@ -1210,7 +1213,7 @@ function readGroupSummaryScoped(store: ControlStore, groupId: string, snapshot?:
   const criteriaReviews = criteriaReviewsOf(store, groupId);
   // Tester follow-up E §5 (#241): the group's acceptance on its tip; a failed one is a problem named by its command.
   const acceptance = acceptanceOf(body);
-  const acceptanceProblemCode = acceptanceProblem(acceptance);
+  const acceptanceProblemCode = tipAcceptanceProblem(body);
   // Full suite spec 2026-11-12 §5 (#279): no suite set, or a flaky one -- a warning beside the record, never a problem.
   const acceptanceWarning = fullSuiteWarning(acceptance);
   // Tester follow-up G §6.2 (#269): the landing watch's last record; each regression is a problem named by its command.

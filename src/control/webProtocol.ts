@@ -1769,6 +1769,8 @@ export const groupSummarySchema = z
     // Tester follow-up G spec §3.3: the requirement review record (requirementReviewRecord.ts); `problem` is
     // `requirement-review-not-passed:<why>` when it did not pass. Optional so a group without one parses unchanged.
     requirementReview: z.object({
+      // Spec 2026-12-24: the rounds ask only about the acceptance's test changes; absent: about the requirement.
+      scope: z.literal("test-changes").optional(),
       // #337 §5.5: `noted` -- a folder or multi-directory group's review that did not pass; it does not hold the group.
       state: z.enum(["pending", "reviewing", "passed", "fixing", "not-passed", "accepted", "not-run", "noted"]),
       why: z.enum(["multi-repo", "dir", "unfunded", "invalid", "cannot-judge", "rounds-exhausted", "failed", "check-conflict", "not-fixable-by-work", "test-change-only"]).optional(),

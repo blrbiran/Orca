@@ -22,6 +22,8 @@ export function RequirementReviewPanel(props: { groupId: string; review: Require
   const review = props.review;
   if (review === undefined) return null;
   const last = review.rounds.at(-1);
+  // Spec 2026-12-24: rounds that ask only about test changes hold nothing themselves; the acceptance problem is what a person answers.
+  const testChanges = review.scope === "test-changes", heading = t(testChanges ? "control.review.testChanges.heading" : "control.review.heading");
   const left = (last?.leftToPerson ?? []).map((id) => ({ id, by: last!.criteria.find((c) => c.id === id)?.fixableBy === "plan" ? "plan" as const : "person" as const }));
   const sendable = open !== null && text.trim() !== "" && bytes(text) <= BOUND[open];
   const send = (): void => {
@@ -31,11 +33,11 @@ export function RequirementReviewPanel(props: { groupId: string; review: Require
     setOpen(null); setText("");
   };
   return (
-    <section data-requirement-review={props.groupId} aria-label={t("control.review.heading")}>
-      <h4>{t("control.review.heading")}</h4>
+    <section data-requirement-review={props.groupId} aria-label={heading}>
+      <h4>{heading}</h4>
       {/* #337 §5.5: a noted review (a folder or multi-directory group's) is a warning -- it does not hold the group. */}
       <p data-tone={review.state === "not-passed" ? "danger" : review.state === "noted" ? "warn" : review.state === "passed" || review.state === "accepted" ? "ok" : "info"}>
-        {t(`control.review.state.${review.state}`)}{review.problem !== undefined && <> <code>{review.problem}</code></>}{review.note !== undefined && <> <code>{review.note}</code></>}
+        {testChanges && review.state === "noted" ? t("control.review.testChanges.noted") : t(`control.review.state.${review.state}`)}{review.problem !== undefined && <> <code>{review.problem}</code></>}{review.note !== undefined && <> <code>{review.note}</code></>}
       </p>
       {review.accepted !== undefined && <p>{t("control.review.acceptedBy", { by: review.accepted.by, note: review.accepted.note })}</p>}
       {last !== undefined && last.criteria.length > 0 && (
@@ -87,7 +89,7 @@ export function RequirementReviewPanel(props: { groupId: string; review: Require
         </div>
       )}
       {last !== undefined && last.summary !== "" && <p className="detail-note">{last.summary}</p>}
-      {(review.state === "not-passed" || review.state === "noted") && !props.archived && (open === null ? (
+      {(review.state === "not-passed" || (review.state === "noted" && !testChanges)) && !props.archived && (open === null ? (
         <>
           {/* #337 §5.7: a noted review answers accept only; rerun and fix would reopen a group that may be done. */}
           {review.state === "not-passed" && <button type="button" onClick={() => setOpen("review-fix")}>{t("control.review.fix")}</button>}

@@ -5,6 +5,7 @@ import { ControlError } from "./errors.js";
 import { openFixTask, reviewCriteriaOf, saveReview } from "./requirementReview.js";
 import { readRequirementGroup, saveRequirementGroup } from "./requirementRecords.js";
 import { reviewOf, terminalExhaustedReviewFix, type RequirementReview } from "./requirementReviewRecord.js";
+import { testChangeRoundPossible } from "./testChangeReading.js";
 import { commandSuccess } from "./stopIntent.js";
 import type { ControlStore } from "./store.js";
 import type { CommandErrorBodyV1, CommandSuccessV1, RawAuthorityCommandV1 } from "./webProtocol.js";
@@ -26,10 +27,17 @@ export type RequirementAmendCriterionCommand = Extract<RawAuthorityCommandV1, { 
  * rerun and fix stay refused there (`requirement-review-not-open:noted`): reopening a group that may be done and delivered
  * is a separate decision (spec Q2).
  */
-function notPassed(store: ControlStore, groupId: string, accept?: ReviewAcceptCommand): RequirementReview {
+function notPassed(store: ControlStore, groupId: string, accept?: ReviewAcceptCommand, rerun = false): RequirementReview {
   const row = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
   if (row === undefined) throw new ControlError("group-not-found");
-  const review = reviewOf(JSON.parse(String(row.body)));
+  const body = JSON.parse(String(row.body)) as Record<string, unknown>;
+  const review = reviewOf(body);
+  // Spec 2026-12-24 rule 5: only a re-run a reader could decide on moves such a review; the acceptance's own command answers it.
+  if (review?.scope === "test-changes") {
+    if (!rerun) throw new ControlError("requirement-review-not-open", "test-changes; orca group accept-test-changes answers it");
+    if (review.state !== "noted" || !testChangeRoundPossible(store, body)) throw new ControlError("requirement-review-not-open", `${review.state}; no reader can decide its test changes`);
+    return review;
+  }
   if (review?.state === "fixing" && accept !== undefined) {
     const stop = terminalExhaustedReviewFix(store, groupId, review);
     const refusal = stop === null ? "the fix has no closed exhausted attempt" : stop.refusal;
@@ -60,7 +68,7 @@ export function applyReviewRerun(deps: { store: ControlStore }, command: ReviewR
   return applyWebCommand<CommandSuccessV1 | CommandErrorBodyV1>(deps.store, {
     rawCommand: command, expand: () => ({ ...command, schema: "orca-authority-command-v1" }),
     apply: (context) => {
-      const groupId = command.target.groupId, review = notPassed(deps.store, groupId), by = principalOf(command), at = deps.store.now();
+      const groupId = command.target.groupId, review = notPassed(deps.store, groupId, undefined, true), by = principalOf(command), at = deps.store.now();
       const { why: _why, ...rest } = review;
       saveReview(deps.store, groupId, { ...rest, state: "pending", rerun: { by, note: command.payload.note, at } });
       recordActivity(deps.store, { groupId, kind: "requirement-review", body: { action: "rerun", by, note: command.payload.note } });

@@ -981,6 +981,7 @@ export const en = {
     // Tester follow-up G spec §3.3, §3.5: a requirement group's review and its exits.
     review: {
       heading: "Requirement review",
+      testChanges: { heading: "Test change review", noted: "not accepted automatically; the acceptance above waits for you" },
       state: { pending: "review requested", reviewing: "reviewing", passed: "review passed", fixing: "a fix task is open for the review", "not-passed": "review not passed", accepted: "accepted as it is", "not-run": "not reviewed (finished before Orca reviewed folder or multi-directory groups)",
         noted: "review not passed; the group finished anyway (folder or multi-directory group)" },
       verdict: { met: "met", "not-met": "not met", "cannot-judge": "cannot judge" },

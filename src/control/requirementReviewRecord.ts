@@ -63,6 +63,8 @@ export interface RelativePass { criterionId: string; command: string; tipExits: 
 export type ReviewState = "pending" | "reviewing" | "passed" | "fixing" | "not-passed" | "accepted" | "not-run" | "noted";
 export type ReviewWhy = "multi-repo" | "dir" | "unfunded" | "invalid" | "cannot-judge" | "rounds-exhausted" | "failed" | "check-conflict" | "not-fixable-by-work" | "test-change-only";
 export interface RequirementReview {
+  /** Spec 2026-12-24: the rounds ask only about the acceptance's test changes (testChangeReading.ts); absent: the requirement. */
+  scope?: "test-changes";
   state: ReviewState; why?: ReviewWhy; rounds: ReviewRound[]; autoFixRounds: number;
   accepted?: { by: string; note: string; at: number };
   rerun?: { by: string; note: string; at: number };
@@ -139,7 +141,10 @@ export function reviewProblem(review: RequirementReview | null): string | null {
   return review?.state === "not-passed" ? `requirement-review-not-passed:${review.why ?? "?"}` : null;
 }
 
-/** #337 §5.5: the note a `noted` review shows (a Problems row that is not "needs you"); null otherwise. reviewProblem is separate. */
+/**
+ * #337 §5.5: the note a `noted` review shows (a Problems row that is not "needs you"); null otherwise. reviewProblem is
+ * separate. A `test-changes` review says nothing here: the acceptance problem already says what is open.
+ */
 export function reviewNote(review: RequirementReview | null): string | null {
-  return review?.state === "noted" ? `requirement-review-noted:${review.why ?? "?"}` : null;
+  return review?.state === "noted" && review.scope === undefined ? `requirement-review-noted:${review.why ?? "?"}` : null;
 }

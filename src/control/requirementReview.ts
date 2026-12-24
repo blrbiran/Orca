@@ -37,7 +37,7 @@ import { readWork } from "./queries.js";
 import { taskContractSchema } from "../scheduler/planFile.js";
 import { readDraft, readRounds, taskWrites, type TaskWrite } from "./requirementRecords.js";
 import { acceptedIdeaShapesSchema, ideaShapeLine, reviewIdeaCodeShapes, type IdeaShapeFinding } from "./ideaCodeShapes.js";
-import { reviewOf, reviewRequired, type CriterionVerdict, type RelativePass, type RequirementReview, type ReviewRound, type ReviewRoundResult, type ReviewRoundTestChanges, type ReviewTestChangeAnswer, type ReviewWhy } from "./requirementReviewRecord.js";
+import { reviewOf, type CriterionVerdict, type RelativePass, type RequirementReview, type ReviewRound, type ReviewRoundResult, type ReviewRoundTestChanges, type ReviewTestChangeAnswer, type ReviewWhy } from "./requirementReviewRecord.js";
 import type { SingleCallHandler, SingleCallPrepareDeps, SingleCallRecordFacts, SingleCallRunRow } from "./singleCallPurposes.js";
 import { taskWorkTokens } from "./usagePause.js";
 import { QUIET_GIT, workBranchTip } from "./workspace.js";
@@ -46,6 +46,7 @@ import { DEFAULT_CAPS } from "../flow/vault/snapshot.js";
 import { DEFAULT_EXCLUDES } from "../flow/vault/vault.js";
 import { git, gitBytes, gitPrefix } from "../scheduler/gitExec.js";
 import { applyReviewTestChangeDecision, MAX_REVIEW_TEST_PATHS, TEST_CHANGE_REASON_MAX } from "./testChangeApproval.js";
+import { answersCitingThePlan, planRequirementsOf, renderTestChangePrompt, reviewScopeOf, testChangeReadingResponseSchema, testChangeRoundDue } from "./testChangeReading.js";
 import type { AdmissionGate } from "./admissionGate.js";
 import type { FrozenSlot } from "./agentSelection.js";
 import type { ControlStore } from "./store.js";
@@ -81,7 +82,7 @@ const REASK_TEXT: Readonly<Record<string, string>> = {
   "inspected-unshown": "an `inspected` path is not in the material above (a changed file's diff, a file shown in full, a marked changed-files list, or an orca: record).",
   "occurrence-unshown": "an occurrence's text is not in that path's own material above (a removed `-` line does not count); copy it verbatim.",
   "list-line-not-null": "a changed-files listing has no line numbers; give `line: null` for each of its occurrences.",
-  "test-changes-unclassified": "the answer did not classify every listed pre-existing test file; give one `testChanges` entry for each listed path.",
+  "test-changes-unclassified": "the answer did not classify every listed pre-existing test file; give one `testChanges` entry for each listed path, citing only ids listed above.",
 };
 /**
  * #689 §2.6: a refusal line. `inspected-unshown` carries a bounded JSON path; decode only to validate it, then encode
@@ -589,7 +590,9 @@ export async function reviewRequirements(deps: ReviewPassDeps): Promise<boolean>
     // #337 §5.6: set once a folder or multi-directory group's round is due; a deterministic claim error then ends it.
     let claiming: { tip: string } | null = null;
     try {
-      if (body.planHash === undefined || !reviewRequired(store, groupId, body) || isGroupArchived(store, groupId)) continue;
+      if (body.planHash === undefined || isGroupArchived(store, groupId)) continue;
+      const scope = reviewScopeOf(store, groupId, body);
+      if (scope === null) continue;
       if (store.db.prepare("SELECT 1 FROM stop_intents WHERE group_id=?").get(groupId) !== undefined) continue;
       const review = reviewOf(body);
       // #334: before the tasks-done gate, which the blocked review run itself (active) would hold shut.
@@ -608,7 +611,7 @@ export async function reviewRequirements(deps: ReviewPassDeps): Promise<boolean>
         moved = true;
         continue;
       }
-      if (!roundDue(store, groupId, review)) continue;
+      if (!(scope === "requirement" ? roundDue(store, groupId, review) : testChangeRoundDue(store, body, review))) continue;
       // Tester #466: an agent's unanswered "pre-existing failure" whose base run is still pending is confirmed (or not)
       // before the review is told about it -- an unconfirmed report alone kept a green group at review.
       if (reportedBaseCheckPending(store, groupId, body)) continue;
@@ -639,7 +642,7 @@ export async function reviewRequirements(deps: ReviewPassDeps): Promise<boolean>
       }
       deps.write(() => {
         const fresh = JSON.parse(String(store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId)!.body)) as unknown;
-        const current = reviewOf(fresh) ?? { state: "pending" as const, rounds: [], autoFixRounds: 0 };
+        const current: RequirementReview = { ...(reviewOf(fresh) ?? { state: "pending" as const, rounds: [], autoFixRounds: 0 }), ...(scope === "requirement" ? {} : { scope }) };
         const roundNo = current.rounds.length + 1, at = store.now();
         const funded = boundedGroupGrant(store, groupId, { ...REQUIREMENT_REVIEW_GRANT }, REVIEW_FLOOR_TOKENS, at);
         if ("unfunded" in funded) {
@@ -655,7 +658,7 @@ export async function reviewRequirements(deps: ReviewPassDeps): Promise<boolean>
         const ofTips = tips === undefined ? {} : { tips };
         claimGroupSingleCallInTransaction(store, { groupId, workItemId: workItemOf(roundNo), purpose: "requirement-review",
           identity: { requirementReview: { roundNo, tip, ...ofTips } }, slot: reviewer.slot, profile: reviewer.profile, grant: funded.grant,
-          contract: { schema: "orca-requirement-review-contract-v1", roundNo, tip, ...ofTips, maxOutputTokens: REVIEW_MAX_OUTPUT_TOKENS, ...(current.rerun === undefined ? {} : { note: current.rerun.note }),
+          contract: { schema: "orca-requirement-review-contract-v1", ...(scope === "requirement" ? {} : { scope }), roundNo, tip, ...ofTips, maxOutputTokens: REVIEW_MAX_OUTPUT_TOKENS, ...(current.rerun === undefined ? {} : { note: current.rerun.note }),
             // #721 (R2.5): the tip's pending test changes this round is shown, frozen with the claim.
             ...(tips === undefined ? testChangesForContract(fresh, tip) : {}) } });
         const { why: _why, ...open } = current;
@@ -1220,6 +1223,9 @@ function askReviewAgain(store: ControlStore, runRow: SingleCallRunRow, roundNo: 
     ...(reask === undefined || reask.length === 0 ? {} : { reask: reask.map((entry) => ({ criterionId: entry.criterionId, reason: entry.reason })) }) });
 }
 
+/** Spec 2026-12-24: the call was claimed for a group with no requirement, so nothing of it may read the requirement's criteria. */
+const readsOnlyTestChanges = (contract: Record<string, unknown> | null): boolean => contract?.scope === "test-changes";
+
 /** Another call of a round, on its work item and tips; false when the group is archived, stopping or cannot fund it. */
 function claimRoundCall(store: ControlStore, runRow: SingleCallRunRow, roundNo: number, tip: string, contract: Record<string, unknown> | null, tips: Record<string, string> | undefined, asked: Record<string, unknown>): boolean {
   const { groupId, workItemId } = runRow;
@@ -1227,7 +1233,7 @@ function claimRoundCall(store: ControlStore, runRow: SingleCallRunRow, roundNo: 
   const funded = boundedGroupGrant(store, groupId, { ...REQUIREMENT_REVIEW_GRANT }, REVIEW_FLOOR_TOKENS, store.now());
   if ("unfunded" in funded) return false;
   const reviewer = reviewerOf(store, groupId);
-  const note = typeof contract?.note === "string" ? { note: contract.note } : {};
+  const note = { ...(typeof contract?.note === "string" ? { note: contract.note } : {}), ...(readsOnlyTestChanges(contract) ? { scope: contract!.scope } : {}) };
   // #337 §4.2: the same round on the same tips as the call it replaces.
   const ofTips = tips === undefined ? {} : { tips };
   claimGroupSingleCallInTransaction(store, { groupId, workItemId, purpose: "requirement-review",
@@ -1283,13 +1289,57 @@ async function testChangeFacts(deps: SingleCallPrepareDeps, run: SingleCallRunRo
   return { answers: parseTestChangeAnswers(rawOutput, shown.paths), blockers };
 }
 
+/** Spec 2026-12-24 rule 3: the prompt of a round that asks only about test changes. Its own files are Orca's, as elsewhere. */
+async function prepareTestChangeCall(deps: SingleCallPrepareDeps, run: SingleCallRunRow, body: unknown, contract: Record<string, unknown>): Promise<{ prompt: string; responseSchema: Record<string, unknown>; maxOutputTokens: number }> {
+  const { tip } = reviewIdentity(run), shown = contractTestChanges(contract)!;
+  const repo = deps.resolveRepository(groupRepoId(deps.store, run.groupId)), base = groupBaseCommit(deps.store, run.groupId);
+  const changes = await groupChanges(repo, base, tip, orcaOwnPaths(body, false));
+  const section = testChangeSection(shown.paths, shown.weakeningSignals, await shownTestChangeTexts(repo, base, tip, shown), changes.diff);
+  return {
+    prompt: renderTestChangePrompt({ requirements: planRequirementsOf(deps.store, run.groupId, reviewPlanOf(deps.store, run.groupId, body)),
+      changedFiles: changes.changedFiles.map((file) => fileLine(file)), diff: changes.diff, truncated: changes.truncated, section: testChangeLines(section),
+      ...(typeof contract.note === "string" ? { note: contract.note } : {}), reask: (reaskOf(contract.reask) ?? []).map((entry) => reaskLine(entry.reason)) }),
+    responseSchema: { ...testChangeReadingResponseSchema }, maxOutputTokens: REVIEW_MAX_OUTPUT_TOKENS,
+  };
+}
+
+/**
+ * Spec 2026-12-24 rules 4-5, in the call's settlement: a broken or incomplete answer is asked once more; then the round ends
+ * `passed` when every path follows from the plan, else `noted` for the person. No fix task, and no second half: a call cut
+ * at the output cap is a failed round.
+ */
+function completeTestChangeRound(store: ControlStore, runRow: SingleCallRunRow, contract: Record<string, unknown>, settled: ReviewSettled | null, failed: string | null, facts?: SingleCallRecordFacts): void {
+  const { roundNo, tip } = reviewIdentity(runRow), { groupId, runId } = runRow;
+  const body = JSON.parse(String(store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId)!.body));
+  const current: RequirementReview = reviewOf(body) ?? { scope: "test-changes", state: "reviewing", rounds: [], autoFixRounds: 0 };
+  const read = settled?.testChanges ?? { answers: [], blockers: [] };
+  const open = failed === null ? unclassifiedTestPaths(contract, read) : [];
+  const reask = open.length > 0 ? [{ criterionId: "testChanges", reason: "test-changes-unclassified" }] : undefined;
+  if (current.state === "reviewing" && (reask !== undefined || reviewShapeFailure(failed, facts)) && askReviewAgain(store, runRow, roundNo, tip, contract, undefined, reask)) {
+    recordActivity(store, { groupId, runId, kind: "requirement-review", body: { roundNo, result: "asked-again", tip, state: current.state, ...(reask === undefined ? { failure: facts?.errorCode ?? failed } : { reask }) } });
+    return;
+  }
+  const refused = [...read.blockers, ...open.map((path) => `unclassified:${path}`), ...read.answers.filter((answer) => answer.verdict === "unexplained").map((answer) => `unexplained:${answer.path}: ${answer.because}`)];
+  const [result, why]: [ReviewRoundResult, ReviewWhy | undefined] = failed !== null ? ["failed", "failed"] : open.length > 0 ? ["invalid", "invalid"] : refused.length > 0 ? ["not-met", "test-change-only"] : ["passed", undefined];
+  const round: ReviewRound = { roundNo, tip, runId, at: store.now(), result, criteria: [],
+    summary: failed !== null ? `review call failed: ${failed}` : refused.length > 0 ? cutUtf8(refused.join("; "), 2048) : "the plan asks for every changed test",
+    ...(current.rerun === undefined ? {} : { note: current.rerun.note }),
+    ...(failed !== null ? {} : { testChanges: { tip, digest: contractTestChanges(contract)!.digest, ...read } }) };
+  const { rerun: _rerun, why: _why, ...rest } = current;
+  const next = settledReview(store, groupId, { ...rest, rounds: [...current.rounds, round], ...(why === undefined ? { state: "passed" } : { state: "not-passed", why }) });
+  saveReview(store, groupId, next);
+  const decided = applyReviewTestChangeDecision(store, groupId);
+  recordActivity(store, { groupId, kind: "requirement-review", body: { roundNo, result, tip, state: next.state, ...(decided === null ? {} : { testChanges: decided }) } });
+}
+
 export const REQUIREMENT_REVIEW_HANDLER: SingleCallHandler = {
   purpose: "requirement-review",
   async prepare(deps, run) {
     const { tip, tips } = reviewIdentity(run);
     const body = JSON.parse(String(deps.store.db.prepare("SELECT body FROM groups WHERE id=?").get(run.groupId)!.body));
-    const inputs = reviewInputsOf(deps.store, run.groupId, body);
     const contract = readGroupCallContract(deps.store, run.groupId, run.workItemId);
+    if (readsOnlyTestChanges(contract)) return prepareTestChangeCall(deps, run, body, contract!);
+    const inputs = reviewInputsOf(deps.store, run.groupId, body);
     const half = halfOf(contract);
     const reask = reaskOf(contract?.reask)?.filter(({ criterionId }) => half === undefined || half.ids.includes(criterionId) || criterionId === "answer" || (criterionId === "testChanges" && half.first === undefined));
     // #337 §4.2: a multi-directory group is one call with a section per member; §4.1: a folder group's own files are left out.
@@ -1331,9 +1381,14 @@ export const REQUIREMENT_REVIEW_HANDLER: SingleCallHandler = {
   async evaluate(deps, run, rawOutput, failure = null) {
     if (failure !== null) return { classified: null, failure } satisfies ReviewSettled;
     const body = JSON.parse(String(deps.store.db.prepare("SELECT body FROM groups WHERE id=?").get(run.groupId)!.body));
+    const contract = readGroupCallContract(deps.store, run.groupId, run.workItemId), half = halfOf(contract);
+    if (readsOnlyTestChanges(contract)) {
+      const facts = await testChangeFacts(deps, run, contractTestChanges(contract)!, rawOutput, sentPrompt(deps.store, run.runId) ?? "");
+      const requirements = planRequirementsOf(deps.store, run.groupId, reviewPlanOf(deps.store, run.groupId, body));
+      return { classified: null, failure: null, testChanges: { ...facts, answers: answersCitingThePlan(facts.answers, requirements) } } satisfies ReviewSettled;
+    }
     const dirKeys = multiDirOf(body)?.dirs.map((member) => member.key);
     const { criteria } = reviewInputsOf(deps.store, run.groupId, body);
-    const contract = readGroupCallContract(deps.store, run.groupId, run.workItemId), half = halfOf(contract);
     const classified = classifyReviewOutput(rawOutput, half?.ids ?? criteria.map((c) => c.id), dirKeys);
     if (classified.result !== "invalid" && classified.checkConflict !== undefined) {
       const named = classified.checkConflict.requiredCheck;
@@ -1378,6 +1433,7 @@ export const REQUIREMENT_REVIEW_HANDLER: SingleCallHandler = {
       commitTerminal();
     };
     if (completeGroupSingleCallInTransaction(store, runRow, grant, commit, REQUIREMENT_REVIEW_USAGE_UNKNOWN) === null) return;
+    if (readsOnlyTestChanges(contract)) { completeTestChangeRound(store, runRow, contract!, settled as ReviewSettled | null, failed, facts); return; }
     let answer = (settled as ReviewSettled | null)?.classified ?? null;
     const body = JSON.parse(String(store.db.prepare("SELECT body FROM groups WHERE id=?").get(runRow.groupId)!.body));
     const current = reviewOf(body) ?? { state: "reviewing" as const, rounds: [], autoFixRounds: 0 };

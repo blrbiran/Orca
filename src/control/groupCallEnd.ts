@@ -31,10 +31,11 @@ export function noteGroup(store: ControlStore, groupId: string): boolean {
 /**
  * #337 §5.1 (human: 「不要卡在」, ruling 2): the one mapping from a review that did not pass to `noted`, for a folder or
  * multi-directory group (the predicate is the group's kind, never the record's why). Every site that saves `not-passed`
- * applies it before both its saveReview and its recordActivity. A repository group's review is returned as it is.
+ * applies it before both its saveReview and its recordActivity. A repository group's review is returned as it is, unless its
+ * rounds ask only about test changes (spec 2026-12-24 rule 5): the acceptance record holds that group, not the review.
  */
 export function settledReview(store: ControlStore, groupId: string, review: RequirementReview): RequirementReview {
-  return review.state === "not-passed" && noteGroup(store, groupId) ? { ...review, state: "noted" } : review;
+  return review.state === "not-passed" && (review.scope === "test-changes" || noteGroup(store, groupId)) ? { ...review, state: "noted" } : review;
 }
 
 /** The current round ends `failed` with no answer, and the review as settledReview says. */

@@ -480,7 +480,7 @@ export function acceptanceLines(groupId: string, a: AcceptanceView | undefined, 
 
 /** Tester follow-up G spec §3.3: the requirement review as the group summary sends it. */
 export interface ReviewView {
-  state: string; why?: string; problem?: string; note?: string; autoFixRounds?: number;
+  scope?: "test-changes"; state: string; why?: string; problem?: string; note?: string; autoFixRounds?: number;
   rounds: Array<{ roundNo: number; tip: string; result: string; summary?: string; criteria: Array<{ id: string; verdict: string; evidence: Array<{ path: string; line: number | null; checked?: string }>; missing: string | null; fixableBy?: string;
       prohibition?: true; inspected?: Array<{ path: string; occurrences: Array<{ line: number | null; text: string }> }>; inspectedCut?: true; unverified?: string[] }>; fixTaskId?: string;
     checkConflict?: { criterionId: string; requiredCheck: string; because: string }; leftToPerson?: string[];
@@ -640,6 +640,9 @@ export function criterionLines(c: ReviewView["rounds"][number]["criteria"][numbe
 export function reviewLines(groupId: string, review: ReviewView | undefined): string[] {
   if (review === undefined) return [];
   const last = review.rounds.at(-1);
+  // Spec 2026-12-24 rule 7: rounds that ask only about test changes; the acceptance problem carries the commands.
+  if (review.scope === "test-changes") return [`test change review: ${review.state}${review.why === undefined ? "" : ` (${review.why})`}${last === undefined ? "" : ` on ${last.tip.slice(0, 12)} (round ${last.roundNo})`}`,
+    ...(last === undefined || last.summary === "" ? [] : [`test change review: ${last.summary}`])];
   // #544 §2.6: a passed review still shows what each prohibition's `met` rests on, and any listing Orca could not check.
   if (review.state === "passed") return [`review: passed on ${(last?.tip ?? "?").slice(0, 12)} (round ${last?.roundNo ?? "?"})`, ...relativePassLines(last),
     ...(last?.criteria ?? []).filter((c) => c.prohibition === true || (c.unverified?.length ?? 0) > 0).flatMap(criterionLines)];

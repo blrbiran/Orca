@@ -7,6 +7,8 @@
 import { asPerson } from "./asPerson.js";
 import { commitShaSchema } from "./webProtocol.js";
 
+export const reviewRerunCommand = (groupId: string): string => `orca group review-rerun ${groupId} --note '<what to look at>'`;
+
 /** Tester #343: a not-met criterion no automatic fix covers, with who can meet it (`plan`, else a person). */
 export interface LeftCriterion { id: string; by: string }
 
@@ -32,7 +34,7 @@ export function leftToPerson(last: { leftToPerson?: string[]; criteria: Readonly
  * the step that works on a confirmed group.
  */
 export function reviewAnswers(groupId: string, why: string | undefined, left: ReadonlyArray<LeftCriterion>, options: { workFixable?: boolean } = {}): string[] {
-  const rerun = `orca group review-rerun ${groupId} --note '<what to look at>'`, accept = `orca group review-accept ${groupId} --note '<why accept as is>'`;
+  const rerun = reviewRerunCommand(groupId), accept = `orca group review-accept ${groupId} --note '<why accept as is>'`;
   if (why === "test-change-only") return [
     `orca group review-rerun ${groupId} --note '<after restoring the changed test paths>'`, accept,
   ];

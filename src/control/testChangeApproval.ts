@@ -10,7 +10,7 @@ import { ControlError } from "./errors.js";
 import { ratifyFlag } from "./flaggedDecisions.js";
 import { writeGroupBody } from "./groupWrites.js";
 import { testChangeUndoHow } from "./groupProblemAnswers.js";
-import { acceptanceOf, deliveredAcceptanceOf, type AcceptanceTestChangeDisposition, type AcceptanceTestChanges } from "./groupAcceptanceRecord.js";
+import { acceptanceOf, acceptanceProblem, deliveredAcceptanceOf, type AcceptanceTestChangeDisposition, type AcceptanceTestChanges } from "./groupAcceptanceRecord.js";
 import type { FlaggedLanding } from "./acceptanceTestChanges.js";
 import { ORCHESTRATION_ACTOR } from "./orchestration.js";
 import { reviewOf, type RequirementReview, type ReviewRound } from "./requirementReviewRecord.js";
@@ -38,6 +38,22 @@ const checkedCommit = (record: PendingRecord, field: TestChangeField): string | 
 const pendingChanges = (record: PendingRecord | null): AcceptanceTestChanges | null =>
   record !== null && record.result === "test-change-pending" && record.testChanges !== undefined && record.testChanges.paths.length > 0
     && record.testChanges.disposition === undefined ? record.testChanges : null;
+
+const CHECKS_PASSED: ReadonlySet<unknown> = new Set(["passed", "passed-relative", "not-needed"]);
+/**
+ * Spec 2026-12-24 rule 2: the tip's test changes are pending and a reader's answer could settle them. A failed check, a
+ * weakening signal and too many files are the person's whatever a reader says.
+ */
+export function readerCanDecide(record: PendingRecord | null): boolean {
+  const changes = pendingChanges(record);
+  return changes !== null && CHECKS_PASSED.has(changes.pendingResult) && changes.weakeningSignals.length === 0 && changes.paths.length <= MAX_REVIEW_TEST_PATHS;
+}
+
+/** The tip acceptance's problem; none while a running round may still settle it (rule 6). The delivered commit's is apart. */
+export function tipAcceptanceProblem(body: unknown): string | null {
+  const record = acceptanceOf(body);
+  return reviewOf(body)?.state === "reviewing" && readerCanDecide(record) ? null : acceptanceProblem(record);
+}
 
 /** The source a landing raises for a change to the files that define a task's checks. */
 export const TEST_CHANGE_FLAG_SOURCE = "test-change";
@@ -99,8 +115,9 @@ export function reviewTestChangeDecision(record: PendingRecord | null, review: R
       const answer = seen.answers.find((item) => item.path === path);
       if (answer === undefined) blockers.push(`unclassified:${path}`);
       else if (answer.verdict !== "follows-requirement") blockers.push(`unexplained:${path}`);
-      // N2: it cites a criterion, and every criterion it cites is met in this round.
-      else if (answer.criteria.length === 0 || !answer.criteria.every((id) => met.has(id))) blockers.push(`criterion-not-met:${path}`);
+      // N2: it cites a criterion, and every criterion it cites is met in this round. A `test-changes` round judges none: its
+      // citations were checked against the plan when it was read (testChangeReading.ts answersCitingThePlan).
+      else if (answer.criteria.length === 0 || (review.scope === undefined && !answer.criteria.every((id) => met.has(id)))) blockers.push(`criterion-not-met:${path}`);
     }
   }
   return blockers.length === 0 ? { accept: true, round } : { accept: false, roundNo: round.roundNo, blockers };

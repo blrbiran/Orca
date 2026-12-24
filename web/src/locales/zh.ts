@@ -828,6 +828,7 @@ export const zh: Translation<typeof en> = {
     },
     review: {
       heading: "需求复核",
+      testChanges: { heading: "测试改动复核", noted: "没有自动放行；上方的验收在等你决定" },
       state: { pending: "已请求复核", reviewing: "复核中", passed: "复核通过", fixing: "已为复核开了修复任务", "not-passed": "复核未通过", accepted: "已按现状接受", "not-run": "未复核（该组在 Orca 开始复核文件夹和多目录组之前就已完成）",
         noted: "复核未通过；该组仍已完成（文件夹或多目录组）" },
       verdict: { met: "满足", "not-met": "未满足", "cannot-judge": "无法判断" },
