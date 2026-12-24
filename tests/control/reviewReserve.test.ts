@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { releaseReviewReserve } from "../../src/control/budget.js";
+import { keepReviewReserve, releaseReviewReserve } from "../../src/control/budget.js";
 import { withCommandContext } from "../../src/control/commandClient.js";
 import { readBudgetProposal } from "../../src/control/queries.js";
 import { assertKnownConservation, readWebGroup } from "../../src/control/webService.js";
@@ -89,6 +89,19 @@ describe("a review spends the reserve kept for it", { timeout: 240_000 }, () => 
       // mutation: mirror by the group's status instead of the proposal's state -> 200,000 and recovery-blocked, red
       expect(body(w).reviewRemaining.tokens).toBe(0);
       expect(() => conserve(w)).not.toThrow();
+    } finally { await t.h.dispose(); }
+  });
+
+  it("keeps nothing while the group's usage is unknown: what is left is not known either", async () => {
+    const w = await reviewWorld({ tasks: [{ taskId: "a" }] }), { t } = w;
+    try {
+      t.h.store.transaction(() => releaseReviewReserve(t.h.store, "g"));
+      const g = body(w) as Ledger & { ledger: { usageUnknown: boolean } };
+      g.ledger.usageUnknown = true;
+      t.h.store.db.prepare("UPDATE groups SET body=? WHERE id='g'").run(JSON.stringify(g));
+      t.h.store.transaction(() => keepReviewReserve(t.h.store, "g"));
+      // mutation: drop the usageUnknown guard -> 200,000, red
+      expect(body(w).reviewRemaining.tokens).toBe(0);
     } finally { await t.h.dispose(); }
   });
 
