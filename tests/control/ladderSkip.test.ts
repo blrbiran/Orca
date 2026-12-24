@@ -22,6 +22,20 @@ describe("couldNotRun: the failing check never ran (spec §4.7)", () => {
     expect(couldNotRun("make check", [failed("make check", { stderr: "sh: make: command not found", end: "exit=1" })])).toBe(true);
   });
 
+  it("a Python check program that is not installed could not run (tester #807); the task's own missing module is a failure", () => {
+    const run = (command: string, stderr: string) => couldNotRun(command, [failed(command, { stderr, end: "exit=1" })]);
+    // mutation: drop pythonToolMissing -> false, red
+    expect(run("python -m pytest tests/ -q", "/opt/homebrew/bin/python: No module named pytest")).toBe(true);
+    expect(run("cd app && PYTHONPATH=. .venv/bin/python3.12 -B -m mypy src", "/w/app/.venv/bin/python3.12: No module named mypy")).toBe(true);
+    // mutation: accept any module name -> true, red
+    expect(run("python -m shop.cli --help", "/usr/bin/python: No module named shop")).toBe(false);
+    // pytest ran, and the code under test does not import: the attempt's own defect.
+    expect(run("python -m pytest", "E   ModuleNotFoundError: No module named 'shop'")).toBe(false);
+    // mutation: ignore the command -> true, red
+    expect(run("make check", "/usr/bin/python: No module named pytest")).toBe(false);
+    expect(run("python -m pytest", "/usr/bin/python: No module named pytest_cov")).toBe(false);
+  });
+
   it("finds the failing entry among others, and reads its stderr even when its output holds the separator", () => {
     const evidence = [
       passed("npm run lint", "ok"),

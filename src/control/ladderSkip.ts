@@ -21,12 +21,20 @@ const SEPARATOR = " | ";
 const SETUP_FAILED_ENTRY = "setup command failed: ";
 const NOT_RUNNABLE_EXIT = new Set(["exit=127", "exit=126"]);
 const NOT_RUNNABLE_STDERR = ["command not found", "Missing script:"];
+/**
+ * Tester #807: `python -m pytest` without pytest exits 1 with the interpreter's own line "<python>: No module named pytest".
+ * Only check programs count: `python -m app.cli` names the task's own module, whose absence another try can repair.
+ */
+const PYTHON_TOOLS = "pytest|coverage|tox|nox|mypy|pyright|ruff|flake8|pylint|black|isort";
+const PYTHON_TOOL_RUN = new RegExp(`(?:^|[\\s;&|(/])python[\\d.]*\\s+(?:-[A-Za-ln-z]\\S*\\s+)*-m\\s+(${PYTHON_TOOLS})(?![\\w.-])`, "g");
+const pythonToolMissing = (command: string, stderr: string): boolean =>
+  [...command.matchAll(PYTHON_TOOL_RUN)].some(([, tool]) => new RegExp(`python[\\d.]*: No module named ${tool}(?![\\w.])`).test(stderr));
 
 /**
  * Whether the failing required check could not run at all, read from the raw stored rejection's evidence. Only the one
  * entry ccloop wrote for that command counts (buildRequiredCheckEvidence: "command output", "required check failed:
  * <cmd>", optional "stdout=…", optional "stderr=…", then "exit=<n>" | "signal=<s>" | "error=<msg>", joined by " | "):
- * its last segment is exit 127 or 126, or its stderr says the command or the npm script is missing. Output text may
+ * its last segment is exit 127 or 126, or its stderr says the command, the npm script or the Python tool is missing. Output text may
  * itself hold " | ", so the command is matched as a prefix, the exit token is the last segment, and stderr runs from the
  * last segment that starts "stderr=" up to the exit token.
  */
@@ -46,7 +54,7 @@ export function couldNotRun(failingCommand: string | null, evidence: readonly st
     for (let index = segments.length - 2; index >= 0; index--) if (segments[index]!.startsWith("stderr=")) { from = index; break; }
     if (from < 0) return false;
     const stderr = segments.slice(from, segments.length - 1).join(SEPARATOR);
-    return NOT_RUNNABLE_STDERR.some((text) => stderr.includes(text));
+    return NOT_RUNNABLE_STDERR.some((text) => stderr.includes(text)) || pythonToolMissing(failingCommand, stderr);
   }
   return false;
 }

@@ -51,9 +51,9 @@ it is.
 - **C9. Being told.** A task whose required check failed also names the accept command with its check list filled in and
   the failed one marked for correction; `accept-attempt` is offered while the run is still `blocked`. A `setup-failed` task,
   which names nothing today, names the retry with `--setup`. `set-loop`'s `task-already-started` names both commands.
-- **C10. The ladder.** `couldNotRun` also answers true when the failing command runs `python… -m X` and stderr holds
-  `No module named X` for that same top-level module (quoted or not). A missing module that is not the program the check
-  runs may be the task's own defect, so it stays an ordinary failure.
+- **C10. The ladder.** `couldNotRun` also answers true when the failing command runs `python… -m <tool>` for a known check
+  program (pytest, mypy, ruff and the like, one list) and stderr holds the interpreter's own line `python…: No module named
+  <tool>`. Any other missing module may be the task's own work, so it stays an ordinary failure.
 
 ## 3. Not built
 
