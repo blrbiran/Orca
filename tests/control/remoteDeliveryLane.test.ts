@@ -7,6 +7,7 @@ import { DriverCrash } from "../../src/control/driverCore.js";
 import { createExecutionDriver, type ExecutionDriver } from "../../src/control/executionDriver.js";
 import { __setRunChildForTests, gitChild, spawnRunChild, type ChildResult } from "../../src/control/integrationGit.js";
 import { conflictCopyOf } from "../../src/control/integrationResolve.js";
+import { integratePendingGroups } from "../../src/control/integrationPass.js";
 import { newGroupIntegration, readGroupIntegration, type GroupIntegration, type IntegrationScheme } from "../../src/control/integrationScheme.js";
 import { readGroup, saveGroup } from "../../src/control/queries.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
@@ -72,6 +73,8 @@ describe("a delivery to a remote does not hold the round", { timeout: 60_000 }, 
       // mutation: busy() answers false -> a second turn is queued and pushes after the first, seen below
       expect(record(t)).toMatchObject({ lastIntegrated: null, pending: { tip: tipA } });
       expect(seen.pushes).toBe(1);
+      // The rounds that landed b have ended: none of them is left to pick b's delivery up.
+      await new Promise((resolve) => setTimeout(resolve, 1000));
       release();
       // No timer and no further kick: the finished delivery starts the round that finds b's landing due.
       // mutation: a delivery that moved its record asks for no round -> red
@@ -102,16 +105,38 @@ describe("a delivery to a remote does not hold the round", { timeout: 60_000 }, 
     } finally { release(); await t.h.dispose(); }
   });
 
+  it("a queued turn whose group became local meanwhile leaves it to the round", async () => {
+    const t = await world(["a"]); try {
+      const runId = await t.claim();
+      const { release } = holdPushes(); release();
+      const turns: Array<() => Promise<boolean>> = [];
+      const pass = () => integratePendingGroups({ store: t.h.store, roots: t.deps.roots, admissionGate: t.deps.admissionGate, repoPathOf: () => t.repo, now: Date.now,
+        ghBin: "/nonexistent/gh", stopped: () => false, offRound: { busy: () => false, start: (_groupId, turn) => { turns.push(turn); } } });
+      setRecord(t, { ...record(t), frozen: false });
+      await t.until(t.driver(), () => t.body(runId).state === "settled");
+      setRecord(t, { ...record(t), frozen: true });
+      expect(await pass()).toBe(false);
+      expect(turns).toHaveLength(1);
+      await git(t.repo, ["branch", "release", "main"]);
+      setRecord(t, { ...newGroupIntegration(LOCAL)!, frozen: true });
+      expect(await turns[0]!()).toBe(false); // mutation: the turn does not decide again -> it merges locally off the round, red
+      expect(record(t)).toMatchObject({ lastIntegrated: null, pending: null });
+      expect(await pass()).toBe(true);
+      expect(turns).toHaveLength(1);
+      expect(record(t).lastIntegrated).toBe(await landed(t));
+    } finally { await t.h.dispose(); }
+  });
+
   it("stop() waits for the push in flight", async () => {
     const t = await world(["a"]); const { seen, release } = holdPushes(); try {
       const driver = t.driver();
       const runId = await t.claim();
       await kicked(driver, () => seen.pushes === 1 && t.body(runId).state === "settled", "the held push");
-      let stopped = false;
-      const stopping = driver.stop().then(() => { stopped = true; });
-      await new Promise((resolve) => setTimeout(resolve, 200));
-      expect(stopped).toBe(false); // mutation: stop() does not await the lane -> red
+      let activeAtStop = -1;
+      const stopping = driver.stop().then(() => { activeAtStop = seen.active; });
+      await new Promise((resolve) => setTimeout(resolve, 1500));
       release(); await stopping;
+      expect(activeAtStop).toBe(0); // mutation: stop() does not await the lane -> 1, red
       expect(record(t).lastIntegrated).toBe(await landed(t));
     } finally { release(); await t.h.dispose(); }
   });

@@ -441,6 +441,36 @@ describe("an integration conflict, materialised and approved (integration spec ย
     } finally { await w.dispose(); }
   });
 
+  // Spec 2026-12-24 (remote delivery off the round) ยง3: collecting a resolution publishes it, so a remote one is the lane's.
+  it("a resolution for a remote target is started in the round and collected off it; a crash there keeps its own error", async () => {
+    const w = await world({ delivery: "push-target", trigger: "task", method: "merge", target: "main", remote: "origin" }); try {
+      const bare = join(w.root, "remote.git");
+      g(w.root, ["init", "-q", "--bare", bare]);
+      g(w.repo, ["remote", "add", "origin", bare]);
+      w.land({ "f.txt": "A\ntwo\nthree\n" });
+      const main = w.person({ "f.txt": "B\ntwo\nthree\n" });
+      g(w.repo, ["push", "-q", "origin", "main"]);
+      expect(await w.pass()).toBe(true);
+      w.raise(10_000_000);
+      expect(code(await w.resolve())).toBe("applied");
+      const turns: Array<() => Promise<boolean>> = [];
+      const offRound = { busy: () => false, start: (_groupId: string, turn: () => Promise<boolean>) => { turns.push(turn); } };
+      expect(await w.pass({ offRound })).toBe(true);
+      expect(w.calls).toHaveLength(1);
+      w.attempt({ "f.txt": "B\nA\ntwo\nthree\n" });
+      await w.loopState({ status: "succeeded", budgetSnapshot: { tokenBudgetRemaining: 0 } });
+      // mutation: the collect step not handed over -> the round publishes it itself, red
+      expect(await w.pass({ offRound })).toBe(false);
+      expect(turns).toHaveLength(1);
+      expect(g(bare, ["rev-parse", "main"])).toBe(main);
+      expect(await w.pass({ offRound, crash: (point) => { if (point === "after-pending") throw new Error("crash at after-pending"); } })).toBe(false);
+      await expect(turns[1]!()).rejects.toThrow("crash at after-pending"); // mutation: the error left wrapped -> red
+      expect(await turns[0]!()).toBe(true);
+      expect(g(bare, ["show", "main:f.txt"])).toBe("B\nA\ntwo\nthree");
+      expect(w.record()).toMatchObject({ state: "idle", resolution: null });
+    } finally { await w.dispose(); }
+  });
+
   it("a resolved integration whose target branch is gone blocks by name", async () => {
     const w = await world(LOCAL_MERGE); try {
       await conflicted(w);
