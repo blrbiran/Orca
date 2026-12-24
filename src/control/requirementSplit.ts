@@ -789,6 +789,15 @@ export async function validateMultiSplitDraft(input: {
     if (!committedByDir.has(write.dir)) committedByDir.set(write.dir, (await treeOf(path, commit).catch(() => [])).map((entry) => entry.path));
     for (const missing of testsOutsideScope(write.checks, write.targetPaths, new Set(committedByDir.get(write.dir)!))) reasons.push(`check-write-scope:${task.taskId}:${write.dir}:${missing}`);
   }
+  // Task setup spec §4.3, as the single-repository validator's: an npm check names a script its own directory's commit has.
+  for (const task of output.tasks) for (const write of orderWrites(task.writes, keys)) {
+    const path = input.paths.get(write.dir), commit = input.commits.get(write.dir);
+    if (path === undefined || commit === undefined) continue;
+    for (const check of new Set(write.checks)) {
+      const reason = await npmCommandReason(path, commit, check);
+      if (reason !== null) reasons.push(`command:${task.taskId}:${write.dir}:${reason.slice("command:".length)}`);
+    }
+  }
   // #135: a write's checks run in its directory, so that directory's root package.json says what require() would load.
   for (const task of output.tasks) for (const write of orderWrites(task.writes, keys)) {
     const path = input.paths.get(write.dir), commit = input.commits.get(write.dir);

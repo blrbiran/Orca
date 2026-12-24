@@ -36,7 +36,7 @@ beforeAll(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), "orca-multi-split-")));
   alpha = join(root, "alpha"); beta = join(root, "beta");
   writeTree(alpha, { "README.md": "# Alpha\n", "src/a.ts": "export {};\n" });
-  writeTree(beta, { "README.md": "# Beta\n", "docs/b.md": "# Notes\n", ".decisions/own.jsonl": "{}\n" });
+  writeTree(beta, { "README.md": "# Beta\n", "docs/b.md": "# Notes\n", "package.json": "{\"scripts\":{\"lint\":\"true\"}}\n", ".decisions/own.jsonl": "{}\n" });
   for (const dir of [alpha, beta]) {
     gitIn(dir, "init", "-q", "-b", "main"); gitIn(dir, "add", "-A"); gitIn(dir, "commit", "-qm", "base");
   }
@@ -90,6 +90,19 @@ describe("a multi split's reasons (§6.1, §6.4)", () => {
     const corrected = await validate(output("t", [source, { dir: "beta", targetPaths: ["docs/new.test.md"], checks: [] }], { loopPlan: "bugfix" }));
     expect(corrected.reasons, corrected.reasons.join(", ")).not.toContain("bugfix-test-scope:t");
     expect(corrected.ok, corrected.reasons.join(", ")).toBe(true);
+  });
+
+  it("asks each write's npm checks of its own directory's package.json", async () => {
+    // Only beta commits a package.json, with `lint`: alpha has none, and beta has no `build`.
+    const validated = await validate(output("t", [
+      { dir: "alpha", targetPaths: ["src/a.ts"], checks: ["npm run lint", "true"] },
+      { dir: "beta", targetPaths: ["docs/b.md"], checks: ["npm run lint", "npm run build"] },
+    ]));
+    // mutation: drop the npm check loop in validateMultiSplitDraft -> [], red; read the primary's commit for all -> beta's `lint` named, red
+    expect(validated.ok).toBe(false);
+    expect(validated.reasons).toHaveLength(2);
+    expect(validated.reasons[0]).toMatch(/^command:t:alpha:npm run lint: /);
+    expect(validated.reasons[1]).toMatch(/^command:t:beta:npm run build: /);
   });
 
   it("names a directory the project does not have", async () => {

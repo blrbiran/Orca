@@ -15,7 +15,7 @@ interface Ledger { limit: { tokens: number; attempts: number }; used: { tokens: 
   ledger: { used: unknown; budgetDeficit: { tokens: number } } }
 const body = (w: World): Ledger => JSON.parse(String(w.t.h.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body));
 const conserve = (w: World) => assertKnownConservation(w.t.h.store, readWebGroup(w.t.h.store, "g"), readBudgetProposal(w.t.h.store, "g"));
-const setLimit = (w: World, change: object) => w.t.service.setLimit(w.t.h.command("set-limit", { limit: { ...body(w).limit, ...change } }));
+const setLimit = (w: World, change: object) => w.t.service.setLimit(w.t.h.command("set-limit", { limit: { ...body(w).limit, ...change } as never }));
 const call = (w: World) => {
   const row = w.t.h.store.db.prepare("SELECT active,body FROM runs WHERE json_extract(body,'$.purpose')='requirement-review' ORDER BY rowid DESC LIMIT 1").get();
   return row === undefined ? null : { active: Number(row.active), ...JSON.parse(String(row.body)) as { runId: string; state: string; grant: { work: { tokens: number } } } };
