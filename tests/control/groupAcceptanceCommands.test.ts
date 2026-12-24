@@ -14,6 +14,7 @@ import { acceptanceAnswers, deliveredAcceptanceAnswers } from "../../src/control
 import { acceptanceSatisfied } from "../../src/control/groupAcceptanceRecord.js";
 import { flagDecision, readFlaggedDecision } from "../../src/control/flaggedDecisions.js";
 import { closeTestChangeFlags, settleTestChanges } from "../../src/control/testChangeApproval.js";
+import { writeRepositorySettingsBody } from "../../src/control/repositorySettingsRecord.js";
 import { readGroupSummary } from "../../src/panel/controlViews.js";
 import { driverHarness, git } from "./fixtures/driverHarness.js";
 
@@ -33,6 +34,9 @@ it("a measured suite-count shortfall offers a recheck but no waiver", () => {
   expect(deliveredAcceptanceAnswers("g", true)).toEqual(["orca group recheck g"]);
 });
 
+/** The person answers in these cases: with the switch off no round of Orca's reads the test changes (testChangeReading.test.ts has those). */
+const nobodyReads = (t: Harness) => t.h.store.transaction(() => writeRepositorySettingsBody(t.h.store, "repo", { workspaceMode: "worktree", revision: 1, criteriaReview: false }));
+
 async function pendingTestChange() {
   const before = "it('works', () => { expect(1).toBe(1); });\n";
   const after = `${before}// changed in the accepted run\n`;
@@ -42,6 +46,7 @@ async function pendingTestChange() {
   mkdirSync(join(t.repo, "tests"), { recursive: true });
   writeFileSync(join(t.repo, "tests", "existing.test.ts"), before);
   git(t.repo, "add", "tests/existing.test.ts"); git(t.repo, "commit", "-qm", "test baseline");
+  nobodyReads(t);
   await t.claim();
   const driver = t.driver();
   await t.until(driver, () => (body(t).acceptance as { result?: string } | undefined)?.result === "test-change-pending", 120);
@@ -258,6 +263,7 @@ describe("a test-change disposition survives a re-written record (#721)", () => 
       mkdirSync(join(t.repo, "tests"), { recursive: true });
       writeFileSync(join(t.repo, "tests", "existing.test.ts"), before);
       git(t.repo, "add", "tests/existing.test.ts"); git(t.repo, "commit", "-qm", "test baseline");
+      nobodyReads(t);
       await t.claim(); await t.claim();
       const driver = t.driver();
       await t.until(driver, () => (body(t).acceptance as { result?: string } | undefined)?.result === "test-change-pending", 400);
