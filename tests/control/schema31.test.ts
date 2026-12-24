@@ -47,7 +47,8 @@ describe("schema 31 (Correction 1)", () => {
       expect(rows.slice(1).map((row) => [row.state, row.body])).toEqual(ROWS.slice(1));
       expect(listPendingDecisions(store, "g")[0]).toEqual({ pendingId: "pending-r-0", groupId: "g", runId: "r", state: "allowed", entry: entry(0), approvedId: null, correctionId: null,
         allowed: { by: "orca", via: "migration", at: expect.any(Number), commandId: null, allowanceId: null } });
-      expect(Number.isInteger(listPendingDecisions(store, "g")[0]!.allowed!.at)).toBe(true);
+      // mutation: drop the CAST -> the time is stored as a real (`….0`), unlike every other writer, red
+      expect(rows[0]!.body).toMatch(/"at":\d+,/);
       expect(store.db.prepare("SELECT revision FROM groups WHERE id='g'").get()!.revision).toBe(4);
     } finally { store.close(); }
   });

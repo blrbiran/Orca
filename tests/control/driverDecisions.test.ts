@@ -66,7 +66,11 @@ describe("D: a landing merge carries the run's decisions (control run decisions 
       expect(git(t.repo, "show", `${landed}:a`)).toBe("a");
       const [line] = ledgerLines(t.repo, landed, runId);
       expect((line!.undo as { how: string }).how).toContain(`--grep='^Orca-Run: ${runId}$' orca/g`);
-      expect((line!.evidence as string[]).at(-1)).toBe("agent's undo note: revert it");
+      // Ruling (human, 2026-12-24, "旧审批流：自动结清旧行并整块删除"; landed-undo spec 2026-12-23, Correction 1): the agent's
+      // undo report is no longer read, so nothing of it reaches the ledger line.
+      expect((line!.evidence as string[]).some((item) => item.includes("revert it"))).toBe(false);
+      expect(line!.undo).not.toMatchObject({ cost: "c" });
+      expect(line!.undo).not.toMatchObject({ blast_radius: "r" });
       expect(listPendingDecisions(t.h.store, "g")).toEqual([]);
     } finally { await t.h.dispose(); }
   });

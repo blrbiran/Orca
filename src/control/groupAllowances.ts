@@ -65,7 +65,7 @@ export function applyDecisionAllowances(store: ControlStore, groupId: string): A
   const row = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
   if (row === undefined) return [];
   const now = store.now();
-  const allowances = activeAllowances(JSON.parse(String(row.body)), now).filter((allowance) => allowance.request.type === "flagged-decision");
+  const allowances = activeAllowances(JSON.parse(String(row.body)), now);
   if (allowances.length === 0) return [];
   const applied: Array<{ allowanceId: string; decisionId: string }> = [];
   for (const flag of listFlaggedDecisions(store, groupId)) {

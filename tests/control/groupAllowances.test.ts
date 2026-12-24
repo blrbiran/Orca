@@ -72,7 +72,7 @@ describe("#189: allowances for decision requests", { timeout: 120_000 }, () => {
       write(t.deps, () => t.h.store.db.prepare("UPDATE groups SET body=? WHERE id='g'").run(JSON.stringify({ ...groupBody(t), allowances: [stored] })));
       expect(readControlGroup(t.h.store, "epoch", "g").summary.allowances).toMatchObject([{ allowanceId: "allow-1", from: { pendingId: "pending-run-0" }, request: { type: "pending-decision" } }]);
       write(t.deps, () => applyDecisionAllowances(t.h.store, "g"));
-      // mutation: sameDecisionKind compares kind and scope only -> both task flags are ratified, red
+      // mutation: sameDecisionKind ignores type and source -> both task flags are ratified, red
       expect([state(t, p(0)), state(t, p(1)), state(t, p(2))]).toEqual(["flagged", "flagged", "flagged"]);
     } finally { await t.h.dispose(); }
   });

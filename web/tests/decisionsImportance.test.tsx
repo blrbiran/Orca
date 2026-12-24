@@ -8,7 +8,6 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DecisionsView, HIDDEN_BY_FILTER, HIDDEN_MINOR, NO_FILTER } from "../src/DecisionsView.js";
 import { RunDecisions } from "../src/RunDecisions.js";
-import { runNeedsHuman } from "../src/RunDecisions.js";
 import type { GroupDecisionsViewV1 } from "../src/controlTypes.js";
 import i18n from "../src/i18n.js";
 import type { DecisionListRow } from "../src/types.js";
@@ -17,7 +16,6 @@ import { DECISION_DEFAULTS, IMPORTANCE_DEFAULT } from "./fixtures/board.js";
 afterEach(async () => { cleanup(); await i18n.changeLanguage("en"); });
 
 type DecisionRun = GroupDecisionsViewV1["tasks"][number]["runs"][number];
-const UNDO = `git revert --no-edit ${"a".repeat(40)}`;
 const row = (id: string, importance?: "major" | "minor"): DecisionListRow => ({
   projectKey: "proj", id, at: "2026-09-01T00:00:00.000Z", kind: "interface", scope: "repo", verdict: "ok", question: `q ${id}`,
   ...(importance === undefined ? {} : { importance }),
@@ -25,8 +23,10 @@ const row = (id: string, importance?: "major" | "minor"): DecisionListRow => ({
 const written = (id: string, importance?: "major" | "minor"): DecisionRun["decisions"][number] => ({ ...DECISION_DEFAULTS,
   id, where: "working-tree", question: `q ${id}`, chose: "c", kind: "interface", scope: "task", ...(importance === undefined ? {} : { importance }),
 });
+// Ruling (human, 2026-12-24, "旧审批流：自动结清旧行并整块删除"; landed-undo spec 2026-12-23, Correction 1):
+// a refused decision waits for nobody; the list, its minor toggle and its names stay.
 const pending = (id: string, importance?: "major" | "minor"): DecisionRun["pending"][number] => ({ ...IMPORTANCE_DEFAULT,
-  pendingId: id, reason: "r", question: `q ${id}`, chose: "c", undoHow: UNDO, state: "pending", ...(importance === undefined ? {} : { importance }),
+  pendingId: id, reason: "r", question: `q ${id}`, chose: "c", state: "allowed", ...(importance === undefined ? {} : { importance }),
 });
 const unlanded = (entryIndex: number, importance?: "major" | "minor"): DecisionRun["unlanded"][number] => ({ ...IMPORTANCE_DEFAULT,
   entryIndex, question: `q u${entryIndex}`, chose: "c", ...(importance === undefined ? {} : { importance }),
@@ -85,12 +85,12 @@ describe("a run's three decision lists each show major decisions and offer the m
     expect(onCorrect).toHaveBeenCalledWith("github.com/example/orca", "run-a/agent-2");
   });
 
-  it("pending: one shown, the two minor revealed and still confirmable", () => {
+  it("kept: one shown, the two minor revealed, and nothing to confirm", () => {
     showRun(decisionRun({ pending: [pending("p-0"), pending("p-1", "minor"), pending("p-2", "minor")] }));
     expect(screen.getAllByRole("listitem").map((li) => li.getAttribute("aria-label"))).toEqual(["p-0"]);
-    fireEvent.click(screen.getByRole("button", { name: "Show 2 minor pending decisions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show 2 minor decisions kept here only" }));
     expect(screen.getAllByRole("listitem").map((li) => li.getAttribute("aria-label"))).toEqual(["p-0", "p-1", "p-2"]);
-    expect(within(screen.getByRole("listitem", { name: "p-2" })).getByRole("button", { name: "Approve" })).toBeTruthy();
+    expect(within(screen.getByRole("listitem", { name: "p-2" })).queryByRole("button")).toBeNull();
   });
 
   it("unlanded: one shown, the two minor revealed", () => {
@@ -106,11 +106,6 @@ describe("a run's three decision lists each show major decisions and offer the m
     expect(screen.getAllByRole("listitem").map((li) => li.getAttribute("aria-label"))).toEqual(["p-0", "p-1"]);
     expect(screen.queryByRole("button", { name: /minor/ })).toBeNull();
   });
-
-  it("a run whose only pending entries are minor does not ask for a person", () => {
-    expect(runNeedsHuman(decisionRun({ pending: [pending("p-0", "minor")] }))).toBe(false);
-    expect(runNeedsHuman(decisionRun({ pending: [pending("p-0", "minor"), pending("p-1")] }))).toBe(true);
-  });
 });
 
 // Review finding (accessibility): a run shows up to three minor toggles in one region, so each names its own list; the
@@ -121,16 +116,16 @@ describe("a run's three minor toggles are told apart by their accessible names",
 
   it("in English, and only the toggled one changes to its hide name", () => {
     showRun(all());
-    expect(names()).toEqual(["Show 2 minor pending decisions", "Show 1 minor recorded decision", "Show 1 minor decision that did not land"]);
-    expect(screen.getByRole("button", { name: "Show 2 minor pending decisions" }).textContent).toBe("Show 2 minor");
-    fireEvent.click(screen.getByRole("button", { name: "Show 2 minor pending decisions" }));
-    expect(names()).toEqual(["Hide minor pending decisions", "Show 1 minor recorded decision", "Show 1 minor decision that did not land"]);
+    expect(names()).toEqual(["Show 2 minor decisions kept here only", "Show 1 minor recorded decision", "Show 1 minor decision that did not land"]);
+    expect(screen.getByRole("button", { name: "Show 2 minor decisions kept here only" }).textContent).toBe("Show 2 minor");
+    fireEvent.click(screen.getByRole("button", { name: "Show 2 minor decisions kept here only" }));
+    expect(names()).toEqual(["Hide minor decisions kept here only", "Show 1 minor recorded decision", "Show 1 minor decision that did not land"]);
   });
 
   it("in Chinese", async () => {
     await i18n.changeLanguage("zh");
     showRun(all());
-    expect(names()).toEqual(["显示 2 条次要决定（待确认）", "显示 1 条次要决定（已记录）", "显示 1 条次要决定（未落地）"]);
+    expect(names()).toEqual(["显示 2 条次要决定（只保留在这里）", "显示 1 条次要决定（已记录）", "显示 1 条次要决定（未落地）"]);
     fireEvent.click(screen.getByRole("button", { name: "显示 1 条次要决定（未落地）" }));
     expect(screen.getByRole("button", { name: "收起次要决定（未落地）" }).textContent).toBe("收起次要决定");
   });

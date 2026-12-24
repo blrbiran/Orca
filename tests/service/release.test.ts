@@ -351,7 +351,7 @@ describe("release use resolves the live store like the restore path (#644)", () 
     const before = readdirSync(stateDir).sort();
     let snapshots = 0;
     expect(() => switchCurrentRelease(releases, old.dir, { liveStoreStateDir: stateDir, snapshot: () => { snapshots++; return null; } }))
-      .toThrow(expect.objectContaining({ code: "release-store-schema-incompatible", message: expect.stringContaining("the live store is at 30") }));
+      .toThrow(expect.objectContaining({ code: "release-store-schema-incompatible", message: expect.stringContaining(`the live store is at ${schemaVersion}`) }));
     expect(currentRelease(releases)).toBe(current.dir);
     expect(snapshots).toBe(0);
     expect(readdirSync(stateDir).sort()).toEqual(before);
