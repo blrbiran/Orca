@@ -55,7 +55,7 @@ const isRootConfig = (p) =>
 // web/tests/setup.ts is web/vite.config.ts's setupFiles entry: it runs before every web test.
 const WEB_CONFIG = new Set(["web/package.json", "web/vite.config.ts", "web/tsconfig.json", "web/tests/setup.ts"]);
 // Text read by tests, which no module graph can see. A short explicit table; anything else read as text is a known gap.
-const TEXT_READERS = [["skills/", "tests/entry/"], [".decisions/", "tests/ledger/validateFile.test.ts"], ["flows/", "tests/flow/"]];
+const TEXT_READERS = [["skills/", "tests/entry/"], [".decisions/", "tests/ledger/validateFile.test.ts"], ["flows/", "tests/flow/"], ["bin/", "tests/entry/binOrca.test.ts"]];
 const CODE = /\.[cm]?[jt]sx?$/;
 // A file's relative imports (static and dynamic), each as the repo paths it may name (`.js` written for a `.ts` source).
 const RELATIVE_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["'`](\.{1,2}\/[^"'`]+)["'`]/g;

@@ -48,8 +48,9 @@ To get a global `orca` command, link the checkout:
 npm link                          # puts orca on PATH (in the active node's global bin); npm unlink -g orca removes it
 ```
 
-`bin/orca` uses `/usr/local/bin/node` when present and falls back to `node` on `PATH`. The service records the Node
-executable used during `orca panel install`.
+`bin/orca` uses `/usr/local/bin/node` when present and falls back to `node` on `PATH`. On Apple Silicon it skips an
+Intel-only `/usr/local/bin/node` (Homebrew left by a migrated Mac) when `PATH` has a `node`. The service records the
+Node executable used during `orca panel install`.
 
 After updating a source checkout, run `npm ci` and `npm run build`. `orca status` identifies a stale Web bundle or a
 ccloop build that differs from the lockfile. For a service running from the checkout, restart it to load the rebuilt
