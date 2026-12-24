@@ -5,6 +5,7 @@
  * `settle-approximate-usage` under orca-auto, whose ledger row backs the `approximate-floor` marker -- or, refused, is the
  * record of why it was not (§3.3). Code only (Rule 5).
  */
+import { overReadable } from "./groupScans.js";
 import { approximateUsageApplies } from "./approximateUsage.js";
 import { readRun } from "./runRecord.js";
 import { withCommandContext } from "./commandClient.js";
@@ -117,7 +118,7 @@ export function softLoopSettlementPass(deps: SoftLoopSettlementDeps): boolean {
   const { store } = deps;
   if (softLoopSince(store) === null) return false;
   let settled = false;
-  for (const row of store.db.prepare("SELECT id FROM runs WHERE json_extract(body,'$.unknown.work')=1 OR json_extract(body,'$.unknown.handoff')=1 ORDER BY rowid").all()) {
+  for (const row of store.db.prepare(`SELECT id FROM runs WHERE ${overReadable("body", "json_extract(body,'$.unknown.work')=1 OR json_extract(body,'$.unknown.handoff')=1")} ORDER BY rowid`).all()) {
     const release = deps.admissionGate?.enter();
     try { if (bookApproximateLoopRun(deps, String(row.id)) === "settled") settled = true; } finally { release?.(); }
   }

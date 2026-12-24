@@ -1,3 +1,4 @@
+import { clearGroupFailure, logGroupFailureOnce } from "./passFailures.js";
 import { unmarkedFilter } from "./groupMembershipProjection.js";
 import { recordActivity } from "./activity.js";
 import { isGroupArchived } from "./archivedMark.js";
@@ -138,24 +139,6 @@ async function loadSuiteBaseline(
     },
   ));
   return { baseline: loaded.baseline, commands: loaded.loaded ? commands : [] };
-}
-
-/**
- * #278: per owner (a driver's checks map, or the store for a pass without one) and pass, the failure last logged for each
- * group; a round without one clears it, so the same failure coming back later is logged again.
- */
-const logged = new WeakMap<object, Map<string, string>>();
-
-export function logGroupFailureOnce(owner: object, pass: string, groupId: string, error: unknown): void {
-  const last = logged.get(owner) ?? new Map<string, string>();
-  logged.set(owner, last);
-  const message = error instanceof Error ? error.message : String(error), key = `${pass}\0${groupId}`;
-  if (last.get(key) === message) return;
-  last.set(key, message);
-  process.stderr.write(`orca-driver: group ${groupId}: ${pass}: ${message}\n`);
-}
-export function clearGroupFailure(owner: object, pass: string, groupId: string): void {
-  logged.get(owner)?.delete(`${pass}\0${groupId}`);
 }
 
 /**

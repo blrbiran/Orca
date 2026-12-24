@@ -8,6 +8,12 @@ import type { ControlStore } from "./store.js";
  * groups are acted on. A body that is not valid JSON is still returned where the pass names it as a failure (so the
  * failure stays visible); where the pass skipped it silently, it is not returned.
  */
+/**
+ * `predicate` over rows whose `column` is JSON. SQLite's JSON functions throw on text that is not, and one damaged row would
+ * then end the scan for every group, so a scan over the whole store asks through this. `damaged`: what such a row answers.
+ */
+export const overReadable = (column: string, predicate: string, damaged = "0"): string => `CASE WHEN json_valid(${column}) THEN (${predicate}) ELSE ${damaged} END`;
+
 type Row = { id: string; body: string };
 const rows = (store: ControlStore, sql: string, ...params: string[]): Row[] =>
   store.db.prepare(sql).all(...params).map((row) => ({ id: String(row.id), body: String(row.body) }));

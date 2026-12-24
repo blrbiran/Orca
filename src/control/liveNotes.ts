@@ -1,3 +1,4 @@
+import { overReadable } from "./groupScans.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { recordActivity } from "./activity.js";
@@ -165,7 +166,7 @@ export function noteLiveNoteDeliveries(store: ControlStore, run: { groupId: stri
  */
 export function settleLiveNotes(store: ControlStore, write: <T>(action: () => T) => T): string[] {
   const changedGroups: string[] = [];
-  const rows = store.db.prepare("SELECT id, body FROM groups WHERE json_extract(body, '$.liveNotes') IS NOT NULL ORDER BY id").all();
+  const rows = store.db.prepare(`SELECT id, body FROM groups WHERE ${overReadable("body", "json_extract(body, '$.liveNotes') IS NOT NULL")} ORDER BY id`).all();
   for (const row of rows) {
     const groupId = String(row.id);
     const queued = liveNotesOf(JSON.parse(String(row.body))).filter((note) => note.state === "queued");

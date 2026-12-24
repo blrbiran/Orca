@@ -4,9 +4,10 @@ import { isGroupArchived } from "./archivedMark.js";
 import { groupRepoId } from "./dirGroup.js";
 import { fullSuiteCommand } from "./fullSuite.js";
 import {
-  acceptanceCommands, acceptanceResultOf, clearGroupFailure, logGroupFailureOnce, nextAcceptancePath, runAcceptance,
+  acceptanceCommands, acceptanceResultOf, nextAcceptancePath, runAcceptance,
   type AcceptanceOutcome, type GroupAcceptanceCheck, type GroupAcceptanceDeps,
 } from "./groupAcceptance.js";
+import { clearGroupFailure, logGroupFailureOnce } from "./passFailures.js";
 import {
   acceptanceOf, acceptanceSatisfied, deliveredAcceptanceOf, deliveredAcceptanceTarget, failedCommandOf, groupBaseCommit, type AcceptanceTestChangeDisposition, type DeliveredAcceptance,
 } from "./groupAcceptanceRecord.js";

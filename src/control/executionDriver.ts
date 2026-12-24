@@ -2,7 +2,7 @@ import { projectedPredecessor } from "./runAttemptAccounting.js";
 import { hasValidUsageSettlement, settlementArtifact as settlementArtifactBytes } from "./usageSettlement.js";
 import { singleCallRecordSchema } from "./singleCallLedger.js";
 import { stackBaseOf } from "./groupEdges.js";
-import { replenishGroupCandidates } from "./groupScans.js";
+import { overReadable, replenishGroupCandidates } from "./groupScans.js";
 import { flowChildSkills, isFlowChildGroup } from "../flow/groups.js";
 import { groupRepoId, isDirGroup } from "./dirGroup.js";
 import { produceMemoryBundle } from "../memory/bundle.js";
@@ -56,6 +56,7 @@ import { exportPendingRequirements } from "./requirementExport.js";
 import { runTask } from "../scheduler/ccloopRunner.js";
 import { placeDirGroups } from "./dirPlacement.js";
 import { admissionOf, ORCHESTRATION_ACTOR, readOrchestrationSettings, runningGroupIds } from "./orchestration.js";
+import { clearPassFailure, logPassFailureOnce, logRunUnreadableOnce } from "./passFailures.js";
 import { groupExecutionPendingInStore } from "./executionPending.js";
 import { integratePendingGroups, type IntegrationDeps } from "./integrationPass.js";
 import { landMultiDirGroups } from "./multiLanding.js";
@@ -2009,7 +2010,9 @@ const DRIVEN = new Set(["starting", "start-pending", "accepted", "unknown", "col
 export function driverRunIds(store: ControlStore): string[] {
   const ids: string[] = [];
   for (const row of driverRunCandidates(store)) {
-    if (isDriverRun(store, row.id, JSON.parse(row.body) as DriverRun)) ids.push(row.id);
+    let run: DriverRun;
+    try { run = JSON.parse(row.body) as DriverRun; } catch (error) { logRunUnreadableOnce(store, row.id, error); continue; }
+    if (isDriverRun(store, row.id, run)) ids.push(row.id);
   }
   return ids;
 }
@@ -2030,14 +2033,15 @@ export function isDriverRun(store: ControlStore, runId: string, run: DriverRun):
  * Tester #541: the rows `isDriverRun` could accept, chosen in SQL so a finished run's body is never decoded in JavaScript
  * on a driver tick (the scan used to parse every run ever written, so idle CPU grew with history). A SUPERSET of the
  * predicate, never a subset: a driven state, or a settled / settled-failed run with a drive that is not cleaned up, whose
- * publish error is not null (absent counts, as in the predicate), or whose owner's acceptance is pending.
+ * publish error is not null (absent counts, as in the predicate), or whose owner's acceptance is pending. An active run whose
+ * body does not parse is returned too, so that the caller can name it.
  */
 export function driverRunCandidates(store: ControlStore): Array<{ id: string; body: string }> {
   const driven = [...DRIVEN].map(() => "?").join(",");
-  return store.db.prepare(`SELECT id, body FROM runs WHERE json_extract(body,'$.state') IN (${driven})
+  return store.db.prepare(`SELECT id, body FROM runs WHERE ${overReadable("body", `json_extract(body,'$.state') IN (${driven})
     OR (json_extract(body,'$.state') IN ('settled','settled-failed') AND json_type(body,'$.drive') = 'object'
       AND (json_extract(body,'$.drive.cleanedUp') IS NOT 1 OR json_type(body,'$.drive.publishError') IS NOT 'null'
-        OR json_extract(body,'$.operatorAcceptance.state') = 'pending'))
+        OR json_extract(body,'$.operatorAcceptance.state') = 'pending'))`, "active=1")}
     ORDER BY id`).all(...DRIVEN).map((row) => ({ id: String(row.id), body: String(row.body) }));
 }
 
@@ -2278,14 +2282,18 @@ export function createExecutionDriver(options: ExecutionDriverDeps): ExecutionDr
   const settlesOnLane = (run: DriverRun): boolean =>
     singleCallPurposeOf(run) === null && (run.state === "settled" || (run.state === "landed" && landedAnywhere(run.drive)));
 
+  /** A pass that failed as a whole is named, once while it repeats, and the round goes on: what another pass does for another group does not wait on it. */
+  const passFailed = (name: string, error: unknown): void => {
+    if (error instanceof DriverCrash || (error instanceof ControlError && error.code === "panel-draining")) throw error;
+    logPassFailureOnce(context, name, error);
+  };
+  const isolated = async (name: string, work: () => Promise<void>): Promise<void> => {
+    try { await work(); clearPassFailure(context, name); } catch (error) { passFailed(name, error); }
+  };
+
   const pass = async (started: Promise<boolean>[]): Promise<boolean> => {
     let progressed = false;
-    try {
-      if (replenishStartWakes(deps).length > 0) { progressed = true; deps.kickPump?.(); }
-    } catch (error) {
-      if (error instanceof ControlError && error.code === "panel-draining") return false;
-      throw error;
-    }
+    if (replenishStartWakes(deps).length > 0) { progressed = true; deps.kickPump?.(); }
     // Tester follow-up G spec §2.1: a run that ended gives back the unused part of its live ceiling.
     // Plan O3: raise running ceilings from free headroom (reserved in this write), then tell ccloop.
     try {
@@ -2296,8 +2304,8 @@ export function createExecutionDriver(options: ExecutionDriverDeps): ExecutionDr
       const reconciled = write(deps, () => reconcileParkedWork(deps.store, (deps.now?.() ?? new Date()).getTime()));
       if (reconciled.revived.length > 0 || reconciled.parked.length > 0) { progressed = true; deps.kickPump?.(); }
       if (write(deps, () => raiseCeilings(deps.store, (deps.now?.() ?? new Date()).getTime())).length > 0) progressed = true;
-    }
-    catch (error) { if (error instanceof ControlError && error.code === "panel-draining") return false; throw error; }
+      clearPassFailure(context, "ceilings");
+    } catch (error) { passFailed("ceilings", error); }
     // Only awaited when a ceiling waits to be told: an idle pass reaches its runs in the same tick, as before.
     if (undeliveredCeilings(deps.store) && await deliverLiveCeilings(deps)) progressed = true;
     for (const runId of visitOrder(deps.store)) {
@@ -2322,26 +2330,25 @@ export function createExecutionDriver(options: ExecutionDriverDeps): ExecutionDr
     // Spec 2026-11-06 soft-mode loop run settlement §3.3: after the runs moved (a run just blocked at C is settled in this
     // round), before the claims (the pump's), a loop run of an unlimited group with unknown usage is booked at its floor.
     // Loaded on first use, not imported (the import-cycle rule, as groupDone below).
-    try {
+    await isolated("usage settlement", async () => {
       const { softLoopSettlementPass } = await import("./softLoopSettlement.js");
       if (softLoopSettlementPass(deps)) { progressed = true; deps.kickPump?.(); }
-    } catch (error) { if (error instanceof ControlError && error.code === "panel-draining") return progressed; throw error; }
+    });
     // N1 spec §9.2 (DR14): a requirement's export has git side effects, so it is the driver's, once per round. It runs
     // after the runs: an await before them would let a stop() issued with the round land before the round's first step.
-    try { if (await exportPendingRequirements(deps)) progressed = true; }
-    catch (error) { if (error instanceof ControlError && error.code === "panel-draining") return progressed; throw error; }
+    await isolated("requirement export", async () => { if (await exportPendingRequirements(deps)) progressed = true; });
     // Tester follow-up E §5 (#241): a group whose tasks are all done is accepted on its final tip before the integration
     // pass delivers it and the done pass marks it. Loaded on first use, not imported (the import-cycle rule, as groupDone).
-    try {
+    await isolated("acceptance", async () => {
       const { acceptGroups } = await import("./groupAcceptance.js");
       if (await acceptGroups({
         store: deps.store, roots: deps.roots, resolveRepository: deps.resolveRepository, admissionGate: deps.admissionGate,
         ...(deps.dispatchedPersonDir === undefined ? {} : { dispatchedPersonDir: deps.dispatchedPersonDir }),
         write: (action) => write(deps, action), stopped: () => context.stopped,
       }, context.acceptanceChecks ?? (context.acceptanceChecks = new Map()))) progressed = true;
-    } catch (error) { if (error instanceof ControlError && error.code === "panel-draining") return progressed; throw error; }
+    });
     // Tester follow-up G §6.2 (#269): a landing since the last watch runs the group's checks on its tip, off the round.
-    try {
+    await isolated("landing watch", async () => {
       const { watchLandings } = await import("./landingWatch.js");
       if (await watchLandings({
         store: deps.store, roots: deps.roots, resolveRepository: deps.resolveRepository, admissionGate: deps.admissionGate,
@@ -2349,10 +2356,10 @@ export function createExecutionDriver(options: ExecutionDriverDeps): ExecutionDr
         ...(deps.beforeScratchRemoved === undefined ? {} : { beforeScratchRemoved: deps.beforeScratchRemoved }),
         write: (action) => write(deps, action), stopped: () => context.stopped,
       }, context.landingWatches ?? (context.landingWatches = new Map()))) progressed = true;
-    } catch (error) { if (error instanceof ControlError && error.code === "panel-draining") return progressed; throw error; }
+    });
     // Pre-existing failures spec L3 (#341): a failing check a settled run asked about is run once at the group's base, off
     // the round (each command bounded by its task's per-attempt timeout). Loaded on first use (the import-cycle rule).
-    try {
+    await isolated("base check", async () => {
       const { checkBases } = await import("./baseCheck.js");
       if (await checkBases({
         store: deps.store, roots: deps.roots, resolveRepository: deps.resolveRepository, admissionGate: deps.admissionGate,
@@ -2360,62 +2367,59 @@ export function createExecutionDriver(options: ExecutionDriverDeps): ExecutionDr
         ...(deps.beforeScratchRemoved === undefined ? {} : { beforeScratchRemoved: deps.beforeScratchRemoved }),
         write: (action) => write(deps, action), stopped: () => context.stopped,
       }, context.baseChecks ?? (context.baseChecks = new Map()))) progressed = true;
-    } catch (error) { if (error instanceof ControlError && error.code === "panel-draining") return progressed; throw error; }
+    });
     // Integration spec §5: the integration pass, once per round after the exports (its git side effects are the driver's).
-    try { if (await integratePendingGroups(integrationDepsOf(deps, context))) progressed = true; }
-    catch (error) { if (error instanceof ControlError && error.code === "panel-draining") return progressed; throw error; }
+    await isolated("integration", async () => { if (await integratePendingGroups(integrationDepsOf(deps, context))) progressed = true; });
     // A named-source delivery is a different claim from group-tree acceptance: prove its actual target parents before done.
-    try {
+    await isolated("history acceptance", async () => {
       const { refreshHistoryAcceptance } = await import("./historyAcceptance.js");
       if ((await refreshHistoryAcceptance({ store: deps.store, repoPathOf: (repoId) => deps.resolveRepository(repoId),
         now: () => (deps.now?.() ?? new Date()).getTime(), write: (action) => write(deps, action) })).length > 0) progressed = true;
-    } catch (error) { if (error instanceof ControlError && error.code === "panel-draining") return progressed; throw error; }
+    });
     // Delivery tail spec 2026-11-17 D3 (human ruling 3): a local delivery whose tree differs from the accepted tip's is
     // checked on the delivered commit, off the round. Loaded on first use, not imported (the import-cycle rule).
-    try {
+    await isolated("delivered acceptance", async () => {
       const { acceptDeliveries } = await import("./deliveredAcceptance.js");
       if (await acceptDeliveries({
         store: deps.store, roots: deps.roots, resolveRepository: deps.resolveRepository, admissionGate: deps.admissionGate,
         ...(deps.dispatchedPersonDir === undefined ? {} : { dispatchedPersonDir: deps.dispatchedPersonDir }),
         write: (action) => write(deps, action), stopped: () => context.stopped,
       }, context.acceptanceChecks ?? (context.acceptanceChecks = new Map()))) progressed = true;
-    } catch (error) { if (error instanceof ControlError && error.code === "panel-draining") return progressed; throw error; }
+    });
     // Tester follow-up G spec §3: a requirement group accepted on its tip is reviewed against its acceptance criteria before
     // it can be done. Delivery tail Correction 1.7: after the integration and the delivered acceptance, so a criterion about
     // the delivery is judged once it can be true (the review pass also waits for the delivery by its records, D2).
     // Loaded on first use, not imported (the import-cycle rule, as the acceptance pass).
-    try {
+    await isolated("requirement review", async () => {
       const { reviewRequirements } = await import("./requirementReview.js");
       if (await reviewRequirements({ store: deps.store, resolveRepository: deps.resolveRepository, admissionGate: deps.admissionGate, write: (action) => write(deps, action) })) progressed = true;
-    } catch (error) { if (error instanceof ControlError && error.code === "panel-draining") return progressed; throw error; }
+    });
     // Multi-directory projects spec §9.1: the multi landing, right after integration (its git side effects are the driver's).
-    try {
+    await isolated("multi landing", async () => {
       if (await landMultiDirGroups({
         store: deps.store, roots: deps.roots, repoPathOf: (repoId) => deps.resolveRepository(repoId),
         personDir: deps.dispatchedPersonDir ?? join(deps.store.stateDir, DISPATCHED_PERSON_DIRNAME),
         admissionGate: deps.admissionGate, env: deps.env, stopped: () => context.stopped, prechecks: context.multiPrechecks ?? new Map(),
         ...(deps.crash === undefined ? {} : { crash: deps.crash }),
       })) progressed = true;
-    } catch (error) { if (error instanceof ControlError && error.code === "panel-draining") return progressed; throw error; }
+    });
     // Dir-requirements spec §8.5: placement of each dir group's landed work into its folder, right after integration.
-    try {
+    await isolated("placement", async () => {
       if (await placeDirGroups({ store: deps.store, admissionGate: deps.admissionGate, env: deps.env, stopped: () => context.stopped, ...(deps.crash === undefined ? {} : { crash: deps.crash }) })) progressed = true;
-    } catch (error) { if (error instanceof ControlError && error.code === "panel-draining") return progressed; throw error; }
+    });
     // Review-exit spec 2026-11-05 §3.1 (D1): after integration, landing and placement, a group with everything delivered
     // is done -- every round, so it covers every settle path and a group left in review before this existed.
     // Loaded on first use, not imported: groupDone pulls in groupEdges, whose static import into this module's cycle reorders
     // the control modules' evaluation (session 3cfc2e73, d69ec6c5).
     // Tester follow-up G Part 5.5: a queued note whose task ended (or whose group was archived) is undelivered and merged
     // into the task's handoff; a run file a crash left stale is rewritten.
-    try { if (settleLiveNotes(deps.store, (action) => write(deps, action)).length > 0) progressed = true; }
-    catch (error) { if (error instanceof ControlError && error.code === "panel-draining") return progressed; throw error; }
-    try { const { markGroupsDone } = await import("./groupDone.js"); if (write(deps, () => markGroupsDone(deps.store)).length > 0) progressed = true; }
-    catch (error) { if (error instanceof ControlError && error.code === "panel-draining") return progressed; throw error; }
+    await isolated("live notes", async () => { if (settleLiveNotes(deps.store, (action) => write(deps, action)).length > 0) progressed = true; });
+    await isolated("group done", async () => { const { markGroupsDone } = await import("./groupDone.js"); if (write(deps, () => markGroupsDone(deps.store)).length > 0) progressed = true; });
     // Spec 2026-12-24: a criteria-review judge an earlier version left open is archived. Loaded on first use, as groupDone is.
-    try {
+    await isolated("judge retirement", async () => {
       const { retireCriteriaJudges } = await import("./criteriaReviewLifecycle.js");
       if (write(deps, () => retireCriteriaJudges(deps.store)).length > 0) progressed = true;
-    } catch (error) { if (error instanceof ControlError && error.code === "panel-draining") return progressed; throw error; }
+    });
     // Run-outcome writeback spec 2026-11-21 §3.2: the drain scans the store, not DRIVEN, so a blocked-at-C failure is
     // queued too. A ccmem failure is a notice on the outbox row, never a failed pass or run.
     if (deps.memoryOutcomes === true && deps.memory !== undefined) {
@@ -2453,6 +2457,8 @@ export function createExecutionDriver(options: ExecutionDriverDeps): ExecutionDr
     const current = pass(started)
       .catch((error: unknown) => {
         if (error instanceof DriverCrash) { crashed = error.point; stopTimer(); return false; }
+        // A draining panel refuses every write: the round ends there, and nothing failed.
+        if (error instanceof ControlError && error.code === "panel-draining") return false;
         if (!context.stopped) process.stderr.write(`orca-driver: round failed: ${logError(error)}\n`);
         return false;
       })

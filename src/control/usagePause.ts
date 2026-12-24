@@ -1,3 +1,4 @@
+import { overReadable } from "./groupScans.js";
 import { ZodError } from "zod";
 import { asPerson } from "./asPerson.js";
 import { memoized, withReadScope } from "./readScope.js";
@@ -347,8 +348,8 @@ export function applyUsagePauseDecide(deps: { store: ControlStore; admissionGate
  */
 export function reconcileParkedWork(store: ControlStore, at: number, onlyGroupId?: string): { revived: string[]; parked: string[] } {
   const revived: string[] = [], parked: string[] = [];
-  const groupIds = store.db.prepare("SELECT DISTINCT group_id FROM work_items WHERE (json_extract(body,'$.status')='blocked' AND json_extract(body,'$.groupCapStop') IS NOT NULL)"
-    + " OR (json_extract(body,'$.status')='ready' AND json_extract(body,'$.allowancePredecessorRunId') IS NOT NULL) ORDER BY group_id").all()
+  const groupIds = store.db.prepare(`SELECT DISTINCT group_id FROM work_items WHERE ${overReadable("body", `(json_extract(body,'$.status')='blocked' AND json_extract(body,'$.groupCapStop') IS NOT NULL)
+    OR (json_extract(body,'$.status')='ready' AND json_extract(body,'$.allowancePredecessorRunId') IS NOT NULL)`)} ORDER BY group_id`).all()
     .map((row) => String(row.group_id)).filter((groupId) => {
       if (onlyGroupId !== undefined && groupId !== onlyGroupId) return false;
       try { return usesParkedFunding(store, groupId, readGroup(store, groupId)); } catch { return false; }
