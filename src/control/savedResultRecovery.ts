@@ -22,6 +22,7 @@ import {zero,dimensions} from './commands.js';
 import {claimCapBlocking} from './spendCaps.js';
 import {frozenWorkAgent} from './agentFreeze.js';
 import {isGroupArchived} from './archivedMark.js';
+import {operatorAcceptanceOf} from './acceptAttempt.js';
 import {amountSchema,startEnvelopeSchema,artifactSchema} from './schema.js';
 import {savedResultAdmissionSchema,recoveryFundingSchema,savedRecoverySchema,savedSourceSchema,interruptedSavedResultSchema,type SavedResultSourceEligibility,type SavedRecovery} from './savedResultProtocol.js';
 import {prepareRecoverySource,persistRecoveryArtifact,recoveryClosure} from './savedResultRecoveryPackage.js';
@@ -68,6 +69,8 @@ export function currentSavedResultSource(store:ControlStore,sourceRunId:string){
    ||!['saved-result-verification-interrupted','saved-result-before-entry-interrupted'].includes(current.drive?.stopReason))throw Error('saved-result-source-stale');
   interruptedSavedResultSchema.parse(JSON.parse(settlementArtifact(store,current.savedInterruption).toString()));
  }else if(current.runId!==run.runId)throw Error('saved-result-source-stale');
+ // Spec 2026-12-25 C6: an acceptance the driver still carries out owns the task.
+ if(operatorAcceptanceOf(run)?.state==='pending')throw Error('saved-result-source-stale');
  if(run.terminalClosure!==undefined&&!validTerminalClosure(store as never,run as never))throw Error('saved-result-source-stale');
  if(!['blocked','settled-failed','settled-recoverable'].includes(run.state)||!['failed','exhausted'].includes(run.drive?.outcome)||run.drive?.blockedAt!=='C'&&run.state==='blocked')throw Error('saved-result-source-stale');
  const graph=(()=>{try{return readArchivedPlan(store,run.groupId);}catch{throw Error('saved-result-source-stale');}})(),task=graph.plan.tasks.find(t=>t.taskId===run.taskId);

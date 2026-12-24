@@ -251,6 +251,9 @@ export function terminallyFailedRun(store: ControlStore, groupId: string, taskId
   return run;
 }
 
+/** Whether a person's acceptance of this run's attempt is still being carried out. */
+export const acceptancePending = (store: ControlStore, runId: string | null): boolean => operatorAcceptanceOf(runBody(store, runId) ?? {})?.state === "pending";
+
 export function allTasksDone(store: ControlStore, groupId: string): boolean {
   const tasks = tasksOf(store, groupId);
   return tasks.length > 0 && tasks.every((entry) => entry.work.status === "done" || entry.work.status === "completed");

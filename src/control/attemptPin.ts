@@ -8,7 +8,7 @@ import { QUIET_GIT } from "./workspace.js";
 export const NO_GC = ["-c", "gc.auto=0", "-c", "maintenance.auto=false"];
 export const runRefOf = (runId: string): string => `refs/orca/runs/${runId}`;
 
-async function revParseOptional(repo: string, name: string): Promise<string | null> {
+export async function revParseOptional(repo: string, name: string): Promise<string | null> {
   try { return (await git(repo, [...QUIET_GIT, "rev-parse", "-q", "--verify", name])).trim() || null; } catch { return null; }
 }
 

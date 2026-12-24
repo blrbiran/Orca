@@ -59,6 +59,20 @@ describe("accept-attempt admits a completed but unsettled run (spec 2026-11-16)"
     } finally { await t.h.dispose(); }
   });
 
+  // Spec 2026-12-25 C5: a refused ceiling stop is given back with its continuation, which runs under the old contract.
+  it("a ceiling stop takes no corrected commands: refused by name, the run left as it was", async () => {
+    const t = await exhaustedHarness();
+    try {
+      setLimit(t, 3 * M);
+      const runId = await t.claim();
+      await t.until(t.driver(), () => t.body(runId).state === "settled-recoverable", 400);
+      const command = t.h.command("accept-attempt", { taskId: "a", runId, note: "n", checks: ["test -f a"] } as never, "acc-commands");
+      // mutation: drop the converted guard -> attempt-accept-requested, red
+      expect(await withCommandContext("acc-commands", OWNER, () => t.service.acceptAttempt(command as never))).toMatchObject({ error: { code: "task-commands-unsupported" } });
+      expect(t.body(runId)).toMatchObject({ state: "settled-recoverable" });
+    } finally { await t.h.dispose(); }
+  });
+
   it("an operator-accepted source task still binds its named branch before becoming done (#328)", async () => {
     const integration: IntegrationScheme = { delivery: "local", trigger: "group", method: "merge", target: "main",
       historyExpectation: { version: 1, targetRef: "refs/heads/main", directSecondParent: true,

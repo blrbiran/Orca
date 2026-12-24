@@ -60,7 +60,7 @@ function repositoryPath(deps: PlanLibraryDeps, repoId: string): string {
  * as set-task-labels left them (effectiveTaskLabels; an empty result is omitted, as the archive omits it). The origin
  * keeps the archive's planHash: it names the group's identity, not the bytes saved.
  */
-function effectiveSavedPlan(store: ControlStore, groupId: string, archived: ControlPlanV1): ControlPlanV1 {
+export function effectiveSavedPlan(store: ControlStore, groupId: string, archived: ControlPlanV1): ControlPlanV1 {
   const plan = effectivePlan(store, groupId, archived);
   // Issue #164: the panel's group layers (proposal-set-agent), folded into the plan's at the same level.
   const overrides = readGroupAgentOverrides(JSON.parse(String(store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId)!.body)));

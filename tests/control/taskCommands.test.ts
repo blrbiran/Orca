@@ -71,7 +71,7 @@ describe("the two payload fields", () => {
   const schema = z.object(taskCommandFields).strict();
   it("takes whole lists: checks may not be empty, setup may", () => {
     expect(schema.safeParse({ checks: ["a"], setup: [] }).success).toBe(true);
-    for (const wrong of [{ checks: [] }, { checks: [" "] }, { checks: ["a", "a"] }, { setup: ["a\nb"] }, { setup: ["a", "a"] }]) expect(schema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+    for (const wrong of [{ checks: [] }, { checks: [" "] }, { setup: ["a\nb"] }]) expect(schema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
   });
   it("is no correction at all when neither list is given", () => {
     expect(taskCommandsOf({})).toBeNull();

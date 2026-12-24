@@ -1064,7 +1064,7 @@ export const WORK_ROWS: CommandDef[] = [
       return { baseLoopVersion: (await workItem(c)).loopPlan?.loopVersion ?? 0, ...(body as object) };
     },
     hint: (error) => error.code !== "task-already-started" ? undefined
-      : `once it has stopped, correct its commands on the way out: orca task accept-attempt (judges the saved attempt again) or orca task retry (a new run), each with --check, --setup or --no-setup` }),
+      : `once it has stopped, correct its commands on the way out: orca task accept-attempt … --as-person (judges the saved attempt again) or orca task retry (a new run), each with --check, --setup or --no-setup` }),
   verb({ domain: "task", action: "set-labels", verb: "set-task-labels",
     route: (c) => `groups/${group(c)}/tasks/${task(c)}/labels`,
     payload: async (c) => {

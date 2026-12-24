@@ -991,9 +991,11 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
     // so it is offered only where it would be taken.
     // Spec 2026-12-25 C9: accept-attempt closes a blocked failure itself, so it is offered for one too; while an acceptance is
     // carried out neither exit is taken.
-    const checkExit = cause === "required-check-failed" && operatorAcceptanceOf(run ?? {})?.state !== "pending" && typeof runId === "string" && run !== undefined && run !== null
+    const acceptance = operatorAcceptanceOf(run ?? {}), accepting = acceptance?.state === "pending";
+    const checkExit = cause === "required-check-failed" && !accepting && typeof runId === "string" && run !== undefined && run !== null
       ? { next: `orca task retry ${groupId} ${taskId}`, ...(acceptAttemptEligible(store, body, run, runId) ? { alternatives: [acceptAttemptCommand(groupId, taskId, runId)] } : {}) } : null;
-    const failingCommand = checkExit !== null && typeof runId === "string" ? finalCheckForCard(store, groupId, taskId, runId, run) : undefined;
+    // A refused acceptance judged the attempt last, perhaps by a corrected list: the check it found red is the one to name.
+    const failingCommand = checkExit !== null && typeof runId === "string" ? acceptance?.failure?.command ?? finalCheckForCard(store, groupId, taskId, runId, run) : undefined;
     // #539 Revision 4: beside accept-attempt, its --accept-red form for the check the final verify failed on.
     if (checkExit?.alternatives !== undefined && failingCommand !== undefined) {
       let required: readonly string[] = [];
@@ -1003,7 +1005,7 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
       const corrected = correctChecksAlternative(store, groupId, taskId, runId as string, failingCommand);
       if (corrected !== undefined) checkExit.alternatives.push(corrected);
     }
-    const setupExit = cause === "setup-failed" ? correctSetupCommand(store, groupId, taskId) : null;
+    const setupExit = cause === "setup-failed" && !accepting ? correctSetupCommand(store, groupId, taskId) : null;
     if (cause !== null) { firstFailure = { taskId, cause: cause.slice(0, 200), ...(failingCommand === undefined ? {} : { failingCommand }), ...(resumable ? { next: recoveryRetryCommand(runId as string), ...(installationChangedBlock(cause) ? { note: INSTALLATION_CHANGED_NOTE } : {}) } : checkExit ?? (sibling !== null ? { next: retryAfterCommand(groupId, taskId, sibling) } : pathPolicy ? { next: allowObservedPathsCommand(groupId, taskId) } : modelUnavailable ? { next: modelUnavailableCommand(groupId, taskId) } : setupExit !== null ? { next: setupExit } : {})) }; break; }
   }
   const findings = listFlagsInvolving(store, groupId).filter((row) => row.state === "flagged");

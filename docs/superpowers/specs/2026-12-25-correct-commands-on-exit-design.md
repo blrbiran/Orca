@@ -114,3 +114,17 @@ criterion first, and each branch an observed mutation.
 An independent review of the first version (2026-12-25) found that writing the record after the branch moved could leave a
 landed attempt recorded as refused, that a pending acceptance and a retry could both act, that the chain lost an earlier
 setup correction, and the four readers of C11. The first is why the record is written with the command.
+
+An independent review of the code (2026-12-25, session 1ada9bbd) read the whole change; these are its corrections, all built:
+
+- **C6 also binds a saved-result verification and a draft ladder.** `verify-saved-result` is refused as stale while an
+  acceptance is pending, and the system-debug pass does not settle a draft ladder of that run until the acceptance ends.
+- **C11 has a fifth reader:** a schedule made from a group saved the archived plan. It now saves the effective one, as the
+  plan library does.
+- **A second acceptance of a run.** A refused acceptance leaves its rebuilt commit pinned, so the next one, rebuilt at
+  another time, was refused `run-ref-conflict`. A rebuild with the same parent and tree now uses the pinned commit.
+- **C9 names the check that judged last:** after a refused acceptance the card shows that check, not the run's own.
+- **`retry --after` under the old finite policy** changes the contract without a chain record, and a task whose run was
+  re-granted or corrected then could not be read. It is refused by name (`after-changed-contract`). The defect is older than
+  this change for a closed run.
+- A person's correction sent through an agent is recorded as the person's.

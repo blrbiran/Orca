@@ -8,6 +8,7 @@ import { systemDebugGroupId } from "../../src/control/systemDebug.js";
 import { buildPriorFailures, headBytes, predecessorPriorFailures, priorFailureOf, priorFailuresAtPrepare } from "../../src/control/priorFailures.js";
 import { startEnvelopeSchema } from "../../src/control/schema.js";
 import { readCanonicalRecord, writeCanonicalRecord } from "../../src/control/snapshot.js";
+import { readArchivedPlan } from "../../src/control/queries.js";
 import { readTaskResultState, saveTaskResultState } from "../../src/control/taskResultStore.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { readWebGroup, WebControlService } from "../../src/control/webService.js";
@@ -64,6 +65,36 @@ describe("ladder level 1: one re-dispatch carrying the earlier failures (kanban 
       expect(w.envelopeWork(second).priorFailures).toEqual([
         { runId: first, rejectCategory: "required-check-failed", failingCommand: "node check.js", evidence: null, failureCause: "required-check-failed" },
       ]);
+    } finally { await t.h.dispose(); }
+  });
+
+  // Spec 2026-12-25 C10: the debug group works to the checks a person corrected, not to the ones the plan was archived with.
+  it("the debug group the ladder opens carries the corrected commands", async () => {
+    const w = await levelOneWorld(() => ({ failureCause: CAUSE, lastFailure: LAST })); const { t } = w; try {
+      const first = await w.blockedRun(await t.claim());
+      expect(t.service.retryTask(t.h.command("retry-task", { taskId: "a", runId: first, checks: ["test -f corrected"], setup: ["true"] } as never, "fix"))).toMatchObject({ result: { kind: "task-retried" } });
+      await w.blockedRun(await w.redispatched());
+      expect((await w.service.systemDebugPass()).redispatched).toEqual(["g:a"]);
+      await w.blockedRun(await w.redispatched());
+      const opened = (await w.service.systemDebugPass()).opened;
+      expect(opened).toHaveLength(1);
+      // mutation: read the archived plan in the ladder pass -> the old check, red
+      const contract = JSON.parse(readArchivedPlan(t.h.store, opened[0]!).plan.tasks[0]!.originalContractCanonicalJson);
+      expect(contract.verification.requiredChecks).toEqual(["test -f corrected"]);
+      // mutation: read the archived plan in systemDebug.ts sourceContract -> no setup, red
+      expect(contract.context.setupCommands).toEqual(["true"]);
+    } finally { await t.h.dispose(); }
+  });
+
+  // Spec 2026-12-25 C6: what a draft ladder becomes waits for the end of a person's acceptance.
+  it("a draft ladder is not settled while its source run's acceptance is carried out", async () => {
+    const w = await levelOneWorld(() => ({ failureCause: CAUSE, lastFailure: LAST })); const { t } = w; try {
+      const runId = await w.blockedRun(await t.claim()), ladder = systemDebugGroupId({ kind: "ladder", groupId: "g", taskId: "a", runId });
+      expect(await w.service.openSystemDebugGroup({ schema: "orca-raw-command-v1", commandId: "open-ladder", actorId: "orca-auto", expectedRevision: 0, verb: "system-debug-open", target: { kind: "group", groupId: ladder },
+        payload: { source: { kind: "ladder", groupId: "g", taskId: "a", runId }, stackOn: "g", repoId: "repo", facts: ["f"], checks: ["true"] } })).toMatchObject({ result: { created: true } });
+      t.h.store.db.prepare("UPDATE runs SET body=json_set(body,'$.operatorAcceptance',json(?)) WHERE id=?").run(JSON.stringify({ state: "pending" }), runId);
+      // mutation: drop the wait -> settled superseded, red
+      expect((await w.service.systemDebugPass()).settled).toEqual([]);
     } finally { await t.h.dispose(); }
   });
 

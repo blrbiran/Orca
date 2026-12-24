@@ -76,7 +76,7 @@ import { modelReviewAdmissionExpired, readSystemDebugMark, refuseModelReviewDeli
 import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { ladderDecisionOf, type LadderSkip } from "./ladderSkip.js";
 import { claimQuotaProbeInTransaction, probeStateOf, quotaProbeWorkItemId } from "./quotaProbeCall.js";
-import { allTasksDone, anyTaskFailed, applySystemDebugOpen, terminallyFailedRun, quotaProbeCandidates, ladderCandidates, ladderLevelOneCommandId, ladderFacts, quotaWaitCandidates, failoverCandidates, failoverCommandId, isFailoverGroup, SWITCHABLE_AGENT_SOURCES, settleSystemDebug, systemDebugGroupId, systemDebugGroups, type SystemDebugOpenCommand, isGroupSource, workerLostCandidates, parallelClaimCandidates, workerLostCommandId, WORKER_LOST_RESTARTS } from "./systemDebug.js";
+import { acceptancePending, allTasksDone, anyTaskFailed, applySystemDebugOpen, terminallyFailedRun, quotaProbeCandidates, ladderCandidates, ladderLevelOneCommandId, ladderFacts, quotaWaitCandidates, failoverCandidates, failoverCommandId, isFailoverGroup, SWITCHABLE_AGENT_SOURCES, settleSystemDebug, systemDebugGroupId, systemDebugGroups, type SystemDebugOpenCommand, isGroupSource, workerLostCandidates, parallelClaimCandidates, workerLostCommandId, WORKER_LOST_RESTARTS } from "./systemDebug.js";
 import { QUIET_GIT, revParse, workBranchRef } from "./workspace.js";
 import { git } from "../scheduler/gitExec.js";
 
@@ -1046,6 +1046,8 @@ export class WebControlService {
         const stuck = stuckDebugRun(this.store, groupId);
         if (stuck !== null && !stuck.resumable) { settleSystemDebug(this.store, groupId, DEBUG_SETTLE_FAILED, stuck.detail); out.settled.push(groupId); continue; }
       }
+      // Spec 2026-12-25 C6: a person's acceptance of the source attempt is being carried out; its end decides what this becomes.
+      if (mark.source.kind === "ladder" && acceptancePending(this.store, mark.source.runId)) continue;
       // §3: a person retried (or otherwise moved) the original task since: the ladder steps aside -- an unconfirmed debug
       // group is never started, a running one is not folded back.
       const superseded = mark.source.kind === "ladder" && terminallyFailedRun(this.store, mark.source.groupId, mark.source.taskId!)?.runId !== mark.source.runId;

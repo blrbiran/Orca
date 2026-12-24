@@ -11,11 +11,10 @@ import { expandRecipe, SETUP_BOUNDS, setupCommandSchema, type LoopRecipe } from 
 type TaskContract = z.infer<typeof taskContractSchema>;
 
 const check = z.string().max(4096).refine((text) => text.trim().length > 0, "command-empty");
-const once = (list: readonly string[]): boolean => new Set(list).size === list.length;
 /** The two payload fields, shared by both verbs. `setup: []` removes the setup; an absent list is unchanged. */
 export const taskCommandFields = {
-  checks: z.array(check).min(1).max(32).refine(once, "command-repeated").optional(),
-  setup: z.array(setupCommandSchema).max(SETUP_BOUNDS.commands).refine(once, "command-repeated").optional(),
+  checks: z.array(check).min(1).max(256).optional(),
+  setup: z.array(setupCommandSchema).max(SETUP_BOUNDS.commands).optional(),
 };
 export interface TaskCommands { checks?: string[] | undefined; setup?: string[] | undefined }
 

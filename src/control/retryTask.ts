@@ -319,7 +319,7 @@ export function applyRetryTask(deps: RetryTaskDeps, command: RetryTaskCommand): 
         // The run's own settlement gave its remainder back: a retry of any of these must not release it a second time.
         const alreadyReleased = released || closed || abandoned || unrecoverable;
         if ((!live || run.state !== "blocked") && !held && !heldReleased && !alreadyReleased && !ceilingReady) throw new ControlError("task-not-retryable", `run-state:${run.state}`);
-        const correct = (): void => { if (commands !== null) applyTaskCommands(store, groupId, taskId, runId, commands, command.commandId, commandPrincipalFor(command.commandId) ?? command.actorId); };
+        const correct = (): void => { if (commands !== null) applyTaskCommands(store, groupId, taskId, runId, commands, command.commandId, settlingPersonFor(command.commandId) ?? commandPrincipalFor(command.commandId) ?? command.actorId); };
         const drive = run.drive as DriveRecord | undefined;
         // Tester #229 (plan 2026-11-10 follow-up B, T1): a run blocked at another step is resumed in place by recovery-retry
         // (its block is not a ccloop failure); the refusal names that command.
@@ -447,6 +447,8 @@ export function applyRetryTask(deps: RetryTaskDeps, command: RetryTaskCommand): 
           return commandSuccess(context,{kind:"task-retried",taskId,fromRunId:runId,...discarded,...(want===null?{}:{nextRun:{attempts:left.attempts,activeMs:left.activeMs,because:unlimitedWant!==null?"no-token-limit":"worker-lost"}})});
         }
         const retrying = held || alreadyReleased || work.retryGrantSourceRunId !== undefined || allocations.some(a => a.state === "continuing");
+        // validateRetryGrantSource walks each run's contract through the amendment chain, and `--after` writes no record there.
+        if (after !== undefined && (retrying || (work as { observedPathAmendmentHash?: string }).observedPathAmendmentHash !== undefined)) throw new ControlError("task-not-retryable", "after-changed-contract");
         const grant = both(retrying ? run.grant : work.grant), remaining = alreadyReleased ? { tokens: 0, activeMs: 0, attempts: 0, sessions: 0 } : runGroupCommitment(run);
         const reserve = readBudgetProposal(store, groupId).explicitUnallocatedReserve;
         for (const d of dimensions) {

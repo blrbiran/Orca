@@ -15,7 +15,7 @@ import { readGroupBody } from "../budget.js";
 import { readGroupIntegration } from "../integrationScheme.js";
 import type { ControlStore } from "../store.js";
 import type { CommandErrorBodyV1, CommandSuccessV1, RawAuthorityCommandV1 } from "../webProtocol.js";
-import { libraryEntryId } from "../planLibrary/commands.js";
+import { effectiveSavedPlan, libraryEntryId } from "../planLibrary/commands.js";
 import { canonicalPlanDoc, docFromArchivedPlan } from "../planLibrary/codec.js";
 import { appendVersion, insertEntry } from "../planLibrary/store.js";
 import { initialiseState, SCHEDULE_ID, SCHEDULE_LIMIT, validateStart, type ScheduleBody, type ScheduleStart } from "./model.js";
@@ -188,7 +188,7 @@ function fromGroup(deps: ScheduleDeps, context: WebCommandContext, command: Extr
   const now = at(deps);
   const entryId = libraryEntryId(command.commandId);
   insertEntry(deps.store, { id: entryId, projectId, name: payload.name, by: who.by, via: who.via, at: now });
-  const canonical = canonicalPlanDoc(docFromArchivedPlan(archived.plan), repositoryPath);
+  const canonical = canonicalPlanDoc(docFromArchivedPlan(effectiveSavedPlan(deps.store, groupId, archived.plan)), repositoryPath);
   const appended = appendVersion(deps.store, {
     entryId, doc: canonical.bytes, origin: { kind: "group", groupId, planHash: archived.planHash }, by: who.by, via: who.via, at: now,
   });

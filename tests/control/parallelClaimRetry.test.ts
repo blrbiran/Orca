@@ -139,6 +139,20 @@ describe("retry-task --after <sibling>", { timeout: loadScaledMs(120_000) }, () 
     } finally { await t.h.dispose(); }
   });
 
+  // The finite policy proves a re-granted run by walking the amendment chain, which `--after` does not write to.
+  it("--after is refused by name once a finite task's contract or run is no longer its first", async () => {
+    const { t, runs } = await world({ a: "denylist match: b" });
+    try {
+      expect(retry(t, { taskId: "a", runId: runs.a, setup: ["true"] }, "fix-1")).not.toHaveProperty("error");
+      expect(work(t, "a").status).toBe("ready");
+      setWork(t, "a", { status: "running" });
+      setRun(t, runs.a!, { state: "blocked" });
+      t.h.store.db.prepare("UPDATE runs SET active=1 WHERE id=?").run(runs.a!);
+      // mutation: drop the guard -> task-retried, and every later read of the task is blocked, red
+      expect(retry(t, { taskId: "a", runId: runs.a, after: "b" }, "after-1")).toMatchObject({ error: { code: "task-not-retryable", message: "task-not-retryable:after-changed-contract" } });
+    } finally { await t.h.dispose(); }
+  });
+
   it("--after with --allow-observed-paths is refused", async () => {
     const { t, runs } = await world({ a: "denylist match: b" });
     try {

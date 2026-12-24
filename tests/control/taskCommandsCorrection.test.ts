@@ -1,3 +1,5 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { canonicalBytes, sha256Canonical } from "../../src/control/canonicalJson.js";
 import { withCommandContext } from "../../src/control/commandClient.js";
@@ -5,10 +7,13 @@ import { routedCommandContext } from "../../src/panel/controlApi.js";
 import { replenishStartWakes } from "../../src/control/executionDriver.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { readRunActivity } from "../../src/control/activity.js";
+import { collectDebugInput } from "../../src/control/debugInput.js";
 import { landedGroups } from "../../src/control/integrationCheck.js";
 import { readConfirmedTaskExecution } from "../../src/control/executionSnapshot.js";
 import { effectivePlanTaskOf, readWork } from "../../src/control/queries.js";
 import { readCanonicalRecord, writeCanonicalRecord } from "../../src/control/snapshot.js";
+import { currentSavedResultSource } from "../../src/control/savedResultRecovery.js";
+import { applyScheduleCommand } from "../../src/control/schedules/commands.js";
 import { terminallyFailedRun } from "../../src/control/systemDebug.js";
 import { validTerminalClosure } from "../../src/control/terminalRunClosure.js";
 import { readControlGroup, readGroupSummary } from "../../src/panel/controlViews.js";
@@ -92,6 +97,12 @@ describe("accept-attempt corrects the checks and judges the saved attempt", { ti
       await accept(t, runId, { checks: ["exit 3"] });
       await wait(driver, judged(t, runId));
       expect(t.body(runId).operatorAcceptance).toMatchObject({ state: "refused", reason: "check-failed:exit 3" });
+      // The card goes on offering the correction, for the check that judged last.
+      // mutation: read only the run's own final check -> no such alternative, red
+      const card = readGroupSummary(t.h.store, "g").card!.firstFailure!;
+      expect(card.failingCommand).toBe("exit 3");
+      expect(card.alternatives!.at(-1)).toContain("--check 'exit 3' --as-person");
+      await new Promise((done) => setTimeout(done, 1_100)); // the second acceptance rebuilds the attempt at another second
       expect(await accept(t, runId, { checks: ["exit 4"], setup: ["true"] })).toMatchObject({ result: { kind: "attempt-accept-requested" } });
       await wait(driver, judged(t, runId));
       expect(t.body(runId).operatorAcceptance).toMatchObject({ state: "refused", reason: "check-failed:exit 4" });
@@ -120,6 +131,17 @@ describe("accept-attempt corrects the checks and judges the saved attempt", { ti
       expect(terminallyFailedRun(t.h.store, "g", "a")).toBeNull();
       await wait(driver, judged(t, runId));
       expect(t.body(runId).operatorAcceptance.state).toBe("landed");
+    } finally { await t.h.dispose(); }
+  });
+
+  it("nor does a saved-result verification, with no correction to make its source stale", async () => {
+    const { t, runId, driver } = await blockedWorld({ task: { checks: ["exit 3"] } });
+    try {
+      await accept(t, runId, {});
+      // mutation: drop the guard in savedResultRecovery.ts -> the source is returned, red
+      expect(() => currentSavedResultSource(t.h.store, runId)).toThrow("saved-result-source-stale");
+      await wait(driver, judged(t, runId));
+      expect(currentSavedResultSource(t.h.store, runId).run.runId).toBe(runId);
     } finally { await t.h.dispose(); }
   });
 
@@ -197,6 +219,16 @@ describe("retry corrects the commands of the next run", { timeout: loadScaledMs(
     } finally { plan.v3 = false; await t.h.dispose(); }
   });
 
+  it("a person's correction sent through an agent is recorded as the person's", async () => {
+    const { t, runId } = await blockedWorld();
+    try {
+      const command = t.h.command("retry-task", { taskId: "a", runId, checks: [RIGHT] } as never, "ret-person");
+      withCommandContext("ret-person", { client: "cli:claude", principal: "agent:cli:claude", personAuthority: true, personPrincipal: "user:ana" }, () => t.service.retryTask(command as never));
+      // mutation: record the sending principal -> agent:cli:claude, red
+      expect(readRunActivity(t.h.store, runId, 50).find((row) => row.kind === "task-commands-corrected")?.body).toMatchObject({ actor: "user:ana" });
+    } finally { await t.h.dispose(); }
+  });
+
   it("refuses the combinations and says which", async () => {
     const { t, runId } = await blockedWorld();
     try {
@@ -210,6 +242,17 @@ describe("retry corrects the commands of the next run", { timeout: loadScaledMs(
     } finally { await t.h.dispose(); }
   });
 
+  it("refuses a folder or multi-directory group by name (C8)", async () => {
+    const { t, runId } = await blockedWorld();
+    try {
+      const body = JSON.parse(String(t.h.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body));
+      t.h.store.db.prepare("UPDATE groups SET body=? WHERE id='g'").run(JSON.stringify({ ...body, dirWorkspace: { dir: "/nowhere", vaultId: "a".repeat(64) } }));
+      // mutation: drop the guard in applyTaskCommands -> another answer, red
+      expect(retry(t, runId, { checks: [RIGHT] })).toMatchObject(error("task-commands-unsupported", "folder-or-multi-directory-group"));
+      expect(t.body(runId).state).toBe("blocked");
+    } finally { await t.h.dispose(); }
+  });
+
   it("a hand-written task is corrected too, and the readers outside the execution see it", async () => {
     const t = await driverHarness([{ taskId: "a", targetPaths: ["a"] }], { behaviour: () => "failed", sealedOwnerProof: true, failure: () => FAILED, requiredChecks: [WRONG],
       integration: { delivery: "local", trigger: "group", method: "merge", target: "main" } });
@@ -218,6 +261,16 @@ describe("retry corrects the commands of the next run", { timeout: loadScaledMs(
       await t.until(t.driver(), () => t.body(runId).state === "blocked");
       expect(retry(t, runId, { checks: [RIGHT], setup: ["true"] })).toMatchObject({ result: { kind: "task-retried" } });
       expect(JSON.parse(effectivePlanTaskOf(t.h.store, "g", "a")!.originalContractCanonicalJson).verification.requiredChecks).toEqual([RIGHT]);
+      // mutation: read the archived plan in debugInput.ts -> the wrong check, red
+      await mkdir(join(t.repo, ".decisions"), { recursive: true });
+      await writeFile(join(t.repo, ".decisions", `${runId}.jsonl`), JSON.stringify({ ev: "decision", id: `${runId}/agent-0`, at: "2026-12-25T00:00:00.000Z", run: runId, question: "q", chose: "c",
+        alternatives: [{ option: "o", why_not: "w" }], because: "b", undo: { how: "h", cost: "c", blast_radius: "r" }, scope: "repo", kind: "interface" }) + "\n");
+      const evidence = await collectDebugInput({ store: t.h.store, repoPath: t.repo }, { id: "c_0", projectKey: "example.invalid/o/r", kind: "wrong", because: "b", at: "2026-12-25T00:00:00.000Z", by: "o@example.invalid", decisionId: `${runId}/agent-0` } as never);
+      expect(evidence.contract!.verification.requiredChecks).toEqual([RIGHT]);
+      // mutation: schedule the archived plan -> the wrong check, red
+      const scheduled = t.h.command("schedule-from-group", { scheduleId: "sch-a", name: "n", cron: "0 9 * * *", enabled: false } as never, "sched");
+      expect(applyScheduleCommand({ store: t.h.store, knownRepository: () => true, resolveRepository: () => t.repo, now: () => new Date(t.h.store.now()) } as never, scheduled as never)).not.toHaveProperty("error");
+      expect(String(t.h.store.db.prepare("SELECT doc FROM plan_library_versions").get()!.doc)).toContain(RIGHT);
       const body = JSON.parse(String(t.h.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body));
       body.integration = { ...body.integration, integratedCommit: "0".repeat(40) };
       t.h.store.db.prepare("UPDATE groups SET body=? WHERE id='g'").run(JSON.stringify(body));
@@ -253,9 +306,12 @@ describe("the card names the correction (C9)", { timeout: loadScaledMs(60_000) }
   });
 
   it("a setup failure names the retry with its commands to edit", async () => {
-    const { t } = await blockedWorld({ task: { setup: ["npm ci --bad"] }, failure: () => ({ failureCause: { cause: "setup-failed", phase: "setup" as const, retries: 0, detail: null } }) });
+    const { t, runId } = await blockedWorld({ task: { setup: ["npm ci --bad"] }, failure: () => ({ failureCause: { cause: "setup-failed", phase: "setup" as const, retries: 0, detail: null } }) });
     try {
       expect(readGroupSummary(t.h.store, "g").card!.firstFailure).toMatchObject({ cause: "setup-failed", next: "orca task retry g a --setup 'npm ci --bad'" });
+      expect(await accept(t, runId, {})).toMatchObject({ result: { kind: "attempt-accept-requested" } });
+      // mutation: offer it while an acceptance is carried out -> a retry the code refuses, red
+      expect(readGroupSummary(t.h.store, "g").card!.firstFailure).not.toHaveProperty("next");
     } finally { await t.h.dispose(); }
   });
 });

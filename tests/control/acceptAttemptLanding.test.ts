@@ -75,14 +75,14 @@ describe("the attempt rebuilt from the archive snapshot (criterion 17)", { timeo
       const ref = latestRunSnapshot(t.h.store, runId)!;
       const snapshot = snapshotSchema.parse(JSON.parse((await readArtifact(t.h.store, ref)).toString()));
       const dir = acceptRebuildPathOf(t.deps.roots, runId);
-      const attempt = await restoreSnapshotAttempt(t.h.store, ref, dir);
+      const attempt = await restoreSnapshotAttempt(t.h.store, ref, dir, 1_700_000_000_000);
       const files = snapshot.tree.filter((entry) => entry.kind === "file");
       expect(snapshot.deleted).toEqual(["base.txt"]);
       // Measured directly on the rebuilt commit: no check stands between the rebuild and this assertion.
       expect(git(dir, "ls-tree", "-r", "--name-only", attempt).split("\n")).toEqual(files.map((entry) => entry.path));
       for (const entry of files) expect(git(dir, "show", `${attempt}:${entry.path}`)).toBe((await readArtifact(t.h.store, entry.ref!)).toString().trim());
       // A restart rebuilds the same commit (the fixed date), so the attempt it merges is the one it checked.
-      const again = await restoreSnapshotAttempt(t.h.store, ref, `${dir}-again`);
+      const again = await restoreSnapshotAttempt(t.h.store, ref, `${dir}-again`, 1_700_000_000_000);
       expect(again).toBe(attempt);
       rmSync(dir, { recursive: true, force: true });
       rmSync(`${dir}-again`, { recursive: true, force: true });
