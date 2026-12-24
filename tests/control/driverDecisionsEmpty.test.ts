@@ -73,7 +73,7 @@ describe("E: an empty result's decisions land in a ledger-only commit (control r
       expect(git(t.repo, "rev-parse", BRANCH)).toBe(drive.base);
       expect(drive.ledgerCommit).toBe(null);
       // mutation E2: skip the pending insert when nothing was committed -> red
-      expect(listPendingDecisions(t.h.store, "g").map((p) => [p.pendingId, p.entry.reason])).toEqual([[`pending-${runId}-0`, 'kind-unknown:"opinion"']]);
+      expect(listPendingDecisions(t.h.store, "g").map((p) => [p.pendingId, p.entry!.reason])).toEqual([[`pending-${runId}-0`, 'kind-unknown:"opinion"']]);
       expect(drive.stagedPending).toEqual([]);
     } finally { await t.h.dispose(); }
   }, 30000);

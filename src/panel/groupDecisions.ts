@@ -85,7 +85,9 @@ export async function readGroupDecisionsView(store: ControlStore, repo: string, 
   const shown = new Set<string>();
   for (const row of store.db.prepare("SELECT id, body FROM runs WHERE group_id=? ORDER BY rowid").all(groupId)) {
     const runId = String(row.id);
-    const body = JSON.parse(String(row.body)) as { taskId?: unknown; state?: unknown; drive?: { landedCommit?: unknown; landedDirs?: unknown; ledgerCommit?: unknown } };
+    let body: { taskId?: unknown; state?: unknown; drive?: { landedCommit?: unknown; landedDirs?: unknown; ledgerCommit?: unknown } };
+    // A run that does not decode lists nothing here; the group view names it in unreadableRuns.
+    try { body = JSON.parse(String(row.body)) as typeof body; } catch { continue; }
     if (typeof body.taskId !== "string") continue;
     const reported = await reportedOf(store, runId);
     // Final review I2: pending rows are inserted only when a landing is recorded, so a run that has any landed, even
@@ -108,9 +110,9 @@ export async function readGroupDecisionsView(store: ControlStore, repo: string, 
     }
 
     const pending: RunView["pending"] = pendingRows.filter((p) => p.runId === runId).map((p) => ({
-      pendingId: p.pendingId, reason: p.entry.reason, state: p.state,
-      question: textOrNull(field(p.entry.entry, "question")), chose: textOrNull(field(p.entry.entry, "chose")),
-      importance: importanceOf(p.entry.entry),
+      pendingId: p.pendingId, reason: p.entry?.reason ?? "the stored record of this decision cannot be read", state: p.state,
+      question: textOrNull(field(p.entry?.entry, "question")), chose: textOrNull(field(p.entry?.entry, "chose")),
+      importance: importanceOf(p.entry?.entry),
       // Tester follow-up G §6.3 (#189): who let an allowed one through, and by which allowance.
       ...(p.allowed === null ? {} : { allowed: { by: p.allowed.by, via: p.allowed.via, at: p.allowed.at, allowanceId: p.allowed.allowanceId } }),
     }));

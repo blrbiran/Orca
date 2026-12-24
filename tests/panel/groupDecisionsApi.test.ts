@@ -99,6 +99,35 @@ const runOf = (view: View, runId: string) => view.tasks.flatMap((task) => task.r
 // Ruling (human, 2026-12-24, "旧审批流：自动结清旧行并整块删除"; landed-undo spec 2026-12-23, Correction 1): the view has no pendingCount and no undoHow, and
 // no entry waits; the expectations below lose those fields and nothing else.
 describe("the group decisions view (control run decisions Task 8)", { timeout: 60_000 }, () => {
+  // Tester #800: one such row answered 500 for the whole group's decisions page.
+  it.each([
+    ["is not JSON", "{"],
+    ["lacks its fields", JSON.stringify({ entry: { question: "kept" } })],
+  ])("a stored decision that %s is listed as unreadable, and the others stay", async (_label, body) => {
+    const w = await world({ decisions: () => [good({ kind: "opinion" }), good({ kind: "opinion", question: "q2" })] });
+    try {
+      const runId = await w.claim();
+      await w.until(w.driver(), () => SETTLED.includes(w.body(runId).state));
+      const [first, second] = w.h.store.db.prepare("SELECT id FROM pending_decisions ORDER BY entry_index").all().map((row) => String(row.id));
+      w.h.store.db.prepare("UPDATE pending_decisions SET body=? WHERE id=?").run(body, first!);
+      const pending = (await w.view()).tasks.flatMap((task) => task.runs).flatMap((run) => run.pending);
+      expect(pending).toEqual([
+        { pendingId: first, reason: "the stored record of this decision cannot be read", question: null, chose: null, state: "approved", importance: "major" },
+        expect.objectContaining({ pendingId: second, question: "q2" }),
+      ]);
+    } finally { await w.dispose(); }
+  });
+
+  it("a run whose row is not JSON does not take the group's decisions away", async () => {
+    const w = await world(); try {
+      const runId = await w.claim();
+      await w.until(w.driver(), () => SETTLED.includes(w.body(runId).state));
+      const before = (await w.view()).tasks.flatMap((task) => task.runs).length;
+      w.h.store.db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) SELECT 'damaged','g',work_item_id,99,0,'{' FROM runs LIMIT 1").run();
+      expect((await w.view()).tasks.flatMap((task) => task.runs)).toHaveLength(before);
+    } finally { await w.dispose(); }
+  });
+
   it("reads the group body once per GET", async () => {
     const w = await world(); try {
       const db = w.h.store.db;

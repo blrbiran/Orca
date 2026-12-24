@@ -52,8 +52,8 @@ describe("D: a landing merge carries the run's decisions (control run decisions 
       const landed = t.body(runId).drive.landedCommit;
       expect(ledgerLines(t.repo, landed, runId).map((l) => l.id)).toEqual([`${runId}/agent-1`]);
       const pending = listPendingDecisions(t.h.store, "g"); // mutation D2: skip insertPendingDecisions in markLanded -> red
-      expect(pending.map((p) => [p.pendingId, p.runId, p.state, p.entry.reason])).toEqual([[`pending-${runId}-0`, runId, "allowed", 'kind-unknown:"opinion"']]);
-      expect(pending[0]!.entry.entry).toMatchObject({ kind: "opinion" });
+      expect(pending.map((p) => [p.pendingId, p.runId, p.state, p.entry!.reason])).toEqual([[`pending-${runId}-0`, runId, "allowed", 'kind-unknown:"opinion"']]);
+      expect(pending[0]!.entry!.entry).toMatchObject({ kind: "opinion" });
       expect(t.body(runId).drive.stagedPending).toEqual([]);
     } finally { await t.h.dispose(); }
   });
@@ -83,7 +83,7 @@ describe("D: a landing merge carries the run's decisions (control run decisions 
       expect(git(t.repo, "show", `${landed}:a`)).toBe("a");
       expect(inTree(t.repo, landed, `.decisions/${runId}.jsonl`)).toBe(false);
       const pending = listPendingDecisions(t.h.store, "g");
-      expect(pending.map((p) => [p.pendingId, p.entry.reason, p.entry.entry])).toEqual([[`pending-${runId}-0`, "decisions-not-array", { question: "q" }]]);
+      expect(pending.map((p) => [p.pendingId, p.entry!.reason, p.entry!.entry])).toEqual([[`pending-${runId}-0`, "decisions-not-array", { question: "q" }]]);
     } finally { await t.h.dispose(); }
   });
 

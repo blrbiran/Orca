@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { collectDebugInput, debugDiffArgs, debugDiffCommand, debugRunIdOf, DEBUG_INPUT_SCHEMA } from "../../src/control/debugInput.js";
 import { newGroupIntegration } from "../../src/control/integrationScheme.js";
-import { readPendingDecision } from "../../src/control/pendingDecisions.js";
+import { insertPendingDecisions, readPendingDecision } from "../../src/control/pendingDecisions.js";
 import { pendingIdOf, type PendingEntry } from "../../src/control/runLedger.js";
 import { DECISION_NOT_FOUND } from "../../src/corrections/originalDecision.js";
 import type { Correction } from "../../src/corrections/schema.js";
@@ -245,6 +245,15 @@ describe("collectDebugInput (debug task Task 3)", () => {
       expect(input.decision).toBeNull();
       expect(input.decisionWhere).toBeNull();
       expect(input.originalRun!.runId).toBe(RUN);
+    } finally { await w.dispose(); }
+  });
+
+  it("refuses a pending target whose row cannot be read, by the same name", async () => {
+    const w = await world(); try {
+      insertPendingDecisions(w.store, "g", RUN, [{ pendingId: `pending-${RUN}-0`, ledgerRun: RUN, entryIndex: 0, entry: {}, reason: "r", at: "t", evidence: [] }], 1);
+      w.store.db.prepare("UPDATE pending_decisions SET body='{'").run();
+      await expect(collectDebugInput(w.deps, correctionOf({ runId: RUN, pendingId: `pending-${RUN}-0` })))
+        .rejects.toMatchObject({ name: "CorrectRejection", code: "original-pending-decision-not-found", message: expect.stringContaining("cannot be read") });
     } finally { await w.dispose(); }
   });
 

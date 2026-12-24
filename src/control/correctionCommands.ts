@@ -141,11 +141,11 @@ function pendingClosing(store: ControlStore, row: Correction, choseInstead: stri
       rows: (chose, at, runId) => [deriveCoarseRows({ correction: row, choseInstead: chose, undo, at, runId, authored: undefined, located: null, ...(attributed === undefined ? {} : { attributed }) }).decision],
     };
   }
-  const pending = readPendingDecision(store, row.pendingId!);
+  const pending = readPendingDecision(store, row.pendingId!)?.entry ?? null;
   if (pending === null) throw new ControlError("original-pending-decision-not-found", row.pendingId);
   return {
     message: `ledger: close ${row.pendingId} after ${row.by}'s correction ${row.id}`,
-    rows: (chose, at, runId) => [derivePendingRows({ correction: row, pending: pending.entry, choseInstead: chose, undo, at, runId, authored: undefined, ...(attributed === undefined ? {} : { attributed }) }).decision],
+    rows: (chose, at, runId) => [derivePendingRows({ correction: row, pending, choseInstead: chose, undo, at, runId, authored: undefined, ...(attributed === undefined ? {} : { attributed }) }).decision],
   };
 }
 

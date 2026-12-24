@@ -27,7 +27,7 @@ describe("pending decisions store", () => {
     store.transaction(() => insertPendingDecisions(store, "g", "r1", [entry("r1", 0, "second"), entry("r1", 1, "second")], 5));
     const rows = listPendingDecisions(store, "g");
     expect(rows).toHaveLength(2);
-    expect(rows.map((r) => r.entry.reason)).toEqual(["first", "first"]);
+    expect(rows.map((r) => r.entry!.reason)).toEqual(["first", "first"]);
     expect(rows[0]).toMatchObject({ pendingId: "pending-r1-0", groupId: "g", runId: "r1", state: "allowed", approvedId: null, correctionId: null, allowed: { by: "orca", via: "landing", at: 5, commandId: null, allowanceId: null } });
   });
 

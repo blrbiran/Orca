@@ -213,6 +213,7 @@ export async function collectDebugInput(
   } else if (target.kind === "pending") {
     const row = readPendingDecision(store, target.pendingId);
     if (row === null) throw new CorrectRejection(PENDING_DECISION_NOT_FOUND, `no pending decision with id ${JSON.stringify(target.pendingId)}`);
+    if (row.entry === null) throw new CorrectRejection(PENDING_DECISION_NOT_FOUND, `the stored record of pending decision ${JSON.stringify(target.pendingId)} cannot be read`);
     pending = row.entry;
   }
 

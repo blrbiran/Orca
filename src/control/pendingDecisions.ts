@@ -10,7 +10,8 @@ export interface PendingDecisionRow {
    * `rejected` and a person's `allowed` are answers given before 2026-12-24, when a person still answered these.
    */
   state: "approved" | "rejected" | "allowed";
-  entry: PendingEntry;
+  /** Null when the stored record cannot be read: a damaged row is only ever its own loss, never its group's page (#800). */
+  entry: PendingEntry | null;
   approvedId: string | null;
   correctionId: string | null;
   allowed: PendingAllowed | null;
@@ -22,16 +23,23 @@ type Stored = { id: string; group_id: string; run_id: string; state: "approved" 
 const COLUMNS = "id,group_id,run_id,state,body";
 
 function toRow(row: Stored): PendingDecisionRow {
-  const body = JSON.parse(row.body) as Record<string, unknown>;
-  const { approvedId, correctionId, allowed, ...entry } = body;
+  const { approvedId, correctionId, allowed, ...entry } = readStored(row.body);
   const allowedBy = allowed !== undefined && allowed !== null && typeof allowed === "object" ? allowed as PendingAllowed : null;
+  const parsed = pendingEntrySchema.safeParse(entry);
   return {
     pendingId: row.id, groupId: row.group_id, runId: row.run_id, state: row.state === "approved" && allowedBy !== null ? "allowed" : row.state,
-    entry: pendingEntrySchema.parse(entry) as PendingEntry,
+    entry: parsed.success ? parsed.data as PendingEntry : null,
     approvedId: typeof approvedId === "string" ? approvedId : null,
     correctionId: typeof correctionId === "string" ? correctionId : null,
     allowed: allowedBy,
   };
+}
+
+function readStored(body: string): Record<string, unknown> {
+  try {
+    const value: unknown = JSON.parse(body);
+    return value !== null && typeof value === "object" ? value as Record<string, unknown> : {};
+  } catch { return {}; }
 }
 
 /**
