@@ -34,7 +34,8 @@ import { frozenWorkAgent } from "./agentFreeze.js";
 import { failoverTargets, installationRests, installationStreaks } from "./quotaRest.js";
 import { intersectCapabilities, type ExecutionProfileRouter } from "./profiles.js";
 import { estimatorSettings } from "./estimatorCompatibility.js";
-import { allWork, readArchivedPlan, readBudgetProposal, readWork, type BudgetProposalRecord } from "./queries.js";
+import { commitContractAmendment } from "./contractAmendment.js";
+import { allWork, effectivePlanTaskOf, readArchivedPlan, readBudgetProposal, readWork, type BudgetProposalRecord } from "./queries.js";
 import { agentSelectionSchema, amountSchema } from "./schema.js";
 import { writeCanonicalRecord, readCanonicalRecord } from "./snapshot.js";
 import { executionSnapshotSchema } from "./webProtocol.js";
@@ -124,7 +125,7 @@ import { applyAgentUpdate, hasPendingAgentUpdate, pendingAgentUpdateCommand, rea
 import type { AgentObservation, AgentPreview } from "./agentInstallationProtocol.js";
 import { recordProjectionChange } from "./projectionJournal.js";
 import { effectiveTaskLabels, normalizeInputLabels, readTaskLabelState } from "./labels.js";
-import { TASK_AMENDMENT_SCHEMA, appendObservedPaths, effectivePlanTask, mirrorObservedWrites, observedPathAmendmentSchema, observedPathOverlaps, readObservedPathChain, validateObservedPathScopes, workBodyOf, writeTaskAmendment } from "./taskAmendments.js";
+import { TASK_AMENDMENT_SCHEMA, appendObservedPaths, effectivePlanTask, mirrorObservedWrites, observedPathOverlaps, readObservedPathChain, validateObservedPathScopes, workBodyOf, writeTaskAmendment } from "./taskAmendments.js";
 import { expandLoopPlan, expandRecipe, normalizeLoopSkills, type LoopRecipe, type LoopSkills, type LoopTaskExpansion } from "./loopPlans.js";
 import { taskContractSchema } from "../scheduler/planFile.js";
 import { profileMembers, SyncskillError, type SyncskillOptions } from "../skills/syncskill.js";
@@ -257,7 +258,7 @@ export function applyObservedPathAmendment(store: ControlStore, groupId: string,
     || run.drive?.outcome !== "blocked_waiting_human" || !canonicalBytes(run.drive.pathPolicyMisses).equals(canonicalBytes(misses)))
     throw new ControlError("recovery-blocked", "observed-path-source-evidence");
   const earlier = readObservedPathChain(store, groupId, taskId, work);
-  if (earlier.some(record => record.sourceRunId === sourceRunId)) throw new ControlError("recovery-blocked", "observed-path-source-reused");
+  if (earlier.some(record => record.schema === "orca-observed-path-amendment-v1" && record.sourceRunId === sourceRunId)) throw new ControlError("recovery-blocked", "observed-path-source-reused");
   const beforeTask = effectivePlanTask(store, groupId, archived, work);
   const before = readConfirmedTaskExecution(store, groupId, taskId);
   if (work.originalContractHash !== beforeTask.originalContractHash || work.contract?.contentAddressedHash !== beforeTask.originalContractHash
@@ -298,40 +299,11 @@ export function applyObservedPathAmendment(store: ControlStore, groupId: string,
       if (overlap) throw new ControlError("observed-paths-conflict", `${otherGroupId}:${otherRun.taskId}:${scope.path}`);
     }
   }
-  const originalJson = canonicalBytes(changed).toString("utf8"), originalHash = sha256Canonical(changed);
-  const snapshot = executionSnapshotSchema.parse(JSON.parse(readCanonicalRecord(store, proposal.executionSnapshotHash)));
-  const workAllocation = snapshot.allocations.find(a => a.ownerKind === "task" && a.ownerId === taskId && a.bucket === "work");
-  const handoffAllocation = snapshot.allocations.find(a => a.ownerKind === "task" && a.ownerId === taskId && a.bucket === "handoff");
-  if (workAllocation === undefined || handoffAllocation === undefined) throw new ControlError("recovery-blocked", "observed-path-allocations");
-  // Off-plan writes spec W2: the task keeps its frozen siblings (replaceTaskInSnapshot below copies its entry as it is).
-  const derived = deriveContract({ ...beforeTask, originalContractHash: originalHash, originalContractCanonicalJson: originalJson,
-    work: workAllocation.amount, handoff: amountSchema.parse(handoffAllocation.amount) }, proposal.proposalVersion, offPlanEntryOf(snapshot, taskId));
-  const frozenSkill = snapshot.skills?.find(entry => entry.taskId === taskId);
-  const rebuilt = replaceTaskInSnapshot(snapshot, taskId, derived.derivedContractHash,
-    { work: workAllocation, handoff: handoffAllocation }, frozenSkill === undefined ? null : { profile: frozenSkill.profile, names: [...frozenSkill.names] });
-  const version = (work.observedPathsVersion ?? 0) + 1;
-  if (!Number.isSafeInteger(version)) throw new ControlError("numeric-overflow");
-  const record = observedPathAmendmentSchema.parse({ schema: "orca-observed-path-amendment-v1", groupId, taskId, version,
-    previousAmendmentHash: work.observedPathAmendmentHash ?? null, sourceRunId, misses: [...misses],
-    previousOriginalContractHash: beforeTask.originalContractHash, nextOriginalContractHash: originalHash,
-    previousDerivedContractHash: before.derivedContractHash, nextDerivedContractHash: derived.derivedContractHash, commandId, actor });
-  const recordHash = sha256Canonical(record);
-  writeCanonicalRecord(store, groupId, originalHash, originalJson);
-  writeCanonicalRecord(store, groupId, derived.derivedContractHash, derived.canonicalJson);
-  writeCanonicalRecord(store, groupId, recordHash, canonicalBytes(record).toString("utf8"));
-  writeCanonicalRecord(store, groupId, rebuilt.snapshotHash, rebuilt.canonicalJson);
-  try {
-    const writes = mirrorObservedWrites(work.writes, original, misses);
-    if (writes !== undefined) work.writes = writes;
-  } catch { throw new ControlError("recovery-blocked", "observed-path-writes"); }
-  Object.assign(work, { originalContractHash: originalHash, contract: { ...work.contract, contentAddressedHash: originalHash },
-    derivedContractHash: derived.derivedContractHash, observedPathsVersion: version, observedPathAmendmentHash: recordHash, planChanged: true });
-  store.db.prepare("UPDATE work_items SET body=? WHERE group_id=? AND id=?").run(JSON.stringify(work), groupId, taskId);
-  proposal.executionSnapshotHash = rebuilt.snapshotHash;
-  saveWebAuthority(store, readWebGroup(store, groupId), proposal);
-  recordProjectionChange(store, [groupId]);
-  readConfirmedTaskExecution(store, groupId, taskId);
-  return { originalContractHash: originalHash, derivedContractHash: derived.derivedContractHash, executionSnapshotHash: rebuilt.snapshotHash };
+  let writes: ReturnType<typeof mirrorObservedWrites>;
+  try { writes = mirrorObservedWrites(work.writes, original, misses); }
+  catch { throw new ControlError("recovery-blocked", "observed-path-writes"); }
+  return commitContractAmendment(store, groupId, { task: beforeTask, derivedContractHash: before.derivedContractHash, work }, changed,
+    { sourceRunId, commandId, actor, schema: "orca-observed-path-amendment-v1", misses: [...misses] }, writes === undefined ? {} : { writes });
 }
 /**
  * For the commands that reopen the proposal or reset task state (edit, set-agent, confirm). Nothing on the Web path
@@ -1043,7 +1015,7 @@ export class WebControlService {
       const groupId = systemDebugGroupId(source);
       let checks: string[];
       try {
-        const task = readArchivedPlan(this.store, candidate.groupId).plan.tasks.find((entry) => entry.taskId === candidate.taskId);
+        const task = effectivePlanTaskOf(this.store, candidate.groupId, candidate.taskId);
         checks = task === undefined ? [] : taskContractSchema.parse(JSON.parse(task.originalContractCanonicalJson)).verification.requiredChecks;
       } catch { checks = []; }
       if (checks.length === 0) continue; // nothing to hold the debug task to: the task stays with the person (level 3)

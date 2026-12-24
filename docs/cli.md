@@ -141,14 +141,14 @@ command topic to discover the flags available in the installed version.
 
 - `orca task show <group> <task>` — one task of a group and its runs
 - `orca task handoff <group> <task> [--run <run>]` — a task's handoffs: every run's version and summary, or one run's handoff and summary with --run
-- `orca task retry <group> <task> [--agent <agent>] [--model <model>] [--allow-observed-paths] [--after <after>] [--work <work>]` — start again a task whose current run failed (the run read now is the one retried), optionally on another installation
+- `orca task retry <group> <task> [--agent <agent>] [--model <model>] [--allow-observed-paths] [--after <after>] [--work <work>] [--check <check>] [--setup <setup>] [--no-setup]` — start again a task whose current run failed (the run read now is the one retried), optionally on another installation
 - `orca task continue <group> <task> [--note <note>] [--note-scope <note-scope>]` — continue a task's current run from its newest complete checkpoint; --note tells its agent something
 - `orca task note <group> <task> --text <text>` — add a note to a task's agent, delivered at its next step (plan, execute, verify, next attempt or continuation)
 - `orca task decide-usage <group> <task> --decision <decision> [--note <note>] [--note-scope <note-scope>]` — decide on a task waiting at its pause line: --decision continue (to the next line; --note tells its agent something) or stop
 - `orca task set-loop <group> <task> --file <file>` — set a task's loop plan from a JSON file {plan,inputs,work,workProvenance?,skills?}
 - `orca task set-labels <group> <task> [--label <label>] [--clear]` — set a task's labels (--label repeatable), or --clear back to the plan's
 - `orca task verify-saved-result <group> <task> [--work <work>]` — verify the current run's saved result instead of re-running (after run eligibility says eligible)
-- `orca task accept-attempt <group> <task> --run <run> --note <note> [--accept-red <accept-red>]` — land a failed, settled run's last attempt after Orca re-runs the task's checks on it (an owner's act) (person token)
+- `orca task accept-attempt <group> <task> --run <run> --note <note> [--accept-red <accept-red>] [--check <check>] [--setup <setup>] [--no-setup]` — land a failed run's last attempt after Orca re-runs the task's checks on it, no model run; closes the run's accounting first when it is still open (an owner's act) (person token)
 - `orca task reopen <group> <task> --note <note>` — revoke a task's no-change completion and run it again in this group with a note for its agent
 - `orca task accept-no-change <group> <task> --note <note>` — accept a task that stopped with no change on its current run as done, with why
 - `orca task settle-usage <group> <task> --acknowledge <acknowledge>` — settle a run's unknown usage (cannot be undone)

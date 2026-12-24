@@ -364,6 +364,10 @@ A `retryable: true` error may be sent again with the same command id; anything e
 | `target-version-conflict` | 409 |
 | `task-already-started` | 422 |
 | `task-checkpoint-not-committed` | 404 |
+| `task-commands-invalid` | 422 |
+| `task-commands-not-combined` | 422 |
+| `task-commands-unchanged` | 422 |
+| `task-commands-unsupported` | 422 |
 | `task-has-no-loop-plan` | 422 |
 | `task-loop-version-conflict` | 409 |
 | `task-not-found` | 404 |

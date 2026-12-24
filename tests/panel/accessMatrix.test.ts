@@ -32,6 +32,8 @@ const ROWS: ReadonlyArray<{ entry: string; payload: Record<string, unknown>; tie
   { entry: "correction-record", payload: {}, tier: "open", member: V },
   { entry: "correction-close", payload: {}, tier: "open", member: V },
   { entry: "correction-withdraw", payload: {}, tier: "open", member: V },
+  // Spec 2026-12-25 C7: a retry's checks are the acceptance criteria.
+  { entry: "retry-task.checks", payload: { taskId: "a", checks: ["npm test"] }, tier: "token", member: F },
   { entry: "correction-debug-open.undoHow", payload: { correctionId: "c_1", undoHow: "git revert --no-edit HEAD" }, tier: "open", member: F },
   { entry: "ratify-flagged-decision", payload: {}, tier: "open", member: V },
   // Ruling (2026-11-12, tester follow-up G): 「这次批准改写所有必要的判据」 — tester follow-up G §6.3 (#189): a person or an orchestrating agent (open), never a dispatched run or a Web member.

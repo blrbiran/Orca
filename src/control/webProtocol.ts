@@ -1,3 +1,4 @@
+import { taskCommandFields } from "./taskCommands.js";
 import { acceptedIdeaShapesSchema, ideaShapeFindingSchema } from "./ideaCodeShapes.js";
 import { MEMORY_NONE_REASONS } from "../memory/memoryState.js";
 import { recoveryOfSchema, savedResultSourceEligibilitySchema } from "./savedResultProtocol.js";
@@ -711,7 +712,7 @@ export const retryTopUpWorkSchema = z.object({ tokens: safeInteger.optional(), a
 // Tester follow-up G §6.3 (#189): `allowanceId` names the group path allowance an Orca retry acts under (only with allowObservedPaths).
 // Off-plan writes W4 (#346): `after` orders the task after one of its frozen parallel siblings and drops that sibling's claims.
 // Tester #368 (b): `model` -- the retry's model, on `agent` or the task's own installation (webService.ts retryTaskOnAgent).
-export const retryTaskPayloadSchema = z.object({ taskId: idSchema, runId: idSchema.optional(), agent: idSchema.optional(), model: z.string().min(1).max(200).optional(), work: retryTopUpWorkSchema.optional(), allowObservedPaths: z.literal(true).optional(), allowanceId: idSchema.optional(), after: idSchema.optional() }).strict();
+export const retryTaskPayloadSchema = z.object({ taskId: idSchema, runId: idSchema.optional(), agent: idSchema.optional(), model: z.string().min(1).max(200).optional(), work: retryTopUpWorkSchema.optional(), allowObservedPaths: z.literal(true).optional(), allowanceId: idSchema.optional(), after: idSchema.optional(), ...taskCommandFields }).strict();
 // Tester follow-up F §2 (#116, ledger C3): `charge-observed-floor` books ccloop's observed floor of a finite remainder, approximate.
 export const settleUnknownUsagePayloadSchema = z.object({ taskId: idSchema, runId: idSchema, generation: positiveSafeInteger, acknowledge: z.enum(["charge-remaining-grant", "release-unmetered", "release-known-zero", "charge-observed-floor"]) }).strict();
 export const settleApproximateUsagePayloadSchema = z.object({ taskId: idSchema, runId: idSchema, generation: positiveSafeInteger }).strict();
@@ -720,7 +721,9 @@ export const closeRunPayloadSchema = z.object({ runId: idSchema }).strict();
 /** Reviewed acceptance (spec 2026-11-11 §7): the terminal run whose last attempt lands after its checks, and why the person accepts it. */
 export const acceptAttemptPayloadSchema = z.object({ taskId: idSchema, runId: idSchema, note: z.string().max(2048).refine((note) => note.trim().length > 0, "note-empty"),
   /** #539 (spec 2026-12-01 Revision 4): required checks a person accepts red for this one landing; absent = today's bytes. */
-  acceptRed: z.array(z.string().min(1).max(4096)).min(1).max(16).optional() }).strict();
+  acceptRed: z.array(z.string().min(1).max(4096)).min(1).max(16).optional(),
+  // Spec 2026-12-25: the task's corrected check and setup lists, as on a retry.
+  ...taskCommandFields }).strict();
 /** Stuck-runs spec 2026-11-17 S2: the running attempt a person abandons, and why. */
 export const abandonRunPayloadSchema = z.object({ runId: idSchema, note: z.string().max(2048).refine((note) => note.trim().length > 0, "note-empty") }).strict();
 /** Tester follow-up G spec §1.4: a note is required, non-blank and at most 2048 UTF-8 bytes (not characters). */
@@ -2179,7 +2182,7 @@ export const activityKindSchema = z.enum([
   // Delivery tail spec 2026-11-17 (#333/#336): a backoff said, a person's integrate-now, the acceptance on the delivered commit.
   "integration-backoff", "integration-requested", "delivered-acceptance",
   // Reviewed acceptance (spec 2026-11-11 §7): a person's accepted attempt landed after its checks, or was refused.
-  "attempt-accepted", "attempt-accept-refused",
+  "attempt-accepted", "attempt-accept-refused", "task-commands-corrected",
   // Tester follow-up E §4 (#245): a post-merge check's outcome, written with the landing or the block.
   "post-merge-check",
   // Tester follow-up E §5 (#241): a group acceptance passed, failed, or was waived.

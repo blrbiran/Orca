@@ -1,6 +1,6 @@
 {
   "schema": "orca-verb-schemas-snapshot-v1",
-  "capturedFrom": "commandVerbSchema + rawAuthorityCommandSchema + effectiveAuthorityCommandSchema, before S1 batch 2d | APPENDED 2026-12-18 (#670): three optional set-orchestration-settings payload fields (orphanReclaimTtl, orphanHoldAdd, orphanHoldRemove), added by the slice that introduced them | AMENDED 2026-12-19 (tester #670 residue): maxRunningGroups became optional (set is a partial update; an absent field keeps the stored value), changed by that slice | AMENDED 2026-12-21 (#718, spec 2026-12-21-retire-estimate-history-forecast-design.md D1): the retired estimate step's `estimate` verb removed (enum member and both union arms), and set-task-loop's optional workProvenance (the estimate's suggestion provenance), by the slice that retired it | AMENDED 2026-12-24 (spec 2026-12-24-one-reader-for-every-group): `group archive --derived-of` and `orchestration set --criteria-review-tokens` are gone with the criteria-review judge.",
+  "capturedFrom": "commandVerbSchema + rawAuthorityCommandSchema + effectiveAuthorityCommandSchema, before S1 batch 2d | APPENDED 2026-12-18 (#670): three optional set-orchestration-settings payload fields (orphanReclaimTtl, orphanHoldAdd, orphanHoldRemove), added by the slice that introduced them | AMENDED 2026-12-19 (tester #670 residue): maxRunningGroups became optional (set is a partial update; an absent field keeps the stored value), changed by that slice | AMENDED 2026-12-21 (#718, spec 2026-12-21-retire-estimate-history-forecast-design.md D1): the retired estimate step's `estimate` verb removed (enum member and both union arms), and set-task-loop's optional workProvenance (the estimate's suggestion provenance), by the slice that retired it | AMENDED 2026-12-24 (spec 2026-12-24-one-reader-for-every-group): `group archive --derived-of` and `orchestration set --criteria-review-tokens` are gone with the criteria-review judge. | AMENDED 2026-12-25 (spec 2026-12-25-correct-commands-on-exit): `task retry` and `task accept-attempt` take --check, --setup and --no-setup; a retry's checks want a person.",
   "counts": {
     "verbs": 96
   },
@@ -115,7 +115,7 @@
     {
       "verb": "accept-attempt",
       "target": "ZodObject{groupId,kind}",
-      "payload": "ZodObject{acceptRed?,note,runId,taskId}",
+      "payload": "ZodObject{acceptRed?,checks?,note,runId,setup?,taskId}",
       "rawTarget": "groupCommandTargetSchema",
       "rawPayload": "acceptAttemptPayloadSchema",
       "effectiveTarget": "groupCommandTargetSchema",
@@ -637,7 +637,7 @@
     {
       "verb": "retry-task",
       "target": "ZodObject{groupId,kind}",
-      "payload": "ZodObject{after?,agent?,allowObservedPaths?,allowanceId?,model?,runId?,taskId,work?}",
+      "payload": "ZodObject{after?,agent?,allowObservedPaths?,allowanceId?,checks?,model?,runId?,setup?,taskId,work?}",
       "rawTarget": "groupCommandTargetSchema",
       "rawPayload": "retryTaskPayloadSchema",
       "effectiveTarget": "groupCommandTargetSchema",
@@ -981,7 +981,7 @@
     {
       "verb": "accept-attempt",
       "target": "ZodObject{groupId,kind}",
-      "payload": "ZodObject{acceptRed?,note,runId,taskId}",
+      "payload": "ZodObject{acceptRed?,checks?,note,runId,setup?,taskId}",
       "rawTarget": "groupCommandTargetSchema",
       "rawPayload": "acceptAttemptPayloadSchema",
       "effectiveTarget": "groupCommandTargetSchema",
@@ -1503,7 +1503,7 @@
     {
       "verb": "retry-task",
       "target": "ZodObject{groupId,kind}",
-      "payload": "ZodObject{after?,agent?,allowObservedPaths?,allowanceId?,model?,runId?,taskId,work?}",
+      "payload": "ZodObject{after?,agent?,allowObservedPaths?,allowanceId?,checks?,model?,runId?,setup?,taskId,work?}",
       "rawTarget": "groupCommandTargetSchema",
       "rawPayload": "retryTaskPayloadSchema",
       "effectiveTarget": "groupCommandTargetSchema",

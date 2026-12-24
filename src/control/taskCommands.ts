@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { taskContractSchema } from "../scheduler/planFile.js";
+import { taskContractSchema } from "../scheduler/planFile.js";
 import { canonicalBytes } from "./canonicalJson.js";
 import { expandRecipe, SETUP_BOUNDS, setupCommandSchema, type LoopRecipe } from "./loopPlans.js";
 
@@ -28,7 +28,7 @@ export function taskCommandsOf(payload: TaskCommands): TaskCommands | null {
  * The task's contract and recipe under the new lists. A loop task's recipe takes them in its inputs and is expanded again at
  * its own plan version, so the constraint a setup brings and a document plan's own checks follow the plan; the paths
  * earlier retries added (the only other thing a chain record changes) are carried over. A hand-written contract takes them
- * directly. Null when nothing changes or the recipe no longer expands.
+ * directly. Null when nothing changes; throws when the plan or the contract schema does not take the lists.
  */
 export function replaceTaskCommands(taskId: string, contract: TaskContract, recipe: LoopRecipe | undefined, commands: TaskCommands): { contract: TaskContract; recipe: LoopRecipe | undefined } | null {
   let next: TaskContract, nextRecipe: LoopRecipe | undefined;
@@ -36,7 +36,7 @@ export function replaceTaskCommands(taskId: string, contract: TaskContract, reci
     const { setup, ...inputs } = recipe.inputs, wanted = commands.setup ?? setup ?? [];
     nextRecipe = { ...recipe, inputs: { ...inputs, checks: [...(commands.checks ?? inputs.checks)], ...(wanted.length === 0 ? {} : { setup: [...wanted] }) } };
     const expanded = expandRecipe(taskId, contract.context.repoPath, nextRecipe);
-    if (!expanded.ok) return null;
+    if (!expanded.ok) throw new Error(expanded.reason);
     const fresh = structuredClone(expanded.contract) as unknown as TaskContract;
     fresh.context.targetPaths = [...contract.context.targetPaths];
     fresh.safetyPolicy.allowlistPaths = [...contract.safetyPolicy.allowlistPaths];
@@ -52,5 +52,8 @@ export function replaceTaskCommands(taskId: string, contract: TaskContract, reci
       if (commands.setup.length === 0) delete next.context.setupCommands; else next.context.setupCommands = [...commands.setup];
     }
   }
-  return canonicalBytes(next).equals(canonicalBytes(contract)) ? null : { contract: next, recipe: nextRecipe };
+  if (canonicalBytes(next).equals(canonicalBytes(contract))) return null;
+  const valid = taskContractSchema.safeParse(next);
+  if (!valid.success) throw new Error(valid.error.issues[0]?.message ?? "contract-invalid");
+  return { contract: next, recipe: nextRecipe };
 }

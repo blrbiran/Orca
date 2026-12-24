@@ -83,7 +83,7 @@ export function effectivePlanTask(store: ControlStore, groupId: string, archived
         : (() => { const { repoKey: _key, additionalRepos: _extras, ...context } = contract.context; return { ...contract, context }; })();
       if (!recipeExpandsTo(task.taskId, contract.context.repoPath, task.loop, canonicalBytes(primary).toString("utf8"))) return invalid();
     }
-    return { ...task, ...applyObservedPathChain(store, groupId, task.taskId, task, work) };
+    return applyObservedPathChain(store, groupId, task.taskId, task, work);
   };
   const state = workAmendmentStateSchema.safeParse(work);
   if (!state.success) return invalid();

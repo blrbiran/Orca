@@ -1,11 +1,11 @@
 {
   "schema": "orca-permission-tables-snapshot-v1",
-  "capturedFrom": "src/panel/humanOnly.ts VERB_ACCESS / SOCKET_TIER / HUMAN_ONLY_FIELDS / HUMAN_ONLY_VERBS, before S1 batch 2f | AMENDED 2026-12-21 (#718, spec 2026-12-21-retire-estimate-history-forecast-design.md D1): the retired estimate step's `estimate` verb removed (its access entry), by the slice that retired it | AMENDED 2026-12-24 (spec 2026-12-24-one-reader-for-every-group): `group archive --derived-of` and `orchestration set --criteria-review-tokens` are gone with the criteria-review judge.",
+  "capturedFrom": "src/panel/humanOnly.ts VERB_ACCESS / SOCKET_TIER / HUMAN_ONLY_FIELDS / HUMAN_ONLY_VERBS, before S1 batch 2f | AMENDED 2026-12-21 (#718, spec 2026-12-21-retire-estimate-history-forecast-design.md D1): the retired estimate step's `estimate` verb removed (its access entry), by the slice that retired it | AMENDED 2026-12-24 (spec 2026-12-24-one-reader-for-every-group): `group archive --derived-of` and `orchestration set --criteria-review-tokens` are gone with the criteria-review judge. | AMENDED 2026-12-25 (spec 2026-12-25-correct-commands-on-exit): `task retry` and `task accept-attempt` take --check, --setup and --no-setup; a retry's checks want a person.",
   "counts": {
     "verbs": 96,
-    "socketEntries": 57,
+    "socketEntries": 58,
     "probes": 18,
-    "humanOnlyFieldVerbs": 7,
+    "humanOnlyFieldVerbs": 8,
     "humanOnlyVerbs": 48
   },
   "probes": [
@@ -916,6 +916,26 @@
       "open",
       "open"
     ],
+    "retry-task.checks": [
+      "token",
+      "token",
+      "token",
+      "token",
+      "token",
+      "token",
+      "token",
+      "token",
+      "token",
+      "token",
+      "token",
+      "token",
+      "token",
+      "token",
+      "token",
+      "token",
+      "token",
+      "token"
+    ],
     "revoke-allowance": [
       "open",
       "open",
@@ -1359,6 +1379,9 @@
     ],
     "requirement-open": [
       "limit"
+    ],
+    "retry-task": [
+      "checks"
     ]
   },
   "humanOnlyVerbs": [

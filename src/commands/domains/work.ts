@@ -47,8 +47,8 @@ async function notCurrentRunHint(c: WriteContext | undefined): Promise<string> {
 /**
  * Tester #206: a stale saved-result source leaves a person one way to land the attempt: `task accept-attempt`. Named only
  * when the view says that verb could take this run (acceptAttempt.ts preconditions: a work run, not a recovery, failed or
- * exhausted, no acceptance pending or landed, not a dir or multi group, not stopped or archived); a run still `blocked`
- * needs its accounting closed first (`group close-run`, which wants the same kind of run), a `settled-failed` one does not.
+ * exhausted, no acceptance pending or landed, not a dir or multi group, not stopped or archived); for a run
+ * still `blocked` the command closes the accounting itself.
  */
 export function acceptAttemptWayOut(view: unknown, groupId: string, taskId: string, runId: string): string | null {
   const v = view as { summary?: { stopState?: unknown; archived?: unknown; placement?: unknown; multiDir?: unknown };
@@ -59,9 +59,14 @@ export function acceptAttemptWayOut(view: unknown, groupId: string, taskId: stri
   if (run === undefined || run.phase !== "work" || run.recoveryOf !== undefined || run.outcome == null || run.outcome === "succeeded") return null;
   if (run.operatorAcceptance !== undefined && run.operatorAcceptance.state !== "refused") return null;
   const accept = asPerson(`orca task accept-attempt ${groupId} ${taskId} --run ${runId} --note <why>`);
-  if (run.state === "settled-failed") return `a person may land its last attempt instead: ${accept}`;
-  if (run.state === "blocked") return `a person may land its last attempt instead: close its accounting first (orca group close-run ${groupId} --run ${runId}), then ${accept}`;
-  return null;
+  return run.state === "settled-failed" || run.state === "blocked" ? `a person may land its last attempt instead: ${accept}` : null;
+}
+
+/** Spec 2026-12-25 C1: a stopped task's corrected command lists, as `retry` and `accept-attempt` take them; an absent list is unchanged. */
+function correctedCommands(c: WriteContext): { checks?: string[]; setup?: string[] } {
+  const checks = list(c, "check"), setup = list(c, "setup"), none = c.args.flags["no-setup"] === true;
+  if (none && setup.length > 0) throw invalid("--no-setup takes no --setup");
+  return { ...(checks.length === 0 ? {} : { checks }), ...(none ? { setup: [] } : setup.length === 0 ? {} : { setup }) };
 }
 
 /**
@@ -1003,14 +1008,18 @@ export const WORK_ROWS: CommandDef[] = [
       // Off-plan writes W4 (#346): the retry the parallel-claim diagnosis names.
       { name: "after", type: "string", summary: "run the task after this sibling task (it stopped writing a file that sibling changes at the same time): waits for it to finish and stops denying its files; not with --allow-observed-paths" },
       // Retry work top-up spec 2026-11-06 §2 "The command".
-      { name: "work", type: "string", summary: "add work to the task's budget for this retry and every later run, as JSON {tokens?,activeMs?,attempts?,sessions?} (an omitted dimension adds 0); a person may always, an agent up to the orchestration agent top-up cap; refused to a run Orca dispatched; only a task under the optional token policy" }],
+      { name: "work", type: "string", summary: "add work to the task's budget for this retry and every later run, as JSON {tokens?,activeMs?,attempts?,sessions?} (an omitted dimension adds 0); a person may always, an agent up to the orchestration agent top-up cap; refused to a run Orca dispatched; only a task under the optional token policy" },
+      // Spec 2026-12-25 (tester #805, #807): correct a guess only a run could show wrong.
+      { name: "check", type: "string", summary: "correct the task's required checks for this and every later run: the whole new list, repeatable, in order. Not with --after or --allow-observed-paths", repeatable: true, humanOnly: true },
+      { name: "setup", type: "string", summary: "correct the task's setup commands for this and every later run: the whole new list, repeatable, in order; refused to a run Orca dispatched", repeatable: true },
+      { name: "no-setup", type: "boolean", summary: "correct the task: it needs no setup command; not with --setup" }],
     route: (c) => `groups/${group(c)}/retry-task`, payload: async (c) => {
       const work = json(c, "work");
       if (work !== undefined && (work === null || typeof work !== "object" || Array.isArray(work))) throw invalid("--work wants a JSON object {tokens?,activeMs?,attempts?,sessions?}");
       // Review M2 (#368 b): auto lets orca-auto choose the selection, so a model beside it would be dropped.
       if (c.args.flags.agent === "auto" && typeof c.args.flags.model === "string") throw invalid("--agent auto lets orca-auto choose the agent and model, so it does not take --model: drop --model to hand the choice back, or drop --agent auto to retry with that model on the task's installation (or name one with --agent <installation>)");
       if (work !== undefined) retryNote = await retryFundingLines(c, (work as { tokens?: unknown }).tokens ?? 0);
-      return { taskId: task(c), runId: await currentRun(c), ...(c.args.flags["allow-observed-paths"] === true ? { allowObservedPaths: true } : {}), ...(typeof c.args.flags.after === "string" ? { after: await resolveTaskId(c.read, group(c), c.args.flags.after) } : {}), ...(typeof c.args.flags.agent === "string" ? { agent: c.args.flags.agent } : {}), ...(typeof c.args.flags.model === "string" ? { model: c.args.flags.model } : {}), ...(work === undefined ? {} : { work }) };
+      return { taskId: task(c), runId: await currentRun(c), ...(c.args.flags["allow-observed-paths"] === true ? { allowObservedPaths: true } : {}), ...(typeof c.args.flags.after === "string" ? { after: await resolveTaskId(c.read, group(c), c.args.flags.after) } : {}), ...(typeof c.args.flags.agent === "string" ? { agent: c.args.flags.agent } : {}), ...(typeof c.args.flags.model === "string" ? { model: c.args.flags.model } : {}), ...(work === undefined ? {} : { work }), ...correctedCommands(c) };
     }, next: retryNext }),
     // Tester follow-up B T2 (#202): the fresh grant the retry's next run gets, read before the write (print-only).
     format: (body: unknown) => {
@@ -1053,7 +1062,9 @@ export const WORK_ROWS: CommandDef[] = [
       const body = file(c);
       if (body === null || typeof body !== "object" || Array.isArray(body)) throw invalid("--file wants a JSON object");
       return { baseLoopVersion: (await workItem(c)).loopPlan?.loopVersion ?? 0, ...(body as object) };
-    } }),
+    },
+    hint: (error) => error.code !== "task-already-started" ? undefined
+      : `once it has stopped, correct its commands on the way out: orca task accept-attempt (judges the saved attempt again) or orca task retry (a new run), each with --check, --setup or --no-setup` }),
   verb({ domain: "task", action: "set-labels", verb: "set-task-labels",
     route: (c) => `groups/${group(c)}/tasks/${task(c)}/labels`,
     payload: async (c) => {
@@ -1079,10 +1090,10 @@ export const WORK_ROWS: CommandDef[] = [
   // Reviewed acceptance (spec 2026-11-11 §7): an owner lands a terminal, settled run's last attempt after Orca re-runs its checks.
   verb({ domain: "task", action: "accept-attempt", verb: "accept-attempt",
     route: (c) => `groups/${group(c)}/accept-attempt`,
-    payload: (c) => ({ taskId: task(c), runId: str(c, "run"), note: str(c, "note"), ...(list(c, "accept-red").length === 0 ? {} : { acceptRed: list(c, "accept-red") }) }),
+    payload: (c) => ({ taskId: task(c), runId: str(c, "run"), note: str(c, "note"), ...(list(c, "accept-red").length === 0 ? {} : { acceptRed: list(c, "accept-red") }), ...correctedCommands(c) }),
     hint: async (error, c) => error.code === "accept-attempt-run-not-current" ? notCurrentRunHint(c)
       : error.code === "accept-attempt-run-not-settled"
-      ? "close the run's accounting first (orca group close-run, or orca task settle-usage), then accept its attempt"
+      ? "the run has not ended, or a budget decision is still open; orca group brief names the command that moves it"
       : error.code === "accept-red-not-required" ? "--accept-red takes one of the task's required checks exactly as listed (orca group brief names the one that failed)"
       : error.code === "accept-red-unbound" ? "--accept-red is for a run that failed a required check; accept this attempt without it, or retry the task"
       : undefined }),

@@ -12,7 +12,7 @@ import { ControlError } from "./errors.js";
 import { gitChild } from "./integrationGit.js";
 import { findDecision, ledgerSources, readLedgerAtRef, type DecisionWhere, type LedgerSource } from "./ledgerAtRef.js";
 import { readPendingDecision } from "./pendingDecisions.js";
-import { readArchivedPlan } from "./queries.js";
+import { effectivePlanTaskOf } from "./queries.js";
 import type { PendingEntry } from "./runLedger.js";
 import type { ControlStore } from "./store.js";
 
@@ -236,7 +236,7 @@ export async function collectDebugInput(
       } else missing.push("objects");
     }
     try {
-      const task = readArchivedPlan(store, originalRun.groupId).plan.tasks.find((candidate) => candidate.taskId === originalRun.taskId);
+      const task = effectivePlanTaskOf(store, originalRun.groupId, originalRun.taskId);
       if (task === undefined) missing.push("contract");
       else contract = taskContractSchema.parse(JSON.parse(task.originalContractCanonicalJson));
     } catch (error) {

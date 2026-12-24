@@ -45,6 +45,15 @@ describe("the permission table (spec §3.5)", () => {
     expect(permissionRefusal(owner, "correction-debug-open", { ...payload, undoHow: "git revert --no-edit HEAD" })).toBe(null);
   });
 
+  // Spec 2026-12-25 C7: a task's checks are its acceptance criteria; its setup only prepares.
+  it("a retry's corrected checks want a person; its setup is an attended agent's too, never a dispatched run's", () => {
+    const dispatched = { kind: "agent" as const, client: "cli", dispatchedRun: "run-x" };
+    expect(permissionRefusal(agent, "retry-task", { taskId: "a", checks: ["npm test"] })?.code).toBe("control-person-token-required");
+    expect(permissionRefusal(owner, "retry-task", { taskId: "a", checks: ["npm test"] })).toBe(null);
+    expect(permissionRefusal(agent, "retry-task", { taskId: "a", setup: [] })).toBe(null);
+    expect(permissionRefusal(dispatched, "retry-task", { taskId: "a", setup: [] })?.code).toBe("control-dispatched-run-refused");
+  });
+
   it("is one row per role and one for the agent; only an owner manages accounts; several roles take the widest", () => {
     // Spec §3.1: a role is a row; the decisions above read these rows, not a role name.
     expect(Object.keys(PERMISSIONS).sort()).toEqual(["agent", "member", "owner"]);

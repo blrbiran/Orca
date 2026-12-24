@@ -397,6 +397,11 @@ export const durableCommandErrorStatuses = {
   "observed-paths-not-allowed": 422,
   "observed-paths-invalid": 422,
   "observed-paths-conflict": 409,
+  // Spec 2026-12-25: a stopped task's commands corrected by its accept-attempt or retry.
+  "task-commands-unchanged": 422,
+  "task-commands-invalid": 422,
+  "task-commands-unsupported": 422,
+  "task-commands-not-combined": 422,
   // Off-plan writes plan Task 3 fix round 1: a confirmed task's change whose own targets meet its frozen siblings' claims.
   "off-plan-claims-overlap": 409,
   // Off-plan writes plan Task 6: `retry-task --after <sibling>` with observed paths, under a running attempt, after a task

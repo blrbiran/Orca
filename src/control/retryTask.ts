@@ -1,3 +1,7 @@
+import { operatorAcceptanceOf } from "./acceptAttempt.js";
+import { applyTaskCommands } from "./contractAmendment.js";
+import { derivedContractAtRun } from "./observedPathAmendment.js";
+import { taskCommandsOf } from "./taskCommands.js";
 import {validSavedNoDispatch} from "./savedResultNoDispatch.js";
 import { activeAllowances, pathsCovered } from "./groupAllowances.js";
 import {claimCapBlocking} from "./spendCaps.js";
@@ -208,10 +212,12 @@ export function applyRetryTask(deps: RetryTaskDeps, command: RetryTaskCommand): 
           const ladder = deps.ladderInProgress?.(store, groupId, taskId, runId);
           if (ladder !== undefined && ladder !== null) throw new ControlError("task-not-retryable", `debug-in-progress:${ladder}`);
         }
+        // Spec 2026-12-25 C6: an acceptance the driver still carries out owns the task; a retry beside it would race its landing.
+        if (operatorAcceptanceOf(run)?.state === "pending") throw new ControlError("accept-attempt-pending", "pending");
         const claim = readWorkClaimEnvelope(store, groupId, runId);
         if (claim.runId !== runId || claim.groupId !== groupId || claim.workItemId !== taskId || claim.generation !== run.generation
           || claim.claimOrdinal !== run.claimOrdinal || claim.continuationIntentId !== (run.continuationIntentId ?? null)
-          || claim.derivedContractHash !== (work as RetriedWork & { derivedContractHash: string }).derivedContractHash
+          || claim.derivedContractHash !== derivedContractAtRun(store, groupId, taskId, work as RetriedWork & { derivedContractHash: string }, runId)
           || !settlementSame(claim.grants, run.grant) || claim.ownerTokenHash !== createHash("sha256").update(String(run.ownerToken)).digest("hex")) {
           throw new ControlError("recovery-blocked", "retry-claim-identity");
         }
@@ -224,6 +230,8 @@ export function applyRetryTask(deps: RetryTaskDeps, command: RetryTaskCommand): 
           Object.assign(work, readWork(store, groupId, taskId));
         }
         const afterBody = after === undefined ? {} : { after };
+        const commands = taskCommandsOf(command.payload);
+        if (commands !== null && (after !== undefined || command.payload.allowObservedPaths === true)) throw new ControlError("task-commands-not-combined", after !== undefined ? "after" : "allow-observed-paths");
         const allocations = readBudgetProposal(store, groupId).allocations.filter(a => a.ownerKind === "task" && a.ownerId === taskId);
         // Quota failover spec §8: the payload's installation must be the one resolved before this transaction.
         // `auto` (session 3cfc2e73): the service chose, or kept, the selection (webService.ts retryTaskOnAuto).
@@ -232,6 +240,9 @@ export function applyRetryTask(deps: RetryTaskDeps, command: RetryTaskCommand): 
         if (askedAgent !== AUTO_AGENT && ((askedAgent === undefined && askedModel === undefined) !== (deps.switchTo === undefined)
           || (deps.switchTo !== undefined && ((askedAgent !== undefined && deps.switchTo.frozen.agent.agent !== askedAgent)
             || (askedModel !== undefined && deps.switchTo.frozen.agent.model !== askedModel))))) throw new ControlError("recovery-blocked", "agent-switch-unresolved");
+        // These two put the old attempt, or none, back in line instead of claiming a new run under the corrected contract.
+        if (commands !== null && ((run.mode === "verify-saved-result" && run.state === "settled-restartable") || (work as { usageStopped?: unknown }).usageStopped !== undefined))
+          throw new ControlError("task-commands-unsupported", `run-state:${run.state}`);
         if(run.mode==="verify-saved-result"&&run.state==="settled-restartable"){
           if(deps.switchTo!==undefined)throw new ControlError("task-not-retryable","agent-switch-saved-result");
           if(!validSavedNoDispatch(store,run)||groupUsageUnknown(store,groupId))throw new ControlError("task-not-retryable","saved-result-no-dispatch-proof");
@@ -268,6 +279,7 @@ export function applyRetryTask(deps: RetryTaskDeps, command: RetryTaskCommand): 
         const ceilingWait = live ? null : ceilingStopWait(store, groupId, run);
         const ceilingReady = !live && ceilingGrantExhausted(store, groupId, run);
         if (ceilingWait !== null && !(ceilingReady && incoming !== null)) throw new ControlError("task-not-retryable", ceilingWait);
+        if (ceilingReady && commands !== null) throw new ControlError("task-commands-unsupported", `run-state:${run.state}`);
         const held = !live && run.state === "settled-recoverable" && run.recoverable === true && work.status === "held"
           && allocations.length === 2 && allocations.every(a => a.state === "held" && settlementSame(a.amount, run.remaining[a.bucket as "work" | "handoff"]))
           && settlementSame(work.grant, run.remaining);
@@ -307,6 +319,7 @@ export function applyRetryTask(deps: RetryTaskDeps, command: RetryTaskCommand): 
         // The run's own settlement gave its remainder back: a retry of any of these must not release it a second time.
         const alreadyReleased = released || closed || abandoned || unrecoverable;
         if ((!live || run.state !== "blocked") && !held && !heldReleased && !alreadyReleased && !ceilingReady) throw new ControlError("task-not-retryable", `run-state:${run.state}`);
+        const correct = (): void => { if (commands !== null) applyTaskCommands(store, groupId, taskId, runId, commands, command.commandId, commandPrincipalFor(command.commandId) ?? command.actorId); };
         const drive = run.drive as DriveRecord | undefined;
         // Tester #229 (plan 2026-11-10 follow-up B, T1): a run blocked at another step is resumed in place by recovery-retry
         // (its block is not a ccloop failure); the refusal names that command.
@@ -426,6 +439,7 @@ export function applyRetryTask(deps: RetryTaskDeps, command: RetryTaskCommand): 
           const resumedGroup=readGroup(store,groupId);resumedGroup.status="running";saveGroup(store,resumedGroup);
           recordSavedOrdinaryRetry(store,runId,command.commandId);recordActivity(store,{groupId,taskId,runId,kind:"task-retried",body:{fromRunId:runId,...afterBody,...(switched===null?{}:{agent:switched}),...(incoming===null?{}:{topUp:incoming}),...(freshStart===null?{}:{freshStart})}});
           if (observed !== null && observed !== undefined) deps.applyObservedPaths!(store, groupId, taskId, runId, observed, command.commandId, command.payload.allowanceId !== undefined ? `allowance:${command.payload.allowanceId}` : commandPrincipalFor(command.commandId) ?? command.actorId);
+          correct();
           deps.beforeCommit?.();
           // The receipt says what the new run starts with when the fresh-start rule applied (the CLI prints it).
           // Tester follow-up I (seat L; dogfood g-28d9b560): and why it is fresh -- the group has no token limit, or (in any
@@ -462,6 +476,7 @@ export function applyRetryTask(deps: RetryTaskDeps, command: RetryTaskCommand): 
         // Effect 4 (the command revision advances in applyWebCommand).
         recordActivity(store, { groupId, taskId, runId, kind: "task-retried", body: { fromRunId: runId, ...afterBody, ...(switched === null ? {} : { agent: switched }) } });
         if (observed !== null && observed !== undefined) deps.applyObservedPaths!(store, groupId, taskId, runId, observed, command.commandId, command.payload.allowanceId !== undefined ? `allowance:${command.payload.allowanceId}` : commandPrincipalFor(command.commandId) ?? command.actorId);
+        correct();
         deps.beforeCommit?.();
         return commandSuccess(context, { kind: "task-retried", taskId, fromRunId: runId, ...discarded });
       },

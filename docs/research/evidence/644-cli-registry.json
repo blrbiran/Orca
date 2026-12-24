@@ -1,6 +1,6 @@
 {
   "schema": "orca-cli-registry-snapshot-v1",
-  "capturedFrom": "src/commands/registry.ts REGISTRY verb rows, before S1 batch 2c | APPENDED 2026-12-08 (#644 #646): one flag, membership-index, on the orchestration-set row, added by the slice that introduced it; every other byte is the 2026-12-07 capture. | APPENDED 2026-12-18 (#670): three flags, orphan-reclaim, orphan-hold, orphan-unhold, on the same row, added by the slice that introduced them. | AMENDED 2026-12-19 (tester #670 residue): max-running-groups is no longer required and the row summary says a setting left out keeps its current value, changed by that slice. | AMENDED 2026-12-21 (#718, spec 2026-12-21-retire-estimate-history-forecast-design.md D1): the retired estimate step's `estimate` verb removed (its `group estimate` row), by the slice that retired it | AMENDED 2026-12-24 (spec 2026-12-24-one-reader-for-every-group): `group archive --derived-of` and `orchestration set --criteria-review-tokens` are gone with the criteria-review judge.",
+  "capturedFrom": "src/commands/registry.ts REGISTRY verb rows, before S1 batch 2c | APPENDED 2026-12-08 (#644 #646): one flag, membership-index, on the orchestration-set row, added by the slice that introduced it; every other byte is the 2026-12-07 capture. | APPENDED 2026-12-18 (#670): three flags, orphan-reclaim, orphan-hold, orphan-unhold, on the same row, added by the slice that introduced them. | AMENDED 2026-12-19 (tester #670 residue): max-running-groups is no longer required and the row summary says a setting left out keeps its current value, changed by that slice. | AMENDED 2026-12-21 (#718, spec 2026-12-21-retire-estimate-history-forecast-design.md D1): the retired estimate step's `estimate` verb removed (its `group estimate` row), by the slice that retired it | AMENDED 2026-12-24 (spec 2026-12-24-one-reader-for-every-group): `group archive --derived-of` and `orchestration set --criteria-review-tokens` are gone with the criteria-review judge. | AMENDED 2026-12-25 (spec 2026-12-25-correct-commands-on-exit): `task retry` and `task accept-attempt` take --check, --setup and --no-setup; a retry's checks want a person.",
   "counts": {
     "rows": 122
   },
@@ -2530,7 +2530,7 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "run a failed group acceptance again on the same tip (a flaky check)",
+      "summary": "run failed acceptance again on the same tip or delivered commit",
       "verb": "recheck-acceptance"
     },
     {
@@ -2640,7 +2640,7 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "resume after a completed handoff; --continue <task> continues that task from its checkpoint",
+      "summary": "resume after a finished handoff stop (a partial one too: a task it left nothing to continue from is then retried with `orca task retry`); --continue <task> continues that task from its checkpoint",
       "verb": "resume-from-handoff"
     },
     {
@@ -3228,25 +3228,25 @@
         },
         {
           "name": "membership-index",
-          "type": "string",
-          "summary": "on|off (default on): when on, the panel maintains a derived group-membership index in one bounded turn per pass and the open-group route reads it when it is verified and clean, falling back to the live scan otherwise; `orca control get health` reports its state"
+          "summary": "on|off (default on): when on, the panel maintains a derived group-membership index in one bounded turn per pass and the open-group route reads it when it is verified and clean, falling back to the live scan otherwise; `orca control get health` reports its state",
+          "type": "string"
         },
         {
           "name": "orphan-reclaim",
-          "type": "string",
-          "summary": "<days>|off (default 30): once a day the panel deletes archived groups whose project is no longer registered, after they have been orphaned and idle that many days (exporting their rows first); off stops it. `orca gc --orphans` shows what it would delete"
+          "summary": "<days>|off (default 30): once a day the panel deletes archived groups whose project is no longer registered, after they have been orphaned and idle that many days (exporting their rows first); off stops it. `orca gc --orphans` shows what it would delete",
+          "type": "string"
         },
         {
           "name": "orphan-hold",
-          "type": "string",
+          "repeatable": true,
           "summary": "a group id no orphan reclaim (automatic or orca gc --orphans) may delete (repeatable)",
-          "repeatable": true
+          "type": "string"
         },
         {
           "name": "orphan-unhold",
-          "type": "string",
+          "repeatable": true,
           "summary": "remove a group id from the orphan-reclaim hold list (repeatable)",
-          "repeatable": true
+          "type": "string"
         }
       ],
       "hasConflictDocument": false,
@@ -3433,7 +3433,7 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "repository",
-      "summary": "whether Orca's reviewer judges a flagged test change before a person sees it",
+      "summary": "whether Orca's reviewer judges a flagged test change before a person sees it, in a group without a requirement review (a requirement review reads its group's test changes itself)",
       "verb": "set-criteria-review"
     },
     {
@@ -3723,7 +3723,7 @@
         },
         {
           "name": "acknowledge",
-          "summary": "charge-remaining-grant|charge-observed-floor: settle a single call's unknown usage (a requirement, estimate or flow call) by charging its remaining grant, then retry (--run only; an agent may send it without a person token, tester follow-up E §8; a requirement or estimate call's charge above 250,000 tokens needs one (C-1); refused to a run Orca dispatched); charge-observed-floor charges instead the floor ccloop observed, marked approximate (a requirement or estimate call with a finite remainder and a known floor; never a flow call)",
+          "summary": "charge-remaining-grant|charge-observed-floor: settle a single call's unknown usage (a requirement, review, goal judge, quota probe or flow call, blocked or closed by a stop) by charging its remaining grant, then retry (--run only; an agent may send it without a person token, tester follow-up E §8; outside a flow a charge above 250,000 tokens needs one (C-1); refused to a run Orca dispatched); charge-observed-floor charges instead the floor ccloop observed, marked approximate (a requirement or estimate call with a finite remainder and a known floor; never a flow call)",
           "type": "string"
         }
       ],
@@ -4846,6 +4846,23 @@
           "repeatable": true,
           "summary": "a required check of the task to accept red for this landing only (a known flaky check); exactly as the task's checks list it, repeatable. Every other check must still pass",
           "type": "string"
+        },
+        {
+          "name": "check",
+          "repeatable": true,
+          "summary": "correct the task's required checks before judging: the whole new list, repeatable, in order; it stays the task's list when a check is red. Not for a folder or multi-directory group",
+          "type": "string"
+        },
+        {
+          "name": "setup",
+          "repeatable": true,
+          "summary": "correct the task's setup commands before judging: the whole new list, repeatable, in order",
+          "type": "string"
+        },
+        {
+          "name": "no-setup",
+          "summary": "correct the task: it needs no setup command; not with --setup",
+          "type": "boolean"
         }
       ],
       "hasConflictDocument": false,
@@ -4873,7 +4890,7 @@
       "raw": null,
       "requiresIfRevision": false,
       "scope": "group",
-      "summary": "land a failed, settled run's last attempt after Orca re-runs the task's checks on it (an owner's act)",
+      "summary": "land a failed run's last attempt after Orca re-runs the task's checks on it, no model run; closes the run's accounting first when it is still open (an owner's act)",
       "verb": "accept-attempt"
     },
     {
@@ -5140,6 +5157,24 @@
           "name": "work",
           "summary": "add work to the task's budget for this retry and every later run, as JSON {tokens?,activeMs?,attempts?,sessions?} (an omitted dimension adds 0); a person may always, an agent up to the orchestration agent top-up cap; refused to a run Orca dispatched; only a task under the optional token policy",
           "type": "string"
+        },
+        {
+          "humanOnly": true,
+          "name": "check",
+          "repeatable": true,
+          "summary": "correct the task's required checks for this and every later run: the whole new list, repeatable, in order. Not with --after or --allow-observed-paths",
+          "type": "string"
+        },
+        {
+          "name": "setup",
+          "repeatable": true,
+          "summary": "correct the task's setup commands for this and every later run: the whole new list, repeatable, in order; refused to a run Orca dispatched",
+          "type": "string"
+        },
+        {
+          "name": "no-setup",
+          "summary": "correct the task: it needs no setup command; not with --setup",
+          "type": "boolean"
         }
       ],
       "hasConflictDocument": false,
@@ -5235,7 +5270,7 @@
       ],
       "hasConflictDocument": false,
       "hasFormatWith": false,
-      "hasHint": false,
+      "hasHint": true,
       "hasJsonBody": false,
       "hasNext": false,
       "hasPayload": true,

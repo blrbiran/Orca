@@ -33,8 +33,8 @@ import { CONTEXT_CONTINUATIONS_EXHAUSTED, contextLimitNote } from "../control/co
 import { ceilingStopExits, groupCapAction, groupCapWait, personTaskRetry, type CeilingStopExits, type GroupCapWait } from "../control/usagePause.js";
 import { dependencyReady } from "../control/dependencyReady.js";
 import { readDebugMark } from "../control/debugGroup.js";
-import { dirWorkspaceOf, groupRepoId, readPlacement } from "../control/dirGroup.js";
-import { multiDirOf } from "../control/multiGroup.js";
+import { dirWorkspaceOf, groupRepoId, isDirGroup, readPlacement } from "../control/dirGroup.js";
+import { isMultiGroup, multiDirOf } from "../control/multiGroup.js";
 import { readMultiLanding } from "../control/multiLandingRecord.js";
 import { escalationsOf } from "../control/systemDebug.js";
 import { finishedGroup } from "../control/groupStatus.js";
@@ -63,7 +63,8 @@ import { readProjectionChanges, readProjectionState } from "../control/projectio
 import { effectiveTaskLabels, readTaskLabelState } from "../control/labels.js";
 import { choosePlanByLabels, loopPlanDefinition } from "../control/loopPlans.js";
 import { recipeExpandsTo } from "../control/loopRecipeCheck.js";
-import { readArchivedPlan, readBudgetProposal, readWork, type BudgetProposalRecord } from "../control/queries.js";
+import { operatorAcceptanceOf } from "../control/acceptAttempt.js";
+import { effectivePlanTaskOf, readArchivedPlan, readBudgetProposal, readWork, type BudgetProposalRecord } from "../control/queries.js";
 import { readCanonicalRecord } from "../control/snapshot.js";
 import { sameProfileHash } from "../control/profiles.js";
 import { compareIdeaCodeShapes } from "../control/ideaCodeShapes.js";
@@ -986,9 +987,11 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
     const sibling = retryAfterSibling(snapshot, taskId, run);
     // Tester #605: a required check that ended the run has two exits when the run is settled (retry, or accept the last
     // attempt after Orca re-runs the checks). The trigger is the RUN, not the work item: the driver blocks the run and leaves
-    // the work item `running` (blockRun; the work-item view below says so). `accept-attempt` refuses a run that is still
-    // active (`accept-attempt-run-not-settled`) and a dir or multi-dir group, so it is offered only where it would be taken.
-    const checkExit = cause === "required-check-failed" && typeof runId === "string" && run !== undefined && run !== null
+    // the work item `running` (blockRun; the work-item view below says so). `accept-attempt` refuses a dir or multi-dir group,
+    // so it is offered only where it would be taken.
+    // Spec 2026-12-25 C9: accept-attempt closes a blocked failure itself, so it is offered for one too; while an acceptance is
+    // carried out neither exit is taken.
+    const checkExit = cause === "required-check-failed" && operatorAcceptanceOf(run ?? {})?.state !== "pending" && typeof runId === "string" && run !== undefined && run !== null
       ? { next: `orca task retry ${groupId} ${taskId}`, ...(acceptAttemptEligible(store, body, run, runId) ? { alternatives: [acceptAttemptCommand(groupId, taskId, runId)] } : {}) } : null;
     const failingCommand = checkExit !== null && typeof runId === "string" ? finalCheckForCard(store, groupId, taskId, runId, run) : undefined;
     // #539 Revision 4: beside accept-attempt, its --accept-red form for the check the final verify failed on.
@@ -997,8 +1000,11 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
       try { required = readConfirmedTaskExecution(store, groupId, taskId).contract.verification.requiredChecks; } catch { /* no contract: no hint */ }
       const red = acceptRedAlternative(groupId, taskId, runId as string, failingCommand, required);
       if (red !== undefined) checkExit.alternatives.push(red);
+      const corrected = correctChecksAlternative(store, groupId, taskId, runId as string, failingCommand);
+      if (corrected !== undefined) checkExit.alternatives.push(corrected);
     }
-    if (cause !== null) { firstFailure = { taskId, cause: cause.slice(0, 200), ...(failingCommand === undefined ? {} : { failingCommand }), ...(resumable ? { next: recoveryRetryCommand(runId as string), ...(installationChangedBlock(cause) ? { note: INSTALLATION_CHANGED_NOTE } : {}) } : checkExit ?? (sibling !== null ? { next: retryAfterCommand(groupId, taskId, sibling) } : pathPolicy ? { next: allowObservedPathsCommand(groupId, taskId) } : modelUnavailable ? { next: modelUnavailableCommand(groupId, taskId) } : {})) }; break; }
+    const setupExit = cause === "setup-failed" ? correctSetupCommand(store, groupId, taskId) : null;
+    if (cause !== null) { firstFailure = { taskId, cause: cause.slice(0, 200), ...(failingCommand === undefined ? {} : { failingCommand }), ...(resumable ? { next: recoveryRetryCommand(runId as string), ...(installationChangedBlock(cause) ? { note: INSTALLATION_CHANGED_NOTE } : {}) } : checkExit ?? (sibling !== null ? { next: retryAfterCommand(groupId, taskId, sibling) } : pathPolicy ? { next: allowObservedPathsCommand(groupId, taskId) } : modelUnavailable ? { next: modelUnavailableCommand(groupId, taskId) } : setupExit !== null ? { next: setupExit } : {})) }; break; }
   }
   const findings = listFlagsInvolving(store, groupId).filter((row) => row.state === "flagged");
   const major = findings.filter((row) => row.severity === "major").length;
@@ -1118,15 +1124,42 @@ export function acceptRedAlternative(groupId: string, taskId: string, runId: str
     : asPerson(`orca task accept-attempt ${groupId} ${taskId} --run ${runId} --note '<why this check is known flaky>' --accept-red ${shellQuote(check)}`);
 }
 
-/** Absent when no task of the group has any of the three, so a quiet card keeps its bytes. */
+/** The lists a person wrote for a task: a loop task's recipe inputs (its plan adds checks of its own), else the contract's. */
+function authoredCommands(store: ControlStore, groupId: string, taskId: string): { checks: readonly string[]; setup: readonly string[] } | null {
+  try {
+    const task = effectivePlanTaskOf(store, groupId, taskId);
+    if (task === undefined) return null;
+    if (task.loop !== undefined) return { checks: task.loop.inputs.checks, setup: task.loop.inputs.setup ?? [] };
+    const contract = taskContractSchema.parse(JSON.parse(task.originalContractCanonicalJson));
+    return { checks: contract.verification.requiredChecks, setup: contract.context.setupCommands ?? [] };
+  } catch { return null; }
+}
+
+/**
+ * Spec 2026-12-25 C9: accept-attempt with the task's check list filled in, for a person to edit the wrong one (sent as it is,
+ * it is refused as unchanged). Undefined when the failed check is not one a person wrote.
+ */
+function correctChecksAlternative(store: ControlStore, groupId: string, taskId: string, runId: string, failingCommand: string): string | undefined {
+  const checks = authoredCommands(store, groupId, taskId)?.checks ?? [];
+  if (!checks.some((check) => check === failingCommand || requiredCheckDisplay(check) === failingCommand)) return undefined;
+  return asPerson(`orca task accept-attempt ${groupId} ${taskId} --run ${runId} --note '<which check was wrong, and why>' ${checks.map((check) => `--check ${shellQuote(check)}`).join(" ")}`);
+}
+
+/** The retry a failed setup needs, its commands filled in to edit; null for a task whose commands a retry cannot correct. */
+function correctSetupCommand(store: ControlStore, groupId: string, taskId: string): string | null {
+  if (isDirGroup(store, groupId) || isMultiGroup(store, groupId)) return null;
+  const setup = authoredCommands(store, groupId, taskId)?.setup ?? [];
+  return setup.length === 0 ? null : `orca task retry ${groupId} ${taskId} ${setup.map((command) => `--setup ${shellQuote(command)}`).join(" ")}`;
+}
 
 /**
  * Tester #605: whether `accept-attempt` would be taken for this run, read from acceptAttempt.ts's own gate rather than
- * guessed: a settled failure (`settled-failed`, or a ceiling/exhausted one), not a recovery run, not a dir or multi-dir
- * group, not an abandoned run, and a run that is the task's newest. A live (active) run is refused
- * `accept-attempt-run-not-settled`, and a succeeded outcome `accept-attempt-run-succeeded`.
+ * guessed: a failure still blocked with known usage (the command closes it) or a settled one (`settled-failed`, or a
+ * ceiling/exhausted one), not a recovery run, not a dir or multi-dir group, not an abandoned run, and a run that is the
+ * task's newest. Any other active run is refused (`accept-attempt-run-not-settled`), as is a succeeded outcome
+ * (`accept-attempt-run-succeeded`).
  */
-function acceptAttemptEligible(store: ControlStore, body: Record<string, unknown>, run: { state?: unknown; phase?: unknown; mode?: unknown; recoveryOf?: unknown; abandon?: unknown; drive?: { outcome?: unknown } }, runId: string): boolean {
+function acceptAttemptEligible(store: ControlStore, body: Record<string, unknown>, run: { state?: unknown; phase?: unknown; mode?: unknown; recoveryOf?: unknown; abandon?: unknown; unknown?: { work?: unknown; handoff?: unknown }; drive?: { outcome?: unknown } }, runId: string): boolean {
   if (run.phase !== "work" || run.mode !== undefined || run.recoveryOf !== undefined) return false;
   if (run.abandon !== undefined) return false;
   const outcome = run.drive?.outcome ?? null;
@@ -1135,6 +1168,7 @@ function acceptAttemptEligible(store: ControlStore, body: Record<string, unknown
     if (multiDirOf(body) !== null || dirWorkspaceOf(body) !== null) return false;
   } catch { return false; }
   const active = Number(store.db.prepare("SELECT active FROM runs WHERE id=?").get(runId)?.active ?? 0) === 1;
+  if (active && run.state === "blocked") return isTerminallyFailedRun(run as never) && run.unknown?.work === false && run.unknown.handoff === false;
   const settled = (run.state === "settled-failed" && outcome !== null) || (run.state === "settled-recoverable" && outcome === "exhausted");
   return settled && !active;
 }

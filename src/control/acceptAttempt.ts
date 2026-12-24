@@ -14,7 +14,10 @@ import { commandSuccess, groupCommandTarget, readRunBody, readStopIntent, saveRu
 import { refuseFlowChild } from "../flow/groups.js";
 import type { AdmissionGate } from "./admissionGate.js";
 import type { CheckFailure } from "./checkCommand.js";
-import type { DriveRecord } from "./driveRecord.js";
+import { applyTaskCommands } from "./contractAmendment.js";
+import { isTerminallyFailedRun, type DriveRecord } from "./driveRecord.js";
+import { taskCommandsOf } from "./taskCommands.js";
+import { closeTerminalRun, type TerminalRun } from "./terminalRunClosure.js";
 import type { PendingEntry } from "./runLedger.js";
 import type { ControlStore } from "./store.js";
 import type { ArtifactRef } from "./types.js";
@@ -27,7 +30,9 @@ import type { CommandErrorBodyV1, CommandSuccessV1, RawAuthorityCommandV1 } from
  * the run's archive snapshot, merges it onto the group branch tip, runs the task's setup and required checks on the merged
  * tree off-round, and lands it by compare-and-swap, or refuses it by name (acceptAttemptDriver.ts). A closed run's
  * accounting is never touched: it is already settled. A completed-but-unsettled run (spec 2026-11-16) keeps its
- * `drive.outcome`; an E-block that never settled releases the remainder it still holds, as `close-run` does.
+ * `drive.outcome`; an E-block that never settled releases the remainder it still holds, as `close-run` does. A run still
+ * blocked on a terminal failure is closed here first, by close-run's own rule, and the command may correct the task's check
+ * and setup lists (spec 2026-12-25): the driver reads the task's contract, so it judges by the corrected one.
  */
 export type AcceptAttemptCommand = Extract<RawAuthorityCommandV1, { verb: "accept-attempt" }>;
 
@@ -123,9 +128,9 @@ export function applyAcceptAttempt(deps: AcceptAttemptDeps, command: AcceptAttem
         if (isDirGroup(store, groupId)) throw new ControlError("accept-attempt-unsupported", "dir");
         const group = readGroupBody(store, groupId);
         if (group.stopped || readStopIntent(store, groupId) !== null) throw new ControlError("stop-mode-conflict");
-        const run = readRunBody(store, runId) as AcceptRun;
+        let run = readRunBody(store, runId) as AcceptRun;
         if (run.groupId !== groupId || run.taskId !== taskId) throw new ControlError("run-not-found");
-        const work = readWork(store, groupId, taskId) as unknown as { status: string; currentRunId?: string | null; targetVersion: number };
+        let work = readWork(store, groupId, taskId) as unknown as { status: string; currentRunId?: string | null; targetVersion: number };
         if (work.status === "done") throw new ControlError("work-already-done", taskId);
         const recorded = operatorAcceptanceOf(run);
         if (recorded !== null && recorded.state !== "refused") throw new ControlError("accept-attempt-pending", recorded.state);
@@ -135,7 +140,13 @@ export function applyAcceptAttempt(deps: AcceptAttemptDeps, command: AcceptAttem
         // Stuck-runs spec 2026-11-17 S2, human ruling 2026-11-17 (「按你的建议走」): an abandoned run keeps no work to accept --
         // a person judged it worthless; keeping work is what a handoff is for.
         if (abandonedRun(run) || (run as { abandon?: unknown }).abandon !== undefined) throw new ControlError("accept-attempt-unsupported", "abandoned");
-        const active = Number(store.db.prepare("SELECT active FROM runs WHERE id=?").get(runId)?.active ?? 0) === 1;
+        const isActive = (): boolean => Number(store.db.prepare("SELECT active FROM runs WHERE id=?").get(runId)?.active ?? 0) === 1;
+        if (isActive() && run.state === "blocked" && isTerminallyFailedRun(run)) {
+          closeTerminalRun(store, run as unknown as TerminalRun, command.commandId);
+          run = readRunBody(store, runId) as AcceptRun;
+          work = readWork(store, groupId, taskId) as unknown as typeof work;
+        }
+        const active = isActive();
         // Spec 2026-11-16: a run whose work is complete but whose settlement never finished may be
         // accepted too -- a ceiling stop during verify (settled-recoverable/exhausted) or an E-block
         // whose attempt already landed (blocked/E/succeeded). A replay of our own conversion reads
@@ -156,6 +167,12 @@ export function applyAcceptAttempt(deps: AcceptAttemptDeps, command: AcceptAttem
         if (groupHasReconcilingRun(store, groupId)) throw new ControlError("accept-attempt-group-reconciling");
         const principal = settlingPersonFor(command.commandId);
         if (principal === null) throw new ControlError("accept-attempt-person-required");
+        const commands = taskCommandsOf(command.payload);
+        if (commands !== null) {
+          // A refused ceiling stop is given back as it was, its continuation under the old contract (acceptAttemptDriver.ts refuse).
+          if (!closed || converted) throw new ControlError("task-commands-unsupported", `run-state:${run.state}`);
+          applyTaskCommands(store, groupId, taskId, runId, commands, command.commandId, principal);
+        }
         // #539 Revision 4: a named red must be one of this task's confirmed required checks, and the run must have failed
         // on a required check (the acceptance is bound to that failure, not offered for any run).
         if (acceptRed !== undefined) {

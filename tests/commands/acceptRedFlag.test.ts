@@ -21,6 +21,23 @@ describe("accept-attempt --accept-red (#539)", () => {
   });
 });
 
+// Spec 2026-12-25 C1: the corrected lists, on both exits; an absent flag is an absent (unchanged) list.
+describe("--check, --setup and --no-setup correct a stopped task's commands", () => {
+  const retry = REGISTRY.find((entry) => entry.domain === "task" && entry.action === "retry")!;
+  const retryPayload = async (argv: string[]) => (retry.mapsTo as unknown as { payload: (c: unknown) => Promise<unknown> }).payload({
+    args: parseArgs(retry, ["g", "a", ...argv]), ids: { group: "g", task: "a" }, read: async () => ({ workItems: [{ taskId: "a", currentRunId: "r1" }] }) });
+  it("carries the whole lists, in order; --no-setup is the empty list", async () => {
+    expect(payloadOf(["--run", "r1", "--note", "n", "--check", "npm test", "--check", "npm run lint", "--setup", "npm ci"]))
+      .toEqual({ taskId: "a", runId: "r1", note: "n", checks: ["npm test", "npm run lint"], setup: ["npm ci"] });
+    // mutation: drop the --no-setup branch -> no setup in the payload, red
+    expect(await retryPayload(["--no-setup"])).toEqual({ taskId: "a", runId: "r1", setup: [] });
+    expect(await retryPayload([])).toEqual({ taskId: "a", runId: "r1" });
+  });
+  it("refuses --no-setup beside --setup", async () => {
+    await expect(retryPayload(["--no-setup", "--setup", "npm ci"])).rejects.toThrow("--no-setup takes no --setup");
+  });
+});
+
 // Tester #478 criterion 5: `accept-attempt --run <a run that is not the task's current one>` was refused with no next step.
 // The hint names the current run and the command for it; with no other current run to name, where to look.
 // Mutation (seen red): drop the `accept-attempt-run-not-current` branch of the hint -> undefined, red.

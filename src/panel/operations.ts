@@ -136,9 +136,26 @@ export const OPERATIONS: OperationSurface = {
               "type": "string",
               "summary": "a required check of the task to accept red for this landing only (a known flaky check); exactly as the task's checks list it, repeatable. Every other check must still pass",
               "repeatable": true
+            },
+            {
+              "name": "check",
+              "type": "string",
+              "summary": "correct the task's required checks before judging: the whole new list, repeatable, in order; it stays the task's list when a check is red. Not for a folder or multi-directory group",
+              "repeatable": true
+            },
+            {
+              "name": "setup",
+              "type": "string",
+              "summary": "correct the task's setup commands before judging: the whole new list, repeatable, in order",
+              "repeatable": true
+            },
+            {
+              "name": "no-setup",
+              "type": "boolean",
+              "summary": "correct the task: it needs no setup command; not with --setup"
             }
           ],
-          "summary": "land a failed, settled run's last attempt after Orca re-runs the task's checks on it (an owner's act)",
+          "summary": "land a failed run's last attempt after Orca re-runs the task's checks on it, no model run; closes the run's accounting first when it is still open (an owner's act)",
           "examples": []
         }
       ]
@@ -3410,8 +3427,16 @@ export const OPERATIONS: OperationSurface = {
       "access": "any",
       "socketTier": null,
       "socketTierPredicate": false,
-      "socketTierFields": [],
-      "humanOnlyFields": null,
+      "socketTierFields": [
+        {
+          "field": "checks",
+          "tier": "token",
+          "predicate": false
+        }
+      ],
+      "humanOnlyFields": [
+        "checks"
+      ],
       "dispatch": "await service.retryTaskOnAgent(command);",
       "cli": [
         {
@@ -3455,6 +3480,24 @@ export const OPERATIONS: OperationSurface = {
               "name": "work",
               "type": "string",
               "summary": "add work to the task's budget for this retry and every later run, as JSON {tokens?,activeMs?,attempts?,sessions?} (an omitted dimension adds 0); a person may always, an agent up to the orchestration agent top-up cap; refused to a run Orca dispatched; only a task under the optional token policy"
+            },
+            {
+              "name": "check",
+              "type": "string",
+              "summary": "correct the task's required checks for this and every later run: the whole new list, repeatable, in order. Not with --after or --allow-observed-paths",
+              "repeatable": true,
+              "humanOnly": true
+            },
+            {
+              "name": "setup",
+              "type": "string",
+              "summary": "correct the task's setup commands for this and every later run: the whole new list, repeatable, in order; refused to a run Orca dispatched",
+              "repeatable": true
+            },
+            {
+              "name": "no-setup",
+              "type": "boolean",
+              "summary": "correct the task: it needs no setup command; not with --setup"
             }
           ],
           "summary": "start again a task whose current run failed (the run read now is the one retried), optionally on another installation",

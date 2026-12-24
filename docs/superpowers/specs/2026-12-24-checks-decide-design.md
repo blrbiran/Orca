@@ -85,6 +85,10 @@ In Orca:
 today it spends none. Not built, because the rule removes the need: editing a stopped task's setup or checks, repairing
 setup automatically, running setup once before the parallel tasks.
 
+**Correction (2026-12-25, session 1ada9bbd, base `a0190002d`).** "Editing a stopped task's setup or checks" is built after all:
+the rule removes the need for a wrong *setup*, not for a wrong *check*, and only a run shows that a check is wrong. See
+`2026-12-25-correct-commands-on-exit-design.md`. The other two stay not built.
+
 ## 4. Acceptance
 
 1. Orca: install and restart store the login shell's PATH first and append what it lacks; a shell that hangs, prints

@@ -10,7 +10,7 @@ export const ACTIVITY_KINDS = [
   "usage-settled", "command", "run-claimed", "run-started", "phase", "run-blocked", "run-resumed", "run-settled", "task-retried", "saved-result-top-up", "integration", "stop", "stop-cleared", "archived", "unarchived", "correction-closed", "debug-open-failed", "ladder-skipped", "group-done", "quota-probe",
   // Delivery tail spec 2026-11-17 (#333/#336): a backoff said, a person's integrate-now, the acceptance on the delivered commit.
   "integration-backoff", "integration-requested", "delivered-acceptance",
-  "attempt-accepted", "attempt-accept-refused",
+  "attempt-accepted", "attempt-accept-refused", "task-commands-corrected",
   "post-merge-check", "group-acceptance",
   "no-change-completed", "no-change-revoked", "no-change-judged", "requirement-review",
   "landing-watch",

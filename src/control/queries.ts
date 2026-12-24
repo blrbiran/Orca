@@ -139,6 +139,12 @@ export function readArchivedPlan(store: ControlStore, groupId: string, canonical
   return memoized(store, "plans", groupId, () => readArchivedPlanUncached(store, groupId));
 }
 
+/** One task's entry with its amendments (effectivePlanTask), for a reader outside the confirmed execution; undefined when the plan has no such task. */
+export function effectivePlanTaskOf(store: ControlStore, groupId: string, taskId: string): ReturnType<typeof effectivePlanTask> | undefined {
+  const archived = readArchivedPlan(store, groupId).plan.tasks.find((entry) => entry.taskId === taskId);
+  return archived === undefined ? undefined : effectivePlanTask(store, groupId, archived, workBodyOf(store, groupId, taskId));
+}
+
 function readArchivedPlanUncached(store: ControlStore, groupId: string, canonicalRecords?: ReadonlyMap<string, string>): ArchivedPlanAuthority {
   // A supplied request-local batch is complete authority: absence refuses, never falls back to per-task SQL.
   const record = (hash: string): string => readCanonicalRecord(store, hash, canonicalRecords);

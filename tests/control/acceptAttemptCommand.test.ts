@@ -71,11 +71,13 @@ describe("accept-attempt: the intent (criterion 16)", { timeout: loadScaledMs(60
     } finally { await t.h.dispose(); }
   });
 
-  it("refuses a terminal failure whose accounting is not settled", async () => {
-    const t = await driverHarness([{ taskId: "a" }], { behaviour: () => "failed", sealedOwnerProof: true }); try {
+  // Spec 2026-12-25 C6: the command closes a blocked failure itself, on close-run's own proof.
+  it("refuses a blocked failure close-run would refuse, and leaves it as it was", async () => {
+    const t = await driverHarness([{ taskId: "a" }], { behaviour: () => "failed" }); try {
       const runId = await t.claim(), driver = t.driver();
       await t.until(driver, () => t.body(runId).state === "blocked");
-      expect(code(await accept(t, runId))).toBe("accept-attempt-run-not-settled");
+      expect(code(await accept(t, runId))).toBe("run-closure-process-live");
+      expect(t.body(runId)).toMatchObject({ state: "blocked" });
       expect(t.body(runId).operatorAcceptance).toBeUndefined();
     } finally { await t.h.dispose(); }
   });

@@ -64,7 +64,7 @@ async function readDiff(store: ControlStore, snapshot: NonNullable<ReturnType<ty
   const parent = await mkdtemp(join(tmpdir(), "orca-attempt-diff-"));
   try {
     const dir = join(parent, "attempt");
-    const attempt = await restoreSnapshotAttempt(store, snapshot, dir, 0);
+    const attempt = await restoreSnapshotAttempt(store, snapshot, dir);
     return await statOf(dir, base, attempt);
   } finally {
     await rm(parent, { recursive: true, force: true });

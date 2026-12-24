@@ -92,7 +92,7 @@ async function visit(deps: ExecutionDriverDeps, run: DriverRun, intent: Operator
   const { store } = deps, runId = run.runId, groupId = run.groupId, taskId = run.taskId!, drive = run.drive!;
   const work = readWork(store, groupId, taskId) as unknown as { status: string; currentRunId?: string | null };
   // The task moved on since the command (a retry, another landing): this run's attempt is no longer the task's to land.
-  if (intent.staged === null && (work.status === "done" || work.currentRunId !== runId)) throw new Refusal(`task-moved:${work.status}`);
+  if (intent.staged === null && (work.status !== "blocked" || work.currentRunId !== runId)) throw new Refusal(`task-moved:${work.status}`);
   // As D: no landing while a sibling reconciles or the group is stopped; the next round looks again.
   if (groupHasReconcilingRun(store, groupId) || groupStopped(store, groupId)) return false;
   if (drive.base === null) throw new Refusal("base-missing");
@@ -141,7 +141,7 @@ async function visit(deps: ExecutionDriverDeps, run: DriverRun, intent: Operator
     // again from the bundle when a person deleted it): no rebuild, and every reader reads the target. v1 is rebuilt as before.
     const pinnedAttempt = await ensureSnapshotV2Pinned(deps, targetRepo, runId, intent.snapshot);
     const attemptRepo = pinnedAttempt === null ? rebuilt : targetRepo;
-    const attemptSha = pinnedAttempt ?? await restoreSnapshotAttempt(store, intent.snapshot, rebuilt, intent.at);
+    const attemptSha = pinnedAttempt ?? await restoreSnapshotAttempt(store, intent.snapshot, rebuilt);
     // Off-plan writes #346 (Task 4b ruling): the same bound as C -- a v4 contract's denylist, a v≤3 one's write set.
     const measured = await boundedHarvest({ runId, workdir: drive.sourceDir, outcome: drive.outcome as CcloopOutcome, attemptSha }, drive.base, primaryHarvestBound(contract), attemptRepo);
     if (measured.empty) throw new Refusal("empty-attempt");
@@ -410,10 +410,11 @@ async function ensureSnapshotV2Pinned(deps: ExecutionDriverDeps, targetRepo: str
 /**
  * §7 item 1: the attempt a run left in its result repository, rebuilt from its archive snapshot into `dir` (which must not
  * exist): HEAD from the bundle, the index as captured, every path the attempt deleted removed, every captured file and
- * symlink written with its mode; then committed as ccloop's attempt is (`git add -A`, workspace.ts commitAttempt), at the
- * acceptance's time so a rebuild after a restart is the same commit. Answers the attempt sha.
+ * symlink written with its mode; then committed as ccloop's attempt is (`git add -A`, workspace.ts commitAttempt), at its
+ * base commit's time, so every rebuild of a snapshot is the same commit: after a restart, and for a second acceptance after a
+ * refused one, whose pin (refs/orca/runs/<runId>) already names it. Answers the attempt sha.
  */
-export async function restoreSnapshotAttempt(store: ExecutionDriverDeps["store"], ref: ArtifactRef, dir: string, at: number): Promise<string> {
+export async function restoreSnapshotAttempt(store: ExecutionDriverDeps["store"], ref: ArtifactRef, dir: string): Promise<string> {
   const snapshot = snapshotSchema.parse(JSON.parse((await readArtifact(store, ref)).toString()));
   if (snapshot.missing.length > 0) throw new Refusal(`snapshot-partial:${snapshot.missing.slice(0, 20).join(",")}`);
   await mkdir(dir, { mode: 0o700 });
@@ -465,7 +466,7 @@ export async function restoreSnapshotAttempt(store: ExecutionDriverDeps["store"]
     await writeFile(target, await readArtifact(store, entry.ref!), { flag: "wx", mode: 0o600 });
     await chmod(target, entry.mode);
   }
-  const date = `@${Math.floor(at / 1000)} +0000`;
+  const date = `@${(await git(root, [...QUIET_GIT, "show", "-s", "--format=%ct", "HEAD"])).trim()} +0000`;
   const status = await git(root, [...QUIET_GIT, "status", "--porcelain", "--untracked-files=all"]);
   if (status.trim().length > 0) {
     await git(root, [...QUIET_GIT, "add", "-A"]);

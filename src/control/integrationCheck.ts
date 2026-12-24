@@ -6,6 +6,7 @@ import { isGroupArchived } from "./archivedMark.js";
 import { gitChild } from "./integrationGit.js";
 import { readGroupIntegration } from "./integrationScheme.js";
 import { readArchivedPlan } from "./queries.js";
+import { effectivePlan } from "./taskAmendments.js";
 import type { ControlStore } from "./store.js";
 import { removeOwnPath, type WorkspaceRoots } from "./workspace.js";
 import { unionSetup } from "./setupUnion.js";
@@ -52,7 +53,7 @@ export function landedGroups(store: ControlStore, repoId: string, options: { inc
     if (integration === null || integration.scheme.delivery !== "local" || integration.integratedCommit === null) return [];
     let checks: string[] = [], setup: string[] = [];
     try {
-      const contracts = readArchivedPlan(store, groupId).plan.tasks.map((task) => taskContractSchema.parse(JSON.parse(task.originalContractCanonicalJson)));
+      const contracts = effectivePlan(store, groupId, readArchivedPlan(store, groupId).plan).tasks.map((task) => taskContractSchema.parse(JSON.parse(task.originalContractCanonicalJson)));
       checks = contracts.flatMap((contract) => contract.verification.requiredChecks);
       setup = unionSetup(contracts.map((contract) => contract.context.setupCommands)) ?? [];
     } catch { /* a plan that cannot be read adds no check and no setup */ }

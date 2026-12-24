@@ -44,18 +44,17 @@ export function validateRetryGrantSource(store: ControlStore, groupId: string, s
       || work.lineageRunIds.length !== rows.length || new Set(work.lineageRunIds).size !== rows.length || rows.some(row => !work.lineageRunIds.includes(row.id))) bad("lineage");
     const source = decode(rows[index]!);
     const amendments = readObservedPathChain(store, groupId, String(work.workItemId), work);
-    const bySource = new Map(amendments.map(record => [record.sourceRunId, record]));
     const derivedAtRun = new Map<string, string>();
     let historicalHash = amendments[0]?.previousDerivedContractHash ?? String(work.derivedContractHash);
     for (const row of rows) {
       derivedAtRun.set(String(row.id), historicalHash);
-      const amendment = bySource.get(String(row.id));
-      if (amendment !== undefined) {
+      // Spec 2026-12-25 C3: a run may carry several records (a correction judged red, then another), in chain order.
+      for (const amendment of amendments.filter(record => record.sourceRunId === row.id)) {
         if (amendment.previousDerivedContractHash !== historicalHash) bad("amendment-lineage");
         historicalHash = amendment.nextDerivedContractHash;
       }
     }
-    if (bySource.size !== amendments.length || amendments.some(record => !derivedAtRun.has(record.sourceRunId))
+    if (amendments.some(record => !derivedAtRun.has(record.sourceRunId))
       || historicalHash !== work.derivedContractHash) bad("amendment-current");
     // Stuck-runs spec 2026-11-17 S3: a held run a handoff stopped mid-work has no outcome; its proved stop is its request's
     // recoverable settle with the checkpoint it recorded (retryTask.ts), and that is a retry source too.

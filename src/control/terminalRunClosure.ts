@@ -13,7 +13,7 @@ import type { AdmissionGate } from "./admissionGate.js";
 import type { CommandErrorBodyV1, CommandSuccessV1, RawAuthorityCommandV1 } from "./webProtocol.js";
 
 type TerminalClosure = import("./driveRecord.js").TerminalClosure;
-type TerminalRun = RunBody & {
+export type TerminalRun = RunBody & {
   executionId: string | null; commandId: string; configHash: string; highWater: number;
   drive?: DriveRecord; mode?: string; recoveryOf?: unknown; terminalClosure?: unknown;
 };
@@ -32,15 +32,20 @@ function sealedProof(store: ControlStore, run: TerminalRun): { report: TerminalC
   } catch { return null; }
 }
 
+/** The command that closed the run: `close-run`, or an `accept-attempt` that ended a blocked run itself (spec 2026-12-25 C6). */
+function closureReceipt(store: ControlStore, run: TerminalRun, closeCommandId: string): boolean {
+  const row = store.db.prepare("SELECT verb, body_json FROM commands WHERE group_id=? AND id=?").get(run.groupId, closeCommandId) as { verb?: string; body_json?: string } | undefined;
+  const receipt = row === undefined ? null : (JSON.parse(String(row.body_json)) as { result?: { kind?: unknown; runId?: unknown } }).result;
+  return receipt?.runId === run.runId && ((row?.verb === "close-run" && receipt.kind === "run-closed") || (row?.verb === "accept-attempt" && receipt.kind === "attempt-accept-requested"));
+}
+
 /** Check stored evidence every time it grants an inactive run authority; a marker by itself grants nothing. */
 export function validTerminalClosure(store: ControlStore, run: TerminalRun): boolean {
   try {
     if (run.state !== "settled-failed" || Number(store.db.prepare("SELECT active FROM runs WHERE id=?").get(run.runId)?.active) !== 0
       || !isWebWorkRun(store, run.runId) || run.drive?.outcome === null || (run.drive?.outcome === "succeeded" && !isBoundStoppedRun(run)) || run.drive?.blockedAt !== "C") return false;
     const marker = terminalClosureSchema.parse(run.terminalClosure), proof = sealedProof(store, run);
-    const row = store.db.prepare("SELECT verb, body_json FROM commands WHERE group_id=? AND id=?").get(run.groupId, marker.closeCommandId) as { verb?: string; body_json?: string } | undefined;
-    const receipt = row === undefined ? null : (JSON.parse(String(row.body_json)) as { result?: { kind?: unknown; runId?: unknown; alreadyClosed?: unknown } }).result;
-    return proof !== null && row?.verb === "close-run" && receipt?.kind === "run-closed" && receipt.runId === run.runId
+    return proof !== null && closureReceipt(store, run, marker.closeCommandId)
       && marker.runId === run.runId && marker.generation === run.generation && marker.executionId === run.executionId
       && marker.highWater === run.highWater && marker.outcome === run.drive.outcome && marker.commandId === run.commandId
       && marker.ownerToken === run.ownerToken && settlementSame(marker.report, proof.report) && settlementSame(marker.stopProof, proof.stopProof);
@@ -58,9 +63,7 @@ export function terminalClosureEvidenceMissing(store: ControlStore, run: Termina
     const marker = terminalClosureSchema.parse(run.terminalClosure);
     if (marker.runId !== run.runId || marker.generation !== run.generation || marker.executionId !== run.executionId || marker.highWater !== run.highWater
       || marker.commandId !== run.commandId || marker.ownerToken !== run.ownerToken || marker.outcome !== run.drive?.outcome) return [];
-    const row = store.db.prepare("SELECT verb, body_json FROM commands WHERE group_id=? AND id=?").get(run.groupId, marker.closeCommandId) as { verb?: string; body_json?: string } | undefined;
-    const receipt = row === undefined ? null : (JSON.parse(String(row.body_json)) as { result?: { kind?: unknown; runId?: unknown } }).result;
-    if (row?.verb !== "close-run" || receipt?.kind !== "run-closed" || receipt.runId !== run.runId) return [];
+    if (!closureReceipt(store, run, marker.closeCommandId)) return [];
     return runEvidenceMissing(store, run as unknown as SettlementRun);
   } catch { return []; }
 }
@@ -69,6 +72,40 @@ export function terminalClosureEvidenceMissing(store: ControlStore, run: Termina
 function missingEvidenceDetail(store: ControlStore, run: TerminalRun): string | undefined {
   const missing = runEvidenceMissing(store, run as unknown as SettlementRun);
   return missing.length === 0 ? undefined : `artifact-data-missing:${missing.join(",")}`;
+}
+
+/** What `close-run` checks and does, inside a caller's transaction; `closeCommandId` is the command the closure names as its receipt. */
+export function closeTerminalRun(store: ControlStore, run: TerminalRun, closeCommandId: string): void {
+  const { groupId, runId } = run;
+  if (Number(store.db.prepare("SELECT active FROM runs WHERE id=?").get(runId)?.active) !== 1) throw new ControlError("run-closure-not-terminal");
+  // Tester #267: a run blocked before ccloop stated an outcome is not closed; recovery-retry resumes it, so the refusal names it.
+  if (run.phase === "work" && run.mode === undefined && run.recoveryOf === undefined && resumableBlockedRun(run)) throw new ControlError("run-closure-not-terminal", recoveryRetryCommand(runId));
+  // D5 (salvage narrow fix): a run Orca's own bound stopped (outcome succeeded at C) is closed as a failed one is.
+  if (run.phase !== "work" || run.mode !== undefined || run.recoveryOf !== undefined || (!isTerminallyFailedRun(run) && !isBoundStoppedRun(run))) throw new ControlError("run-closure-not-terminal");
+  const work = readWork(store, groupId, run.workItemId) as unknown as WorkBody;
+  if (work.kind !== "task" || work.currentRunId !== runId || work.status !== "running" || work.pendingRunId != null
+    || store.db.prepare("SELECT id FROM runs WHERE group_id=? AND work_item_id=? ORDER BY rowid DESC LIMIT 1").get(groupId, run.workItemId)?.id !== runId) throw new ControlError("run-closure-not-current");
+  const request = latestRequestForRun(store, groupId, runId);
+  if (request && ADOPTABLE_STATES.includes(request.state)) throw new ControlError("run-closure-request-open", request.requestId);
+  if (run.unknown.work || run.unknown.handoff) throw new ControlError("run-closure-evidence", "usage-unknown");
+  // Tester #469: an owner statement that cannot be read because its bytes are gone is missing evidence, not a live process.
+  if (!workspaceOwnerGone(store, run)) {
+    const missing = missingEvidenceDetail(store, run);
+    throw missing === undefined ? new ControlError("run-closure-process-live") : new ControlError("run-closure-evidence", missing);
+  }
+  const proof = sealedProof(store, run);
+  if (proof === null) throw new ControlError("run-closure-evidence", missingEvidenceDetail(store, run));
+  if (run.executionId === null || run.drive?.outcome === null || run.drive?.outcome === undefined) throw new ControlError("run-closure-evidence");
+  run.terminalClosure = terminalClosureSchema.parse({ runId, generation: run.generation, executionId: run.executionId, highWater: run.highWater,
+    outcome: run.drive.outcome, commandId: run.commandId, closeCommandId: closeCommandId, ownerToken: run.ownerToken, ...proof, at: store.now() });
+  run.state = "settled-failed";
+  (run as unknown as { recoverable: boolean }).recoverable = false;
+  saveRunBody(store, run, false);
+  releaseCommitment(store, groupId, runGroupCommitment(run));
+  setAllocationStates(store, groupId, run.workItemId, "terminal");
+  work.status = "blocked";
+  saveWork(store, groupId, work as never);
+  recordActivity(store, { groupId, taskId: run.taskId, runId, kind: "run-blocked", body: { reason: "terminal-accounting-closed" } });
 }
 
 /**
@@ -89,35 +126,7 @@ export function applyCloseRun(deps: CloseRunDeps, command: CloseRunCommand): Com
           if (!validTerminalClosure(deps.store, run)) throw new ControlError("run-closure-invalid", missingEvidenceDetail(deps.store, run));
           return commandSuccess(context, { kind: "run-closed", runId, taskId: String(run.taskId), alreadyClosed: true });
         }
-        if (Number(deps.store.db.prepare("SELECT active FROM runs WHERE id=?").get(runId)?.active) !== 1) throw new ControlError("run-closure-not-terminal");
-        // Tester #267: a run blocked before ccloop stated an outcome is not closed; recovery-retry resumes it, so the refusal names it.
-        if (run.phase === "work" && run.mode === undefined && run.recoveryOf === undefined && resumableBlockedRun(run)) throw new ControlError("run-closure-not-terminal", recoveryRetryCommand(runId));
-        // D5 (salvage narrow fix): a run Orca's own bound stopped (outcome succeeded at C) is closed as a failed one is.
-        if (run.phase !== "work" || run.mode !== undefined || run.recoveryOf !== undefined || (!isTerminallyFailedRun(run) && !isBoundStoppedRun(run))) throw new ControlError("run-closure-not-terminal");
-        const work = readWork(deps.store, groupId, run.workItemId) as unknown as WorkBody;
-        if (work.kind !== "task" || work.currentRunId !== runId || work.status !== "running" || work.pendingRunId != null
-          || deps.store.db.prepare("SELECT id FROM runs WHERE group_id=? AND work_item_id=? ORDER BY rowid DESC LIMIT 1").get(groupId, run.workItemId)?.id !== runId) throw new ControlError("run-closure-not-current");
-        const request = latestRequestForRun(deps.store, groupId, runId);
-        if (request && ADOPTABLE_STATES.includes(request.state)) throw new ControlError("run-closure-request-open", request.requestId);
-        if (run.unknown.work || run.unknown.handoff) throw new ControlError("run-closure-evidence", "usage-unknown");
-        // Tester #469: an owner statement that cannot be read because its bytes are gone is missing evidence, not a live process.
-        if (!workspaceOwnerGone(deps.store, run)) {
-          const missing = missingEvidenceDetail(deps.store, run);
-          throw missing === undefined ? new ControlError("run-closure-process-live") : new ControlError("run-closure-evidence", missing);
-        }
-        const proof = sealedProof(deps.store, run);
-        if (proof === null) throw new ControlError("run-closure-evidence", missingEvidenceDetail(deps.store, run));
-        if (run.executionId === null || run.drive?.outcome === null || run.drive?.outcome === undefined) throw new ControlError("run-closure-evidence");
-        run.terminalClosure = terminalClosureSchema.parse({ runId, generation: run.generation, executionId: run.executionId, highWater: run.highWater,
-          outcome: run.drive.outcome, commandId: run.commandId, closeCommandId: context.rawCommand.commandId, ownerToken: run.ownerToken, ...proof, at: deps.store.now() });
-        run.state = "settled-failed";
-        (run as unknown as { recoverable: boolean }).recoverable = false;
-        saveRunBody(deps.store, run, false);
-        releaseCommitment(deps.store, groupId, runGroupCommitment(run));
-        setAllocationStates(deps.store, groupId, run.workItemId, "terminal");
-        work.status = "blocked";
-        saveWork(deps.store, groupId, work as never);
-        recordActivity(deps.store, { groupId, taskId: run.taskId, runId, kind: "run-blocked", body: { reason: "terminal-accounting-closed" } });
+        closeTerminalRun(deps.store, run, context.rawCommand.commandId);
         deps.beforeCommit?.();
         return commandSuccess(context, { kind: "run-closed", runId, taskId: String(run.taskId), alreadyClosed: false });
       },

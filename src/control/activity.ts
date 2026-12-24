@@ -12,7 +12,7 @@ import { ACTIVITY_KINDS } from "../shared/valueLists.js";
 export type ActivityKind = "usage-settled" | "command" | "run-claimed" | "run-started" | "phase" | "run-blocked" | "run-resumed" | "run-settled" | "task-retried" | "saved-result-top-up" | "integration" | "stop" | "stop-cleared" | "archived" | "unarchived" | "correction-closed" | "debug-open-failed" | "ladder-skipped" | "group-done" | "quota-probe"
   | "integration-backoff" | "integration-requested" | "delivered-acceptance"
   // Reviewed acceptance (spec 2026-11-11 §7): an owner's accepted attempt landed after its checks, or was refused.
-  | "attempt-accepted" | "attempt-accept-refused"
+  | "attempt-accepted" | "attempt-accept-refused" | "task-commands-corrected"
   // Tester follow-up E §4 (#245): a clean-merge landing's post-merge check passed (with the landing) or failed (with the block).
   | "post-merge-check"
   // Tester follow-up E §5 (#241): a group's acceptance on its final tip passed, failed, or was waived by a person.

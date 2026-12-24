@@ -13,7 +13,8 @@ import { ControlError } from "./errors.js";
 import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { buildModelReviewPlanSource } from "./modelReview/plan.js";
 import { normalizeControlPlan, writeImportedPlan } from "./planImport.js";
-import { readArchivedPlan } from "./queries.js";
+import { operatorAcceptanceOf } from "./acceptAttempt.js";
+import { effectivePlanTaskOf } from "./queries.js";
 import type { Grant } from "./types.js";
 import type { ExecutionReport } from "./executionPort.js";
 import { readSnapshotOf } from "./readScope.js";
@@ -58,11 +59,11 @@ function groupBody(store: ControlStore, groupId: string): Record<string, unknown
   return row === undefined ? null : JSON.parse(String(row.body)) as Record<string, unknown>;
 }
 
-/** The source task's contract as the archived plan froze it; null when there is no task or it cannot be read. */
+/** The source task's contract with its amendments (effectivePlanTask); null when there is no task or it cannot be read. */
 function sourceContract(store: ControlStore, source: SystemDebugSource): TaskContract | null {
   if (!isGroupSource(source) || source.taskId === null) return null;
   try {
-    const task = readArchivedPlan(store, source.groupId).plan.tasks.find((entry) => entry.taskId === source.taskId);
+    const task = effectivePlanTaskOf(store, source.groupId, source.taskId);
     return task === undefined ? null : taskContractSchema.parse(JSON.parse(task.originalContractCanonicalJson));
   } catch { return null; }
 }
@@ -243,6 +244,8 @@ export function terminallyFailedRun(store: ControlStore, groupId: string, taskId
   const task = tasksOf(store, groupId).find((entry) => entry.id === taskId);
   const run = task === undefined ? null : runBody(store, task.work.currentRunId);
   if (run === null || !isTerminallyFailedRun(run)) return null;
+  // Spec 2026-12-25 C6: while a person's acceptance of its attempt is carried out, no pass takes the task.
+  if (operatorAcceptanceOf(run)?.state === "pending") return null;
   // Terminal-closure spec 2026-11-07: routing never acts on a shape-only marker; a forged closure is not a candidate.
   if ((run as { terminalClosure?: unknown }).terminalClosure !== undefined && !validTerminalClosure(store, run as never)) return null;
   return run;

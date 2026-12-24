@@ -29,9 +29,8 @@ describe("the card names the exits of a required check that ended a run (#605)",
     } finally { await h.dispose(); }
   });
 
-  // A blocked-but-live run (blocked at C, not yet settled) refuses accept-attempt (`accept-attempt-run-not-settled`), so
-  // only the retry is offered -- and it offers what does move the run, group close-run.
-  it("offers no accept-attempt for a run that is still live", async () => {
+  // Spec 2026-12-25 C6: accept-attempt closes a blocked failure itself, on close-run's proof, which refuses unknown usage.
+  it("offers accept-attempt for a blocked run only when its usage is known", async () => {
     const h = await webFixture(profileSnapshot(), [{ taskId: "a" }]); try {
       blockedByCheck(h, { active: true, outcome: "failed", state: "blocked" });
       const failure = readGroupSummary(h.store, "g").card!.firstFailure!;

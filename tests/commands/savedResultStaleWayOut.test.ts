@@ -9,7 +9,6 @@ useFakePanels();
 type Run = Record<string, unknown>;
 const RUN: Run = { runId: "run-1", taskId: "t1", phase: "work", state: "settled-failed", outcome: "failed" };
 const ACCEPT = "orca task accept-attempt g-alpha t1 --run run-1 --note <why>";
-const CLOSE = "orca group close-run g-alpha --run run-1";
 
 async function refusal(run: Run, summary: Record<string, unknown> = {}, reason = "saved-result-source-stale"): Promise<string> {
   const p = await fakePanel({
@@ -35,9 +34,11 @@ describe("a stale saved-result source names accept-attempt as the person's way o
     expect(err).not.toContain("close-run");
   });
 
-  it("a run still blocked: close-run first, then accept-attempt", async () => {
+  // Spec 2026-12-25 C6: accept-attempt closes a blocked failure's accounting itself.
+  it("a run still blocked: the same one command", async () => {
     const err = await refusal({ ...RUN, state: "blocked" });
-    expect(err).toContain(`close its accounting first (${CLOSE}), then ${ACCEPT}`);
+    expect(err).toContain(`a person may land its last attempt instead: ${ACCEPT}`);
+    expect(err).not.toContain("close-run");
   });
 
   it("says nothing where accept-attempt would refuse the run", async () => {

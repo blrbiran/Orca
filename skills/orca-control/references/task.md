@@ -23,7 +23,7 @@ a task's handoffs: every run's version and summary, or one run's handoff and sum
 - `<task>`: a task id or a unique prefix
 - `--run <run>`: the run whose handoff to print
 
-## `orca task retry <group> <task> [--agent <agent>] [--model <model>] [--allow-observed-paths] [--after <after>] [--work <work>]`
+## `orca task retry <group> <task> [--agent <agent>] [--model <model>] [--allow-observed-paths] [--after <after>] [--work <work>] [--check <check>] [--setup <setup>] [--no-setup]`
 
 start again a task whose current run failed (the run read now is the one retried), optionally on another installation
 
@@ -36,6 +36,9 @@ start again a task whose current run failed (the run read now is the one retried
 - `--allow-observed-paths`: allow only the exact paths the last blocked run reported missing; inspect `orca run show` first
 - `--after <after>`: run the task after this sibling task (it stopped writing a file that sibling changes at the same time): waits for it to finish and stops denying its files; not with --allow-observed-paths
 - `--work <work>`: add work to the task's budget for this retry and every later run, as JSON {tokens?,activeMs?,attempts?,sessions?} (an omitted dimension adds 0); a person may always, an agent up to the orchestration agent top-up cap; refused to a run Orca dispatched; only a task under the optional token policy
+- `--check <check>` (repeatable): correct the task's required checks for this and every later run: the whole new list, repeatable, in order. Not with --after or --allow-observed-paths — human-only: needs a person token
+- `--setup <setup>` (repeatable): correct the task's setup commands for this and every later run: the whole new list, repeatable, in order; refused to a run Orca dispatched
+- `--no-setup`: correct the task: it needs no setup command; not with --setup
 
 ## `orca task continue <group> <task> [--note <note>] [--note-scope <note-scope>]`
 
@@ -106,9 +109,9 @@ verify the current run's saved result instead of re-running (after run eligibili
 - `<task>`: a task id or a unique prefix
 - `--work <work>`: add work for the verification run as JSON {tokens?,activeMs?,attempts?,sessions?}; a person may always, an agent within the top-up cap; refused to a run Orca dispatched
 
-## `orca task accept-attempt <group> <task> --run <run> --note <note> [--accept-red <accept-red>]`
+## `orca task accept-attempt <group> <task> --run <run> --note <note> [--accept-red <accept-red>] [--check <check>] [--setup <setup>] [--no-setup]`
 
-land a failed, settled run's last attempt after Orca re-runs the task's checks on it (an owner's act)
+land a failed run's last attempt after Orca re-runs the task's checks on it, no model run; closes the run's accounting first when it is still open (an owner's act)
 
 - What it does: sends control verb `accept-attempt`.
 - Who may: a person: needs a person token over the socket (`orca auth login`, then `--as-person`).
@@ -117,6 +120,9 @@ land a failed, settled run's last attempt after Orca re-runs the task's checks o
 - `--run <run>` (required): the terminal run whose last attempt to accept (orca run show <run> names it)
 - `--note <note>` (required): why you accept it; recorded with the acceptance and in the run's decision ledger
 - `--accept-red <accept-red>` (repeatable): a required check of the task to accept red for this landing only (a known flaky check); exactly as the task's checks list it, repeatable. Every other check must still pass
+- `--check <check>` (repeatable): correct the task's required checks before judging: the whole new list, repeatable, in order; it stays the task's list when a check is red. Not for a folder or multi-directory group
+- `--setup <setup>` (repeatable): correct the task's setup commands before judging: the whole new list, repeatable, in order
+- `--no-setup`: correct the task: it needs no setup command; not with --setup
 
 ## `orca task reopen <group> <task> --note <note>`
 

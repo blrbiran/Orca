@@ -9,6 +9,8 @@ import { readCanonicalRecord } from "./snapshot.js";
 import type { ControlStore } from "./store.js";
 import { normalizeClaim, writeSetOf } from "../scheduler/writeSet.js";
 import { intersect } from "../scheduler/pathTrie.js";
+import type { LoopRecipe } from "./loopPlans.js";
+import { replaceTaskCommands } from "./taskCommands.js";
 
 type TaskContract = z.infer<typeof taskContractSchema>;
 const hashSchema = z.string().regex(/^[a-f0-9]{64}$/);
@@ -21,6 +23,14 @@ export const observedPathAmendmentSchema = z.object({
   commandId: z.string().min(1), actor: z.string().min(1),
 }).strict();
 export type ObservedPathAmendment = z.infer<typeof observedPathAmendmentSchema>;
+
+/** Spec 2026-12-25 C3: the chain's other kind, a person's correction of a stopped task's commands (null: that list unchanged). */
+export const taskCommandsAmendmentSchema = observedPathAmendmentSchema.omit({ misses: true }).extend({
+  schema: z.literal("orca-task-commands-amendment-v1"), checks: z.array(z.string()).min(1).nullable(), setup: z.array(z.string()).nullable(),
+}).strict();
+export type TaskCommandsAmendment = z.infer<typeof taskCommandsAmendmentSchema>;
+export type ContractAmendment = ObservedPathAmendment | TaskCommandsAmendment;
+const contractAmendmentSchema = z.discriminatedUnion("schema", [observedPathAmendmentSchema, taskCommandsAmendmentSchema]);
 
 /** Change only the lists ccloop and Orca both use for a task's writable scope. */
 export function appendObservedPaths(source: TaskContract, misses: readonly PathPolicyMissV1[]): TaskContract {
@@ -117,24 +127,26 @@ export function mirrorObservedWrites(writes: unknown, original: TaskContract, mi
 const invalidRecord = (taskId: string): never => { throw new ControlError("recovery-blocked", `observed-path-amendment-invalid:${taskId}`); };
 
 /** Hash-linked records, oldest first. No reader trusts a work item's pointer without checking the whole chain. */
-export function readObservedPathChain(store: ControlStore, groupId: string, taskId: string, work: unknown): ObservedPathAmendment[] {
+export function readObservedPathChain(store: ControlStore, groupId: string, taskId: string, work: unknown): ContractAmendment[] {
   try {
     const state = work as { observedPathsVersion?: unknown; observedPathAmendmentHash?: unknown } | null;
     const version = state?.observedPathsVersion ?? 0, head = state?.observedPathAmendmentHash ?? null;
     if (version === 0 && head === null) return [];
     if (!Number.isSafeInteger(version) || typeof version !== "number" || version < 1 || !hashSchema.safeParse(head).success) return invalidRecord(taskId);
-    const records: ObservedPathAmendment[] = [];
+    const records: ContractAmendment[] = [];
     let hash: string | null = head as string;
     for (let expected = version; expected > 0; expected--) {
       if (hash === null) return invalidRecord(taskId);
-      const record = observedPathAmendmentSchema.parse(JSON.parse(readCanonicalRecord(store, hash)));
+      const record = contractAmendmentSchema.parse(JSON.parse(readCanonicalRecord(store, hash)));
       if (record.groupId !== groupId || record.taskId !== taskId || record.version !== expected) return invalidRecord(taskId);
       const row = store.db.prepare("SELECT body FROM runs WHERE id=?").get(record.sourceRunId);
       if (row === undefined) return invalidRecord(taskId);
       const run = JSON.parse(String(row.body)) as { runId?: unknown; groupId?: unknown; taskId?: unknown;
         drive?: { outcome?: unknown; pathPolicyMisses?: unknown } };
-      if (run.runId !== record.sourceRunId || run.groupId !== groupId || run.taskId !== taskId || run.drive?.outcome !== "blocked_waiting_human"
-        || !canonicalBytes(run.drive.pathPolicyMisses).equals(canonicalBytes(record.misses))) return invalidRecord(taskId);
+      if (run.runId !== record.sourceRunId || run.groupId !== groupId || run.taskId !== taskId) return invalidRecord(taskId);
+      // A path record is evidence of what its run was refused; a commands record is a person's statement and only names its run.
+      if (record.schema === "orca-observed-path-amendment-v1" && (run.drive?.outcome !== "blocked_waiting_human"
+        || !canonicalBytes(run.drive.pathPolicyMisses).equals(canonicalBytes(record.misses)))) return invalidRecord(taskId);
       records.push(record);
       hash = record.previousAmendmentHash;
     }
@@ -143,18 +155,33 @@ export function readObservedPathChain(store: ControlStore, groupId: string, task
   } catch { return invalidRecord(taskId); }
 }
 
-/** The loop recipe is verified before this call; each overlay must change only the paths the source run observed. */
-export function applyObservedPathChain(store: ControlStore, groupId: string, taskId: string,
-  base: { originalContractHash: string; originalContractCanonicalJson: string }, work: unknown): { originalContractHash: string; originalContractCanonicalJson: string } {
-  let hash = base.originalContractHash, json = base.originalContractCanonicalJson;
+/**
+ * Spec 2026-12-25 C4: the derived contract a run was claimed under -- the one before the first record that names the run.
+ * A stopped task may carry a correction its last run never saw.
+ */
+export function derivedContractAtRun(store: ControlStore, groupId: string, taskId: string, work: { derivedContractHash: string }, runId: string): string {
+  return readObservedPathChain(store, groupId, taskId, work).find(record => record.sourceRunId === runId)?.previousDerivedContractHash ?? work.derivedContractHash;
+}
+
+type AmendedTask = { originalContractHash: string; originalContractCanonicalJson: string; loop?: LoopRecipe | undefined };
+/** The loop recipe is verified before this call; each record is applied in order to the contract and the recipe before it. */
+export function applyObservedPathChain<T extends AmendedTask>(store: ControlStore, groupId: string, taskId: string, base: T, work: unknown): T {
+  let hash = base.originalContractHash, json = base.originalContractCanonicalJson, recipe = base.loop;
   for (const record of readObservedPathChain(store, groupId, taskId, work)) {
     try {
       if (record.previousOriginalContractHash !== hash) return invalidRecord(taskId);
-      const next = appendObservedPaths(JSON.parse(json) as TaskContract, record.misses);
+      const before = JSON.parse(json) as TaskContract;
+      let next: TaskContract;
+      if (record.schema === "orca-observed-path-amendment-v1") next = appendObservedPaths(before, record.misses);
+      else {
+        const replaced = replaceTaskCommands(taskId, before, recipe, { checks: record.checks ?? undefined, setup: record.setup ?? undefined });
+        if (replaced === null) return invalidRecord(taskId);
+        next = replaced.contract; recipe = replaced.recipe;
+      }
       const nextJson = canonicalBytes(next).toString("utf8"), nextHash = sha256Canonical(next);
       if (nextHash !== record.nextOriginalContractHash || readCanonicalRecord(store, nextHash) !== nextJson) return invalidRecord(taskId);
       hash = nextHash; json = nextJson;
     } catch { return invalidRecord(taskId); }
   }
-  return { originalContractHash: hash, originalContractCanonicalJson: json };
+  return { ...base, originalContractHash: hash, originalContractCanonicalJson: json, ...(recipe === undefined ? {} : { loop: recipe }) };
 }
