@@ -9,7 +9,6 @@ import { dirWorkspaceOf } from "./dirGroup.js";
 import { acceptanceOf } from "./groupAcceptanceRecord.js";
 import { multiDirOf } from "./multiGroup.js";
 import { readArchivedPlan } from "./queries.js";
-import type { ReviewPlan } from "./requirementReview.js";
 import { reviewRequired, type RequirementReview, type ReviewTestChangeAnswer } from "./requirementReviewRecord.js";
 import type { ControlStore } from "./store.js";
 import { readerCanDecide, TEST_CHANGE_REASON_MAX } from "./testChangeApproval.js";
@@ -38,9 +37,10 @@ export function testChangeRoundDue(store: ControlStore, body: Record<string, unk
   return review?.state === "pending" || review?.rounds.at(-1)?.tip !== acceptanceOf(body)!.tip;
 }
 
+interface PlanTaskAsk { taskId: string; title: string; successCondition: string; targetPaths: readonly string[]; checks: readonly string[] }
 export interface PlanRequirement { id: string; text: string }
 /** Rule 3: what the plan asked, each with the id an answer cites. */
-export function planRequirementsOf(store: ControlStore, groupId: string, plan: ReviewPlan | null): PlanRequirement[] {
+export function planRequirementsOf(store: ControlStore, groupId: string, plan: { tasks: readonly PlanTaskAsk[] } | null): PlanRequirement[] {
   const { goal, successConditions } = readArchivedPlan(store, groupId).plan;
   return [{ id: "goal", text: goal }, ...successConditions.map((text, index) => ({ id: `S${index + 1}`, text })),
     ...(plan?.tasks ?? []).map((task) => ({ id: `task:${task.taskId}`, text: `${task.title}; success: ${task.successCondition}; writes ${task.targetPaths.join(", ")}; checks ${task.checks.join(" | ")}` }))];
