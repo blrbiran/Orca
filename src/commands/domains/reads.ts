@@ -260,43 +260,6 @@ function knownRedAtBaseLines(entries: unknown): string[] {
   });
 }
 
-/** Tester #402: an unanswered pre-existing failure, as the brief names it, with the command that answers it. */
-type PreexistingWaitingEntry = ReturnType<typeof import("../../control/preexistingFailure.js").preexistingFailureWaiting>[number];
-function preexistingFailureWaitingLines(entries: unknown, groupId: string, state: { acceptance?: string; review?: string; archived?: boolean } = {}): string[] {
-  if (!Array.isArray(entries)) return [];
-  // Tester #599: what to run after answering, from the group's own state -- a failed acceptance is rechecked (recheck
-  // refuses one that did not fail), and a review that did not pass is rerun so it reads the answer (rerun refuses any
-  // other review state). A review yet to run reads the answer by itself, so nothing more is named then.
-  const steps = [...(state.acceptance === "failed" ? [`orca group recheck ${groupId}`] : []),
-    ...(state.review === "not-passed" ? [`orca group review-rerun ${groupId} --note '<after answering the pre-existing failure>'`] : [])];
-  const afterAnswering = steps.length === 0 ? "" : `; then ${steps.join(", then ")}`;
-  const naming = (command: string): string => /^`([^`]+)`/.exec(command)?.[1] ?? command;
-  const answerCommand = (command: string, answers = "<allow-fix|relative|edit-requirement>"): string =>
-    `orca group preexisting-failure ${groupId} --command "${naming(command)}" --answer ${answers} --as-person`;
-  return (entries as PreexistingWaitingEntry[]).flatMap(({ command, answerable, onlyRerunUsesIt, verificationNote, explanations }) => {
-    const report = verificationNote === undefined ? command : `${command} (${verificationNote})`;
-    // Tester #504: a finished group's row is recorded, not waited on; the answer command stays reachable for a rerun.
-    // Paid acceptance (session f2558b8e): only a review that did not pass can be rerun, and an archived group is not; on
-    // any other finished group nothing would read an answer, so the row is a fact with no command to answer it.
-    const line = onlyRerunUsesIt === true
-      ? state.review === "not-passed" && state.archived !== true
-        ? `A pre-existing failure is recorded; a review-rerun would use this answer: ${report}; ${answerCommand(command)}${afterAnswering}`
-        : `A pre-existing failure is recorded (the group is finished${state.archived === true ? " and archived" : state.review === undefined ? "" : `, its requirement review ${state.review}`}; no review will read an answer): ${report}`
-      : answerable
-        // #719: nothing waits on the answer; without one the review judges by the accepted requirement, and only allow-fix
-        // changes its verdict (requirementReview.ts relativePasses).
-        // Tester #719 (remainder): relative restates what the accepted requirement already says, so the one answer worth
-        // offering here is the one that changes the verdict; the CLI still takes the others.
-        ? `A pre-existing failure is reported; answering is optional (without an answer the requirement review judges it by the accepted requirement; answer allow-fix only to permit the change that repaired it): ${report}; ${answerCommand(command, "allow-fix")}${afterAnswering}`
-        : `A pre-existing failure is reported for information only (no requirement review to answer): ${report}`;
-    return [line, ...(explanations ?? []).flatMap((by) => {
-      const lines = stripVTControlCharacters(by.said).replace(/[\u0000-\u0009\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, "").split(/\r\n|\r|\n/);
-      const bounded = lines.length <= 16 ? lines : [...lines.slice(0, 15), lines.slice(15).join("\\n")];
-      return bounded.map((text) => `Reported explanation for ${command} by task ${by.taskId} (run ${by.runId}): ${text}`);
-    })];
-  });
-}
-
 /** Tester #348 review: a quota probe's verdict on a whole line in `run show`; nothing for any other run. */
 type ProbeVerdictView = { verdict: string; cause: string | null; detail: string | null; errorCode: string | null };
 function probeVerdictLines(run: { purpose?: string; probeVerdict?: ProbeVerdictView } | undefined): string[] {
@@ -1016,9 +979,6 @@ export const READ_ROWS: CommandDef[] = [
         ...unreadableRunLines(field(body, "unreadableRuns")),
         // Pre-existing failures spec L4 (#341): what Orca already knows was red at this group's base.
         ...knownRedAtBaseLines(field(body, "knownRedAtBase")),
-        // Tester #402: the rows that wait for an answer, with the command that answers each.
-        ...(typeof groupId === "string" ? preexistingFailureWaitingLines(field(body, "preexistingFailuresWaiting"), groupId,
-          { acceptance: acceptance?.result, review: (field(body, "requirementReview") as { state?: string } | undefined)?.state, archived: field(body, "archived") === true }) : []),
         // Tester #365(a): where a kept delivery's files are, from the brief's own delivery (absent: nothing said).
         // Working-tree delivery spec §4.2 item 3: the first-use question, before the kept lines.
         ...(typeof groupId === "string" ? deliveryQuestionLines(groupId, body as KeptSummary, field(body, "delivery") as string | undefined, field(body, "projectDeliveryChosen")) : []),

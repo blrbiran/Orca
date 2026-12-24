@@ -32,7 +32,7 @@ import type {
   LandingWatchV1, LiveNoteViewV1, LoopInputsV1, LoopPlanIdV1, LoopPlanViewV1, LoopSkillsV1, NoChangeCompletionV1,
   OperatorPreferencesV1, OrchestrationViewV1, OverviewDestinationV1, OverviewIssueV1, OverviewStepV1, OverviewV1,
   PanelPartialSelectionV1, PartialSelectionV1, PostMergeCheckV1,
-  PreexistingFailureAnswer as PreexistingFailureAnswerV1, PreexistingFailureV1, ProfileBindingV1,
+  ProfileBindingV1,
   ProposalEditPayload as ProposalEditPayloadV1, ProposalOperationV1,
   ProposalSetAgentPayload as ProposalSetAgentPayloadV1, ProposalTargetV1, ProvenanceSourceV1,
   RecoveryRetryPayload as RecoveryRetryPayloadV1, RecoveryViewV1, RepositoryIntegrationV1, RepositoryWorkspaceV1,
@@ -68,7 +68,7 @@ export type {
   KnownRedAtBaseV1, LandingWatchV1, LiveNoteViewV1, LoopInputsV1, LoopPlanIdV1, LoopPlanViewV1, LoopSkillsV1,
   NoChangeCompletionV1, OperatorPreferencesV1, OrchestrationViewV1, OverviewDestinationV1, OverviewIssueV1,
   OverviewStepV1, OverviewV1, PanelPartialSelectionV1, PartialSelectionV1, PostMergeCheckV1,
-  PreexistingFailureAnswerV1, PreexistingFailureV1, ProfileBindingV1, ProposalEditPayloadV1, ProposalOperationV1,
+  ProfileBindingV1, ProposalEditPayloadV1, ProposalOperationV1,
   ProposalSetAgentPayloadV1, ProposalTargetV1, ProvenanceSourceV1, RecoveryRetryPayloadV1, RecoveryViewV1,
   RepositoryIntegrationV1, RepositoryWorkspaceV1, RequirementAnswerInputV1, RequirementAnswerPayloadV1,
   RequirementClarityV1, RequirementConsensusPayloadV1, RequirementDecisionInputV1, RequirementDraftAcceptPayloadV1,
@@ -229,11 +229,11 @@ export type SetTaskLoopPayloadV1 = {
 // currentLoopPlanVersion; the module needs zod), so there is no plain value to move to src/shared without moving the
 // registry. taskLoopApi.test.ts:82 keeps its runtime pin.
 export const WEB_LOOP_PLANS: ReadonlyArray<{ planId: LoopPlanIdV1; version: number }> = [
-  { planId: "standard", version: 5 },
-  { planId: "bugfix", version: 5 },
-  { planId: "refactor", version: 5 },
-  { planId: "design", version: 5 },
-  { planId: "investigate", version: 5 },
+  { planId: "standard", version: 6 },
+  { planId: "bugfix", version: 6 },
+  { planId: "refactor", version: 6 },
+  { planId: "design", version: 6 },
+  { planId: "investigate", version: 6 },
 ];
 // R8-3 residue: the server's z.infer of savedResultEligibilityViewSchema is wider than the wire (its `.refine`s do not
 // narrow `recoveryOf`); narrowing them retypes ccloopPort.ts's producer, so the Web keeps the narrowed form here.

@@ -133,11 +133,13 @@ describe("the removed estimate verb and the import result's estimate fields", ()
 });
 
 /** Landed-undo spec 2026-12-23, Correction 1: `orca decision approve|reject` are removed; their stored answers stay readable. */
-describe("the removed answers to a refused decision", () => {
+describe("the removed answers a person gave", () => {
   // mutation: drop retiredDecisionSuccessSchema from storedCommandSuccessSchema -> the lookup throws control-command-result-invalid, red
   it.each([
     ["approve-pending-decision", { pendingId: "pending-r-0", undoHow: "git revert HEAD" }, { kind: "pending-decision-approved", pendingId: "pending-r-0", decisionId: "r/agent-0" }],
     ["reject-pending-decision", { pendingId: "pending-r-0" }, { kind: "pending-decision-rejected", pendingId: "pending-r-0", correctionId: "c_0123456789abcdef" }],
+    // Spec 2026-12-24-retire-preexisting-failure-question G3 (#802). mutation: drop its schema from storedCommandSuccessSchema -> red
+    ["answer-preexisting-failure", { command: "npm test", answer: "relative" }, { kind: "preexisting-failure-answered", groupId: "g", command: "npm test", answer: "relative" }],
   ])("%s is refused as a new command and its stored answer is still read by command id", async (verb, payload, result) => {
     expect(commandVerbSchema.safeParse(verb).success).toBe(false);
     const root = await mkdtemp(join(tmpdir(), "removed-decision-db-"));

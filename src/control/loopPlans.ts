@@ -109,6 +109,9 @@ const REGISTRY: readonly LoopPlanDefinition[] = [
   ...V1_PLANS.map((plan) => ({ ...plan, version: 4, ...V2_DEFAULTS, ...V2_CHANGES[plan.planId] })),
   // v5 (test outcomes spec 2026-12-02 §8.C, V1-c): v4's plans, their contracts opting into intermittentChecks below.
   ...V1_PLANS.map((plan) => ({ ...plan, version: 5, ...V2_DEFAULTS, ...V2_CHANGES[plan.planId] })),
+  // v6 (specs 2026-12-24 retire-preexisting-failure-question G1 and checks-decide S8): v5's plans, no longer asked to report
+  // a check that is red before the work, and told that setup only prepares.
+  ...V1_PLANS.map((plan) => ({ ...plan, version: 6, ...V2_DEFAULTS, ...V2_CHANGES[plan.planId] })),
 ];
 
 /**
@@ -120,10 +123,14 @@ export function offPlanWrites(planVersion: number): boolean {
   return planVersion >= 4;
 }
 /**
- * Pre-existing failures spec L2 (#341): from version 4 (it rides #346's unreleased v4) a contract asks the agent to report
- * a check that is red before its change as a major decision with a fixed marker (preexistingFailure.ts reads it back).
+ * Pre-existing failures spec L2 (#341), retired by spec 2026-12-24-retire-preexisting-failure-question G1 (#802): versions 4
+ * and 5 ask the agent to report a check that is red before its change with a fixed marker. Nothing reads the marker any
+ * more; the line stays because a stored recipe must re-expand to its bytes.
  */
 export const PREEXISTING_FAILURE_CONSTRAINT = "If a required check already fails before you change anything, report it as a major decision whose question starts with \"Pre-existing failure:\" followed by the command, and say in \"chose\" what you did about it.";
+export function asksForPreexistingFailures(planVersion: number): boolean {
+  return planVersion === 4 || planVersion === 5;
+}
 
 /**
  * Test outcomes spec 2026-12-02 §8.C (V1-c): from version 5 a contract sets `verification.intermittentChecks: "rerun-v1"`,
@@ -148,6 +155,8 @@ const pathEntrySchema = z.string().min(1);
 export const SETUP_BOUNDS = { commands: 8, bytes: 4096 } as const;
 /** Spec §4.8: added to the contract's constraints, only when the task has setup commands. */
 export const SETUP_CONSTRAINT = "When a required check or a setup command cannot run, report it in your result; do not change the repository to make it run unless the task is about that. Install any dependency you add.";
+/** The same line from version 6 (spec 2026-12-24-checks-decide S8): setup only prepares, and the checks decide. */
+export const SETUP_ONLY_PREPARES_CONSTRAINT = "Setup commands only prepare the worktree: one that fails does not end the attempt, and the required checks decide. When a required check cannot run, report it in your result; do not change the repository to make it run unless the task is about that. Install any dependency you add inside the worktree, in a path Git ignores.";
 /** One setup command: non-empty, within SETUP_BOUNDS.bytes as UTF-8, on one line. Shared by the plan file and the contract schema. */
 export const setupCommandSchema = z.string().refine(
   (command) => command.length > 0 && Buffer.byteLength(command, "utf8") <= SETUP_BOUNDS.bytes && !/[\r\n]/.test(command),
@@ -314,9 +323,8 @@ export function expandRecipe(taskId: string, repoPath: string, recipe: LoopRecip
     return { ok: false, reason: "investigate-max-files" };
   }
   if (plan.planId === "design" && inputs.targetPaths.includes("**")) return { ok: false, reason: "design-target" };
-  // offPlanWrites() gates both v4 lines -- #346's off-plan constraint and #341 L2's pre-existing-failure one -- so
-  // re-versioning one moves the other.
   const offPlan = offPlanWrites(recipe.planVersion);
+  const setupConstraint = recipe.planVersion >= 6 ? SETUP_ONLY_PREPARES_CONSTRAINT : SETUP_CONSTRAINT;
   const contract = {
     objective: {
       taskId, goal: inputs.goal, nonGoals: [...inputs.nonGoals],
@@ -325,7 +333,8 @@ export function expandRecipe(taskId: string, repoPath: string, recipe: LoopRecip
     context: {
       repoPath, targetPaths: [...inputs.targetPaths], relevantDocs: [...inputs.relevantDocs],
       buildTestCommands: [...inputs.checks],
-      constraints: [...plan.constraints, ...(inputs.setup !== undefined ? [SETUP_CONSTRAINT] : []), ...(offPlan ? [OFF_PLAN_TARGETS_CONSTRAINT, PREEXISTING_FAILURE_CONSTRAINT] : [])],
+      constraints: [...plan.constraints, ...(inputs.setup !== undefined ? [setupConstraint] : []), ...(offPlan ? [OFF_PLAN_TARGETS_CONSTRAINT] : []),
+        ...(asksForPreexistingFailures(recipe.planVersion) ? [PREEXISTING_FAILURE_CONSTRAINT] : [])],
       ...(inputs.setup !== undefined ? { setupCommands: [...inputs.setup] } : {}),
     },
     executionPolicy: { ...EXECUTION_POLICY, ...(recipe.planVersion>=3?{tokenBudget:inputs.tokenBudget??null}:{}), perAttemptTimeoutMs: plan.perAttemptTimeoutMs },

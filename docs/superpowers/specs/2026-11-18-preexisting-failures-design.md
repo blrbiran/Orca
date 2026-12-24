@@ -315,3 +315,10 @@ describe; this narrows when an agent-only row asks the person.
   is not word-for-word a required check stays an unconfirmed, waiting row as before. The tester's three `prunable`
   worktrees (`/private/tmp/base2-*`, `basecheck-*`, `cl-*`) are not paths Orca's base run uses (it uses the acceptance
   scratch path); they are not addressed here.
+
+## Correction of 2026-12-24 (Orca session `59935efd`): L2 is retired
+
+`2026-12-24-retire-preexisting-failure-question-design.md` (tester #802; the person, 2026-12-24: 「都按你的建议走」) replaces L2 and
+every correction above about L2, the ruling of 2026-11-18 included: no contract from loop plan version 6 on asks for the
+report, nothing reads the marker, and no person is asked for an answer. L1, L3 and L4 stand. The requirement review learns of
+a check that was red before the work from L3's base runs alone.

@@ -120,7 +120,7 @@ describe("group acceptance and the project's full suite (spec §4)", { timeout: 
     const t = await driverHarness([{ taskId: "a" }, { taskId: "b" }]); try {
       await t.claim(); await t.claim();
       setSuite(t, s.command);
-      // What a task run's report leaves behind (preexistingFailure.ts's activity row).
+      // What a task run's report left behind before spec 2026-12-24-retire-preexisting-failure-question (an old activity row).
       t.h.store.db.prepare("INSERT INTO activity(group_id,kind,body,at) VALUES ('g','preexisting-failure',?,0)")
         .run(JSON.stringify({ taskId: "a", runId: "run-reported", command: s.command, chose: "left it for the owner" }));
       const driver = t.driver();

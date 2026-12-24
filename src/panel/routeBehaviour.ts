@@ -138,7 +138,6 @@ export const VERB_HANDLERS: Readonly<Record<string, { method: string; awaited: b
   "add-group-dependency": { method: "addGroupDependency", awaited: false },
   "add-live-note": { method: "addLiveNote", awaited: false },
   "allow-request": { method: "allowRequest", awaited: true },
-  "answer-preexisting-failure": { method: "answerPreexistingFailure", awaited: false },
   "apply-agent-update": { method: "applyAgentUpdate", awaited: true, extra: (context) => ({ client: context.client, principal: context.principal }) },
   "archive-group": { method: "archiveGroup", awaited: false },
   "clear-spend-cap": { method: "clearSpendCap", awaited: false },

@@ -126,7 +126,7 @@ async function storedEvidence(store: ControlStore, runId: string, last: NonNulla
  * is not stored is not told by `lastFailure` either -- that is an earlier attempt's rejection, not what ended the run --
  * so it is undefined and the run is remembered by its run-failed line.
  */
-async function rejectionOf(store: ControlStore, runId: string, drive: DriveRecord | undefined): Promise<{ rejectCategory: string; failingCommand: string | null; evidence: string[] | null } | undefined> {
+export async function rejectionOf(store: ControlStore, runId: string, drive: DriveRecord | undefined): Promise<{ rejectCategory: string; failingCommand: string | null; evidence: string[] | null } | undefined> {
   if (endedOnVerificationRejection(drive?.failureCause)) {
     const final = await finalRejectionOf(store, runId, drive?.finalAttempt).catch(() => null);
     if (final !== null) return { rejectCategory: final.rejectCategory, failingCommand: final.failingCommand, evidence: cutEvidence(final.evidence) };

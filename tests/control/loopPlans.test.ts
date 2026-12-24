@@ -73,10 +73,15 @@ describe("the expansion is pure and pinned (criterion 1)", () => {
     // The v4 bytes now come from an explicit v4 recipe; the current (v5) expansion adds verification.intermittentChecks.
     const v4Expanded=expandRecipe("fix-login",REPO,{...result.recipe,planVersion:4});
     expect(v4Expanded.ok&&JSON.parse(v4Expanded.canonicalJson)).toEqual(v4);
-    expect(JSON.parse(result.canonicalJson)).toEqual({...v4,verification:{...v4.verification,intermittentChecks:"rerun-v1"}});
+    const v5 = {...v4,verification:{...v4.verification,intermittentChecks:"rerun-v1"}};
+    const v5Expanded=expandRecipe("fix-login",REPO,{...result.recipe,planVersion:5});
+    expect(v5Expanded.ok&&JSON.parse(v5Expanded.canonicalJson)).toEqual(v5);
+    // Loop plan v6 (specs 2026-12-24 retire-preexisting-failure-question G1 and checks-decide S8; human 2026-12-24 「都按你的建议走」): the report line is gone.
+    // mutation: keep the line from version 4 on -> red
+    expect(JSON.parse(result.canonicalJson)).toEqual({...v5,context:{...v5.context,constraints:[...BUGFIX_CONSTRAINTS,OFF_PLAN_TARGETS_CONSTRAINT]}});
     expect(result.hash).toBe(sha256Canonical(JSON.parse(result.canonicalJson)));
     expect(result.recipe).toEqual({
-      schema: "orca-loop-recipe-v1", planId: "bugfix", planVersion: 5, chosenBy: "explicit",
+      schema: "orca-loop-recipe-v1", planId: "bugfix", planVersion: 6, chosenBy: "explicit",
       inputs: { goal: "fix login", successCondition: "the login test passes", targetPaths: ["src/auth/**", "tests/auth/**"], checks: ["npm test"], nonGoals: [], relevantDocs: [], protectedPaths: [], maxFilesTouched: null },
     });
   });
@@ -94,9 +99,9 @@ describe("the expansion is pure and pinned (criterion 1)", () => {
     expect(loopPlanDefinition(plan, 1)).not.toBeNull();
     // Ruling: human approved necessary criteria changes this round (session 4389b15f, 2026-11-18: 「这一轮必要的判据都允许改。」)
     // Rewritten for loop plan v5 (spec 2026-12-02-test-outcomes-across-runners-and-flaky-design.md §8.C, V1-c), on the V1-c controller's instruction; no human ruling for this round.
-    expect(currentLoopPlanVersion(plan)).toBe(5);
-    expect(first.recipe.planVersion).toBe(5);
-    expect(loopPlanDefinition(plan, 6)).toBeNull();
+    expect(currentLoopPlanVersion(plan)).toBe(6);
+    expect(first.recipe.planVersion).toBe(6);
+    expect(loopPlanDefinition(plan, 7)).toBeNull();
   });
 
   const changes: Array<[string, Partial<LoopPlanFileInput>]> = [
@@ -165,8 +170,7 @@ describe("each plan's rules land in the contract (criterion 2)", () => {
     it("verifierType", () => expect(contractOf(plan, givenFor(plan)).verification.verifierType).toBe(want.verifier));
     it("rejectOn", () => expect(contractOf(plan, givenFor(plan)).verification.rejectOn).toEqual(want.rejectOn));
     // Ruling: human approved necessary criteria changes this round (session 4389b15f, 2026-11-18: 「这一轮必要的判据都允许改。」)
-    // Ruling: human 「这次批准改写所有必要的判据」 (Orca session ca534c51, 2026-11-18) -- #341 L2: every v4 plan's constraints end with the pre-existing failure line.
-    it("constraints", () => expect(contractOf(plan, givenFor(plan)).context.constraints).toEqual([...want.constraints, OFF_PLAN_TARGETS_CONSTRAINT, PREEXISTING_FAILURE_CONSTRAINT]));
+    it("constraints", () => expect(contractOf(plan, givenFor(plan)).context.constraints).toEqual([...want.constraints, OFF_PLAN_TARGETS_CONSTRAINT]));
     it("checks are both the build/test commands and the required checks", () => {
       const contract = contractOf(plan, givenFor(plan));
       expect([contract.context.buildTestCommands, contract.verification.requiredChecks]).toEqual([["npm test"], want.required]);
@@ -180,9 +184,9 @@ describe("refusals (criterion 3)", () => {
     // Rewritten under human ruling H19 (2026-10-01) for loop plans v2.
     // Ruling: human approved necessary criteria changes this round (session 4389b15f, 2026-11-18: 「这一轮必要的判据都允许改。」)
     // Rewritten for loop plan v5 (spec 2026-12-02-test-outcomes-across-runners-and-flaky-design.md §8.C, V1-c), on the V1-c controller's instruction; no human ruling for this round.
-    const recipe = { ...expanded("bugfix").recipe, planVersion: 6 };
+    const recipe = { ...expanded("bugfix").recipe, planVersion: 7 };
     expect(expandRecipe("fix-login", REPO, recipe)).toEqual({ ok: false, reason: "unknown-plan" });
-    expect([loopPlanDefinition("bugfix", 6), currentLoopPlanVersion("yolo")]).toEqual([null, null]);
+    expect([loopPlanDefinition("bugfix", 7), currentLoopPlanVersion("yolo")]).toEqual([null, null]);
     expect([isLoopPlanId("bugfix"), isLoopPlanId("yolo")]).toEqual([true, false]);
   });
   it.each([["/etc/passwd"], ["src/../secrets"], ["src/*.ts"], ["src/*"], ["*"], ["**/x.ts"], ["src/**/x.ts"], ["src//a.ts"], ["./src/a.ts"], ["src/"]])(

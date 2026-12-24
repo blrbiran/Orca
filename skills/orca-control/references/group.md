@@ -314,20 +314,6 @@ approve changes to existing tests for this exact acceptance tip (a person's act)
 orca group accept-test-changes g1 --note 'the expanded test is intentional' --tip <tip> --digest <digest> --as-person
 ```
 
-## `orca group preexisting-failure <group> --command <command> --answer <answer>`
-
-answer a check that already failed before the work: allow-fix, relative or edit-requirement (a person's act)
-
-- What it does: sends control verb `answer-preexisting-failure`.
-- Who may: a person: needs a person token over the socket (`orca auth login`, then `--as-person`).
-- `<group>`: a group id or a unique prefix
-- `--command <command>` (required): the check as the group's problem row names it (orca group show <group>: preexistingFailures)
-- `--answer <answer>` (required): allow-fix (the change that repaired it is allowed), relative (judge the check against the base) or edit-requirement (you want the requirement changed); recorded and told to the group's requirement review
-
-```
-orca group preexisting-failure g1 --command 'npm test' --answer relative --as-person
-```
-
 ## `orca group folder-change <group> [--take-folder] [--recheck] [--withhold] [--dir <dir>]`
 
 answer a folder change that stopped placement: --take-folder, --recheck or --withhold

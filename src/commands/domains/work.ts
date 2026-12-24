@@ -401,17 +401,6 @@ const answeredFormat = (row: CommandDef): CommandDef => ({ ...row, format: (body
   const result = (body as { result?: { kind?: unknown; finished?: unknown } } | null)?.result;
   return result?.kind === "requirement-answered" && result.finished === true && answeredGroup !== null ? { ...(body as object), next: `orca requirement accept ${answeredGroup}` } : body;
 } });
-/**
- * Pre-existing failures spec L2 (#341): `edit-requirement` is recorded like the other answers, for the requirement review.
- * Task 2 review I-3: Orca cannot change an accepted requirement yet (requirement-revise works only while clarifying), so
- * the line after it says so and names only where the requirement can be read.
- */
-const preexistingFailureFormat = (row: CommandDef): CommandDef => ({ ...row, format: (body) => {
-  const result = (body as { result?: { kind?: unknown; answer?: unknown; groupId?: unknown } } | null)?.result;
-  const printed = row.format(body);
-  return result?.kind === "preexisting-failure-answered" && result.answer === "edit-requirement" && typeof result.groupId === "string"
-    ? `${printed}\nnext: recorded for the requirement review, which judges the work against the requirement as written; Orca cannot change an accepted requirement yet (read it: orca requirement show ${result.groupId})` : printed;
-} });
 /** Tester #272 (4): what follows `<code>:` in a refusal's message ("" when nothing does). */
 const refusalDetail = (error: { code: string; message: string }): string =>
   error.message.startsWith(`${error.code}:`) ? error.message.slice(error.code.length + 1) : "";
@@ -974,23 +963,6 @@ export const WORK_ROWS: CommandDef[] = [
     route: (c) => `groups/${group(c)}/acceptance/waive`, payload: (c) => ({ note: str(c, "note") }),}),
   verb({ domain: "group", action: "accept-test-changes", verb: "accept-test-changes",
     route: (c) => `groups/${group(c)}/acceptance/test-changes`, payload: (c) => ({ note: str(c, "note"), tip: str(c, "tip"), digest: str(c, "digest") }),}),
-  // Pre-existing failures spec L2 (#341): the person's answer to a check that was already red before a task changed anything.
-  preexistingFailureFormat(verb({ domain: "group", action: "preexisting-failure", verb: "answer-preexisting-failure",
-    route: (c) => `groups/${group(c)}/preexisting-failure`,
-    // Tester #402: a miss names the rows, and an ambiguous prefix says to type more; both are copyable.
-    hint: (error) => {
-      const detail = error.message.startsWith(`${error.code}:`) ? error.message.slice(error.code.length + 1) : error.message;
-      if (error.code === "preexisting-failure-command-ambiguous") return `--command matches more than one row (${detail}); pass more of the command`;
-      if (error.code === "preexisting-failure-not-reported") return detail === "" || detail === "undefined"
-        ? "the group reports no pre-existing failure to answer"
-        : `--command must name one of these rows: ${detail}`;
-      return undefined;
-    },
-    payload: (c) => {
-      const answer = str(c, "answer");
-      if (answer !== "allow-fix" && answer !== "relative" && answer !== "edit-requirement") throw invalid("--answer wants allow-fix, relative or edit-requirement");
-      return { command: str(c, "command"), answer };
-    },})),
   // Dir-requirements spec §9.2: the person's answer to a folder change that stopped a dir group's placement.
   verb({ domain: "group", action: "folder-change", verb: "resolve-folder-change",
     route: (c) => `groups/${group(c)}/folder-change`,

@@ -55,7 +55,7 @@ import type { ControlStore } from "./store.js";
 import { offPlanFactLines } from "./offPlanWrites.js";
 import { changedFilesName, fullContentFooter, fullContentHeader, lintCriterion, listFooter, listHeader, listTextSafe, LISTING_LIMITS, REVIEW_LIST_MATERIAL_MAX_BYTES, REVIEW_REASON_PATH_BYTES, reviewMaterialSegments, singleLineJsonString, storedChecked, storedListing, verifiedListSegments, type Inspected, type ReviewList, type ReviewListMaterial } from "./reviewEvidence.js";
 import { failureNamesLine } from "./failureNames.js";
-import { preexistingFailureFactLines, reportedBaseCheckPending } from "./preexistingFailure.js";
+import { redAtBaseFactLines } from "./redAtBase.js";
 import type { Amount } from "./types.js";
 import type { BudgetAmount } from "./tokenPolicy.js";
 
@@ -615,9 +615,6 @@ export async function reviewRequirements(deps: ReviewPassDeps): Promise<boolean>
         continue;
       }
       if (!(scope === "requirement" ? roundDue(store, groupId, review) : testChangeRoundDue(store, body, review))) continue;
-      // Tester #466: an agent's unanswered "pre-existing failure" whose base run is still pending is confirmed (or not)
-      // before the review is told about it -- an unconfirmed report alone kept a green group at review.
-      if (reportedBaseCheckPending(store, groupId, body)) continue;
       // #337 §4, §5.2, §5.6 (human: 「不要卡在」): a folder or multi-directory group is reviewed on its work branches. It runs no
       // group-wide acceptance on a tip and Orca places its work by itself, so neither wait below applies; a work branch
       // that is gone ends the review (noted) and never rewrites the acceptance record.
@@ -791,12 +788,11 @@ async function deliverySettled(repo: string, body: unknown, tip: string): Promis
  * Delivery tail spec D4: what Orca recorded beyond the diff, as lines -- in words that assume no language or test framework:
  * the acceptance on the reviewed tip (each command, its exit and time), the delivery (scheme, and delivered / not yet /
  * failed / backing off), and the acceptance on the delivered commit. Only what is known is said. Off-plan writes spec W3
- * (#346): first, one line per task whose landing changed paths outside its targetPaths; then (#341 L2) one per check
- * found already failing before the work, with the person's answer.
+ * (#346): first, one line per task whose landing changed paths outside its targetPaths; then one per check a
+ * task failed that was red at the group's base (redAtBase.ts).
  */
 export async function reviewFacts(repo: string, body: unknown, tip: string, store: ControlStore, groupId: string): Promise<string[]> {
-  // Pre-existing failures spec L2 (#341): each check already red before the work, and the person's answer to it.
-  const lines: string[] = [...offPlanFactLines(store, groupId), ...preexistingFailureFactLines(store, groupId, body)];
+  const lines: string[] = [...offPlanFactLines(store, groupId), ...await redAtBaseFactLines(store, groupId)];
   const short = (commit: string): string => commit.slice(0, 12);
   const commandLines = (commands: ReadonlyArray<{ command: string; exit: string; ms: number }>) =>
     commands.map((c) => `  - \`${cutUtf8(c.command, 300)}\` -> exit ${c.exit} (${c.ms} ms)`);
@@ -918,8 +914,7 @@ const sha256 = (bytes: Buffer): string => createHash("sha256").update(bytes).dig
  * own records (Rule 5); the reviewer's verdict is kept as given. A criterion qualifies when every evidence item it names is
  * the acceptance record (none a delivered file), its agreed text names the full-suite command, the acceptance on this tip
  * is `passed-relative` with a base run, every suite run on the tip exited non-zero with an exit the base also gave (the
- * base red on every run), every other command on the tip exited 0, and no person answered that command's pre-existing
- * failure `allow-fix`. This function still compares exits only, never test identities: #391 shows the failing names to the
+ * base red on every run), and every other command on the tip exited 0. This function still compares exits only, never test identities: #391 shows the failing names to the
  * reviewer as a reference, but a relative pass is decided by acceptance's rule (tip red + base red), so names that do not
  * line up cannot turn it into cannot-judge. Review of #377: the text must name the command as a whole (namesCommand), and
  * only numeric exits qualify.
@@ -934,8 +929,6 @@ export function relativePasses(body: unknown, tip: string, criteria: ReadonlyArr
   if (base.exits.length === 0 || !base.exits.every(red)) return [];
   if (suite!.exits.length === 0 || suite!.exits.some((exit) => !red(exit) || !base.exits.includes(exit))) return [];
   if (accepted.commands.some((c) => c.command !== command && !c.command.startsWith("baseline: ") && c.exit !== "0")) return [];
-  const answers = (body as { preexistingFailureAnswers?: Record<string, { answer?: unknown } | undefined> } | null)?.preexistingFailureAnswers;
-  if (answers?.[command]?.answer === "allow-fix") return [];
   return criteria.filter((c) => c.verdict === "not-met" && c.evidence.length > 0 && c.evidence.every((e) => e.path === "orca:acceptance")
     && namesCommand(texts.find((t) => t.id === c.id)?.text ?? "", command))
     .map((c) => ({ criterionId: c.id, command, tipExits: [...suite!.exits], baseExits: [...base.exits] }));

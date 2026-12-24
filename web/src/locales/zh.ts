@@ -749,25 +749,6 @@ export const zh: Translation<typeof en> = {
       hint: "服务商拒绝了结构化输出请求（--output-schema）。请在 agents 表里给 codex 安装 {{installation}} 设置 \"structuredOutput\": \"prompt\"；ccloop 不会自动选择它。",
       hintAny: "服务商拒绝了结构化输出请求（--output-schema）。请在 agents 表里给这个运行用的 codex 安装设置 \"structuredOutput\": \"prompt\"；ccloop 不会自动选择它。",
     },
-    preexistingFailure: {
-      title: "{{command}} 在改动之前就已经失败",
-      reported: "任务 {{task}} 发现 {{command}} 在它改动之前就已经失败；它的做法：{{chose}}",
-      explanation: "任务 {{task}}（运行 {{run}}）的说明：{{said}}",
-      choseNothing: "（它没有说明）",
-      baseCheck: "任务 {{task}} 没有通过 {{command}} 之后，Orca 在组的基线上运行了它：那里也是红的。",
-      notConfirmed: "未证实：Orca 在组的基线上运行了 {{command}}，结果是绿的，说明本组开工前它并没有失败。不需要你回答。",
-      keepsRunning: "组会继续运行，回答是可选的：不回答时，需求复核按已接受的需求判断这项检查。只有要允许修复它的那处改动时才需要选「允许修复」；任何回答都会记录下来，交给需求复核。",
-      notAnswerable: "这个组没有需求复核可以告知，所以无需回答：这里只是告知。",
-      onlyRerun: "这个组已经完成。这条记录会保留；重新复核时会用到这个回答。",
-      finished: "这个组已经结束，不会再有复核读取回答：这条记录仅供告知。",
-      answered: "已回答：{{answer}}（{{by}}）。",
-      answer: { "allow-fix": "允许修复", relative: "相对基线判定", "edit-requirement": "修改需求" },
-      answerExplain: {
-        "allow-fix": "修复它的那处改动是允许的",
-        relative: "基线上本来就有的失败不算在这次工作头上",
-        "edit-requirement": "记录下来交给需求复核，复核按需求原文判定；Orca 目前还不能修改已接受的需求，所以这里只是打开它",
-      },
-    },
     groupAcceptance: {
       failed: "组的最终树没有通过 {{command}}（退出码 {{exit}}），位置 {{tip}}；这个组还没有完成。",
       recheck: "重新检查",
@@ -1336,13 +1317,14 @@ export const zh: Translation<typeof en> = {
   },
   loopPlan: {
     plan: {
-      standard: { v1: { name: "标准" }, v2: { name: "标准" }, v3: { name: "标准" }, v4: { name: "标准" }, v5: { name: "标准" } },
+      standard: { v1: { name: "标准" }, v2: { name: "标准" }, v3: { name: "标准" }, v4: { name: "标准" }, v5: { name: "标准" }, v6: { name: "标准" } },
       bugfix: {
         v1: { name: "修 bug（先红后绿）", discipline: "先写能复现的失败测试再修（由模型核对，不是机械证明）" },
         v2: { name: "修 bug（先红后绿）", discipline: "先写能复现的失败测试再修（由模型核对，不是机械证明）" },
         v3: { name: "修 bug（先红后绿）", discipline: "先写能复现的失败测试再修（由模型核对，不是机械证明）" },
         v4: { name: "修 bug（先红后绿）", discipline: "先写能复现的失败测试再修（由模型核对，不是机械证明）" },
         v5: { name: "修 bug（先红后绿）", discipline: "先写能复现的失败测试再修（由模型核对，不是机械证明）" },
+        v6: { name: "修 bug（先红后绿）", discipline: "先写能复现的失败测试再修（由模型核对，不是机械证明）" },
       },
       refactor: {
         v1: { name: "安全重构", discipline: "不改可观察行为（写给 agent 的约束；只有检查命令是硬的）" },
@@ -1350,6 +1332,7 @@ export const zh: Translation<typeof en> = {
         v3: { name: "安全重构", discipline: "不改可观察行为（写给 agent 的约束；只有检查命令是硬的）" },
         v4: { name: "安全重构", discipline: "不改可观察行为（写给 agent 的约束；只有检查命令是硬的）" },
         v5: { name: "安全重构", discipline: "不改可观察行为（写给 agent 的约束；只有检查命令是硬的）" },
+        v6: { name: "安全重构", discipline: "不改可观察行为（写给 agent 的约束；只有检查命令是硬的）" },
       },
       design: {
         v1: { name: "先写设计／文档", discipline: "交付物是文档，不改代码（由模型核对，不是机械证明）" },
@@ -1357,6 +1340,7 @@ export const zh: Translation<typeof en> = {
         v3: { name: "先写设计／文档", discipline: "交付物是文档：由命令检查它存在且非空；「不改代码」是写给 agent 的约束" },
         v4: { name: "先写设计／文档", discipline: "交付物是文档：由命令检查它存在且非空；「不改代码」是写给 agent 的约束" },
         v5: { name: "先写设计／文档", discipline: "交付物是文档：由命令检查它存在且非空；「不改代码」是写给 agent 的约束" },
+        v6: { name: "先写设计／文档", discipline: "交付物是文档：由命令检查它存在且非空；「不改代码」是写给 agent 的约束" },
       },
       investigate: {
         v1: { name: "只调研不改代码", discipline: "只调研，结论写进报告文件，别的都不改（由模型核对，不是机械证明）" },
@@ -1364,6 +1348,7 @@ export const zh: Translation<typeof en> = {
         v3: { name: "只调研不改代码", discipline: "只调研，结论写进报告文件：由命令检查它存在且非空" },
         v4: { name: "只调研不改代码", discipline: "只调研，结论写进报告文件：由命令检查它存在且非空" },
         v5: { name: "只调研不改代码", discipline: "只调研，结论写进报告文件：由命令检查它存在且非空" },
+        v6: { name: "只调研不改代码", discipline: "只调研，结论写进报告文件：由命令检查它存在且非空" },
       },
     },
     title: { line: "{{name}} · v{{version}} · {{how}}", byHand: "人指定", noLabel: "无标签，按默认", byLabel: "按标签 `{{label}}` 选择", changed: " · 已修改" },
@@ -2675,10 +2660,6 @@ export const zhErrors: Record<string, string> = {
   "group-acceptance-shortfall-not-waivable": "已测出的测试条数缺口不能豁免。请恢复覆盖或运行完整测试套件。",
   "group-acceptance-test-change-not-pending": "这个组没有等待处理的测试改动。",
   "group-acceptance-test-change-stale": "检查后的末端提交或测试路径摘要已变化；请重新运行验收并审阅当前测试路径。",
-  "preexisting-failure-not-reported": "这个组没有这条命令的原有失败；请回答组视图里列出的某一行。",
-  "preexisting-failure-command-ambiguous": "这条命令匹配到多个原有失败（{{detail}}）；请写更完整的命令。",
-  "preexisting-failure-person-required": "回答原有失败需要由人来做：网页上的所有者，或带个人令牌的代理。",
-  "preexisting-failure-not-answerable": "这个组没有需求复核，回答不会传达给任何人；它的原有失败只作告知。",
   "group-acceptance-person-required": "豁免失败的组验收需要由所有者来做。",
   "live-note-task-finished": "任务 {{detail}} 已结束，备注无法再送达。",
   "live-note-queue-full": "任务 {{detail}} 已有 16 条备注在等待，请等它们送达后再发。",

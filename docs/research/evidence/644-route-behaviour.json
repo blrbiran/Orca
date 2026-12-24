@@ -2,9 +2,9 @@
   "schema": "orca-route-behaviour-snapshot-v1",
   "capturedFrom": "controlCommandRoutes + the dispatch switch, before S1 batch 2a moves them | AMENDED 2026-12-21 (#718, spec 2026-12-21-retire-estimate-history-forecast-design.md D1): the retired estimate step's `estimate` verb removed (route and dispatch arm), by the slice that retired it",
   "counts": {
-    "routes": 97,
-    "verbs": 94,
-    "verbsWithDispatch": 94
+    "routes": 96,
+    "verbs": 93,
+    "verbsWithDispatch": 93
   },
   "routes": [
     {
@@ -556,18 +556,6 @@
     {
       "verb": "accept-test-changes",
       "path": "/api/control/groups/:groupId/acceptance/test-changes",
-      "target": "params=>scoped(idSchema.parse(params.groupId))",
-      "probe": {
-        "groupId": "g-probe",
-        "target": {
-          "kind": "group",
-          "groupId": "g-probe"
-        }
-      }
-    },
-    {
-      "verb": "answer-preexisting-failure",
-      "path": "/api/control/groups/:groupId/preexisting-failure",
       "target": "params=>scoped(idSchema.parse(params.groupId))",
       "probe": {
         "groupId": "g-probe",
@@ -1155,7 +1143,6 @@
     "add-group-dependency": "service.addGroupDependency(command);",
     "add-live-note": "service.addLiveNote(command);",
     "allow-request": "await service.allowRequest(command);",
-    "answer-preexisting-failure": "service.answerPreexistingFailure(command);",
     "apply-agent-update": "await service.applyAgentUpdate(command, { client, principal: principalLabel(principal) });",
     "archive-group": "service.archiveGroup(command);",
     "clear-spend-cap": "service.clearSpendCap(command);",

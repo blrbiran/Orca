@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { writeArtifact } from "../../src/control/archive.js";
-import { listBaseChecks } from "../../src/control/baseCheckRecord.js";
+import { listBaseChecks, recordBaseCheck } from "../../src/control/baseCheckRecord.js";
+import { redAtBaseFactLines } from "../../src/control/redAtBase.js";
 import { finalRejectionOf, latestPriorRejection, priorFailureOf } from "../../src/control/priorFailures.js";
 import { saveTaskResultState } from "../../src/control/taskResultStore.js";
 import type { TaskResultCollector } from "../../src/control/taskResultCollector.js";
@@ -110,6 +111,13 @@ describe("the next run is told the check that failed its predecessor's last atte
       expect.soft(priorFailures(second)).toEqual([expect.objectContaining({ runId: run, rejectCategory: "required-check-failed", failingCommand: CHECK })]);
       // mutation: drop A2's requestPriorBaseCheck -> no row, red here. The asker is the failed run, not the new one.
       expect.soft(asked()).toEqual([[CHECK, run, "a"]]);
+      // Spec 2026-12-24-retire-preexisting-failure-question K2: once the base run says red, the requirement review is told,
+      // though this run failed on its only attempt and has no lastFailure.
+      // mutation: redAtBase.ts reads drive.lastFailure instead of rejectionOf -> no line, red.
+      const { repoId, base, command } = listBaseChecks(t.h.store)[0]!;
+      expect.soft(await redAtBaseFactLines(t.h.store, "g")).toEqual([]);
+      t.h.store.transaction(() => recordBaseCheck(t.h.store, { repoId, base, command }, { result: "red", tail: "x", why: null }));
+      expect.soft(await redAtBaseFactLines(t.h.store, "g")).toEqual([`\`${CHECK}\` was already red at the group's base, before any change: Orca ran it there after a failed it.`]);
     } finally { await t.h.dispose(); }
   });
 

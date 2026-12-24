@@ -17,7 +17,6 @@ export const CONTROL_COMMAND_PATHS = {
   "add-group-dependency": "/api/control/groups/:groupId/dependencies/add",
   "add-live-note": "/api/control/groups/:groupId/tasks/:taskId/live-notes",
   "allow-request": "/api/control/groups/:groupId/allowances/allow",
-  "answer-preexisting-failure": "/api/control/groups/:groupId/preexisting-failure",
   "apply-agent-update": "/api/control/operator/apply-agent-update",
   "archive-group": "/api/control/groups/:groupId/archive",
   "clear-spend-cap": "/api/control/operator/clear-spend-cap",

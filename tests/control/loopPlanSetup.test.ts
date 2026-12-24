@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { canonicalBytes } from "../../src/control/canonicalJson.js";
-import { expandLoopTask, expandRecipe, loopInputsSchema, loopPlanFileSchema, loopRecipeSchema, normalizeLoopInputs, SETUP_CONSTRAINT } from "../../src/control/loopPlans.js";
+import { expandLoopTask, expandRecipe, loopInputsSchema, loopPlanFileSchema, loopRecipeSchema, normalizeLoopInputs, SETUP_ONLY_PREPARES_CONSTRAINT } from "../../src/control/loopPlans.js";
 import { taskContractSchema } from "../../src/scheduler/planFile.js";
 
 /** Task setup spec A2: a task's optional `setup` reaches the contract as context.setupCommands; absent, no byte changes. */
@@ -39,9 +39,9 @@ describe("task setup through plan, recipe and contract", () => {
     expect(context.setupCommands).toEqual(["npm ci"]);
     // Ruling: human approved necessary criteria changes this round (session 4389b15f, 2026-11-18: 「这一轮必要的判据都允许改。」)
     // v4 (#346 W2) appends the targetPaths line after the setup line.
-    // Ruling: human 「这次批准改写所有必要的判据」 (Orca session ca534c51, 2026-11-18) -- #341 L2 appends the pre-existing failure line after the targetPaths line, so the setup line is third from the end.
-    expect(context.constraints.at(-3)).toBe(SETUP_CONSTRAINT);
-    expect(SETUP_CONSTRAINT).toBe("When a required check or a setup command cannot run, report it in your result; do not change the repository to make it run unless the task is about that. Install any dependency you add.");
+    // Loop plan v6 (specs 2026-12-24 retire-preexisting-failure-question G1 and checks-decide S8; human 2026-12-24 「都按你的建议走」): the setup line says setup only prepares, second from the end.
+    expect(context.constraints.at(-2)).toBe(SETUP_ONLY_PREPARES_CONSTRAINT);
+    expect(SETUP_ONLY_PREPARES_CONSTRAINT).toBe("Setup commands only prepare the worktree: one that fails does not end the attempt, and the required checks decide. When a required check cannot run, report it in your result; do not change the repository to make it run unless the task is about that. Install any dependency you add inside the worktree, in a path Git ignores.");
   });
 
   it("setup is bounded", () => {

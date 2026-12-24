@@ -40,8 +40,8 @@ describe("review answers after confirm (#392)", () => {
 
 /**
  * Tester #599: a check conflict whose only left criterion is a person's cannot be repaired by a change to files, so
- * `review-fix` is an exit that by definition does nothing -- it led the list anyway, and the three steps that do work
- * (answer the pre-existing failure, recheck it, rerun the review) were nowhere. The fix still appears when a plan criterion
+ * `review-fix` is an exit that by definition does nothing -- it led the list anyway, and the steps that do work
+ * were nowhere. The fix still appears when a plan criterion
  * is left (a new plan can answer a conflict, #502).
  */
 describe("a person-only check conflict does not lead with review-fix (#599)", () => {

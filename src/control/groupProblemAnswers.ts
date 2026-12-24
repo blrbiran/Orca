@@ -42,8 +42,8 @@ export function reviewAnswers(groupId: string, why: string | undefined, left: Re
   // accepted group). Tester #502: that holds in every review shape that records one, a check conflict included.
   const plan = left.some((c) => c.by === "plan") ? ["orca requirement open --idea '<the requirement, with the plan changed>'"] : [];
   // Tester #599: a check conflict no plan criterion is left for is a person's -- no change to files can repair it, so
-  // review-fix would be an exit that by definition does nothing. Those answers are accept, or rerun once the conflict is
-  // answered (preexisting-failure --answer relative, then recheck); the brief's waiting rows carry that first step.
+  // review-fix would be an exit that by definition does nothing. Those answers are accept, a corrected criterion, or
+  // a rerun.
   // Tester #599 review: a conflict is person-only only when no not-met criterion is left for work. `left` drops those
   // (requirementReview.ts leftToPersonOf), so the caller passes what it knows: `workFixable` true keeps review-fix. When the
   // caller does not say, a conflict with a person criterion and no plan criterion is read as person-only, the reported shape.

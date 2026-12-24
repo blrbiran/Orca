@@ -774,14 +774,6 @@ export const acceptTestChangesPayloadSchema = z.object({
   tip: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/),
   digest: z.string().regex(/^[a-f0-9]{64}$/),
 }).strict();
-/** Pre-existing failures spec L2 (#341): the three answers to a check that was already red before a task changed anything. */
-export const preexistingFailureAnswerSchema = z.enum(["allow-fix", "relative", "edit-requirement"]);
-export type PreexistingFailureAnswer = z.infer<typeof preexistingFailureAnswerSchema>;
-/** The row's command (as the group view names it; preexistingFailure.ts bounds it at 1024 bytes) and the answer. */
-export const answerPreexistingFailurePayloadSchema = z.object({
-  command: nonemptyString.refine((command) => Buffer.byteLength(command, "utf8") <= 1024, "command-too-large"), answer: preexistingFailureAnswerSchema,
-}).strict();
-
 const proposalTargetSchema = z.discriminatedUnion("scope", [
   z
     .object({ scope: z.literal("task"), taskId: idSchema, allocation: z.enum(["work", "handoff"]), dimension: amountDimensionSchema })
@@ -1263,7 +1255,6 @@ const rawAuthorityCommandVariants = z.discriminatedUnion("verb", [
   z.object({ ...rawCommandFields, verb: z.literal("recheck-acceptance"), target: groupCommandTargetSchema, payload: emptyPayloadSchema }).strict(),
   z.object({ ...rawCommandFields, verb: z.literal("waive-acceptance"), target: groupCommandTargetSchema, payload: waiveAcceptancePayloadSchema }).strict(),
   z.object({ ...rawCommandFields, verb: z.literal("accept-test-changes"), target: groupCommandTargetSchema, payload: acceptTestChangesPayloadSchema }).strict(),
-  z.object({ ...rawCommandFields, verb: z.literal("answer-preexisting-failure"), target: groupCommandTargetSchema, payload: answerPreexistingFailurePayloadSchema }).strict(),
   z.object({ ...rawCommandFields, verb: z.literal("review-accept"), target: groupCommandTargetSchema, payload: reviewNotePayloadSchema }).strict(),
   z.object({ ...rawCommandFields, verb: z.literal("review-rerun"), target: groupCommandTargetSchema, payload: reviewNotePayloadSchema }).strict(),
   z.object({ ...rawCommandFields, verb: z.literal("review-fix"), target: groupCommandTargetSchema, payload: reviewFixPayloadSchema }).strict(),
@@ -1384,7 +1375,6 @@ const effectiveAuthorityCommandVariants = z.discriminatedUnion("verb", [
   z.object({ ...effectiveCommandFields, verb: z.literal("recheck-acceptance"), target: groupCommandTargetSchema, payload: emptyPayloadSchema }).strict(),
   z.object({ ...effectiveCommandFields, verb: z.literal("waive-acceptance"), target: groupCommandTargetSchema, payload: waiveAcceptancePayloadSchema }).strict(),
   z.object({ ...effectiveCommandFields, verb: z.literal("accept-test-changes"), target: groupCommandTargetSchema, payload: acceptTestChangesPayloadSchema }).strict(),
-  z.object({ ...effectiveCommandFields, verb: z.literal("answer-preexisting-failure"), target: groupCommandTargetSchema, payload: answerPreexistingFailurePayloadSchema }).strict(),
   z.object({ ...effectiveCommandFields, verb: z.literal("review-accept"), target: groupCommandTargetSchema, payload: reviewNotePayloadSchema }).strict(),
   z.object({ ...effectiveCommandFields, verb: z.literal("review-rerun"), target: groupCommandTargetSchema, payload: reviewNotePayloadSchema }).strict(),
   z.object({ ...effectiveCommandFields, verb: z.literal("review-fix"), target: groupCommandTargetSchema, payload: reviewFixPayloadSchema }).strict(),
@@ -2216,7 +2206,7 @@ export const activityKindSchema = z.enum([
   "run-abandon-requested",
   // Off-plan writes spec W3 (#346): a landed run's paths outside its task's targetPaths.
   "off-plan-write",
-  // Pre-existing failures spec L2 (#341): a run's agent reported a required check already failing before its change.
+  // Retired (spec 2026-12-24-retire-preexisting-failure-question K3): nothing writes it; older rows still read.
   "preexisting-failure",
   // Tester #355: a done group closed, and the close undone.
   "closed", "unclosed",
@@ -2506,9 +2496,6 @@ export const groupBriefV1Schema = groupSummarySchema.extend({
     tokensMultiple: z.number().nullable(), timeMultiple: z.number().nullable(), reasons: z.array(z.enum(["tokens-multiple", "time-multiple", "long-running"])) }).strict()).optional(),
   unreadableRuns: z.array(z.object({ runId: idSchema, workItemId: idSchema, taskId: idSchema.nullable(), reason: nonemptyString }).strict()).optional(),
   knownRedAtBase: z.array(z.object({ command: nonemptyString, base: commitShaSchema, source: z.enum(["acceptance", "base-check"]), groupId: idSchema, taskId: idSchema.optional(), at: safeInteger }).strict()).optional(),
-  preexistingFailuresWaiting: z.array(z.object({ command: nonemptyString, answerable: z.boolean(), onlyRerunUsesIt: z.boolean().optional(), reportedBy: safeInteger, verificationNote: z.string().optional(),
-    // #616: what each reporting agent said (preexistingFailureWaiting); absent when none said anything.
-    explanations: z.array(z.object({ taskId: idSchema, runId: idSchema, said: z.string() }).strict()).optional() }).strict()).optional(),
   delivery: nonemptyString.optional(),
   integration: groupIntegrationViewSchema.optional(), projectDeliveryChosen: z.literal(false).optional(), checkoutPath: nonemptyString.optional(),
 }).strict();
@@ -2640,26 +2627,6 @@ export const groupViewSchema = z
     // Tester #348: the group's runs the run read schema does not decode, in id order -- left out of `runs` and
     // `checkpoints` -- with the work item each is on, its task (null when that item is no task) and why. Absent when none.
     unreadableRuns: z.array(z.object({ runId: idSchema, workItemId: idSchema, taskId: idSchema.nullable(), reason: nonemptyString }).strict()).min(1).optional(),
-    // Pre-existing failures spec L2 (#341): one row per command found already failing before a task changed anything --
-    // reported by agents (each reporting run listed) and/or found red at the group's base (L3) -- with the person's answer.
-    // Absent when none, so every other group's view is what it was.
-    preexistingFailures: z.array(z.object({
-      command: nonemptyString,
-      reportedBy: z.array(z.object({ taskId: idSchema, runId: idSchema, chose: z.string(), said: z.string().optional() }).strict()),
-      // Empty only for an answered row whose reports activity retention pruned (Task 2 review I-2).
-      sources: z.array(z.enum(["agent", "base-check"])),
-      baseCheck: z.object({ taskId: idSchema, runId: idSchema, at: safeInteger }).strict().optional(),
-      // Tester #466: agents reported it and Orca's run at the base was green; absent otherwise.
-      notConfirmedAtBase: z.object({ at: safeInteger }).strict().optional(),
-      verificationNote: nonemptyString.optional(),
-      answer: preexistingFailureAnswerSchema.nullable(),
-      answered: z.object({ by: nonemptyString, at: safeInteger }).strict().optional(),
-      // Task 2 review I-1: false for a group whose requirement review does not run; its rows are information only.
-      answerable: z.boolean(),
-      // Tester #504: a finished group (done, archived or closed) -- recorded, and only a review rerun would read an
-      // answer; absent otherwise, so every running group's row is what it was.
-      onlyRerunUsesIt: z.literal(true).optional(),
-    }).strict()).min(1).optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -2873,8 +2840,6 @@ const commandResultSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("acceptance-recheck-requested"), groupId: idSchema, tip: commitShaSchema }).strict(),
   z.object({ kind: z.literal("acceptance-waived"), groupId: idSchema, tip: commitShaSchema }).strict(),
   z.object({ kind: z.literal("test-changes-accepted"), groupId: idSchema, tip: commitShaSchema, digest: hashSchema }).strict(),
-  // Pre-existing failures spec L2 (#341): the person's answer to one problem row, recorded for the review.
-  z.object({ kind: z.literal("preexisting-failure-answered"), groupId: idSchema, command: nonemptyString, answer: preexistingFailureAnswerSchema }).strict(),
   // Tester follow-up G spec §3.5: the requirement review's exits.
   z.object({ kind: z.literal("review-accepted"), groupId: idSchema }).strict(),
   z.object({ kind: z.literal("review-rerun-requested"), groupId: idSchema }).strict(),
@@ -3417,7 +3382,7 @@ export type RequirementReviewV1 = NonNullable<GroupSummaryV1["requirementReview"
 export type RequirementAnswerInputV1 = z.infer<typeof answerInputSchema>;
 export type RequirementDecisionInputV1 = z.infer<typeof decisionInputSchema>;
 // #644 R8-3 (acceptance and landing): the group summary's acceptance, landing-watch and allowance records, the run view's
-// post-merge check, the work item's no-change completion and the group view's pre-existing failures, named for the Web.
+// post-merge check, and the work item's no-change completion, named for the Web.
 // Each is the z.infer (or a part of it) of the schema its read route parses with before it sends.
 export type AcceptanceFailureIdentityV1 = z.infer<typeof acceptanceFailureIdentitySchema>;
 export type AcceptanceIdentityComparisonV1 = z.infer<typeof acceptanceIdentityComparisonSchema>;
@@ -3434,7 +3399,6 @@ export type AllowRequestV1 = z.infer<typeof allowRequestPayloadSchema>["request"
 export type KnownRedAtBaseV1 = NonNullable<z.infer<typeof groupBriefV1Schema>["knownRedAtBase"]>[number];
 export type PostMergeCheckV1 = NonNullable<RunViewV1["postMergeCheck"]>;
 export type NoChangeCompletionV1 = NonNullable<WorkItemViewV1["noChangeCompletion"]>;
-export type PreexistingFailureV1 = NonNullable<GroupViewV1["preexistingFailures"]>[number];
 // #644 R8-3 (spend and usage): the spend-cap commands (no default, no transform), the views' spend-cap block, the usage
 // view's parts (GET /api/control/usage parses usageViewSchema) and the run view's unknown-usage acknowledgement, named for
 // the Web.

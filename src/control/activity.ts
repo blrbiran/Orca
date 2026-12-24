@@ -42,7 +42,7 @@ export type ActivityKind = "usage-settled" | "command" | "run-claimed" | "run-st
   | "run-abandon-requested"
   // Off-plan writes spec W3 (#346): a landed run's paths outside its task's targetPaths (information only).
   | "off-plan-write"
-  // Pre-existing failures spec L2 (#341): a run's agent reported a required check already failing before its change.
+  // Retired (spec 2026-12-24-retire-preexisting-failure-question K3): older rows only.
   | "preexisting-failure"
   // Tester #355: a done group closed, and the close undone (archiveGroup.ts).
   | "closed" | "unclosed";

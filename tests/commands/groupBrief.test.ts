@@ -74,13 +74,13 @@ describe("group brief (issue 199)", () => {
     const p = await fakePanel({ ...routes, "GET groups/g-alpha": { status: 200, body: { ...VIEW, ledger: undefined } },
       "GET groups/g-alpha/suite-count-evidence?include=brief-v1": { status: 200, body: {
       schema: "orca-suite-count-evidence-v1", epoch: "e", groupId: "g-alpha", projectionSeq: 4, tip: { state: "not-recorded" }, delivered: { state: "no-target" },
-      sampledAt: 1, briefOmitted: { reason: "brief-schema-mismatch", paths: ["brief.preexistingFailuresWaiting.0.explanations.0.runId"] },
+      sampledAt: 1, briefOmitted: { reason: "brief-schema-mismatch", paths: ["brief.unreadableRuns.0.runId"] },
     } } });
     const out = await cli(["group", action, "g-alpha"], p.dir);
     expect(out.code, out.stderr).toBe(0);
     expect(out.stdout).toContain("g-alpha");
     // mutation: drop the briefOmitted branch in readCountPair -> "invalid or inconsistent response", red
-    expect(out.stderr).toBe("suite-count advisory unavailable: the panel's brief does not match its schema at brief.preexistingFailuresWaiting.0.explanations.0.runId (brief-schema-mismatch)\n");
+    expect(out.stderr).toBe("suite-count advisory unavailable: the panel's brief does not match its schema at brief.unreadableRuns.0.runId (brief-schema-mismatch)\n");
   });
 
   it("rejects individually valid paired evidence for a different tip", async () => {

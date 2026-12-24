@@ -21,7 +21,7 @@ describe("loop plan version 5 opts every new loop contract into intermittent che
     // Investigate writes exactly one report file (its refusal investigate-target otherwise).
     const expanded = expandLoopPlan("t1", "/r", planId, planId === "investigate" ? { ...inputs, targetPaths: ["report.md"] } : inputs);
     if (!expanded.ok) throw new Error(expanded.reason);
-    expect(expanded.recipe.planVersion).toBe(5);
+    expect(expanded.recipe.planVersion).toBe(6);
     // mutation: drop the emit in expandRecipe -> no field -> red
     expect((expanded.contract as { verification: Record<string, unknown> }).verification.intermittentChecks).toBe("rerun-v1");
     // mutation: drop the field from planFile.ts's verification schema -> the strict parse refuses the contract -> red
@@ -29,7 +29,7 @@ describe("loop plan version 5 opts every new loop contract into intermittent che
   });
 
   it("only versions from 5 on set it", () => {
-    expect([1, 2, 3, 4, 5].map(intermittentChecks)).toEqual([false, false, false, false, true]);
+    expect([1, 2, 3, 4, 5, 6].map(intermittentChecks)).toEqual([false, false, false, false, true, true]);
   });
 
   it("a version-4 recipe re-expands to its old bytes", () => {

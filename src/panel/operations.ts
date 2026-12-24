@@ -399,53 +399,6 @@ export const OPERATIONS: OperationSurface = {
       ]
     },
     {
-      "verb": "answer-preexisting-failure",
-      "routes": [
-        {
-          "path": "/api/control/groups/:groupId/preexisting-failure",
-          "target": "from-params"
-        }
-      ],
-      "access": "human-only",
-      "socketTier": "token",
-      "socketTierPredicate": false,
-      "socketTierFields": [],
-      "humanOnlyFields": null,
-      "dispatch": "service.answerPreexistingFailure(command);",
-      "cli": [
-        {
-          "domain": "group",
-          "action": "preexisting-failure",
-          "access": "token",
-          "positionals": [
-            {
-              "name": "group",
-              "summary": "a group id or a unique prefix",
-              "required": true
-            }
-          ],
-          "flags": [
-            {
-              "name": "command",
-              "type": "string",
-              "summary": "the check as the group's problem row names it (orca group show <group>: preexistingFailures)",
-              "required": true
-            },
-            {
-              "name": "answer",
-              "type": "string",
-              "summary": "allow-fix (the change that repaired it is allowed), relative (judge the check against the base) or edit-requirement (you want the requirement changed); recorded and told to the group's requirement review",
-              "required": true
-            }
-          ],
-          "summary": "answer a check that already failed before the work: allow-fix, relative or edit-requirement (a person's act)",
-          "examples": [
-            "orca group preexisting-failure g1 --command 'npm test' --answer relative --as-person"
-          ]
-        }
-      ]
-    },
-    {
       "verb": "apply-agent-update",
       "routes": [
         {
@@ -5263,4 +5216,4 @@ export const OPERATIONS: OperationSurface = {
 };
 
 /** The descriptor's verb names, as a literal union (the wire enum is derived from it). */
-export type OperationVerbName = "abandon-run" | "accept-attempt" | "accept-no-change" | "accept-test-changes" | "add-group-dependency" | "add-live-note" | "allow-request" | "answer-preexisting-failure" | "apply-agent-update" | "archive-group" | "clear-spend-cap" | "close-group" | "close-run" | "confirm" | "continue-task" | "correction-close" | "correction-debug-open" | "correction-record" | "correction-withdraw" | "flow-answer" | "flow-effect" | "flow-message" | "flow-plan" | "flow-plan-step" | "flow-pool" | "flow-rerun" | "flow-start" | "handoff-stop" | "import-plan" | "integrate-now" | "multi-dir-landing" | "pause-dispatch" | "plan-library-archive" | "plan-library-import" | "plan-library-save" | "proposal-edit" | "proposal-set-agent" | "ratify-flagged-decision" | "recheck-acceptance" | "recovery-retry" | "remove-group-dependency" | "reopen-task" | "requirement-amend-criterion" | "requirement-answer" | "requirement-clarify-more" | "requirement-classify" | "requirement-consensus" | "requirement-draft-accept" | "requirement-draft-edit" | "requirement-draft-feedback" | "requirement-open" | "requirement-resplit" | "requirement-revise" | "requirement-set-agent" | "resolve-folder-change" | "resolve-integration-conflict" | "resume-check" | "resume-dispatch" | "resume-from-handoff" | "retry-integration" | "retry-task" | "review-accept" | "review-fix" | "review-rerun" | "revoke-allowance" | "run-check-now" | "schedule-enable" | "schedule-from-group" | "schedule-remove" | "schedule-resume" | "schedule-set" | "set-agent-preferences" | "set-check-locks" | "set-check-settings" | "set-criteria-review" | "set-flow-locks" | "set-flow-settings" | "set-group-integration" | "set-integration-scheme" | "set-limit" | "set-orchestration-settings" | "set-scheduled-check" | "set-spend-cap" | "set-task-labels" | "set-task-loop" | "set-usage-calendar" | "set-workspace-mode" | "settle-unknown-usage" | "start" | "unarchive-group" | "unclose-group" | "usage-pause-decide" | "verify-saved-result" | "waive-acceptance";
+export type OperationVerbName = "abandon-run" | "accept-attempt" | "accept-no-change" | "accept-test-changes" | "add-group-dependency" | "add-live-note" | "allow-request" | "apply-agent-update" | "archive-group" | "clear-spend-cap" | "close-group" | "close-run" | "confirm" | "continue-task" | "correction-close" | "correction-debug-open" | "correction-record" | "correction-withdraw" | "flow-answer" | "flow-effect" | "flow-message" | "flow-plan" | "flow-plan-step" | "flow-pool" | "flow-rerun" | "flow-start" | "handoff-stop" | "import-plan" | "integrate-now" | "multi-dir-landing" | "pause-dispatch" | "plan-library-archive" | "plan-library-import" | "plan-library-save" | "proposal-edit" | "proposal-set-agent" | "ratify-flagged-decision" | "recheck-acceptance" | "recovery-retry" | "remove-group-dependency" | "reopen-task" | "requirement-amend-criterion" | "requirement-answer" | "requirement-clarify-more" | "requirement-classify" | "requirement-consensus" | "requirement-draft-accept" | "requirement-draft-edit" | "requirement-draft-feedback" | "requirement-open" | "requirement-resplit" | "requirement-revise" | "requirement-set-agent" | "resolve-folder-change" | "resolve-integration-conflict" | "resume-check" | "resume-dispatch" | "resume-from-handoff" | "retry-integration" | "retry-task" | "review-accept" | "review-fix" | "review-rerun" | "revoke-allowance" | "run-check-now" | "schedule-enable" | "schedule-from-group" | "schedule-remove" | "schedule-resume" | "schedule-set" | "set-agent-preferences" | "set-check-locks" | "set-check-settings" | "set-criteria-review" | "set-flow-locks" | "set-flow-settings" | "set-group-integration" | "set-integration-scheme" | "set-limit" | "set-orchestration-settings" | "set-scheduled-check" | "set-spend-cap" | "set-task-labels" | "set-task-loop" | "set-usage-calendar" | "set-workspace-mode" | "settle-unknown-usage" | "start" | "unarchive-group" | "unclose-group" | "usage-pause-decide" | "verify-saved-result" | "waive-acceptance";

@@ -896,26 +896,6 @@ export const en = {
       hint: "The provider refused the structured-output request (--output-schema). Set \"structuredOutput\": \"prompt\" on the codex installation {{installation}} in the agents table; ccloop never chooses it on its own.",
       hintAny: "The provider refused the structured-output request (--output-schema). Set \"structuredOutput\": \"prompt\" on the codex installation this run used, in the agents table; ccloop never chooses it on its own.",
     },
-    // Pre-existing failures spec L2 (#341): a check already red before a task changed anything, and the person's answer.
-    preexistingFailure: {
-      title: "{{command}} was already failing before the work",
-      reported: "Reported by task {{task}}: {{command}} already failed before its change; its choice: {{chose}}",
-      explanation: "Explanation from task {{task}} (run {{run}}): {{said}}",
-      choseNothing: "(it said nothing)",
-      baseCheck: "Orca ran {{command}} at the group's base after task {{task}} failed it: red there too.",
-      notConfirmed: "Not confirmed: Orca ran {{command}} at the group's base and it passed there, so it was not failing before this group's work began. Nothing waits for your answer.",
-      keepsRunning: "The group keeps running and answering is optional: without an answer the requirement review judges this check by the accepted requirement. Choose \"Allow the fix\" only to permit the change that repaired it; any answer is recorded for the review.",
-      notAnswerable: "This group has no requirement review to tell, so there is nothing to answer: this is shown for information.",
-      onlyRerun: "This group is done. The row is recorded; a review-rerun would use this answer.",
-      finished: "This group is finished and no review will read an answer: the row is shown for information.",
-      answered: "Answered: {{answer}} (by {{by}}).",
-      answer: { "allow-fix": "Allow the fix", relative: "Judge it relative to the base", "edit-requirement": "Edit the requirement" },
-      answerExplain: {
-        "allow-fix": "the change that repaired it is allowed",
-        relative: "failures already there at the base do not count against the work",
-        "edit-requirement": "recorded for the requirement review, which judges the work against the requirement as written; Orca cannot change an accepted requirement yet, so this only opens it",
-      },
-    },
     // Reviewed acceptance (spec 2026-11-11 §7, #227): an owner lands a settled, failed run's attempt after its checks.
     // Tester follow-up E §5 (#241): a group whose acceptance failed on its final tip.
     groupAcceptance: {
@@ -1512,13 +1492,14 @@ export const en = {
     // Panel i18n spec §3.1, §6.9: one entry per registry version, equal to src/control/loopPlans.ts (the English source of
     // record); a version with no discipline has no discipline key.
     plan: {
-      standard: { v1: { name: "Standard" }, v2: { name: "Standard" }, v3: { name: "Standard" }, v4: { name: "Standard" }, v5: { name: "Standard" } },
+      standard: { v1: { name: "Standard" }, v2: { name: "Standard" }, v3: { name: "Standard" }, v4: { name: "Standard" }, v5: { name: "Standard" }, v6: { name: "Standard" } },
       bugfix: {
         v1: { name: "Bug fix (red first)", discipline: "Write a failing test that reproduces the bug, then fix it (checked by a model, not proven mechanically)" },
         v2: { name: "Bug fix (red first)", discipline: "Write a failing test that reproduces the bug, then fix it (checked by a model, not proven mechanically)" },
         v3: { name: "Bug fix (red first)", discipline: "Write a failing test that reproduces the bug, then fix it (checked by a model, not proven mechanically)" },
         v4: { name: "Bug fix (red first)", discipline: "Write a failing test that reproduces the bug, then fix it (checked by a model, not proven mechanically)" },
         v5: { name: "Bug fix (red first)", discipline: "Write a failing test that reproduces the bug, then fix it (checked by a model, not proven mechanically)" },
+        v6: { name: "Bug fix (red first)", discipline: "Write a failing test that reproduces the bug, then fix it (checked by a model, not proven mechanically)" },
       },
       refactor: {
         v1: { name: "Safe refactor", discipline: "No observable behavior change (an instruction to the agent; only the checks are enforced)" },
@@ -1526,6 +1507,7 @@ export const en = {
         v3: { name: "Safe refactor", discipline: "No observable behavior change (an instruction to the agent; only the checks are enforced)" },
         v4: { name: "Safe refactor", discipline: "No observable behavior change (an instruction to the agent; only the checks are enforced)" },
         v5: { name: "Safe refactor", discipline: "No observable behavior change (an instruction to the agent; only the checks are enforced)" },
+        v6: { name: "Safe refactor", discipline: "No observable behavior change (an instruction to the agent; only the checks are enforced)" },
       },
       design: {
         v1: { name: "Design / docs first", discipline: "The deliverable is a document, no code changes (checked by a model, not proven mechanically)" },
@@ -1533,6 +1515,7 @@ export const en = {
         v3: { name: "Design / docs first", discipline: "The deliverable is a document: a command checks that it exists and is not empty; \"no code changes\" is an instruction to the agent" },
         v4: { name: "Design / docs first", discipline: "The deliverable is a document: a command checks that it exists and is not empty; \"no code changes\" is an instruction to the agent" },
         v5: { name: "Design / docs first", discipline: "The deliverable is a document: a command checks that it exists and is not empty; \"no code changes\" is an instruction to the agent" },
+        v6: { name: "Design / docs first", discipline: "The deliverable is a document: a command checks that it exists and is not empty; \"no code changes\" is an instruction to the agent" },
       },
       investigate: {
         v1: { name: "Investigate only", discipline: "Investigate only; findings go to the report file, nothing else changes (checked by a model, not proven mechanically)" },
@@ -1540,6 +1523,7 @@ export const en = {
         v3: { name: "Investigate only", discipline: "Investigate only; findings go to the report file: a command checks that it exists and is not empty" },
         v4: { name: "Investigate only", discipline: "Investigate only; findings go to the report file: a command checks that it exists and is not empty" },
         v5: { name: "Investigate only", discipline: "Investigate only; findings go to the report file: a command checks that it exists and is not empty" },
+        v6: { name: "Investigate only", discipline: "Investigate only; findings go to the report file: a command checks that it exists and is not empty" },
       },
     },
     title: { line: "{{name}} · v{{version}} · {{how}}", byHand: "chosen by hand", noLabel: "no label, default", byLabel: "chosen by label `{{label}}`", changed: " · changed" },
@@ -2803,10 +2787,6 @@ export const enErrors: Record<string, string> = {
   "group-acceptance-shortfall-not-waivable": "A measured test-count shortfall cannot be waived. Restore coverage or run the complete suite.",
   "group-acceptance-test-change-not-pending": "This group has no test change awaiting disposition.",
   "group-acceptance-test-change-stale": "The checked tip or test-path digest changed; rerun acceptance and review the current test paths.",
-  "preexisting-failure-not-reported": "This group has no pre-existing failure for that command; answer one of the rows its view lists.",
-  "preexisting-failure-command-ambiguous": "That command matches more than one pre-existing failure ({{detail}}); pass more of the command.",
-  "preexisting-failure-person-required": "Answering a pre-existing failure is a person's act: an owner on the Web, or an agent with a person token.",
-  "preexisting-failure-not-answerable": "This group has no requirement review, so an answer would reach no one; its pre-existing failures are shown for information only.",
   "group-acceptance-person-required": "Waiving a failed group acceptance is done by an owner.",
   "live-note-task-finished": "Task {{detail}} has finished; a note can no longer reach it.",
   "live-note-queue-full": "Task {{detail}} already has 16 notes waiting; wait until they are delivered.",

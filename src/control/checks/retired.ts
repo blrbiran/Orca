@@ -47,5 +47,19 @@ const retiredDecisionSuccessSchema = commandSuccessObjectSchema.extend({
   ]),
 }).strict();
 
+/**
+ * Spec 2026-12-24-retire-preexisting-failure-question G3 (#802): the person's answer to an agent's report of a check that was
+ * red before its change (`orca group preexisting-failure`). Nothing is asked any more.
+ */
+export const RETIRED_PREEXISTING_FAILURE_VERB = "answer-preexisting-failure";
+const retiredPreexistingFailureSuccessSchema = commandSuccessObjectSchema.extend({
+  verb: z.literal(RETIRED_PREEXISTING_FAILURE_VERB),
+  commandRevision: safeCount,
+  projectionSeq: safeCount,
+  result: z.object({
+    kind: z.literal("preexisting-failure-answered"), groupId: idSchema, command: z.string().min(1), answer: z.enum(["allow-fix", "relative", "edit-requirement"]),
+  }).strict(),
+}).strict();
+
 /** The read side of a stored success body: today's schema, else a retired verb's. */
-export const storedCommandSuccessSchema = z.union([commandSuccessSchema, retiredSuccessSchema, retiredGroupSuccessSchema, retiredDecisionSuccessSchema]);
+export const storedCommandSuccessSchema = z.union([commandSuccessSchema, retiredSuccessSchema, retiredGroupSuccessSchema, retiredDecisionSuccessSchema, retiredPreexistingFailureSuccessSchema]);

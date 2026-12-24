@@ -83,7 +83,6 @@ import { exportReasonOf } from "../control/requirementExport.js";
 import { readSpendCapBlock } from "../control/spendCaps.js";
 import { latestGroupActivityAt, readGroupActivity, readRunActivity, readLatestRunActivityByGroup } from "../control/activity.js";
 import { readOffPlanWritesByRun, type OffPlanWriteBody } from "../control/offPlanWrites.js";
-import { failedCheckOf, preexistingFailureRows, type FailedCheck } from "../control/preexistingFailure.js";
 import { readRunDiagnosis, savedFormatFailureEvidence } from "./runDiagnosis.js";
 import { attemptReviewOf, type AttemptReview } from "./attemptReview.js";
 import { integrationChosen, readGroupIntegration } from "../control/integrationScheme.js";
@@ -2412,8 +2411,6 @@ function readControlGroupScoped(store: ControlStore, epoch: string, groupId: str
     // work item, its task (null when the item is not a task: a probe, a retired estimate, a requirement call) and why. Read-degrade
     // spec D2: a run that fails its own view checks is left out of `runs` and named here too. Absent when none.
     ...(runRead.unreadable.length === 0 ? {} : { unreadableRuns: runRead.unreadable }),
-    // Pre-existing failures spec L2 (#341): absent when none, so every other group's view is what it was.
-    ...((rows) => rows.length === 0 ? {} : { preexistingFailures: rows })(preexistingFailuresView(store, groupId, body, readSnapshot)),
   };
   // Tester #348 review: counted from the stored rows, so a run left out of `runs` as unreadable still counts; a readable
   // run's marker was already checked above (runViews refuses an invalid settlement). A body that is not JSON cannot say.
@@ -2466,35 +2463,6 @@ function groupStatusOf(store: ControlStore, groupId: string): unknown {
   const row = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
   if (!row) throw new ControlError("group-not-found");
   return (parseJson(row.body, "group-invalid") as { status?: unknown } | null)?.status;
-}
-
-/**
- * Pre-existing failures spec L2 (#341): the group's problem rows, from the runs this read already holds (their base and
- * the checks they failed: no further run read) plus two indexed reads (preexistingFailure.ts). The base-check source has
- * the scope L3 asks with (baseCheckScopeOf): none for a multi-directory or dir group, or before a work run has a base.
- */
-function preexistingFailuresView(store: ControlStore, groupId: string, body: unknown, snapshot: GroupReadSnapshot) {
-  let base: string | null = null;
-  // groupBaseCommit's rule (L3's scope): the first work run's base, and none once a body before it does not decode -- which
-  // run came first is then unknown, so no later run's base is taken (final review minor 1).
-  let baseSettled = false;
-  const failed: FailedCheck[] = [];
-  for (const row of snapshot.runsByRowid) {
-    // A run body that does not decode is named in unreadableRuns; it reports nothing here.
-    const decoded = snapshot.decodeRun(String(row.id));
-    if (decoded === undefined || !decoded.ok) { baseSettled = true; continue; }
-    const run = decoded.value;
-    const drive = (run as { phase?: unknown; drive?: { base?: unknown } } | null);
-    if (!baseSettled && drive?.phase === "work" && typeof drive.drive?.base === "string") { base = drive.drive.base; baseSettled = true; }
-    const check = failedCheckOf(run);
-    if (check !== null) failed.push(check);
-  }
-  let scope: { repoId: string; base: string } | null = null;
-  // baseCheckScopeOf's exclusions, from the body this read holds: a multi-directory, dir or dir flow group has no single tree.
-  if (base !== null && multiDirOf(body) === null && dirWorkspaceOf(body) === null && flowGroupOf(store, groupId, body)?.workspaceKind !== "dir") {
-    try { scope = { repoId: groupRepoId(store, groupId, body), base }; } catch { scope = null; }
-  }
-  return preexistingFailureRows(store, groupId, body, scope, failed);
 }
 
 /**

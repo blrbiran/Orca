@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-  expandLoopPlan, expandRecipe, LOOP_PLAN_IDS, LOOP_RECIPE_SCHEMA, OFF_PLAN_TARGETS_CONSTRAINT, PREEXISTING_FAILURE_CONSTRAINT, offPlanWrites, currentLoopPlanVersion, SETUP_CONSTRAINT,
+  expandLoopPlan, expandRecipe, LOOP_PLAN_IDS, LOOP_RECIPE_SCHEMA, OFF_PLAN_TARGETS_CONSTRAINT, offPlanWrites, currentLoopPlanVersion, SETUP_ONLY_PREPARES_CONSTRAINT,
   type LoopInputs,
 } from "../../src/control/loopPlans.js";
 import { fixTaskAllowlist } from "../../src/control/requirementReview.js";
@@ -26,15 +26,14 @@ describe("loop plan version 4 (#346 W2)", () => {
     if (!expanded.ok) throw new Error(expanded.reason);
     const contract = expanded.contract as Contract;
     // Rewritten for loop plan v5 (spec 2026-12-02-test-outcomes-across-runners-and-flaky-design.md §8.C, V1-c), on the V1-c controller's instruction; no human ruling for this round.
-    expect(expanded.recipe.planVersion).toBe(5);
+    expect(expanded.recipe.planVersion).toBe(6);
     // mutation: drop the `[]` branch in expandRecipe -> the allowlist is targetPaths again -> red
     expect(contract.safetyPolicy.allowlistPaths).toEqual([]);
     expect(contract.safetyPolicy.denylistPaths).toEqual(inputs.protectedPaths);
     // The targetPaths stay: they are what the planner and executor are told to change.
     expect(contract.context.targetPaths).toEqual(inputs.targetPaths);
     // mutation: drop the constraint line -> red
-    // Ruling: human 「这次批准改写所有必要的判据」 (Orca session ca534c51, 2026-11-18) -- #341 L2 appends the pre-existing failure line after it.
-    expect(contract.context.constraints.at(-2)).toBe(OFF_PLAN_TARGETS_CONSTRAINT);
+    expect(contract.context.constraints.at(-1)).toBe(OFF_PLAN_TARGETS_CONSTRAINT);
     expect(OFF_PLAN_TARGETS_CONSTRAINT).toBe("targetPaths are the files this task is expected to change; change others when the work needs them.");
   });
 
@@ -42,15 +41,24 @@ describe("loop plan version 4 (#346 W2)", () => {
     const expanded = expandLoopPlan("t1", "/r", "refactor", { ...inputs, setup: ["npm ci"] });
     if (!expanded.ok) throw new Error(expanded.reason);
     expect((expanded.contract as Contract).context.constraints).toEqual([
-      // Ruling: human 「这次批准改写所有必要的判据」 (Orca session ca534c51, 2026-11-18) -- #341 L2's line follows the targetPaths line.
-      "Change no observable behavior; every existing check must pass unchanged.", SETUP_CONSTRAINT, OFF_PLAN_TARGETS_CONSTRAINT, PREEXISTING_FAILURE_CONSTRAINT,
+      "Change no observable behavior; every existing check must pass unchanged.", SETUP_ONLY_PREPARES_CONSTRAINT, OFF_PLAN_TARGETS_CONSTRAINT,
     ]);
   });
 
   it("makes version 4 every plan's current version, and only versions from 4 on write off-plan", () => {
     // Rewritten for loop plan v5 (spec 2026-12-02-test-outcomes-across-runners-and-flaky-design.md §8.C, V1-c), on the V1-c controller's instruction; no human ruling for this round.
-    for (const plan of LOOP_PLAN_IDS) expect([plan, currentLoopPlanVersion(plan)]).toEqual([plan, 5]);
-    expect([1, 2, 3, 4, 5].map(offPlanWrites)).toEqual([false, false, false, true, true]);
+    for (const plan of LOOP_PLAN_IDS) expect([plan, currentLoopPlanVersion(plan)]).toEqual([plan, 6]);
+    expect([1, 2, 3, 4, 5, 6].map(offPlanWrites)).toEqual([false, false, false, true, true, true]);
+  });
+
+  // Loop plan v6 (specs 2026-12-24 retire-preexisting-failure-question G1 and checks-decide S8; human 2026-12-24 「都按你的建议走」).
+  it("a version-5 recipe with setup re-expands to its old bytes: the report line and the older setup wording stay", () => {
+    // Golden hashes computed on 15dfe6f5b (before plan version 6 existed) by expanding exactly these recipes with `tsx`.
+    // mutation: gate the report line on versions below 5, or the new setup wording on 5 -> the hashes move, red.
+    for (const [planId, hash] of [["standard", "6e888d5d82d5ecfa414b41f7e7208f1c5ae5e002140f53c35e0dab514a92884a"], ["bugfix", "cec77a213738c5793cdca9e3c54ce1207f5cc2b1666daaf762824eec76de9554"]] as const) {
+      const v5 = expandRecipe("t1", "/r", { schema: LOOP_RECIPE_SCHEMA, planId, planVersion: 5, chosenBy: "explicit", inputs: { ...inputs, setup: ["npm ci"] } });
+      expect([planId, v5.ok && v5.hash]).toEqual([planId, hash]);
+    }
   });
 
   it("a version-3 recipe re-expands to its old bytes", () => {

@@ -54,8 +54,6 @@ describe("which not-met criterion is a relative pass (#377)", () => {
 
   it("the tester's AC9: its only evidence is the acceptance record, its text names the suite, the suite was red at the base too", () => {
     expect(relativePasses({ acceptance: acceptance() }, TIP, [AC1, AC9], TEXTS)).toEqual(PASS);
-    // A person's `relative` answer to the pre-existing failure leaves the rule to apply.
-    expect(relativePasses({ acceptance: acceptance(), preexistingFailureAnswers: { "npm test": { answer: "relative", by: "user:o", at: 1 } } }, TIP, [AC9], TEXTS)).toEqual(PASS);
   });
 
   it("not when the reviewer pointed at a delivered file, or at no evidence", () => {
@@ -104,9 +102,10 @@ describe("which not-met criterion is a relative pass (#377)", () => {
     expect(relativePasses({ acceptance: acceptance({ commands }) }, TIP, [AC9], TEXTS)).toEqual([]);
   });
 
-  it("not when a person asked for the pre-existing failure to be repaired (allow-fix)", () => {
-    // mutation: drop the allow-fix test -> PASS, red
-    expect(relativePasses({ acceptance: acceptance(), preexistingFailureAnswers: { "npm test": { answer: "allow-fix", by: "user:o", at: 1 } } }, TIP, [AC9], TEXTS)).toEqual([]);
+  // Spec 2026-12-24-retire-preexisting-failure-question K3, G4 (#802): nobody is asked any more; an old stored answer is ignored.
+  // mutation: read preexistingFailureAnswers again -> [], red
+  it("an answer an older Orca stored on the group changes nothing", () => {
+    expect(relativePasses({ acceptance: acceptance(), preexistingFailureAnswers: { "npm test": { answer: "allow-fix", by: "user:o", at: 1 } } }, TIP, [AC9], TEXTS)).toEqual(PASS);
   });
 });
 

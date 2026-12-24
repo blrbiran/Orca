@@ -138,25 +138,6 @@ describe("suite count evidence endpoint", () => {
     } finally { panel.store.now = prior; }
   });
 
-  // #616: the paired route parses the brief strictly, so a key the brief producer emits that the schema lacks turned
-  // every `group brief`/`group show` into "suite-count advisory unavailable: 500" -- and dropped the "agent said" lines.
-  it("answers 200 for a brief whose waiting pre-existing failure carries what the agent said", async () => {
-    const paths = await h.workspace();
-    const panel = await h.boot("epoch-count-said", paths);
-    expect((await command(panel, "/api/control/groups/import-plan", {
-      commandId: "count-said-import", expectedRevision: 0, payload: { groupId: GROUP, repoId: "repo", planId: "plan" },
-    })).status).toBe(201);
-    panel.store.db.prepare("INSERT INTO activity(group_id,task_id,run_id,kind,body,at) VALUES (?,?,?,'preexisting-failure',?,1)")
-      .run(GROUP, "a", "run-said", JSON.stringify({ taskId: "a", runId: "run-said", command: "npm test", chose: "continued", said: "flaky network" }));
-    const plain = await json(await get(panel, `/api/control/groups/${GROUP}/brief`)) as { preexistingFailuresWaiting?: Array<{ explanations?: unknown }> };
-    expect(plain.preexistingFailuresWaiting?.[0]?.explanations).toEqual([{ taskId: "a", runId: "run-said", said: "flaky network" }]);
-    const response = await get(panel, `/api/control/groups/${GROUP}/suite-count-evidence?include=brief-v1`);
-    expect(response.status).toBe(200);
-    const paired = await json(response) as { brief: unknown };
-    expect(paired.brief).toEqual(plain);
-    expect(groupBriefV1Schema.safeParse(paired.brief).success).toBe(true);
-  });
-
   // #616 remainder: whatever the next drift between the brief producer and its strict schema is, the paired read answers
   // the count evidence and names where the brief failed -- not 500 on every `group brief` / `group show`.
   it("answers 200 without the brief, naming where it failed, when the brief does not match its schema", async () => {
@@ -166,15 +147,14 @@ describe("suite count evidence endpoint", () => {
       commandId: "count-drift-import", expectedRevision: 0, payload: { groupId: GROUP, repoId: "repo", planId: "plan" },
     })).status).toBe(201);
     // A run id the brief schema refuses stands in for any key or value the producer emits that the schema lacks.
-    panel.store.db.prepare("INSERT INTO activity(group_id,task_id,run_id,kind,body,at) VALUES (?,?,?,'preexisting-failure',?,1)")
-      .run(GROUP, "a", "run-said", JSON.stringify({ taskId: "a", runId: "run said!", command: "npm test", chose: "continued", said: "flaky network" }));
+    panel.store.db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES ('run said!',?,'a',0,0,'{}')").run(GROUP);
     expect(groupBriefV1Schema.safeParse(await json(await get(panel, `/api/control/groups/${GROUP}/brief`))).success).toBe(false);
     const response = await get(panel, `/api/control/groups/${GROUP}/suite-count-evidence?include=brief-v1`);
     // mutation: parse the pair with .parse again (no fallback) -> 500, red
     expect(response.status).toBe(200);
     const body = await json(response) as Record<string, unknown>;
     expect(body).toMatchObject({ schema: "orca-suite-count-evidence-v1", groupId: GROUP, tip: { state: "not-recorded" },
-      briefOmitted: { reason: "brief-schema-mismatch", paths: ["brief.preexistingFailuresWaiting.0.explanations.0.runId"] } });
+      briefOmitted: { reason: "brief-schema-mismatch", paths: ["brief.unreadableRuns.0.runId"] } });
     expect(body).not.toHaveProperty("brief");
   });
 

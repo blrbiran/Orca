@@ -554,8 +554,6 @@ export type ControlAction =
   | { verb: "recheck-acceptance"; groupId: string; expectedRevision: number; payload: Record<string, never> }
   | { verb: "waive-acceptance"; groupId: string; expectedRevision: number; payload: { note: string } }
   | { verb: "accept-test-changes"; groupId: string; expectedRevision: number; payload: { note: string; tip: string; digest: string } }
-  // Pre-existing failures spec L2 (#341): a person's answer to one problem row (server route .../preexisting-failure).
-  | { verb: "answer-preexisting-failure"; groupId: string; expectedRevision: number; payload: { command: string; answer: "allow-fix" | "relative" | "edit-requirement" } }
   | { verb: "review-accept"; groupId: string; expectedRevision: number; payload: { note: string } }
   | { verb: "review-rerun"; groupId: string; expectedRevision: number; payload: { note: string } }
   | { verb: "review-fix"; groupId: string; expectedRevision: number; payload: { goal: string; paths?: string[] } }

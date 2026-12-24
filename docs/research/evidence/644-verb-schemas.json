@@ -2,7 +2,7 @@
   "schema": "orca-verb-schemas-snapshot-v1",
   "capturedFrom": "commandVerbSchema + rawAuthorityCommandSchema + effectiveAuthorityCommandSchema, before S1 batch 2d | APPENDED 2026-12-18 (#670): three optional set-orchestration-settings payload fields (orphanReclaimTtl, orphanHoldAdd, orphanHoldRemove), added by the slice that introduced them | AMENDED 2026-12-19 (tester #670 residue): maxRunningGroups became optional (set is a partial update; an absent field keeps the stored value), changed by that slice | AMENDED 2026-12-21 (#718, spec 2026-12-21-retire-estimate-history-forecast-design.md D1): the retired estimate step's `estimate` verb removed (enum member and both union arms), and set-task-loop's optional workProvenance (the estimate's suggestion provenance), by the slice that retired it | AMENDED 2026-12-24 (spec 2026-12-24-one-reader-for-every-group): `group archive --derived-of` and `orchestration set --criteria-review-tokens` are gone with the criteria-review judge.",
   "counts": {
-    "verbs": 97
+    "verbs": 96
   },
   "verbs": [
     "abandon-run",
@@ -12,7 +12,6 @@
     "add-group-dependency",
     "add-live-note",
     "allow-request",
-    "answer-preexisting-failure",
     "apply-agent-update",
     "archive-group",
     "clear-spend-cap",
@@ -166,15 +165,6 @@
       "rawPayload": "allowRequestPayloadSchema",
       "effectiveTarget": "groupCommandTargetSchema",
       "effectivePayload": "allowRequestPayloadSchema"
-    },
-    {
-      "verb": "answer-preexisting-failure",
-      "target": "ZodObject{groupId,kind}",
-      "payload": "ZodObject{answer,command}",
-      "rawTarget": "groupCommandTargetSchema",
-      "rawPayload": "answerPreexistingFailurePayloadSchema",
-      "effectiveTarget": "groupCommandTargetSchema",
-      "effectivePayload": "answerPreexistingFailurePayloadSchema"
     },
     {
       "verb": "apply-agent-update",
@@ -1041,15 +1031,6 @@
       "rawPayload": "allowRequestPayloadSchema",
       "effectiveTarget": "groupCommandTargetSchema",
       "effectivePayload": "allowRequestPayloadSchema"
-    },
-    {
-      "verb": "answer-preexisting-failure",
-      "target": "ZodObject{groupId,kind}",
-      "payload": "ZodObject{answer,command}",
-      "rawTarget": "groupCommandTargetSchema",
-      "rawPayload": "answerPreexistingFailurePayloadSchema",
-      "effectiveTarget": "groupCommandTargetSchema",
-      "effectivePayload": "answerPreexistingFailurePayloadSchema"
     },
     {
       "verb": "apply-agent-update",
