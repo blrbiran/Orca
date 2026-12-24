@@ -27,7 +27,7 @@ const execFileAsync = promisify(execFile);
 export async function git(repo: string, args: string[], options: GitOptions = {}): Promise<string> {
   for (let wait = 50; ; wait *= 2) {
     try { return (await runGit(repo, args, options, "utf8")) as string; } catch (error) {
-      if (wait > 400 || !args.includes("worktree") || !HALF_WRITTEN_WORKTREE.test(String((error as { stderr?: unknown }).stderr))) throw error;
+      if (wait > 400 || !args.includes("worktree") || !WORKTREE_IN_FLUX.test(String((error as { stderr?: unknown }).stderr))) throw error;
     }
     await sleep(wait);
   }
@@ -35,10 +35,10 @@ export async function git(repo: string, args: string[], options: GitOptions = {}
 
 /**
  * Every `git worktree` command first reads the administrative files of all the repository's worktrees, and dies on those of
- * one that another process is creating at that moment. It has changed nothing by then, so it is asked again, for under a
- * second; files a crash left half-written stay an error.
+ * one that another process is creating (`failed to read`) or removing (`Invalid path`) at that moment. It has changed nothing
+ * by then, so it is asked again, for under a second; files a crash left half-written stay an error.
  */
-const HALF_WRITTEN_WORKTREE = /failed to read \S*worktrees\/.*commondir/;
+const WORKTREE_IN_FLUX = /failed to read \S*worktrees\/.*commondir|Invalid path '[^']*\/worktrees\/[^']*': No such file/;
 
 /** As `git`, but stdout as the raw bytes git wrote: a path that is not valid UTF-8 survives (N1 Task 11 review). */
 export async function gitBytes(repo: string, args: string[], options: GitOptions = {}): Promise<Buffer> {
