@@ -1,3 +1,4 @@
+import { releaseReviewReserve } from "./budget.js";
 import { unmarkedFilter } from "./groupMembershipProjection.js";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -647,7 +648,7 @@ export async function reviewRequirements(deps: ReviewPassDeps): Promise<boolean>
         const fresh = JSON.parse(String(store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId)!.body)) as unknown;
         const current: RequirementReview = { ...(reviewOf(fresh) ?? { state: "pending" as const, rounds: [], autoFixRounds: 0 }), ...(scope === "requirement" ? {} : { scope }) };
         const roundNo = current.rounds.length + 1, at = store.now();
-        const funded = boundedGroupGrant(store, groupId, { ...REQUIREMENT_REVIEW_GRANT }, REVIEW_FLOOR_TOKENS, at);
+        const funded = fundReview(store, groupId, at);
         if ("unfunded" in funded) {
           const round: ReviewRound = { roundNo, tip, runId: null, at, result: "unfunded", criteria: [], summary: `the group cannot fund the review (${funded.unfunded})` };
           const next = settledReview(store, groupId, { ...current, state: "not-passed", why: "unfunded", rounds: [...current.rounds, round] });
@@ -1229,11 +1230,17 @@ function askReviewAgain(store: ControlStore, runRow: SingleCallRunRow, roundNo: 
 /** Spec 2026-12-24: the call was claimed for a group with no requirement, so nothing of it may read the requirement's criteria. */
 const readsOnlyTestChanges = (contract: Record<string, unknown> | null): boolean => contract?.scope === "test-changes";
 
+/** What a review call is granted, in the claim's transaction: the reserve kept for it is released first, so the group's rest includes it. */
+function fundReview(store: ControlStore, groupId: string, at: number): ReturnType<typeof boundedGroupGrant> {
+  releaseReviewReserve(store, groupId);
+  return boundedGroupGrant(store, groupId, { ...REQUIREMENT_REVIEW_GRANT }, REVIEW_FLOOR_TOKENS, at);
+}
+
 /** Another call of a round, on its work item and tips; false when the group is archived, stopping or cannot fund it. */
 function claimRoundCall(store: ControlStore, runRow: SingleCallRunRow, roundNo: number, tip: string, contract: Record<string, unknown> | null, tips: Record<string, string> | undefined, asked: Record<string, unknown>): boolean {
   const { groupId, workItemId } = runRow;
   if (isGroupArchived(store, groupId) || store.db.prepare("SELECT 1 FROM stop_intents WHERE group_id=?").get(groupId) !== undefined) return false;
-  const funded = boundedGroupGrant(store, groupId, { ...REQUIREMENT_REVIEW_GRANT }, REVIEW_FLOOR_TOKENS, store.now());
+  const funded = fundReview(store, groupId, store.now());
   if ("unfunded" in funded) return false;
   const reviewer = reviewerOf(store, groupId);
   const note = { ...(typeof contract?.note === "string" ? { note: contract.note } : {}), ...(readsOnlyTestChanges(contract) ? { scope: contract!.scope } : {}) };

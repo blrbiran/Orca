@@ -482,6 +482,7 @@ describe("plan task labels through the import (labels and progress spec §2.3, c
   // the old "blocked-capability" and "no-estimator-profile" scenarios the only differences are: the group body has no
   // `estimatorSlot`; the estimates row is gone (and, since migration 29, the table: its empty dump left the golden); and the limit and the unallocated reserve (proposal, ledger and group)
   // each lose ESTIMATE_GRANT plus the 20% reserve on it -- 2,160,000 ms, 1 attempt and 1 session (tokens are null here).
+  // Spec 2026-12-24-review-spends-its-reserve N5: re-recorded -- the review reserve is 200,000 tokens instead of 1,000,000.
   it("an import's stored bytes are byte-equal to their goldens", async () => {
     const goldenPath = join(import.meta.dirname, "fixtures", "importPlanStoredBytes.golden.json");
     const tables = ["groups", "work_items", "budget_proposals", "scheduler_wakes", "execution_snapshots", "outbox"] as const;

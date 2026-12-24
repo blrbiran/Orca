@@ -68,3 +68,56 @@ The older code reads every group this writes: `reviewRemaining` below the alloca
 new code and ended by the older one gives its whole unused grant back to the group's rest instead of the reserve: `reserved`
 would fall by `draw` more than the group booked. So the panel is not rolled back while a review is active (`orca status` names
 running calls), which is the existing rule for every release.
+
+# Revision 1 (2026-12-24, same session): the reserve is released, not drawn
+
+Written after an independent review that prototyped R1 to R4 and broke them. Where this differs, it replaces sections 2, 4 and 5.
+
+## R1.1 What the review found
+
+- A stop with unknown usage refills the reserve and the later charge counts the same tokens again (reproduced: a deficit of
+  600,000 on a limit of 1,000,010).
+- `max(0, limit - used - reserved)` lets a review spend past a group whose tasks overshot the limit (reproduced).
+- `mirrorWebAuthority` sets `reviewRemaining` back to the whole allocation while the group is `ready`. A group can be reviewed
+  while `ready` (a failed run closed, its attempt accepted), so the next `set-limit` would break the ledger for good (reproduced).
+- Drawing per call leaves the unspent part held for ever, and a second call of a round finds the reserve's one attempt gone.
+
+The first two and the last come from accounting for the reserve per call. The reserve only has to stop tasks from using the
+review's money, and once a review is claimed every task is done. So nothing needs to be drawn.
+
+## R1.2 Rules
+
+N1. **Released when a review is claimed.** In the claim's transaction, before it is funded, the whole `reviewRemaining` goes back to
+the group's rest (`reserved` falls by it, `reviewRemaining` is 0). The call is then funded by `boundedGroupGrant` as it is today,
+from `limit - used - reserved`; its floor, spend cap and settlement do not change. This holds for every call of a round.
+
+N2. **Kept again when a fix task opens.** A review that did not pass appends a task, which competes with the next review for the
+rest. After the task's own allocations are reserved, the group keeps `min(allocation, rest)` again, in tokens at most half
+of the rest: when there is not enough for both, the reserve must not starve the fix it waits for. Nothing is kept while the
+group's usage is unknown, since the rest is not known then.
+
+N3. **The mirror follows the proposal only while it is being edited.** `mirrorWebAuthority` sets `reviewRemaining` from the
+allocation unless the proposal is `confirmed`.
+
+N4. **Conservation counts the group's own active calls** (`requirement-review`, `no-change-judge`): their remaining work grant is
+part of `reserved`. A quota probe is left out on purpose: its task can be `ready` again, and the refusal is what keeps a proposal
+from being reopened under it, which would drop the probe's grant.
+
+N5. The default reserve is 200,000 tokens. The finite-legacy limit of an accepted requirement is computed from the allocations, so
+it falls by 960,000 (the reserve and its 20%). A raw API edit that says `complex-1m-default` must now send 200,000.
+
+## R1.3 Failing observations
+
+1. Finite group whose rest is only the reserve: the review is claimed. Today: `unfunded`.
+2. After that review settles, `reserved` holds nothing for a review and `reviewRemaining` is 0; the ledger conserves.
+3. A stop with unknown usage, then `charge-remaining-grant`: no deficit beyond what the call was granted.
+4. An overshot group with a full reserve: `unfunded`, not a grant past the limit.
+5. A `ready` group whose reserve was released takes a `set-limit`, and conserves after it.
+6. A not-met round opens a fix task: the reserve is kept again, at most half of the rest.
+7. A budget command while a review is active is answered. Today: `recovery-blocked`.
+8. A fresh import reserves 200,000.
+
+## R1.4 Rollback
+
+Nothing new is stored, and `reviewRemaining` below its allocation is already legal. The older code reads every group this writes. Only
+its mirror (N3) can break a `ready` group whose reserve was released, on a `set-limit`; that shape is rare and is the older code's bug.

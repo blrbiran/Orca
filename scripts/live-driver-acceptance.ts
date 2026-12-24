@@ -553,7 +553,7 @@ try {
   // An import leaves complex-1m-default allocations (task work 3M tokens, 3 attempts), and
   // confirm derives the contract's tokenBudget/maxAttempts/totalRuntimeBudgetMs from them, overriding the
   // contract's own. So the caps go in here, before confirm, as a human's proposal-edit -- the Web path.
-  // Nothing in src/ starts a goal-review run; its allocation only holds reserve, so it is squeezed to 1.
+  // This plan has no requirement to review, so the reserve kept for a review is squeezed to 1.
   const dims = (taskId: string, allocation: "work" | "handoff", values: Record<string, number>) =>
     Object.entries(values).map(([dimension, value]) => ({ target: { scope: "task", taskId, allocation, dimension }, value, provenance: "human" }));
   const edited = runtime.service.editProposal(raw(runtime, "caps", "proposal-edit", {

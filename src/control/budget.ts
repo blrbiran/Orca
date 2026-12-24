@@ -245,9 +245,42 @@ export function reserveCommitment(store: ControlStore, groupId: string, reserved
   moveCommitment(store, groupId, (current) => add(current, reserved));
 }
 
-/** The one ledger write both directions share: the group's committed amount, then every mirror recomputed from it. */
-function moveCommitment(store: ControlStore, groupId: string, next: (reserved: Amount) => Amount): void {
+/**
+ * Spec 2026-12-24-review-spends-its-reserve N1: the reserve keeps the tasks from using the review's tokens; once a review is
+ * claimed every task is done, so all of it goes back to the group's rest, which funds the call. No write when it is empty.
+ */
+export function releaseReviewReserve(store: ControlStore, groupId: string): void {
+  const kept = reviewRemainingOf(readGroupBody(store, groupId));
+  if (dimensions.every((d) => kept[d] === 0)) return;
+  moveCommitment(store, groupId, (reserved) => subtract(reserved, kept), zero());
+}
+
+/**
+ * N2: a fix task competes with the review that follows it, so the reserve is kept again up to its allocation -- in tokens at
+ * most half of the rest, so that it never starves the fix it waits for; nothing while the rest is not known.
+ */
+export function keepReviewReserve(store: ControlStore, groupId: string): void {
+  const group = readGroupBody(store, groupId), kept = reviewRemainingOf(group);
+  if (group.ledger.usageUnknown) return;
+  const allocation = readBudgetProposal(store, groupId).allocations.find((a) => a.ownerKind === "goal-review");
+  if (allocation === undefined) return;
+  const rest = group.ledger.explicitUnallocatedReserve, more = zero();
+  for (const d of dimensions) {
+    const free = rest[d] === null ? Number.MAX_SAFE_INTEGER : d === "tokens" ? Math.floor(rest[d] / 2) : rest[d];
+    more[d] = Math.max(0, Math.min((allocation.amount[d] ?? 0) - kept[d], free));
+  }
+  if (dimensions.every((d) => more[d] === 0)) return;
+  moveCommitment(store, groupId, (reserved) => add(reserved, more), add(kept, more));
+}
+const reviewRemainingOf = (group: GroupBody): Amount => (group.reviewRemaining as Amount | undefined) ?? zero();
+
+/**
+ * The one ledger write all of these share: the group's committed amount (and, when it is what moved, the review reserve),
+ * then every mirror recomputed from it.
+ */
+function moveCommitment(store: ControlStore, groupId: string, next: (reserved: Amount) => Amount, reviewRemaining?: Amount): void {
   const group = readGroupBody(store, groupId);
+  if (reviewRemaining !== undefined) group.reviewRemaining = reviewRemaining;
   const proposal = readBudgetProposal(store, groupId);
   if (!setCommitted(group, proposal, next(group.reserved))) return blocked("reserve-allocation-missing");
   writeGroupBody(store, groupId, JSON.stringify(group));

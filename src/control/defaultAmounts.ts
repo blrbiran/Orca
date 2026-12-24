@@ -9,4 +9,5 @@ import type { Amount } from "./types.js";
  */
 export const TASK_WORK: Amount = Object.freeze({ tokens: 3_000_000, activeMs: 14_400_000, attempts: 3, sessions: 3 });
 export const TASK_HANDOFF: Amount = Object.freeze({ tokens: 300_000, activeMs: 1_800_000, attempts: 0, sessions: 0 });
-export const GOAL_REVIEW: Amount = Object.freeze({ tokens: 1_000_000, activeMs: 3_600_000, attempts: 1, sessions: 1 });
+/** Kept from the tasks until the requirement review is claimed (budget.ts releaseReviewReserve). The most one group's reviews had used by 2026-12-24 was 178,525. */
+export const GOAL_REVIEW: Amount = Object.freeze({ tokens: 200_000, activeMs: 3_600_000, attempts: 1, sessions: 1 });

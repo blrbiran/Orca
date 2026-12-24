@@ -48,7 +48,8 @@ describe("an automatic fix task is funded from what the group has left (#377)", 
       expect(store.transaction(() => openFixTask(store, "g", structuredClone(ROUND), "auto"))).toEqual({ taskId: "review-fix-1" });
       // The source used 10 tokens: twice that is below the floor, and the group can pay the floor.
       expect(readWork(store, "g", "review-fix-1").grant.work.tokens).toBe(1_000_000);
-      expect(readBudgetProposal(store, "g").explicitUnallocatedReserve.tokens).toBe(500_000);
+      // 500,000 is left; the review that follows the fix keeps its 200,000 out of it (spec 2026-12-24-review-spends-its-reserve N2).
+      expect(readBudgetProposal(store, "g").explicitUnallocatedReserve.tokens).toBe(300_000);
     } finally { await w.t.h.dispose(); }
   }, 300000);
 

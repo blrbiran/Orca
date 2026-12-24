@@ -138,6 +138,7 @@ import { budgetBalance, isTerminalRunState } from "./budget.js";
 import { reopenProposalBodies, type Body } from "./proposalReopen.js";
 import { isTerminallyFailedRun, recoveryRetryCommand, type DriveRecord } from "./driveRecord.js";
 import { hasRequirementBlock, latestDraft, latestRound, readRequirementGroup, refuseClarifying, setRequirementLimit } from "./requirementRecords.js";
+import { isGroupCallPurpose } from "./groupSingleCall.js";
 import { insertSingleCallRun } from "./singleCallLedger.js";
 import { applyRequirementDraftEdit, type RequirementDraftEditCommand } from "./requirementDraftEdit.js";
 import {
@@ -400,7 +401,11 @@ export function assertKnownConservation(store: ControlStore, group: Group, propo
   });
   // Tester follow-up G spec §2.1 (liveCeiling.ts): the active runs' outstanding live ceilings are a part of the reserve.
   const ceilings = (group as { liveCeilingReserved?: number }).liveCeilingReserved ?? 0;
-  const expected = sumAmounts([...commitments, { tokens: ceilings, activeMs: 0, attempts: 0, sessions: 0 }]);
+  // Spec 2026-12-24-review-spends-its-reserve N4: and so is what the group's own active calls still hold. A quota probe is not
+  // counted: the refusal keeps a proposal from being reopened under it.
+  const calls = store.db.prepare("SELECT body FROM runs WHERE group_id=? AND active=1").all(group.groupId)
+    .map(row => JSON.parse(String(row.body)) as { purpose?: unknown; remaining: { work: Amount } }).filter(run => isGroupCallPurpose(run.purpose)).map(run => run.remaining.work);
+  const expected = sumAmounts([...commitments, ...calls, { tokens: ceilings, activeMs: 0, attempts: 0, sessions: 0 }]);
   if (!same(expected, group.reserved)) throw new ControlError("recovery-blocked");
 }
 function success(context: WebCommandContext, result: CommandSuccessV1["result"], status = 200) {

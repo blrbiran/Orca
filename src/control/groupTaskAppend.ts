@@ -1,4 +1,4 @@
-import { add, reserveCommitment } from "./budget.js";
+import { add, keepReviewReserve, reserveCommitment } from "./budget.js";
 import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { canonicalBytes, sha256Canonical } from "./canonicalJson.js";
 import { ControlError } from "./errors.js";
@@ -83,6 +83,7 @@ export function appendConfirmedTaskInTransaction(store: ControlStore, groupId: s
   store.db.prepare("UPDATE budget_proposals SET body=? WHERE group_id=?").run(canonicalBytes(nextProposal).toString("utf8"), groupId);
   // Confirmed allocations are committed: the group's reserved amount rises and the reserve row is recomputed from it.
   reserveCommitment(store, groupId, total);
+  keepReviewReserve(store, groupId);
   const work = {
     workItemId: input.taskId, taskId: input.taskId, kind: "task", dependsOn: entry.dependencyTaskIds, contract: { contentAddressedHash: originalContractHash },
     configHash: source.configHash, grant: { work: { ...input.work }, handoff: { ...input.handoff } }, targetVersion: 1, status: "ready",

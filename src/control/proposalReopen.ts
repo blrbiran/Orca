@@ -52,7 +52,8 @@ export function mirrorWebAuthority(group: Body, proposal: Body): void {
   const review = (proposal.allocations as Body[]).find(a => a.ownerKind === "goal-review");
   if (!review) throw new Error("goal-review-allocation-missing");
   group.reviewReserve = review.amount;
-  if (["draft", "ready"].includes(group.status)) group.reviewRemaining = review.amount;
+  // Spec 2026-12-24-review-spends-its-reserve N3: a confirmed group can still be `ready` after its review released the reserve.
+  if (proposal.state !== "confirmed") group.reviewRemaining = review.amount;
   group.proposal = { state: proposal.state, proposalVersion: proposal.proposalVersion, planHash: proposal.planHash, budgetMode: proposal.budgetMode, contextPolicy: proposal.contextPolicy, profiles: proposal.profiles, executionSnapshotHash: proposal.executionSnapshotHash };
   group.limit = proposal.groupLimit;
   group.reserved = group.ledger.committedRemaining;

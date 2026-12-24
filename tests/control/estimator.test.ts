@@ -6,7 +6,8 @@ describe("the default ledger of a plan", () => {
     // Ruling (human, 2026-11-14, current session: all necessary criteria may be rewritten): #311 keeps one handoff attempt/session per task beyond the 20% group buffer.
     // Spec 2026-12-21-retire-estimate-history-forecast-design.md D1 (「这一轮批准改写所有必要的判据」): no estimate grant is in the
     // base any more, so each dimension is one ESTIMATE_GRANT (1M tokens, 30 min, 1 attempt, 1 session) below what it was.
-    expect(complex1mDefaults(5)).toEqual({ base: { tokens: 17500000, activeMs: 84600000, attempts: 16, sessions: 16 }, reserve: { tokens: 3500000, activeMs: 16920000, attempts: 9, sessions: 9 }, limit: { tokens: 21000000, activeMs: 101520000, attempts: 25, sessions: 25 } });
+    // Spec 2026-12-24-review-spends-its-reserve N5: the review's reserve is 200,000 tokens, 800,000 below what it was.
+    expect(complex1mDefaults(5)).toEqual({ base: { tokens: 16700000, activeMs: 84600000, attempts: 16, sessions: 16 }, reserve: { tokens: 3340000, activeMs: 16920000, attempts: 9, sessions: 9 }, limit: { tokens: 20040000, activeMs: 101520000, attempts: 25, sessions: 25 } });
     expect(() => complex1mDefaults(Number.MAX_SAFE_INTEGER)).toThrow("numeric-overflow");
   });
   // #311: an eight-task group must keep its ordinary buffer after accepting one estimated handoff per task.
