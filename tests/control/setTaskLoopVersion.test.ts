@@ -50,7 +50,8 @@ describe("set-task-loop keeps the task's plan version unless the plan or its inp
       expect(await new WebControlService(h.deps).setTaskLoop(change(h, "a", { base: 1, inputs: { goal: "write a, changed" } }))).toMatchObject({ result: { kind: "task-loop-set" } });
       // Ruling: human approved necessary criteria changes this round (session 4389b15f, 2026-11-18: 「这一轮必要的判据都允许改。」)
       // Rewritten for loop plan v5 (spec 2026-12-02-test-outcomes-across-runners-and-flaky-design.md §8.C, V1-c), on the V1-c controller's instruction; no human ruling for this round.
-      expect(effective(h).loop!.planVersion).toBe(5);
+      // Version 6 (spec 2026-12-24-retire-preexisting-failure-question; the person, 2026-12-24: 「批准改写所有必要的判据」).
+      expect(effective(h).loop!.planVersion).toBe(6);
       expect(workBody(h, "a").planChanged).toBe(true);
     } finally { await h.dispose(); }
   });

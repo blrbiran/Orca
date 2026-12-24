@@ -451,7 +451,7 @@ describe("group acceptance and the project's full suite (spec §4)", { timeout: 
 
   // Spec 2026-12-24 checks decide S6: the same red at the tip and at the base after a failed setup would read as a relative
   // pass; what both runs met is the missing preparation.
-  it.each([["at the tip and the base", "exit 9", "failed", undefined], ["only at the base", "test -f a", "failed", "baseline-unavailable"]] as const)(
+  it.each([["at the tip and the base", "echo no-venv; exit 9", "failed", undefined], ["only at the base", "test -f a", "failed", "baseline-unavailable"]] as const)(
     "a suite red the same way after a setup that failed %s is no relative pass", async (_where, setup, expected, reason) => {
       const command = `printf '%s' '${tapFailure("known flaky check")}'; exit 1`;
       const context = { contextExtra: { setupCommands: [setup] } };
@@ -462,6 +462,8 @@ describe("group acceptance and the project's full suite (spec §4)", { timeout: 
         const record = group(t).acceptance;
         expect(record.result).toBe(expected);
         expect(record.identityComparisons?.[0]?.reason).toBe(reason);
+        // mutation: keep the red check as the failure -> its output, not the setup's, red.
+        expect(record.tail).toContain(reason === undefined ? "no-venv" : "known flaky check");
         expect(acceptanceProblem(record)).toBe(`group-acceptance-failed:${reason === undefined ? `setup: ${setup}` : command}`);
         // mutation: record the unprepared base's red -> a row a later group would be excused by, red.
         expect(t.h.store.db.prepare("SELECT count(*) AS n FROM acceptance_failure_baselines").get()!.n).toBe(0);

@@ -21,7 +21,10 @@
 //          (--codex <abs codex binary> --model <name> | --fake | --claude <abs claude binary> --model <name> | --fake-claude
 //           | --omp <abs omp binary> --model <provider/model> --omp-config-dir <private absolute directory> | --fake-omp)
 //          [--group-tokens 3000000] [--task-tokens 1000000] [--task-attempts 1] [--active-ms 600000]
-//          [--call-usd 2] [--deadline-ms 900000] [--context-window 1000000] [--scenario single|conflict|deadline|requirement|context-handoff|cap-restart] [--handoff-at-context-tokens 40000]
+//          [--call-usd 2] [--deadline-ms 900000] [--context-window 1000000] [--scenario single|conflict|deadline|requirement|context-handoff|cap-restart] [--handoff-at-context-tokens 40000] [--setup-command <shell command>]
+//
+// --setup-command gives every task that one setup command (spec 2026-12-24 checks decide). With one that fails and checks
+// that do not need it, the run must still land.
 //
 // --context-window sets the operator's contextWindow for the agent (claude: 1000000 is `--model <model>[1m]`, spelled
 // by ccloop). --scenario conflict runs two tasks that both append a line to the same file from the same base, so the
@@ -99,7 +102,7 @@ import { readControlGroup } from "../src/panel/controlViews.js";
 // Task 7 of the estimate usable-answer plan (session 4de777f4, 2026-10-17): an unknown flag is a usage error, so a
 // misspelled or unsupported option (an older script given --repeat) cannot run as if it had been honoured.
 const VALUE_FLAGS = new Set(["ccloop-bin", "output", "codex", "claude", "omp", "model", "omp-config-dir", "group-tokens", "task-tokens", "task-attempts",
-  "active-ms", "call-usd", "deadline-ms", "context-window", "scenario", "handoff-at-context-tokens", "raise-cap"]);
+  "active-ms", "call-usd", "deadline-ms", "context-window", "scenario", "handoff-at-context-tokens", "raise-cap", "setup-command"]);
 function parseArgs(argv: string[]): Record<string, string> {
   const out: Record<string, string> = {};
   for (let i = 0; i < argv.length; i++) {
@@ -313,7 +316,7 @@ const planTasks = [];
 for (const task of tasks) {
   const contract = {
     objective: { taskId: task.taskId, goal: task.goal, successCondition: task.successCondition, nonGoals: [`changing any file other than ${task.files.join(", ")}`] },
-    context: { repoPath: repo, targetPaths: task.files, relevantDocs: [], buildTestCommands: [task.check], constraints: [] },
+    context: { repoPath: repo, targetPaths: task.files, relevantDocs: [], buildTestCommands: [task.check], constraints: [], ...(args["setup-command"] === undefined ? {} : { setupCommands: [args["setup-command"]] }) },
     executionPolicy: { autonomyLevel: "L2", maxAttempts: 1, perAttemptTimeoutMs: 420_000, totalRuntimeBudgetMs: 600_000, tokenBudget: taskTokens, worktreeRequired: true, partialOutcomeRecoveryWindowMs: 1_000 },
     safetyPolicy: { allowlistPaths: [], denylistPaths: [], maxFilesTouched: task.files.length, humanGateConditions: [] },
     verification: { verifierType: "agent", requiredChecks: [task.check], rejectOn: ["failure"], evidenceRequired: [] },

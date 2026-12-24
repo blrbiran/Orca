@@ -46,6 +46,8 @@ import { loadScaledMs } from "../helpers/loadScale.js";
  * ERRATUM (Codex session 2026-11-06, issue #180): an explicit start now releases `hold` and enables the ladder. The
  * fixture's first failure is therefore setup-failed (an exempt cause), with a check on the produced file; it still
  * exercises the two-agent CLI retry race without depending on a disabled ladder.
+ * Rewritten 2026-12-24 (spec 2026-12-24 checks decide; the person: 「批准改写所有必要的判据」): a failed setup alone no longer
+ * fails a run, so the check needs the flag too; a red check after a failed setup is still setup-failed, outside the ladder.
  */
 // A short root prefix: the panel's control socket lives under it and a socket path is capped at ~104 bytes.
 const { world, removeRoots, relocateHome } = ccloopWorlds({ rootPrefix: "aw-", epochPrefix: "epoch-agent-walk-" });
@@ -57,7 +59,7 @@ const ROUND = { ...ROUND_ONE, frontierEmpty: true };
 /** One task; fake codex's execute also writes answer.txt, so it is a target (VALID_SPLIT does the same). */
 const splitFor = (flag: string) => ({
   tasks: [{ taskId: "exporter", title: "Write the exporter", labels: ["feature"], goal: "Export a note as CommonMark.", successCondition: "src/export.ts exports a note.",
-    targetPaths: ["src/export.ts", "answer.txt"], checks: ["test -e src/export.ts"], setup: [`test -e ${flag}`], dependsOn: [], traces: ["AC1"] }],
+    targetPaths: ["src/export.ts", "answer.txt"], checks: [`test -e src/export.ts && test -e ${flag}`], setup: [`test -e ${flag}`], dependsOn: [], traces: ["AC1"] }],
   notes: "One task.",
 });
 

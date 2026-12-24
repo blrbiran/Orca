@@ -73,6 +73,7 @@ describe("a CLI start loads only what its command needs (#644 round seven)", () 
     // 31 measured (491 before the first cut).
     // 37 (2026-12-23): `orca release use` asks whether the live store can migrate (estimateMigration.ts and the schemas under it).
     // It had pulled in the whole migration file (43); no gate selected this test then.
-    expect(files.length).toBeLessThanOrEqual(37);
+    // 38 (2026-12-24): `src/service/loginPath.ts`, a leaf of node builtins (spec 2026-12-24 checks decide, P1).
+    expect(files.length).toBeLessThanOrEqual(38);
   }, 60_000);
 });
