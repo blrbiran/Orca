@@ -111,7 +111,8 @@ it("edits a task ceiling finite then unlimited without changing its finite usage
   // Tester round 2 (ruling H2, spec §5.2.2, §16.2; 「这次批准改写所有必要的判据」): review 1,000,000 + the estimate's 1,000,000-token cap.
   // Ruling (session 3cfc2e73 R3): 「这次批准改写所有必要的判据。」 The unlimited import queues no estimate now (spec 2026-11-05
   // §3.3): the goal review's 1,000,000 alone.
-  expect(readGroup(h.store,"g").reserved.tokens).toBe(1_000_000);
+  // Spec 2026-12-24-review-spends-its-reserve N5: the review reserve is 200,000 now.
+  expect(readGroup(h.store,"g").reserved.tokens).toBe(200_000);
  }
  }finally{await h.dispose();}
 });
@@ -168,7 +169,8 @@ it("an explicit pre-start task ceiling removal converts only mutable funding boo
   expect(readWork(h.store,"g","a").grant.work.tokens).toBeNull();
   // Tester round 2 (ruling H2, spec §5.2.2, §16.2; 「这次批准改写所有必要的判据」): the goal review's 1,000,000 only -- spec
   // 2026-12-21 D1 (「这一轮批准改写所有必要的判据」) removed the estimate's 1,000,000-token cap from the import's reserve.
-  expect(readGroup(h.store,"g").reserved.tokens).toBe(1_000_000);
+  // Spec 2026-12-24-review-spends-its-reserve N5: the review reserve is 200,000 now.
+  expect(readGroup(h.store,"g").reserved.tokens).toBe(200_000);
  }finally{await h.dispose();}
 });
 

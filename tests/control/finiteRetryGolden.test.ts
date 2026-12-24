@@ -22,6 +22,8 @@ import { driverHarness, type HarnessOptions } from "./fixtures/driverHarness.js"
  * estimate's 1,000,000-token grant and the 20% reserve on it, so its `limitTokens` is 6,360,000 -> 5,160,000; nothing
  * else in it moved.
  *
+ * Regenerated 2026-12-24 for spec 2026-12-24-review-spends-its-reserve N5: the review reserve is 200,000 tokens instead of
+ * 1,000,000, so the finite-legacy limit computed from the allocations is 960,000 lower (5,160,000 -> 4,200,000). Nothing else.
  * Ruling (human, 2026-11-15, current session: 「这次批准改写所有必要的判据」): regenerated for #311 -- a new group reserves one
  * handoff attempt and session per task, so the finite optional-v1 group's third retry is funded instead of refused; the
  * `again` answer is the only byte that moved.
