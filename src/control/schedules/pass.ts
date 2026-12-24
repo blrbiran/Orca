@@ -6,6 +6,7 @@
  * kernel's `FlowRefusal`) is a failed start, any other throw is a crash that leaves the `starting` row for the next
  * pass (C5).
  */
+import { archivedMarkOf } from "../archivedMark.js";
 import { autoConfirmBlocker, autoConfirmCommandId } from "../autoConfirm.js";
 import { PAUSE_AFTER } from "../checks/pass.js";
 import { cronSlotsBetween, latestSlot, parseCron } from "../checks/cron.js";
@@ -236,11 +237,12 @@ function settledWithoutAutoConfirm(now: number, code: string): GroupFireWrite {
   return { outcome: "started", confirm: { state: "not-auto-confirmed", commandId: null, code, at: now } };
 }
 
-/** The end of a wait for the person: null while the group is still the draft they have to confirm. */
+/** The end of a wait for the person: null while the group is a draft they can still confirm (an archived or stopped one is not). */
 function waitOver(fire: ScheduleFire, group: Record<string, unknown>, now: number): GroupFireWrite | null {
-  if (group.status === "draft") return null;
+  const closed = archivedMarkOf(group) !== null ? "group-archived" : group.stopped === true ? "group-stopped" : null;
+  if (group.status === "draft" && closed === null) return null;
   const recorded = fire.body.confirm !== undefined && fire.body.confirm !== null;
-  return { ...(recorded ? { outcome: "started" as const } : settledWithoutAutoConfirm(now, `group-status:${String(group.status)}`)), keepReason: true } as GroupFireWrite;
+  return { ...(recorded ? { outcome: "started" as const } : settledWithoutAutoConfirm(now, closed ?? `group-status:${String(group.status)}`)), keepReason: true } as GroupFireWrite;
 }
 
 /** §9.2 step 9: one fire's derivation, written through the single writer only when it changes the row. */

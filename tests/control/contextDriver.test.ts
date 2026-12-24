@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { sha256Canonical } from "../../src/control/canonicalJson.js";
+import { contextLimitNote } from "../../src/control/contextContinuation.js";
 import { collectInto, readStartEnvelope } from "../../src/control/executionDriver.js";
 import type { ExecutionPort, ExecutionReport } from "../../src/control/executionPort.js";
 import { readWork } from "../../src/control/queries.js";
@@ -230,6 +231,8 @@ describe("a context hand-off continues its task, at most three times in a row (s
       // mutation: the card answers plain `task-held` -> red
       expect(readGroupSummaryFromSnapshot(t.h.store, "g").card!.firstFailure).toMatchObject({ taskId: "a", cause: "context-continuations-exhausted",
         next: "orca task continue g a", alternatives: ["orca task retry g a"], note: expect.stringContaining("4 times in a row") });
+      // The mark outlives this hold: another run's is not worded by it. mutation: heldRunId not compared -> red
+      expect(contextLimitNote({ ...work(t), currentRunId: "run-later" })).toBeNull();
       // A person continues the held task: a run the context chain did not start, so its own hand-off counts from one.
       const run = t.body(runId);
       const continued = await t.service.continueTask(t.h.taskCommand("continue-task", "a", { predecessorRunId: runId, checkpointId: run.checkpointId }));

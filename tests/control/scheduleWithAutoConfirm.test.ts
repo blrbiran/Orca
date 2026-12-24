@@ -158,6 +158,21 @@ describe("C7a: a fired group meets R2's pass in the real pump order", () => {
     skippedNext(w.h);
   });
 
+  // mutation: only the status is looked at -> the archived draft stays a live holder of its schedule, red
+  it("a waiting group archived without a confirm ends the fire's wait too", async () => {
+    const w = await world();
+    const { entryId, sha256 } = w.save();
+    w.schedule({ entryId, sha256, tokenLimit: 5_000_000, integration: null });
+    await w.pump(at(1, 9));
+    expect(fireAt(w.h, at(1, 9))).toMatchObject({ outcome: "waiting", reason: "limited" });
+    const revision = Number(w.h.store.db.prepare("SELECT revision FROM groups WHERE id=?").get(fired())!.revision);
+    expect(w.service.archiveGroup(w.h.rawCommand("archive-fired", revision, "archive-group", { kind: "group", groupId: fired() }, {}) as never)).toMatchObject({ result: { kind: "archived" } });
+    expect((await w.pump(at(2, 9))).crashes).toEqual([]);
+    const fire = fireAt(w.h, at(1, 9));
+    expect(fire).toMatchObject({ outcome: "started", reason: "limited" });
+    expect(fireBody(fire).confirm).toMatchObject({ state: "not-auto-confirmed", code: "group-archived" });
+  });
+
   it.each([
     ["local", LOCAL, "local"],
     ["push", PUSH, "push-branch"],

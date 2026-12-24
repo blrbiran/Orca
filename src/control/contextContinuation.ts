@@ -18,12 +18,14 @@ export interface ContextContinuationMark {
   predecessorRunId: string;
   /** Set when a hand-off found the limit reached: the task stays `held` for a person. */
   held?: typeof CONTEXT_CONTINUATIONS_EXHAUSTED;
+  /** The run it found that on: the mark outlives it, and a later hold of the task has its own reason. */
+  heldRunId?: string;
 }
 
 /** What a held task says when that limit is why it waits; null for any other held task. */
-export function contextLimitNote(work: { contextContinuation?: unknown } | undefined): string | null {
+export function contextLimitNote(work: { contextContinuation?: unknown; currentRunId?: unknown } | undefined): string | null {
   const mark = work?.contextContinuation as ContextContinuationMark | undefined;
-  return mark?.held === CONTEXT_CONTINUATIONS_EXHAUSTED
+  return mark?.held === CONTEXT_CONTINUATIONS_EXHAUSTED && mark.heldRunId === work?.currentRunId
     ? `This task reached its context limit ${mark.count + 1} times in a row and is not converging. Continue it, or split it into smaller tasks.` : null;
 }
 
@@ -64,7 +66,7 @@ export function continueAfterContextHandoff(store: ControlStore, groupId: string
     && (run.continuationIntentId === undefined || run.continuationIntentId === null);
   const count = (chained ? prior.count : 0) + 1;
   if (count > CONTEXT_CONTINUATION_LIMIT) {
-    work.contextContinuation = { count: count - 1, predecessorRunId: prior!.predecessorRunId, held: CONTEXT_CONTINUATIONS_EXHAUSTED };
+    work.contextContinuation = { count: count - 1, predecessorRunId: prior!.predecessorRunId, held: CONTEXT_CONTINUATIONS_EXHAUSTED, heldRunId: runId };
     saveWork(store, groupId, work as never);
     return "exhausted";
   }

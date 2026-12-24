@@ -965,7 +965,7 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
     const held = work?.status === "held" && body.stopped !== true && heldRow !== undefined && run !== undefined && run !== null
       ? heldTaskOf(groupId, taskId, run as never, Number(heldRow.active)) : null;
     if (held !== null) {
-      const limit = contextLimitNote(work as { contextContinuation?: unknown });
+      const limit = contextLimitNote(work);
       firstFailure = { taskId, cause: limit === null ? "task-held" : CONTEXT_CONTINUATIONS_EXHAUSTED, next: held.next[0]!,
         ...(limit === null ? {} : { ...(held.next.length > 1 ? { alternatives: held.next.slice(1) } : {}), note: limit }) };
       break;

@@ -127,6 +127,25 @@ describe("a delivery to a remote does not hold the round", { timeout: 60_000 }, 
     } finally { await t.h.dispose(); }
   });
 
+  // Independent review 2026-12-24: the pass reads every group and lists the copies before its loop.
+  it("a copy a turn recorded while the pass was with an earlier group is kept", async () => {
+    const t = await world(["a"]); try {
+      const copy = conflictCopyOf(t.deps.roots.workspacesRoot, "g", 1);
+      mkdirSync(copy, { recursive: true });
+      let asked = 0;
+      const busy = (): boolean => {
+        // The turn ends just before the pass asks about its group: the record now names the copy.
+        if (++asked === 1) setRecord(t, { ...record(t), state: "conflict", reason: "integration-conflict",
+          conflict: { attempt: 1, key: "integrate-g-1", base: "a".repeat(40), tip: "b".repeat(40), paths: ["f"] } } as GroupIntegration);
+        return false;
+      };
+      await integratePendingGroups({ store: t.h.store, roots: t.deps.roots, admissionGate: t.deps.admissionGate, repoPathOf: () => t.repo, now: Date.now,
+        ghBin: "/nonexistent/gh", stopped: () => false, offRound: { busy, start: () => undefined } });
+      expect(asked).toBe(1);
+      expect(existsSync(copy)).toBe(true); // mutation: the record not read again -> the copy is deleted, red
+    } finally { await t.h.dispose(); }
+  });
+
   it("stop() waits for the push in flight", async () => {
     const t = await world(["a"]); const { seen, release } = holdPushes(); try {
       const driver = t.driver();

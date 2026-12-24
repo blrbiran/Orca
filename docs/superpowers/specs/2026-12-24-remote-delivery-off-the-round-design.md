@@ -99,3 +99,8 @@ All seven blocking findings are accepted. Where this section and the text above 
 Checks: 1 (driven by `kick()` with no timer), 2, 3, 4 (mutation: no busy skip), 6, 7 (a record moved while another pass is in
 flight leads to another round; mutation: drop the kept request), and a turn that throws does not stop the next group's turn (mutation: no
 catch), a group switched to `local` while queued is delivered by the round (mutation: no second decision).
+
+Review of the implementation (2026-12-24, same session): the pass lists the conflict copies and reads every group before
+its loop, so a turn that ended meanwhile could have its new copy deleted by the old record. The record is read again
+before a copy is removed. A remote group is now usually `done` before its push settles; before, a successful push came
+first within the same round. `close-group` still refuses while a delivery is owed.

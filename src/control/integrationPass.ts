@@ -132,6 +132,9 @@ export async function integratePendingGroups(deps: IntegrationDeps): Promise<boo
       const parsed: unknown = JSON.parse(String(row.body));
       integration = readGroupIntegration(parsed);
       archived = archivedMarkOf(parsed) !== null;
+      // The rows were read when the pass began, and a turn may have ended since: the copy listed may be the one its
+      // conflict has just recorded, so the record is read again before a copy is judged to be nobody's.
+      if (copies.has(groupId)) integration = readGroupIntegration(readGroup(deps.store, groupId));
     } catch (error) { process.stderr.write(`orca-driver: integration ${groupId}: ${describe(error)}\n`); continue; }
     // Issue-fixes spec §6.3: an archived group's landed work is not carried anywhere until it is unarchived.
     if (archived) continue;
