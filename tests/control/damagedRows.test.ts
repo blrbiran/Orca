@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ControlError } from "../../src/control/errors.js";
 import { readGroup } from "../../src/control/queries.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 
@@ -70,6 +71,29 @@ describe("a damaged row stays with its own group", { timeout: 120_000 }, () => {
       expect(said).toHaveLength(1);
       expect(said[0]).toContain(`run a-broken-${runId} is unreadable and is skipped`);
     } finally { await t.h.dispose(); }
+  });
+
+  it("a draining panel ends the round at the first refused write, and nothing is called a failure", async () => {
+    const t = await driverHarness([{ taskId: "a" }]);
+    try {
+      await t.claim();
+      const prepare = t.h.store.db.prepare.bind(t.h.store.db);
+      let refused = 0, later = 0;
+      vi.spyOn(t.h.store.db, "prepare").mockImplementation((sql: string) => {
+        if (sql.includes("$.liveNotes") && sql.includes("ORDER BY id")) { refused += 1; throw new ControlError("panel-draining"); }
+        // The pass after the refused one.
+        if (refused > 0 && sql.includes("status") && new Error().stack!.includes("markGroupsDone")) later += 1;
+        return prepare(sql);
+      });
+      const said: string[] = [];
+      vi.spyOn(process.stderr, "write").mockImplementation((chunk) => { said.push(String(chunk)); return true; });
+      expect(await t.driver().round()).toBe(false);
+      expect(refused).toBe(1);
+      // mutation: treat draining as a pass failure in passFailed -> the later pass runs and the pass is named, red
+      expect(later).toBe(0);
+      // mutation: drop the draining branch of round()'s catch -> "round failed", red
+      expect(said.filter((line) => / pass: |round failed/.test(line))).toEqual([]);
+    } finally { vi.restoreAllMocks(); await t.h.dispose(); }
   });
 
   it("a pass that fails as a whole is named once, and the passes after it still run", async () => {
