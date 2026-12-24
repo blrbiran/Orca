@@ -133,6 +133,30 @@ describe("group-cap waits re-decided by funding (#717 #718)", { timeout: 300_000
     } finally { await t.h.dispose(); }
   });
 
+  it("asks for no more than a person's hard cap leaves each parked task", async () => {
+    const knobs: Knobs = { exhausted: new Set(["a", "b"]), workTokens: new Map() };
+    const t = await harness(["a", "b"], 4 * M, knobs);
+    try {
+      const driver = t.driver();
+      const runs = [await t.claim(), await t.claim()];
+      const used = new Map(["a", "b"].map((id, i) => [id, t.body(runs[i]!).liveCeiling.tokens as number]));
+      for (const [id, tokens] of used) knobs.workTokens.set(id, tokens);
+      for (const run of runs) await settled(t, driver, run, "settled-recoverable");
+      // Set once both are parked, so that the group's slice and not the cap is what stopped them.
+      for (const [id, tokens] of used) t.h.store.db.prepare("UPDATE work_items SET body=json_set(body,'$.tokenIntent',json(?)) WHERE group_id='g' AND id=?")
+        .run(JSON.stringify({ tokens: tokens + 300_000, hard: true, provenance: "human", estimateId: null }), id);
+      await driver.round();
+      const group = readGroup(t.h.store, "g") as unknown as { used: { tokens: number }; reserved: { tokens: number } };
+      const handoffs = ["a", "b"].reduce((sum, id) => sum + (work(t, id) as unknown as { grant: { handoff: { tokens: number } } }).grant.handoff.tokens, 0);
+      const needed = groupCapWait(t.h.store, "g")!.requiredLimit!.tokens!;
+      // mutation: take the hard cap out of the continuation minimum -> 2,000,000 instead of 600,000, red
+      expect(needed).toBe(group.used.tokens + group.reserved.tokens + handoffs + 600_000);
+      expect(setLimit(t, needed)).toMatchObject({ result: { kind: "limit-set" } });
+      expect([work(t, "a").status, work(t, "b").status]).toEqual(["ready", "ready"]);
+      await driver.stop();
+    } finally { await t.h.dispose(); }
+  });
+
   it.each(["total", "week"] as const)("explains a shared %s spend cap that can fund only one of two parked continuations", async period => {
     const knobs: Knobs = { exhausted: new Set(["a", "b"]), workTokens: new Map() };
     const t = await harness(["a", "b"], 4 * M, knobs);

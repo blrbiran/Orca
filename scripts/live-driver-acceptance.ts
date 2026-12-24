@@ -21,7 +21,7 @@
 //          (--codex <abs codex binary> --model <name> | --fake | --claude <abs claude binary> --model <name> | --fake-claude
 //           | --omp <abs omp binary> --model <provider/model> --omp-config-dir <private absolute directory> | --fake-omp)
 //          [--group-tokens 3000000] [--task-tokens 1000000] [--task-attempts 1] [--active-ms 600000]
-//          [--call-usd 2] [--deadline-ms 900000] [--context-window 1000000] [--scenario single|conflict|deadline|requirement|context-handoff] [--handoff-at-context-tokens 40000]
+//          [--call-usd 2] [--deadline-ms 900000] [--context-window 1000000] [--scenario single|conflict|deadline|requirement|context-handoff|cap-restart] [--handoff-at-context-tokens 40000]
 //
 // --context-window sets the operator's contextWindow for the agent (claude: 1000000 is `--model <model>[1m]`, spelled
 // by ccloop). --scenario conflict runs two tasks that both append a line to the same file from the same base, so the
@@ -34,6 +34,11 @@
 // the stream (observed-usage.json); Orca must book it (the run is not usage-unknown), park the run recoverable, and
 // the panel's resume must continue it to a landing. Every step reads what D1 in tests/control/agentSelectionE2E.test.ts
 // reads, and the checks fail -- not pass by accident -- if the execute finished before the deadline.
+//
+// --scenario cap-restart (claude kinds only; #718, spec 2026-12-18-funding-derived-cap-wait-design.md D4): two tasks that share no
+// file run side by side under a group limit (--group-tokens) too small for both, so each is cut in the middle of a call and
+// parks. Once nothing runs, the script answers with exactly the command Orca prints -- one `set-limit`, whatever number it
+// holds, refused above --raise-cap -- and both must be claimed again from that one answer, run at the same time and land.
 //
 // --scenario context-handoff (#644 round eight, spec 2026-12-09-context-observation-and-handoff-delivery-design.md §2.6;
 // designed, NOT run by the agent that wrote it -- it may spend money): the worker profile observes context in realtime
@@ -83,6 +88,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { canonicalBytes, sha256Canonical } from "../src/control/canonicalJson.js";
 import { resolveGroupSelections } from "../src/control/agentFreeze.js";
 import { readDriverRun } from "../src/control/driverCore.js";
+import { groupCapWait } from "../src/control/usagePause.js";
 import { readArchivedPlan, readBudgetProposal } from "../src/control/queries.js";
 import { latestDraft, readDrafts, readRequirementGroup, readRound, readRounds } from "../src/control/requirementRecords.js";
 import { assembleControlRuntime, type ControlRuntime } from "../src/panel/controlAssembly.js";
@@ -93,7 +99,7 @@ import { readControlGroup } from "../src/panel/controlViews.js";
 // Task 7 of the estimate usable-answer plan (session 4de777f4, 2026-10-17): an unknown flag is a usage error, so a
 // misspelled or unsupported option (an older script given --repeat) cannot run as if it had been honoured.
 const VALUE_FLAGS = new Set(["ccloop-bin", "output", "codex", "claude", "omp", "model", "omp-config-dir", "group-tokens", "task-tokens", "task-attempts",
-  "active-ms", "call-usd", "deadline-ms", "context-window", "scenario", "handoff-at-context-tokens"]);
+  "active-ms", "call-usd", "deadline-ms", "context-window", "scenario", "handoff-at-context-tokens", "raise-cap"]);
 function parseArgs(argv: string[]): Record<string, string> {
   const out: Record<string, string> = {};
   for (let i = 0; i < argv.length; i++) {
@@ -133,18 +139,19 @@ const taskTokens = Number(args["task-tokens"] ?? 1_000_000);
 const deadlineMs = Number(args["deadline-ms"] ?? 900_000);
 // deadline: the continuation is a second attempt and session of the same task, so a grant of one leaves it nothing
 // and the task stays held (observed 2026-09-27 under --fake-claude); two is its default, an explicit value still wins.
-const taskAttempts = Number(args["task-attempts"] ?? (args.scenario === "deadline" ? 2 : 1));
+const taskAttempts = Number(args["task-attempts"] ?? (args.scenario === "deadline" ? 2 : args.scenario === "cap-restart" ? 3 : 1));
 const activeMs = Number(args["active-ms"] ?? 600_000);
 const callUsd = String(args["call-usd"] ?? "2");
 const scenario = args.scenario ?? "single";
 const contextThreshold = scenario === "context-handoff" ? Number(args["handoff-at-context-tokens"] ?? 40_000) : null;
 if (contextThreshold !== null && !(Number.isSafeInteger(contextThreshold) && contextThreshold > 0)) throw new Error("--handoff-at-context-tokens must be a positive integer");
 const CONTEXT_MEASURE = "ccloop-context-usage-v1";
-if (scenario !== "single" && scenario !== "conflict" && scenario !== "deadline" && scenario !== "requirement" && scenario !== "decision" && scenario !== "context-handoff") throw new Error("--scenario is single, conflict, deadline, requirement, decision or context-handoff");
+if (scenario !== "single" && scenario !== "conflict" && scenario !== "deadline" && scenario !== "requirement" && scenario !== "decision" && scenario !== "context-handoff" && scenario !== "cap-restart") throw new Error("--scenario is single, conflict, deadline, requirement, decision, context-handoff or cap-restart");
 if (kind === "omp" && scenario !== "single" && scenario !== "requirement" && scenario !== "decision" && scenario !== "context-handoff") throw new Error("--omp acceptance supports --scenario single, requirement, decision or context-handoff");
 if (scenario === "requirement" && kind !== "omp") throw new Error("--scenario requirement needs --omp or --fake-omp");
 // The deadline scenario reads what ccloop's claude runner observed in the stream; codex has no such file.
-if (scenario === "deadline" && kind !== "claude") throw new Error("--scenario deadline needs --claude or --fake-claude");
+if ((scenario === "deadline" || scenario === "cap-restart") && kind !== "claude") throw new Error(`--scenario ${scenario} needs --claude or --fake-claude`);
+const raiseCap = Number(args["raise-cap"] ?? 1_500_000);
 const contextWindow = args["context-window"] === undefined ? (scenario === "requirement" ? 1_000_000 : undefined) : Number(args["context-window"]);
 if (contextWindow !== undefined && (!Number.isSafeInteger(contextWindow) || contextWindow <= 0)) throw new Error("--context-window must be a positive integer");
 /**
@@ -232,9 +239,12 @@ const NUMBERS = ["one", "two", "three", "four", "five"];
 // agent may rightly report nothing. The fakes answer with a fixed file and report nothing.
 const DECISION_FAKE = "exports.median = (xs) => { if (xs.length === 0) return null; const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };\n";
 const numberFiles = Object.fromEntries(NUMBERS.map((word) => [`${word}.txt`, `${word}\n`]));
+const numbersUnder = (dir: string) => Object.fromEntries(NUMBERS.map((word) => [`${dir}-${word}.txt`, `${word}\n`]));
 await writeFile(scriptPath, JSON.stringify(scenario === "single" ? { a: { files: { "answer.txt": "42\n" } } } : scenario === "decision" ? { a: { files: { "median.js": DECISION_FAKE } } } : scenario === "deadline" ? {
   a: { files: numberFiles, delayMs: { execute: 120_000 }, usageBeforeDelay: true }, "a#continuation": { files: numberFiles },
-} : {
+} : scenario === "cap-restart" ? Object.fromEntries(["a", "b"].flatMap((id) => [
+  [id, { files: numbersUnder(id), delayMs: { execute: 15_000 }, usageBeforeDelay: true }], [`${id}#continuation`, { files: numbersUnder(id) }],
+])) : {
   a: { files: { "shared.txt": "base\nA\n" } }, b: { files: { "shared.txt": "base\nB\n" } },
   "reconcile-a-b": { files: { "shared.txt": "base\nA\nB\n" } }, "reconcile-b-a": { files: { "shared.txt": "base\nA\nB\n" } },
 }));
@@ -287,6 +297,11 @@ const tasks: LiveTask[] = scenario === "context-handoff"
     goal: "Create five files one.txt, two.txt, three.txt, four.txt and five.txt at the repository root, one at a time, each holding its own number word and a newline (one.txt holds one, two.txt holds two, and so on). Change no other file.",
     successCondition: "each of one.txt ... five.txt holds exactly its own number word and a newline",
     check: NUMBERS.map((word) => `test "$(cat ${word}.txt)" = ${word}`).join(" && ") }]
+  : scenario === "cap-restart"
+  ? ["a", "b"].map((id) => ({ taskId: id, files: Object.keys(numbersUnder(id)),
+    goal: `Create five files ${id}-one.txt, ${id}-two.txt, ${id}-three.txt, ${id}-four.txt and ${id}-five.txt at the repository root, one at a time, each holding its own number word and a newline (${id}-one.txt holds one, ${id}-two.txt holds two, and so on). Change no other file.`,
+    successCondition: `each of ${id}-one.txt ... ${id}-five.txt holds exactly its own number word and a newline`,
+    check: NUMBERS.map((word) => `test "$(cat ${id}-${word}.txt)" = ${word}`).join(" && ") }))
   : ["A", "B"].map((line) => ({
     taskId: line.toLowerCase(), files: ["shared.txt"],
     goal: `Append one line containing exactly the single character ${line} to the end of shared.txt at the repository root. Keep every existing line unchanged and in its place. Change no other file.`,
@@ -377,6 +392,8 @@ const evidenceRoots = [runsRoot, `${runtime.store.stateDir}.workspaces`];
 const findEvidence = (name: string): string[] => evidenceRoots.flatMap((dir) => findAll(dir, name));
 let timedOut = false;
 let firstRunId: string | null = null;
+/** The runs a scenario stops on purpose: they settle recoverable, their continuations land. */
+const parkedRunIds = new Set<string>();
 let observedPath: string | null = null;
 let handoffState: string | null = null;
 // Agent selection spec §6.2 layer 1: the operator's default is the table's codex installation, with --model when live.
@@ -555,16 +572,27 @@ try {
   // contract's own. So the caps go in here, before confirm, as a human's proposal-edit -- the Web path.
   // This plan has no requirement to review, so the reserve kept for a review is squeezed to 1.
   const dims = (taskId: string, allocation: "work" | "handoff", values: Record<string, number>) =>
-    Object.entries(values).map(([dimension, value]) => ({ target: { scope: "task", taskId, allocation, dimension }, value, provenance: "human" }));
+    // cap-restart: a hard task cap bounds what Orca asks for a continuation (min(1M, what the cap leaves)), so the printed limit stays small.
+    Object.entries(values).map(([dimension, value]) => ({ target: { scope: "task", taskId, allocation, dimension }, value, provenance: "human",
+      ...(scenario === "cap-restart" && allocation === "work" && dimension === "tokens" ? { hard: true } : {}) }));
+  // The limit is lowered after the edit that gives the review's reserve back: it may not go under what is still reserved.
+  const lowered = scenario === "cap-restart";
   const edited = runtime.service.editProposal(raw(runtime, "caps", "proposal-edit", {
     baseProposalVersion: readBudgetProposal(runtime.store, "g").proposalVersion,
     operations: [
       ...taskIds.flatMap((id) => [...dims(id, "work", { tokens: taskTokens, attempts: taskAttempts, sessions: taskAttempts, activeMs }), ...dims(id, "handoff", { tokens: 0 })]),
       { target: { scope: "goal-review", dimension: "tokens" }, value: 1, provenance: "human" },
     ],
-    proposedGroupLimit: { ...readBudgetProposal(runtime.store, "g").groupLimit, tokens: groupTokens },
+    ...(lowered ? {} : { proposedGroupLimit: { ...readBudgetProposal(runtime.store, "g").groupLimit, tokens: groupTokens } }),
   }));
   if ("error" in edited) throw new Error(`proposal-edit refused: ${JSON.stringify(edited.error)}`);
+  if (lowered) {
+    const limited = runtime.service.editProposal(raw(runtime, "limit", "proposal-edit", {
+      baseProposalVersion: readBudgetProposal(runtime.store, "g").proposalVersion, operations: [{ target: { scope: "goal-review", dimension: "tokens" }, value: 1, provenance: "human" }],
+      proposedGroupLimit: { ...readBudgetProposal(runtime.store, "g").groupLimit, tokens: groupTokens },
+    }));
+    if ("error" in limited) throw new Error(`the group limit was refused: ${JSON.stringify(limited.error)}`);
+  }
   const profile = runtime.router.list()[0]!;
   const hash = profile.profileHash;
   // Spec §6.4: confirmation freezes ccloop's answer for the selections this preview resolved.
@@ -647,6 +675,7 @@ try {
       const observed = closedObservation()!;
       observedPath = observed.path;
       firstRunId = workRuns(runtime)[0]!.runId;
+      parkedRunIds.add(firstRunId);
       const stopAt = Date.now();
       summary.stopAt = { at: new Date(stopAt).toISOString(), observedTotal: observed.total, observedPath: observed.path, runId: firstRunId };
       const stopped = await runtime.service.handoffStop(raw(runtime, "stop", "handoff-stop", { handoffDeadlineAt: new Date(stopAt + 2_000).toISOString() }));
@@ -673,6 +702,28 @@ try {
         settle = !("error" in resumed);
       }
     }
+  }
+  if (scenario === "cap-restart") {
+    // `releasable` says other work still holds budget: the answer is read once nothing runs and Orca asks for a limit.
+    settle = await waitFor(() => { const wait = groupCapWait(runtime.store, "g"); return wait?.state === "limit" && wait.taskIds.length === taskIds.length; }, 200);
+    const wait = groupCapWait(runtime.store, "g");
+    summary.capWait = wait;
+    for (const run of workRuns(runtime)) if (run.body.state === "settled-recoverable") parkedRunIds.add(run.runId);
+    summary.parked = workRuns(runtime).map((run) => ({ runId: run.runId, task: run.task, state: run.body.state, stopReason: run.body.drive?.stopReason ?? null, tokens: run.body.cumulative?.work?.tokens }));
+    const printed = /--limit (\d+)/.exec(wait?.next ?? "");
+    checks.bothParked = settle && parkedRunIds.size === taskIds.length;
+    if (settle && printed !== null) {
+      const tokens = Number(printed[1]);
+      if (tokens > raiseCap) throw new Error(`the printed limit ${tokens} is above --raise-cap ${raiseCap}: not answered`);
+      const { groupLimit } = readBudgetProposal(runtime.store, "g");
+      const raised = runtime.service.setLimit(raw(runtime, "raise", "set-limit", { limit: { ...groupLimit, tokens } }));
+      if ("error" in raised) throw new Error(`the printed limit was refused: ${JSON.stringify(raised.error)}`);
+      summary.raisedTo = tokens;
+      const continuing = () => workRuns(runtime).filter((run) => !parkedRunIds.has(run.runId));
+      const active = () => runtime.store.db.prepare("SELECT COUNT(DISTINCT work_item_id) AS n FROM runs WHERE group_id='g' AND active=1").get()!.n === taskIds.length;
+      checks.bothRestartedTogether = await waitFor(active, 50);
+      summary.continuations = continuing().map((run) => ({ runId: run.runId, task: run.task, liveCeiling: run.body.liveCeiling ?? null }));
+    } else settle = false;
   }
   if (settle) await waitFor(() => false, 1000);
 } finally {
@@ -755,19 +806,20 @@ summary.ccloopExecutionPolicies = policies;
 checks.ccloopPolicyCapped = policies.length >= taskIds.length && policies.every((policy) => policy.tokenBudget <= taskTokens && policy.maxAttempts <= taskAttempts);
 checks.notTimedOut = !timedOut;
 // deadline: the cut run parks settled-recoverable (D1); every other run -- the continuation -- settles.
-checks.runSettled = runs.length >= taskIds.length && runs.every((run) => run.body.state === (run.runId === firstRunId ? "settled-recoverable" : "settled"));
+checks.runSettled = runs.length >= taskIds.length && runs.every((run) => run.body.state === (parkedRunIds.has(run.runId) ? "settled-recoverable" : "settled"));
 checks.workDone = allDone(runtime);
 checks.cleanedUp = runs.length > 0 && runs.every((run) => run.body.drive?.cleanedUp === true);
-const landedFiles = tasks[0]!.files;
+const landedFiles = scenario === "cap-restart" ? tasks.flatMap((task) => task.files) : tasks[0]!.files;
 const landedOf = (file: string): string | null => {
   try { return execFileSync("git", ["show", `refs/heads/orca/g:${file}`], { cwd: repo, encoding: "utf8" }); } catch { return null; }
 };
 const landed = landedOf(landedFiles[0]!);
-summary.landedContent = scenario === "deadline" ? Object.fromEntries(landedFiles.map((file) => [file, landedOf(file)])) : landed;
+summary.landedContent = scenario === "deadline" || scenario === "cap-restart" ? Object.fromEntries(landedFiles.map((file) => [file, landedOf(file)])) : landed;
 // conflict: the base line first, then A and B in either order, nothing else (a reconciliation leaving markers is refused by Orca).
 checks.landedBytes = scenario === "single" ? landed === "42\n"
   : scenario === "decision" ? landed !== null
   : scenario === "deadline" ? landedFiles.every((file) => landedOf(file) === numberFiles[file])
+  : scenario === "cap-restart" ? tasks.every((task) => Object.entries(numbersUnder(task.taskId)).every(([file, text]) => landedOf(file) === text))
   : landed !== null && ["base\nA\nB\n", "base\nB\nA\n"].includes(landed);
 // decision: the landing may also add the run's ledger file under .decisions/ (control-run decisions spec §3.1).
 checks.onlyTargetChanged = (() => { try { return g(repo, "diff", "--name-only", "main", "refs/heads/orca/g").split("\n").filter((path) => !(scenario === "decision" && path.startsWith(".decisions/"))).join("\n") === [...landedFiles].sort().join("\n"); } catch { return false; } })();
@@ -791,9 +843,9 @@ checks.humanUntouched = JSON.stringify(human()) === JSON.stringify(humanBefore);
 checks.dispatchNotBlocked = runtime.store.dispatchBlocked === false;
 // deadline: the run parked recoverable publishes no projection or task handoff for its checkpoint (the continuation's
 // landing does), so for it only the publish error is checked.
-checks.published = runs.length > 0 && runs.every((run) => run.body.drive?.publishError === null && (run.runId === firstRunId
+checks.published = runs.length > 0 && runs.every((run) => run.body.drive?.publishError === null && (parkedRunIds.has(run.runId)
   || JSON.stringify(delivered(`projection:${run.body.checkpointId}`)) === JSON.stringify({ delivered: 1 }))
-  && (run.runId === firstRunId || JSON.stringify(delivered(`task-handoff:g:${run.task}:${run.body.checkpointId}`)) === JSON.stringify({ delivered: 1 })));
+  && (parkedRunIds.has(run.runId) || JSON.stringify(delivered(`task-handoff:g:${run.task}:${run.body.checkpointId}`)) === JSON.stringify({ delivered: 1 })));
 // Workers: plan, execute, verify per task. The reconciliation: none in single, at least one call in conflict (its
 // phases are recorded, not predicted).
 const phasesOf = (role: string) => calls.filter((call) => call.role === role).map((call) => call.phase).sort();
@@ -803,6 +855,10 @@ if (scenario === "deadline") {
   const cut = workers.filter((call) => call.phase === "execute" && call.aborted === true).map((call) => call.endedAt ?? Infinity).sort((x, y) => x - y)[0];
   const after = new Set(workers.filter((call) => cut !== undefined && call.aborted !== true && (call.endedAt ?? -Infinity) > cut).map((call) => call.phase));
   checks.providerCalls = cut !== undefined && ["plan", "execute", "verify"].every((phase) => after.has(phase)) && phasesOf("reconcile").length === 0;
+} else if (scenario === "cap-restart") {
+  // A continuation goes on from the phase that was cut, so its phases are recorded, not predicted.
+  summary.workerPhases = phasesOf("worker");
+  checks.providerCalls = phasesOf("reconcile").length === 0 && calls.filter((call) => call.aborted === true).length >= taskIds.length;
 } else {
   checks.providerCalls = JSON.stringify(phasesOf("worker")) === JSON.stringify(taskIds.flatMap(() => ["execute", "plan", "verify"]).sort())
     && ((scenario === "single" || scenario === "decision") ? phasesOf("reconcile").length === 0 : phasesOf("reconcile").length > 0);
@@ -824,7 +880,13 @@ if (scenario === "deadline") {
 }
 checks.everyCallHasUsage = calls.length > 0 && calls.every((call) => call.total !== null && call.total > 0);
 checks.ledgerKnown = ledger.usageUnknown === false;
-checks.ledgerMatchesCcloop = ledger.used.tokens === ccloopTotal;
+// cap-restart: a call cut after it streamed usage has both an answer and an observation, so what ccloop booked is read from its
+// own total per run (control/usage.json), not summed from the calls.
+const bookedByCcloop = scenario !== "cap-restart" ? ccloopTotal : runs.reduce((sum, run) => {
+  const usage = JSON.parse(readFileSync(join(run.body.drive.sourceDir, "control", "usage.json"), "utf8")) as { totals: { work: { tokens: number } } };
+  return sum + usage.totals.work.tokens;
+}, 0);
+checks.ledgerMatchesCcloop = ledger.used.tokens === bookedByCcloop;
 checks.orcaHomeUntouched = JSON.stringify(snapshot(orcaHome)) === JSON.stringify(orcaHomeBefore);
 checks.claudeProjectsUntouched = JSON.stringify(claudeProjectsList()) === JSON.stringify(claudeProjectsBefore);
 if (kind === "claude") {

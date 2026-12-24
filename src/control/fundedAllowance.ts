@@ -337,7 +337,10 @@ function fundingGroups(store: ControlStore, at: number, options: FundedDecisionO
    const remaining = fixed ? amountSchema.parse(authored) : remainingBudget(authored, inheritedUsage);
    if (exhaustedDimensions(remaining).length > 0) { skipped.set(work.workItemId, "grant-exhausted"); continue; }
    const handoff = amountSchema.parse(work.grant.handoff);
-   const minimum = fixed ? remaining.tokens! : lineage.groupCeiling ? Math.min(CONTINUATION_MIN_TOKENS, remaining.tokens ?? CONTINUATION_MIN_TOKENS) : 1;
+   // A continuation cannot use more than a person's hard cap leaves the task (claimCeiling), so it does not wait for more.
+   const hardCap = expectationModelApplies(group) ? hardCapOf(work) : null;
+   const useful = Math.min(CONTINUATION_MIN_TOKENS, remaining.tokens ?? CONTINUATION_MIN_TOKENS, hardCap === null ? CONTINUATION_MIN_TOKENS : Math.max(1, hardCap - inheritedUsage.tokens));
+   const minimum = fixed ? remaining.tokens! : lineage.groupCeiling ? useful : 1;
    // Historical confirmed Web allocations already hold their token grant on the group ledger.
    const groupCredit = fixed && "planHash" in group ? handoff.tokens + minimum : 0;
    let renewal: Amount | null = null;
