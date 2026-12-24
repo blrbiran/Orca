@@ -2,6 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { TASK_WORK } from "../../src/control/defaultAmounts.js";
 import { nextSlots, parseCron } from "../../src/control/checks/cron.js";
 import { checksRead, effectiveChecks } from "../../src/control/checks/settings.js";
 import { readUsageCalendar } from "../../src/control/usageCalendar.js";
@@ -77,7 +78,7 @@ describe("effective check settings", () => {
     expect(effectiveChecks(store, "repo")).toEqual({
       kinds: {
         "integration-check": { enabled: B(false), trigger: B(BUILTIN_TRIGGERS["integration-check"]), command: B(null) },
-        "model-review": { enabled: B(true), trigger: B(BUILTIN_TRIGGERS["model-review"]), budgetTokens: B(1_000_000), maxGroupsPerReview: B(12) },
+        "model-review": { enabled: B(true), trigger: B(BUILTIN_TRIGGERS["model-review"]), budgetTokens: B(TASK_WORK.tokens), maxGroupsPerReview: B(12) },
       },
       scheduled: [], locks: [],
     });
@@ -119,8 +120,8 @@ describe("effective check settings", () => {
     // Locked with no global value: the built-in value is the bound.
     setGlobal(store, { locks: ["modelReview.budgetTokens"] });
     expect(effectiveChecks(store, "repo").kinds["model-review"].budgetTokens).toEqual(P(800_000, "global"));
-    setProject(store, { modelReview: { budgetTokens: 2_000_000 } });
-    expect(effectiveChecks(store, "repo").kinds["model-review"].budgetTokens).toEqual({ ...B(1_000_000), lockedBy: "global", overriddenByLock: 2_000_000 });
+    setProject(store, { modelReview: { budgetTokens: TASK_WORK.tokens + 1 } });
+    expect(effectiveChecks(store, "repo").kinds["model-review"].budgetTokens).toEqual({ ...B(TASK_WORK.tokens), lockedBy: "global", overriddenByLock: TASK_WORK.tokens + 1 });
   }));
 
   it("under a command lock, a different project command is ignored; none (null) or the same one applies", () => withStore((store) => {

@@ -10,12 +10,14 @@ import { ControlError } from "../../src/control/errors.js";
 import { readGroupSummary } from "../../src/panel/controlViews.js";
 import { readControlOverview } from "../../src/panel/controlOverview.js";
 import { seedPreferences } from "./fixtures/agents.js";
+import { markGroupsDone } from "../../src/control/groupDone.js";
 import { flagDecision, listFlagsInvolving, listFlaggedDecisions, readFlaggedDecision } from "../../src/control/flaggedDecisions.js";
 import { newGroupIntegration } from "../../src/control/integrationScheme.js";
 import { MODEL_REVIEW_ADMIT_MS } from "../../src/control/systemDebugMark.js";
 import { autoStartPass, ORCHESTRATION_ACTOR, recordConfirmed } from "../../src/control/orchestration.js";
 import { readArchivedPlan, readBudgetProposal } from "../../src/control/queries.js";
 import { readCanonicalRecord } from "../../src/control/snapshot.js";
+import { TASK_WORK } from "../../src/control/defaultAmounts.js";
 import { readSystemDebugMark } from "../../src/control/systemDebug.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { WebControlService } from "../../src/control/webService.js";
@@ -34,7 +36,7 @@ import { loadScaledMs } from "../helpers/loadScale.js";
 const DAY = 86_400_000;
 type Snapshot = { attemptsRemaining: number; timeRemainingMs: number; tokenBudgetRemaining: number | null };
 
-async function world(options: { behaviour?: FakeBehaviour; budgetSnapshot?: Snapshot; reviewerExtra?: Record<string, string>; setup?: string[]; useDistinctAgents?: boolean; reviewProbe?: (selection: PartialSelection) => void } = {}) {
+async function world(options: { behaviour?: FakeBehaviour; budgetSnapshot?: Snapshot; reviewerExtra?: Record<string, string>; setup?: string[]; useDistinctAgents?: boolean; ceilingAt?: number; reviewProbe?: (selection: PartialSelection) => void } = {}) {
   let now = Date.parse("2026-10-22T00:00:00.000Z");
   let findings: unknown = null;
   const t = await driverHarness([options.setup === undefined ? { taskId: "a" } : { taskId: "a", contextExtra: { setupCommands: options.setup } }], {
@@ -42,6 +44,10 @@ async function world(options: { behaviour?: FakeBehaviour; budgetSnapshot?: Snap
     ...(options.useDistinctAgents ? { planAgents: { agent: { agent: "codex", model: "confirmed-worker" }, reconcileAgent: { agent: "claude", model: "confirmed-reconcile" } } } : {}),
     files: (id) => id === "debug" ? { ".orca-review/findings.json": JSON.stringify(findings), ...(options.reviewerExtra ?? {}) } : { [id]: `${id}\n` },
     behaviour: (id) => id === "debug" ? options.behaviour ?? "succeed" : "succeed",
+    // The review's run stopped by its live ceiling, `ceilingAt` tokens spent (ccloop's `exhausted`, resumable).
+    ...(options.ceilingAt === undefined ? {} : { tokenPolicy: "optional-v1" as const, modelVersion: "followup-g" as const, workTokens: () => options.ceilingAt!, stopReason: () => "live token ceiling reached",
+      liveCeilingStop: (id, envelope) => id !== "debug" || envelope.liveCeiling === undefined ? undefined
+        : { revision: envelope.liveCeiling.revision, tokens: envelope.liveCeiling.tokens, cause: "group" as const, observedTokens: options.ceilingAt!, phase: "execute" as const, at: "mid-call" as const } }),
     ...(options.budgetSnapshot ? { budgetSnapshot: (id: string) => id === "debug" ? options.budgetSnapshot : undefined } : {}),
   });
   const { h, repo } = t;
@@ -82,7 +88,7 @@ async function world(options: { behaviour?: FakeBehaviour; budgetSnapshot?: Snap
     expect((await service.autoStart()).started).toContain(reviewId);
     const delivered = await deliverScheduledStart(t.dispatch, reviewId);
     if (delivered.kind !== "claimed") throw new Error(`review claim refused: ${JSON.stringify(delivered)}`);
-    await t.until(driver, () => ["settled", "blocked"].includes(t.body(delivered.runId).state), 120);
+    await t.until(driver, () => ["settled", "blocked", "settled-recoverable"].includes(t.body(delivered.runId).state), 120);
     return delivered.runId;
   };
   return {
@@ -116,6 +122,13 @@ const openOne = async (w: World): Promise<string> => {
   return opened.opened[0]!;
 };
 const settledOf = (w: World, reviewId: string) => w.mark(reviewId).settled;
+/** What the overview asks a person about a settled review, once the driver round's done pass has run. */
+const waitsOnAPerson = (w: World, reviewId: string) => {
+  // mutation: drop the model-review branch of groupDone.ts systemCompletion -> a task-attention row, red
+  // mutation: count the blocked run as going on (groupDone.ts, or controlOverview.ts `finished`) -> a row for run-failed, red
+  w.h.store.transaction(() => { markGroupsDone(w.h.store); });
+  return readControlOverview(w.h.store, "epoch", null, undefined, w.h.deps.defaults()).steps.filter(({ groupId }) => groupId === reviewId);
+};
 
 describe("the model review run (checks spec §6, criterion 8)", { timeout: loadScaledMs(240_000) }, () => {
   it("opens one read-only review as orca-auto, routes valid findings, drops the invalid one, and moves the watermark", async () => {
@@ -151,8 +164,8 @@ describe("the model review run (checks spec §6, criterion 8)", { timeout: loadS
       const allocation = (kind: string, bucket: string) => proposal.allocations.find((entry) => entry.ownerKind === kind && entry.bucket === bucket)!;
       expect(allocation("goal-review", "review").amount).toEqual({ tokens: 0, activeMs: 0, attempts: 0, sessions: 0 });
       expect(allocation("task", "handoff").amount).toEqual({ tokens: 0, activeMs: 0, attempts: 0, sessions: 0 });
-      expect(allocation("task", "work").amount.tokens).toBe(1_000_000);
-      expect(proposal.groupLimit.tokens).toBe(1_000_000);
+      expect(allocation("task", "work").amount.tokens).toBe(TASK_WORK.tokens);
+      expect(proposal.groupLimit.tokens).toBe(TASK_WORK.tokens);
       expect(w.body(reviewId).integration).toBeUndefined();
 
       // Confirmed with the newest confirmed group's profiles (the harness's "g").
@@ -406,7 +419,23 @@ describe("the model review run (checks spec §6, criterion 8)", { timeout: loadS
       await left.driveReview(reviewId);
       await left.service.systemDebugPass();
       expect(settledOf(left, reviewId)).toMatchObject({ state: "errored", detail: "run-failed:exhausted" });
+      expect(waitsOnAPerson(left, reviewId)).toEqual([]);
     } finally { await left.h.dispose(); }
+  });
+
+  // #760, live run 2026-12-25: a real review spent its grant, its task was left `ready` for a person's top-up, and the review
+  // never ended -- it held its target's one review in flight and asked a person for tokens.
+  it("a review stopped at its live ceiling with its grant spent is errored: budget, and the next review can start", async () => {
+    const w = await world({ behaviour: "exhausted", ceilingAt: 4_000_000 }); try {
+      const reviewId = await openOne(w);
+      const run = await w.driveReview(reviewId);
+      expect(w.t.body(run)).toMatchObject({ state: "settled-recoverable", liveCeilingStop: { observedTokens: 4_000_000 } });
+      await w.service.systemDebugPass();
+      // mutation: drop the ceilingGrantExhausted line of modelReviewStep -> no end (null), red
+      expect(settledOf(w, reviewId)).toMatchObject({ state: "errored", detail: "budget: tokens" });
+      expect(w.state()?.last?.state).toBe("errored");
+      expect(waitsOnAPerson(w, reviewId)).toEqual([]);
+    } finally { await w.h.dispose(); }
   });
 
   it("a terminal blocked_waiting_human is errored: blocked-waiting-human", async () => {

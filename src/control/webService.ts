@@ -12,7 +12,7 @@ import { readSavedResultEligibility,applyVerifySavedResult,type VerifySavedResul
 import { allocationCommitment, finiteCommitment, budgetFits, budgetShortfall, budgetShortfallDetail, type BudgetAmount } from "./tokenPolicy.js";
 import { expectationModelApplies, writeTokenIntent } from "./expectationModel.js";
 import { costReferenceFromHistory, repoTaskHistory } from "./estimateHistory.js";
-import { applyUsagePauseDecide, ceilingStopWait, reconcileParkedWork, type UsagePauseDecideCommand } from "./usagePause.js";
+import { applyUsagePauseDecide, ceilingGrantExhausted, ceilingStopWait, reconcileParkedWork, type UsagePauseDecideCommand } from "./usagePause.js";
 import { hasTokenPolicy, enableOptionalTokenPolicy, groupCeilingPredecessor, readVerifiedLegacyNoStartHold } from "./fundedAllowance.js";
 import { budgetAmountSchema, safeInteger } from "./schema.js";
 import { z } from "zod";
@@ -1152,8 +1152,10 @@ export class WebControlService {
     // outside the read-only set); any other block waits for a person's recovery-retry (or an archive/stop).
     if (run.state === "blocked") return isTerminallyFailedRun(body) || facts.blockedReason?.startsWith("out-of-bounds:") === true ? end(failedRunDetail(facts)) : null;
     // §6.1 any other non-succeeded terminal ⇒ run-failed -- unless its task was re-armed (a retry-task, a no-start): the
-    // next claim continues the review.
+    // next claim continues the review. A review stopped at its ceiling with its own grant spent is `ready` too, but only a
+    // person's top-up would claim it (#760, live run 2026-12-25): that is the budget's end, and nobody is asked.
     if (isTerminalRunState(run.state) && run.state !== "settled") {
+      if (ceilingGrantExhausted(this.store, groupId, body)) return end("budget: tokens");
       const rearmed = allWork(this.store, groupId).some((work) => work.kind === "task" && ["ready", "continuing"].includes(work.status));
       return rearmed ? null : end(failedRunDetail({ ...facts, blockedReason: facts.blockedReason ?? run.state }));
     }

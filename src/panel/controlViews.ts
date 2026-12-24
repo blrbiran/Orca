@@ -1208,7 +1208,11 @@ function readGroupSummaryScoped(store: ControlStore, groupId: string, snapshot?:
   // Tester #179: a judge that reached its verdict is a success, not a blocked task. The review group is done by its
   // verdict (groupDone.ts), so its completion must say so too instead of the D14-blocked judge task's `done 0/1`.
   const verdictGroup = criteriaJudgeSettlement(systemDebugMark) === "verdict";
-  const finished = finishedGroup(body.status, () => readSnapshot?.runsByRowid.some(row => row.active === 1) === true);
+  const finished = finishedGroup(body.status, () => readSnapshot?.runsByRowid.some(row => {
+    if (row.active !== 1) return false;
+    const run = readSnapshot.decodeRun(row.id);
+    return !(run?.ok === true && (run.value as { state?: unknown }).state === "blocked");
+  }) === true);
   const completion = tally === null ? undefined : completionOf(tally.completion.done, tally.completion.total, verdictGroup);
   const counts: (Record<WorkItemCategory, number> & { settling?: number }) | undefined = verdictGroup && archived !== null
     ? { idle: 0, running: 0, waiting: 0, blocked: 0, done: archived.plan.tasks.length }

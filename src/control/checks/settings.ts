@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TASK_WORK } from "../defaultAmounts.js";
 import { listFlaggedDecisions } from "../flaggedDecisions.js";
 import { orchestrationRevision, readOrchestrationSettings } from "../orchestration.js";
 import type { ControlStore } from "../store.js";
@@ -30,7 +31,7 @@ export interface EffectiveChecks {
 /** Spec §3 and §4.1, verbatim. */
 export const BUILTIN_CHECKS = {
   "integration-check": { enabled: false, trigger: BUILTIN_TRIGGERS["integration-check"], command: null as string | null },
-  "model-review": { enabled: true, trigger: BUILTIN_TRIGGERS["model-review"], budgetTokens: 1_000_000, maxGroupsPerReview: 12 },
+  "model-review": { enabled: true, trigger: BUILTIN_TRIGGERS["model-review"], budgetTokens: TASK_WORK.tokens, maxGroupsPerReview: 12 },
 } as const;
 
 function pick<T>(project: T | undefined, global: T | undefined, builtin: T): Sourced<T> {

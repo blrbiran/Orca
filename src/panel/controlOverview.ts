@@ -186,7 +186,7 @@ function groupSteps(store: ControlStore, source: Source, add: Add, confirmDefaul
     // the group's Problems region, not in PROBLEM_KINDS: nothing waits on the person, and the group is not held.
     const reviewNoteCode = summary.requirementReview?.note;
     if (reviewNoteCode !== undefined) add("review-note", groupId, repoId, reviewNoteCode, groupDestination("problem"), "requirement-review-noted");
-    const finished = finishedGroup(body.status, () => runs.some(run => run.active));
+    const finished = finishedGroup(body.status, () => runs.some(run => run.active && run.state !== "blocked"));
     for (const work of workItems) {
       const run = work.currentRunId == null ? undefined : runById.get(work.currentRunId);
       if (finished) {
@@ -206,7 +206,7 @@ function groupSteps(store: ControlStore, source: Source, add: Add, confirmDefaul
       if (work.status === "start-unknown" && run === undefined) add("recovery-review", groupId, repoId, "start-unknown", groupDestination("problem", work.taskId), `task:${work.taskId}:start-unknown`, work.taskId);
     }
     for (const run of runs) {
-      if (!run.active) continue;
+      if (!run.active || (finished && run.state === "blocked")) continue;
       if (UNKNOWN_RUN.has(run.state) || run.unknown.work || run.unknown.handoff) {
         const reason = run.unknown.work || run.unknown.handoff ? "usage-unknown" : run.failureCode ?? run.state;
         add("recovery-review", groupId, repoId, reason, groupDestination("problem", run.taskId, run.runId), JSON.stringify(["run", groupId, run.runId, reason]), run.taskId, run.runId, run.unknown.work || run.unknown.handoff);

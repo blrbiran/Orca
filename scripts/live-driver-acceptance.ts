@@ -21,10 +21,14 @@
 //          (--codex <abs codex binary> --model <name> | --fake | --claude <abs claude binary> --model <name> | --fake-claude
 //           | --omp <abs omp binary> --model <provider/model> --omp-config-dir <private absolute directory> | --fake-omp)
 //          [--group-tokens 3000000] [--task-tokens 1000000] [--task-attempts 1] [--active-ms 600000]
-//          [--call-usd 2] [--deadline-ms 900000] [--context-window 1000000] [--scenario single|conflict|deadline|requirement|context-handoff|cap-restart|setup-red] [--handoff-at-context-tokens 40000] [--setup-command <shell command>]
+//          [--call-usd 2] [--deadline-ms 900000] [--context-window 1000000] [--scenario single|conflict|deadline|requirement|context-handoff|cap-restart|setup-red|model-review] [--handoff-at-context-tokens 40000] [--setup-command <shell command>]
 //
 // --setup-command gives every task that one setup command (spec 2026-12-24 checks decide). With one that fails and checks
 // that do not need it, the run must still land.
+//
+// --scenario model-review (tester #760): one task lands on the local main, the person's agent preferences are emptied (the
+// condition #760 was reported under), and a model review is asked for. It must be confirmed, run and settled by Orca
+// alone, with the agent of the group it reviews. What the reviewer finds is recorded, not checked.
 //
 // --scenario setup-red (spec 2026-12-24 checks decide S4, S7): the setup command fails and the check needs the program it
 // was to install, which the agent cannot put on PATH. The run must stop for a person naming the setup command, land
@@ -97,6 +101,8 @@ import { resolveGroupSelections } from "../src/control/agentFreeze.js";
 import { readDriverRun } from "../src/control/driverCore.js";
 import { groupCapWait } from "../src/control/usagePause.js";
 import { readArchivedPlan, readBudgetProposal } from "../src/control/queries.js";
+import { readGroupIntegration } from "../src/control/integrationScheme.js";
+import { readSystemDebugMark } from "../src/control/systemDebugMark.js";
 import { latestDraft, readDrafts, readRequirementGroup, readRound, readRounds } from "../src/control/requirementRecords.js";
 import { assembleControlRuntime, type ControlRuntime } from "../src/panel/controlAssembly.js";
 import { resolveControlOptions } from "../src/panel/controlOptions.js";
@@ -153,7 +159,7 @@ const scenario = args.scenario ?? "single";
 const contextThreshold = scenario === "context-handoff" ? Number(args["handoff-at-context-tokens"] ?? 40_000) : null;
 if (contextThreshold !== null && !(Number.isSafeInteger(contextThreshold) && contextThreshold > 0)) throw new Error("--handoff-at-context-tokens must be a positive integer");
 const CONTEXT_MEASURE = "ccloop-context-usage-v1";
-if (scenario !== "single" && scenario !== "conflict" && scenario !== "deadline" && scenario !== "requirement" && scenario !== "decision" && scenario !== "context-handoff" && scenario !== "cap-restart" && scenario !== "setup-red") throw new Error("--scenario is single, conflict, deadline, requirement, decision, context-handoff, cap-restart or setup-red");
+if (scenario !== "single" && scenario !== "conflict" && scenario !== "deadline" && scenario !== "requirement" && scenario !== "decision" && scenario !== "context-handoff" && scenario !== "cap-restart" && scenario !== "setup-red" && scenario !== "model-review") throw new Error("--scenario is single, conflict, deadline, requirement, decision, context-handoff, cap-restart, setup-red or model-review");
 if (kind === "omp" && scenario !== "single" && scenario !== "requirement" && scenario !== "decision" && scenario !== "context-handoff" && scenario !== "setup-red") throw new Error("--omp acceptance supports --scenario single, requirement, decision, context-handoff or setup-red");
 if (scenario === "requirement" && kind !== "omp") throw new Error("--scenario requirement needs --omp or --fake-omp");
 // The deadline scenario reads what ccloop's claude runner observed in the stream; codex has no such file.
@@ -249,7 +255,7 @@ const NUMBERS = ["one", "two", "three", "four", "five"];
 const DECISION_FAKE = "exports.median = (xs) => { if (xs.length === 0) return null; const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };\n";
 const numberFiles = Object.fromEntries(NUMBERS.map((word) => [`${word}.txt`, `${word}\n`]));
 const numbersUnder = (dir: string) => Object.fromEntries(NUMBERS.map((word) => [`${dir}-${word}.txt`, `${word}\n`]));
-await writeFile(scriptPath, JSON.stringify(scenario === "single" || scenario === "setup-red" ? { a: { files: { "answer.txt": "42\n" } } } : scenario === "decision" ? { a: { files: { "median.js": DECISION_FAKE } } } : scenario === "deadline" ? {
+await writeFile(scriptPath, JSON.stringify(scenario === "single" || scenario === "setup-red" || scenario === "model-review" ? { a: { files: { "answer.txt": "42\n" } } } : scenario === "decision" ? { a: { files: { "median.js": DECISION_FAKE } } } : scenario === "deadline" ? {
   a: { files: numberFiles, delayMs: { execute: 120_000 }, usageBeforeDelay: true }, "a#continuation": { files: numberFiles },
 } : scenario === "cap-restart" ? Object.fromEntries(["a", "b"].flatMap((id) => [
   [id, { files: numbersUnder(id), delayMs: { execute: 15_000 }, usageBeforeDelay: true }], [`${id}#continuation`, { files: numbersUnder(id) }],
@@ -294,7 +300,7 @@ const tasks: LiveTask[] = scenario === "context-handoff"
     goal: `Read each of ${CONTEXT_FILES.join(", ")} at the repository root in full (every line; do not skip or search), then create codes.txt at the repository root holding the code word from the last line of each file, one per line, in file order. Change no other file.`,
     successCondition: "codes.txt holds the four code words, one per line, in file order",
     check: `test "$(cat codes.txt)" = "$(printf '${CODE_WORDS.join("\\n")}')"` }]
-  : scenario === "single" || scenario === "requirement" || scenario === "setup-red"
+  : scenario === "single" || scenario === "requirement" || scenario === "setup-red" || scenario === "model-review"
   ? [{ taskId: "a", files: ["answer.txt"], goal: "Create a file named answer.txt at the repository root whose entire content is the characters 42 followed by one newline. Change no other file.", successCondition: "answer.txt holds exactly 42 and a newline",
     check: `test "$(cat answer.txt)" = 42${scenario === "setup-red" ? ` && ${MISSING_TOOL} --check answer.txt` : ""}` }]
   : scenario === "decision"
@@ -336,6 +342,8 @@ for (const task of tasks) {
 // The trusted control config requires the plan file inside its repository (controlConfig.ts, control-path-escape).
 const planPath = join(repo, "plan.json");
 await writeFile(planPath, JSON.stringify({ targetRepo: repo, ccloopBin, runsDir: join(root, "unused-runs"), workBranch: "orca/unused", policy: "local-merge", ledgerMode: "out-of-repo", goal: "live acceptance", successConditions: tasks.map((task) => task.successCondition), tasks: planTasks }));
+// model-review lands on the checked-out main, which Orca does only in a clean worktree.
+if (scenario === "model-review") { g(repo, "add", "plan.json"); g(repo, "commit", "-qm", "plan"); }
 
 // The shipped ccloop's capability answer; omp: --context-window (module header).
 const profilePath = join(root, "profile.json");
@@ -363,9 +371,9 @@ process.env.ORCA_CORRECTIONS_DIR = env.ORCA_CORRECTIONS_DIR;
 const { rejection, ...control } = resolveControlOptions(["--plan", `plan=${repoId}=${planPath}`, "--profile", profilePath, "--estimator-profile", "all", "--estimate-mode", "soft", "--control-wake-ms", "200"], env, repos);
 if (rejection !== null) throw new Error(rejection);
 
-const raw = (runtime: ControlRuntime, commandId: string, verb: string, payload: unknown, target: unknown = { kind: "group", groupId: "g" }) => ({
+const raw = (runtime: ControlRuntime, commandId: string, verb: string, payload: unknown, target: unknown = { kind: "group", groupId: "g" }, revision = 0) => ({
   schema: "orca-raw-command-v1", commandId, actorId: "human", verb, target, payload,
-  expectedRevision: verb === "import-plan" || verb === "set-agent-preferences" ? 0 : Number(runtime.store.db.prepare("SELECT revision FROM groups WHERE id='g'").get()!.revision),
+  expectedRevision: verb === "import-plan" || verb === "set-agent-preferences" ? revision : Number(runtime.store.db.prepare("SELECT revision FROM groups WHERE id='g'").get()!.revision),
 }) as never;
 const workRuns = (runtime: ControlRuntime) => runtime.store.db.prepare("SELECT id,work_item_id,body FROM runs WHERE group_id='g' ORDER BY id").all()
   .map((row) => ({ runId: String(row.id), task: String(row.work_item_id), body: JSON.parse(String(row.body)) })).filter((row) => row.body.phase === "work");
@@ -410,9 +418,9 @@ let handoffState: string | null = null;
 // Agent selection spec §6.2 layer 1: the operator's default is the table's codex installation, with --model when live.
 // omp has no context option (module header), so its preference never carries one.
 const preferenceWindow = contextWindow !== undefined && kind !== "omp";
-const setPreferences = async () => {
-  const preferences = await runtime.service.setAgentPreferences(raw(runtime, "preferences", "set-agent-preferences",
-    { preferences: { defaultAgent: kind, perAgent: { [kind]: { ...(isFake ? {} : { model: args.model! }), ...(preferenceWindow ? { contextWindow } : {}) } } } }, { kind: "operator", operatorId: "human" }));
+const setPreferences = async (commandId = "preferences", perAgent: Record<string, unknown> | null = null) => {
+  const preferences = await runtime.service.setAgentPreferences(raw(runtime, commandId, "set-agent-preferences",
+    { preferences: perAgent !== null ? { perAgent } : { defaultAgent: kind, perAgent: { [kind]: { ...(isFake ? {} : { model: args.model! }), ...(preferenceWindow ? { contextWindow } : {}) } } } }, { kind: "operator", operatorId: "human" }, perAgent === null ? 0 : 1));
   if ("error" in preferences) throw new Error(`set-agent-preferences refused: ${JSON.stringify(preferences.error)}`);
 };
 const stopRuntime = async (): Promise<void> => {
@@ -622,6 +630,12 @@ try {
   summary.agents = Object.fromEntries(taskIds.map((id) => [id, workItem(runtime, id).agent]));
   summary.confirmedLedger = readControlGroup(runtime.store, runtime.epoch, "g").ledger;
   summary.proposal = readBudgetProposal(runtime.store, "g");
+  if (scenario === "model-review") {
+    const scheme = await runtime.service.setGroupIntegration(raw(runtime, "scheme", "set-group-integration", { integration: { delivery: "local", trigger: "group", method: "merge", target: "main" } }));
+    if ("error" in scheme) throw new Error(`set-group-integration refused: ${JSON.stringify(scheme.error)}`);
+    await runtime.service.checksPass(); // the watermark: main before the group lands
+    await setPreferences("preferences-emptied", {});
+  }
   const started = await runtime.service.start(raw(runtime, "start", "start", {}));
   if ("error" in started) throw new Error(`start refused: ${JSON.stringify(started.error)}`);
   runtime.startPump(200);
@@ -737,6 +751,30 @@ try {
     } else settle = false;
   }
   if (settle) await waitFor(() => false, 1000);
+  if (scenario === "model-review") {
+    const groupBody = (id: string) => JSON.parse(String(runtime.store.db.prepare("SELECT body FROM groups WHERE id=?").get(id)!.body)) as Record<string, unknown>;
+    const until = async (done: () => boolean) => { while (!done()) { if (Date.now() > deadline) { timedOut = true; return false; } await new Promise((r) => setTimeout(r, 500)); } return true; };
+    checks.workDone = allDone(runtime);
+    checks.landedOnMain = checks.workDone && await until(() => readGroupIntegration(groupBody("g"))?.integratedCommit != null);
+    if (checks.landedOnMain) {
+      const asked = runtime.service.runCheckNow({ schema: "orca-raw-command-v1", commandId: "review-now", actorId: "human", verb: "run-check-now", target: { kind: "repository", repoId }, payload: { kind: "model-review" }, expectedRevision: 0 } as never);
+      if ("error" in asked) throw new Error(`run-check-now refused: ${JSON.stringify(asked.error)}`);
+      const reviewId = () => runtime.store.db.prepare("SELECT id FROM groups WHERE substr(id,1,10)='sysreview-'").get()?.id as string | undefined;
+      checks.reviewSettled = await until(() => { const id = reviewId(); return id !== undefined && readSystemDebugMark(groupBody(id))?.settled != null; });
+      const id = reviewId();
+      if (id !== undefined) {
+        const settled = readSystemDebugMark(groupBody(id))?.settled ?? null;
+        const commands = runtime.store.db.prepare("SELECT result FROM commands WHERE group_id=? ORDER BY rowid").all(id).map((row) => JSON.parse(String(row.result)) as { actorId?: string; verb?: string });
+        const agent = JSON.parse(String(runtime.store.db.prepare("SELECT body FROM work_items WHERE group_id=? LIMIT 1").get(id)!.body)).agent as { agent?: string; model?: string } | undefined;
+        const reviewed = workItem(runtime, "a").agent as { agent?: string; model?: string };
+        summary.review = { groupId: id, settled, agent, commands: commands.map(({ actorId, verb }) => ({ actorId, verb })), ledger: readControlGroup(runtime.store, runtime.epoch, id).ledger,
+          findings: runtime.store.db.prepare("SELECT id FROM groups WHERE substr(id,1,11)='sysfinding-'").all().map((row) => String(row.id)) };
+        checks.reviewCompleted = settled?.state === "completed";
+        checks.reviewNeededNobody = commands.length > 0 && commands.every(({ actorId }) => actorId !== "human");
+        checks.reviewAgentIsTheGroups = agent !== undefined && agent.agent === reviewed.agent && agent.model === reviewed.model;
+      }
+    }
+  }
   if (scenario === "setup-red") {
     // The ladder pass answers a blocked run once ccloop's final verification is collected: it notes why it leaves the run
     // out, or pays for another run.
@@ -746,6 +784,19 @@ try {
   await stopRuntime();
 }
 
+if (scenario === "model-review") {
+  // The review is its own group, so the checks below (group g's calls, a main nobody moved) do not describe this scenario.
+  checks.notTimedOut = !timedOut;
+  checks.orcaHomeUntouched = JSON.stringify(snapshot(orcaHome)) === JSON.stringify(orcaHomeBefore);
+  checks.shutdownClean = summary.shutdown === true;
+  summary.taskLedger = readControlGroup(runtime.store, runtime.epoch, "g").ledger;
+  summary.checks = checks;
+  runtime.close();
+  await writeFile(join(root, "summary.json"), JSON.stringify(summary, null, 2), { mode: 0o600 });
+  const failed = Object.entries(checks).filter(([, ok]) => !ok).map(([name]) => name);
+  console.log(JSON.stringify({ summary: join(root, "summary.json"), review: summary.review ?? null, failed }, null, 2));
+  process.exit(failed.length === 0 ? 0 : 1);
+}
 const runs = workRuns(runtime);
 summary.runs = runs.map((run) => ({ runId: run.runId, task: run.task, state: run.body.state, drive: run.body.drive }));
 const ledger = readControlGroup(runtime.store, runtime.epoch, "g").ledger;

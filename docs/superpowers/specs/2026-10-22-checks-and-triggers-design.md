@@ -573,3 +573,16 @@ to fix; each must first be **seen red** on its named mutation in a `git clone --
 - **Q2 — budget cap default: ruled.** Human (verbatim, relayed by the controller 2026-10-22; to be logged in
   `progress.md`): "可以先用这个" ⇒ `modelReview.budgetTokens` defaults to 1,000,000 tokens until measured review costs
   exist (no cost is estimated here, Rule 14).
+
+## Correction 2026-12-25 (session 83785f19) -- the review budget is measured, and a spent one ends the review
+
+- **§4.1 and §11 Q2, `modelReview.budgetTokens`: 1,000,000 no longer holds; the default is a task's own
+  (`TASK_WORK.tokens`, 3,000,000).** Q2 set 1,000,000 "until measured review costs exist". The first real review
+  (`scripts/live-driver-acceptance.ts --scenario model-review`, claude haiku, one landed group, a one-line change) was
+  stopped at 1,007,230 tokens in its execute phase, its findings file already written: 250,933 for the plan and 756,297 for the
+  unfinished execute, most of it cache reads, over 33 calls of 25,000-36,000 context tokens. One run; a different model may
+  use more or less. The project and global settings still override it.
+- **§6.1, the budget's end:** a review stopped at its live ceiling with its own grant spent was left `ready` for a
+  person's top-up, never ended, and held the one-review-in-flight slot of its target. It now ends `errored:
+  budget: tokens` like every other budget end. A settled review group, whatever its end, is `done`
+  (`groupDone.ts systemCompletion`): one that ended `errored` used to stay open and in "needs you" (tester #760).

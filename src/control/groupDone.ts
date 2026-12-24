@@ -14,7 +14,7 @@ import type { ControlStore } from "./store.js";
  * has a plan) in `review` or `running`, with no active run of any phase and no stop intent, becomes `done` when
  * - its work is delivered: `prerequisiteDone` (groupEdges.ts) -- every task done, plus by delivery: local integrated with
  *   nothing pending, a dir group's placement caught up, a multi group's landing `landed`; or
- * - it is a system verdict group (controller decision, spec §3.1): a criteria-review judge or a ladder group whose verdict is
+ * - it is a system verdict group (controller decision, spec §3.1): a criteria-review judge, a model review or a ladder group whose verdict is
  *   recorded (`systemDebug.settled`, written by the settle pass, webService.ts). A judge's justified verdict is a
  *   D14-blocked task (protect-acceptance-criteria spec §5: "settled by its run"), which never meets the first rule.
  * Tester follow-up E §5 (#241) overrides D1: `delivered` also needs the group accepted on its final tip (prerequisiteDone
@@ -45,7 +45,8 @@ export function markGroupsDone(store: ControlStore): string[] {
       // A system verdict never substitutes for a literal target-parent history proof.
       if (!historySatisfied(store, groupId)) continue;
       if (store.db.prepare("SELECT 1 FROM stop_intents WHERE group_id=?").get(groupId) !== undefined) continue;
-      if (store.db.prepare("SELECT 1 FROM runs WHERE group_id=? AND active=1").get(groupId) !== undefined) continue;
+      // A blocked run keeps its active row for a retry nobody will make once the system group's end is recorded.
+      if (store.db.prepare(`SELECT 1 FROM runs WHERE group_id=? AND active=1${settled === null ? "" : " AND COALESCE(json_extract(body,'$.state'),'')<>'blocked'"}`).get(groupId) !== undefined) continue;
       const cause = settled ?? (prerequisiteDone(store, groupId) ? "delivered" : null);
       if (cause === null) continue;
       writeGroupBodyInTransaction(store, groupId, JSON.stringify({ ...body, status: "done" }));
@@ -66,6 +67,12 @@ function systemCompletion(body: Record<string, unknown>): "verdict" | "system-se
   const mark = body.systemDebug as { source?: { kind?: unknown }; settled?: unknown } | undefined;
   if (mark === undefined || mark === null || typeof mark !== "object") return null;
   if (mark.source?.kind === "ladder") return typeof mark.settled === "object" && mark.settled !== null ? "verdict" : null;
+  // #760, live run 2026-12-25: a review that ended without its findings (its budget spent, its run failed) lands nothing, so
+  // only this closes it; left open it stayed in "needs you" for an answer nothing waits on. The check's record has the end.
+  if (mark.source?.kind === "model-review") {
+    const settled = mark.settled as { state?: unknown } | null | undefined;
+    return settled == null ? null : settled.state === "completed" ? "verdict" : "system-settled";
+  }
   if (mark.source?.kind !== "criteria-review") return null;
   try {
     const result = criteriaJudgeSettlement(readSystemDebugMark(body));
