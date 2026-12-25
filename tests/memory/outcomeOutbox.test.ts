@@ -18,10 +18,11 @@ function fakeCcmem(): string {
   const root = mkdtempSync(join(tmpdir(), "orca-outbox-"));
   roots.push(root);
   const bin = join(root, "ccmem.mjs");
-  // Ruling (session fe392bdd): use the fresh run export; outbox and collect-echo criteria below are unchanged.
+  // Ruling: 「这一轮批准改写所有必要的判据」 (human, Orca session c0a392e9, 2026-12-25; spec 2026-12-25-run-memory-by-task-design.md):
+  // the mock follows ccmem's one run contract; the outbox and collect-echo criteria below are unchanged.
   writeFileSync(bin, `#!/usr/bin/env node
-if (JSON.stringify(process.argv.slice(2)) !== '["export","--json","--current-for-run"]') process.exit(64);
-process.stdout.write(JSON.stringify({ version: "orca-run-memory-v1", project_key: "github.com/acme/x", exported_at: 1, memories: [{
+if (JSON.stringify(process.argv.slice(2)) !== '["export","--json","--current-for-run","--query-stdin"]') process.exit(64);
+process.stdout.write(JSON.stringify({ version: "orca-run-memory-v2", project_key: "github.com/acme/x", exported_at: 1, total: 1, memories: [{
   id: 42, scope: "project", project_key: "github.com/acme/x", type: "rule",
   content: "run with the project's conventions", pinned: 0, source: "user_explicit", trust_score: 0.9,
   tags: null, created_at: 1, updated_at: 1

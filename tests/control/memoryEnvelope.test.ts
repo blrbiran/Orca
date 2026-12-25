@@ -25,10 +25,11 @@ function fakeCcmem(source: string): string {
   return bin;
 }
 
-// Ruling (session fe392bdd): the mock follows the qualified read contract; envelope assertions are unchanged.
+// Ruling: 「这一轮批准改写所有必要的判据」 (human, Orca session c0a392e9, 2026-12-25; spec 2026-12-25-run-memory-by-task-design.md):
+// the mock follows ccmem's one run contract; the envelope assertions are unchanged.
 const exportOne = fakeCcmem(`
-if (JSON.stringify(process.argv.slice(2)) !== '["export","--json","--current-for-run"]') process.exit(64);
-process.stdout.write(JSON.stringify({ version: "orca-run-memory-v1", project_key: "github.com/acme/x", exported_at: 1, memories: [{
+if (JSON.stringify(process.argv.slice(2)) !== '["export","--json","--current-for-run","--query-stdin"]') process.exit(64);
+process.stdout.write(JSON.stringify({ version: "orca-run-memory-v2", project_key: "github.com/acme/x", exported_at: 1, total: 1, memories: [{
   id: 42, scope: "project", project_key: "github.com/acme/x", type: "rule",
   content: "run with the project's conventions", pinned: 0, source: "user_explicit", trust_score: 0.9,
   tags: null, created_at: 1, updated_at: 1
@@ -36,11 +37,8 @@ process.stdout.write(JSON.stringify({ version: "orca-run-memory-v1", project_key
 `);
 const failing = fakeCcmem("process.stderr.write('nope'); process.exit(3);");
 
-const exportGlobalOnly = fakeCcmem(`
-process.stdout.write(JSON.stringify({ version: "orca-run-memory-v1", project_key: "github.com/acme/x", exported_at: 1, memories: [{
-  id: 7, scope: "global", project_key: null, type: "rule", content: "reply in Chinese", pinned: 1, source: "user_explicit",
-  trust_score: 1, tags: null, created_at: 1, updated_at: 1
-}] }));
+const exportNothing = fakeCcmem(`
+process.stdout.write(JSON.stringify({ version: "orca-run-memory-v2", project_key: "github.com/acme/x", exported_at: 1, total: 0, memories: [] }));
 `);
 
 async function prepared(memoryBin: string | null, memoryFeature = true) {
@@ -59,13 +57,13 @@ if (JSON.stringify(process.argv.slice(2)) !== '["export","--json","--current-for
 const goal = readFileSync(0,'utf8');
 const id = { 'write amber': 43, 'write cobalt': 61 }[goal];
 if (!id || Object.values(process.env).includes(goal)) process.exit(65);
-process.stdout.write(JSON.stringify({version:'orca-task-memory-v1',project_key:'github.com/acme/x',exported_at:1,
+process.stdout.write(JSON.stringify({version:'orca-run-memory-v2',project_key:'github.com/acme/x',exported_at:1,total:1,
   memories:[{id,scope:'project',project_key:'github.com/acme/x',type:'rule',content:'specific to '+goal,pinned:0,source:'user_explicit',trust_score:0.9,tags:null,created_at:1,updated_at:1}]}));
 `);
   for (const [taskId,id] of [["amber",43],["cobalt",61]] as const) {
     const t=await driverHarness([{taskId,loop:loop(taskId)}],{memory:true});
     try {
-      t.deps.memory={ccmemBin:bin,env:{...process.env,ORCA_CCMEM_TASK_RECALL:"1"}};
+      t.deps.memory={ccmemBin:bin,env:process.env};
       const runId=await t.claim();
       expect(stepA1(t.deps,runId)).toBe(true);
       expect(await stepA2(t.deps,runId)).toBe(true);
@@ -122,8 +120,8 @@ describe("the run's memory bundle in the envelope (#417/#418)", () => {
 // #748 (spec 2026-12-19-run-memory-state-design.md rev2): every task run records its memory state; the envelope never
 // carries an empty bundle or a reason.
 describe("a task run's memory state (#748)", () => {
-  it("records no-project-memory when ccmem answers only global rows, sends nothing, and run show says why", async () => {
-    const { t, runId } = await prepared(exportGlobalOnly);
+  it("records no-project-memory when the project has none, sends nothing, and run show says why", async () => {
+    const { t, runId } = await prepared(exportNothing);
     try {
       const envelope = readStartEnvelope(t.h.store, t.body(runId));
       if (envelope.work.kind !== "loop") throw new Error("loop work expected");

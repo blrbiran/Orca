@@ -29,11 +29,13 @@ const exportSchema = z.object({
   exported_at: z.number().int(),
   memories: z.array(rowSchema),
 }).strict();
-const runExportSchema = exportSchema.extend({
-  version: z.literal("orca-run-memory-v1"),
+const runExportSchema = z.object({
+  version: z.literal("orca-run-memory-v2"),
   project_key: z.string().min(1),
   exported_at: epochMs,
-});
+  total: z.number().int().nonnegative(),
+  memories: z.array(rowSchema),
+}).strict();
 
 /**
  * Issue #418: the supported read query. A new contract (version 1) rather than an export change, so the
@@ -92,45 +94,28 @@ export function parseCcmemExport(stdout: string, scope: CcmemScope): MemoryRecor
   });
 }
 
-/** A separate, time-qualified projection. A legacy CLI may ignore the flag and exit 0. */
-export function parseCcmemRunExport(stdout: string): MemoryRecord[] {
-  const invalid = (what: string): MemoryError => new MemoryError("ccmem-output-invalid", `ccmem run export: ${what}`);
-  let raw: unknown;
-  try { raw = JSON.parse(stdout); } catch { throw invalid("stdout is not JSON"); }
-  if (typeof raw === "object" && raw !== null && "version" in raw && raw.version === "0.7") {
-    throw new MemoryError("ccmem-failed:ccmem-run-export-unsupported", "ccmem did not supply a current run export");
-  }
-  const parsed = runExportSchema.safeParse(raw);
-  if (!parsed.success) throw invalid(describeIssue(raw, parsed.error.issues[0]!));
-  return parsed.data.memories.map((row) => {
-    if (row.scope === "global" && row.project_key !== null) throw invalid(`row id ${row.id}: global row has a project key`);
-    return toRecord(row, invalid, parsed.data.project_key);
-  });
-}
+/** What ccmem chose for a run, best first, and how many memories the project has. */
+export interface CcmemRunExport { readonly total: number; readonly rows: MemoryRecord[] }
 
-export const CCMEM_TASK_EXPORT_MAX_BYTES = 512 * 1024;
-const taskExportSchema = runExportSchema.extend({
-  version: z.literal("orca-task-memory-v1"),
-  project_key: z.string().min(1).refine((key) => Buffer.byteLength(key) <= 512),
-  memories: z.array(rowSchema).max(6),
-});
-
-/** This path must never report a response value or a query echoed by a child. */
-export function parseCcmemTaskExport(stdout: string): MemoryRecord[] {
-  const invalid = () => new MemoryError("ccmem-failed:ccmem-task-export-invalid", "ccmem task export invalid");
-  if (Buffer.byteLength(stdout) > CCMEM_TASK_EXPORT_MAX_BYTES) throw invalid();
+/** The errors carry a code and nothing the child said: its answer could repeat the task's private goal. */
+export function parseCcmemRunExport(stdout: string): CcmemRunExport {
+  const invalid = (): MemoryError => new MemoryError("ccmem-failed:ccmem-run-export-invalid", "ccmem run export is not valid");
   let raw: unknown;
   try { raw = JSON.parse(stdout); } catch { throw invalid(); }
-  if (typeof raw === "object" && raw !== null && "version" in raw &&
-      (raw.version === "0.7" || raw.version === "orca-run-memory-v1")) {
-    throw new MemoryError("ccmem-failed:ccmem-task-export-unsupported", "ccmem did not supply a task-ranked export");
+  // An older ccmem answers with its own version, or ignores the flags and exports everything.
+  if (typeof raw === "object" && raw !== null && "version" in raw && raw.version !== "orca-run-memory-v2") {
+    throw new MemoryError("ccmem-failed:ccmem-run-export-unsupported", "ccmem did not choose memories for this run");
   }
-  const parsed = taskExportSchema.safeParse(raw);
+  const parsed = runExportSchema.safeParse(raw);
   if (!parsed.success) throw invalid();
-  return parsed.data.memories.map((row) => {
-    if (Buffer.byteLength(row.content) > 8192 || (row.scope === "global" && row.project_key !== null)) throw invalid();
-    return toRecord(row, invalid, parsed.data.project_key);
-  });
+  return {
+    total: parsed.data.total,
+    rows: parsed.data.memories.map((row) => {
+      // Tester #700: a run gets its project's knowledge; a global row is the person's rule for working with an assistant.
+      if (row.scope !== "project") throw invalid();
+      return toRecord(row, invalid, parsed.data.project_key);
+    }),
+  };
 }
 
 /** One `ccmem list ... --json` stdout. Project rows must belong to the key ccmem resolved from the cwd. */

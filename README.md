@@ -743,9 +743,9 @@ kind, scope and repository. Open one to read what was chosen, why, and what was 
 A read-only view of ccmem: global and project memory for a chosen repository, with search. Needs `ORCA_CCMEM_BIN`.
 Nothing is read until you open the section.
 
-**Orca hands each run a bounded memory bundle of its own.** At dispatch it asks ccmem for the project's and the global
-memory, keeps a deterministic slice (pinned, then trust, then most recent; `orca-correction` rows included), and freezes
-it into `work.memory` — plan and execute receive it, verify does not, and a run whose ccmem is broken or whose bundle is
+**Orca hands each run a bounded memory bundle of its own.** At dispatch it sends the task's goal to ccmem, which
+answers the project's memories that fit it, best first (corrections included, global ones not); Orca keeps what the token
+budget holds and freezes it into `work.memory` — plan and execute receive it, verify does not, and a run whose ccmem is broken or whose bundle is
 over 8 KiB simply goes without (recorded on the run, never a failed run). The agents' own ccmem hooks stay out: Codex
 phases run with hooks disabled in a private `CODEX_HOME`; omp phases run with `--no-extensions`; Claude phases load
 `--setting-sources project,local`, which excludes the person's user-level hooks and plugins — but a target repository's
