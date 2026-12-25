@@ -273,6 +273,12 @@ describe.each(MODES)("a partial handoff stop is lifted and its task starts again
       expect(await settle(t, runId)).not.toHaveProperty("error");
       expect(t.body(runId)).toMatchObject({ usageSettlement: { reservationDisposition: disposition }, failureCode });
       expect(hasValidUsageSettlement(t.h.store, t.body(runId))).toBe(true);
+      // Both ways out the list names work under the optional policy; a finite-legacy one with its whole grant charged is continued.
+      expect(await resume(t)).not.toHaveProperty("error");
+      if (mode === "optional-v1") {
+        // mutation: refuse a succeeded run's whole checkpoint, as before -> red
+        expect(retry(t)).toMatchObject({ result: { kind: "task-retried", discardedAttempt: { runId, outcome: "succeeded" } } });
+      }
     } finally { await t.h.dispose(); }
   });
 

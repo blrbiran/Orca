@@ -75,3 +75,8 @@ The rule of §2 stands and is now applied to every stop, not only to those with 
   the usage is unknown and the checkpoint is incomplete too" now settles and retries; the archive advice is checked with missing
   evidence. In `softModeLoopRunSettlement.test.ts` the failed optional-v1 stop is settled; O16's permanent admission refusal is
   checked with an abandoned run.
+
+**After the code review (2026-12-25).** A `succeeded` run that never landed and whose checkpoint is whole is `recovered` (A1), and its
+row lists `task continue` and `task retry`; the retry was refused. It is now taken where the reservation was released (the optional
+policy), and its receipt names the attempt it discards. Under finite-legacy, once the whole remaining grant was charged, only
+`task continue` works; the list still names both.

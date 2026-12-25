@@ -129,8 +129,13 @@ export function checkpointStopReasons(checkpoint: { unresolvedRequestIds: readon
 
 /** Recompute every non-usage handoff condition, rather than trusting the failureCode string. */
 export function releasedSettlementCheckpoint(store: ControlStore, run: SettlementRun): { checkpointId: string; checkpointHash: string } {
-  const { reasons, terminalOutcome, ...checkpoint } = stoppedCheckpoint(store, run);
-  if (terminalOutcome === "succeeded" || reasons.length > 0) throw new ControlError("run-stop-proof-required", "handoff-checkpoint");
+  if (run.drive?.outcome === "succeeded") throw new ControlError("run-stop-proof-required", "handoff-checkpoint");
+  return wholeStopCheckpoint(store, run);
+}
+/** The checkpoint of a stopped run that can be continued from, whatever the run's outcome was. */
+export function wholeStopCheckpoint(store: ControlStore, run: SettlementRun): { checkpointId: string; checkpointHash: string } {
+  const { reasons, terminalOutcome: _outcome, ...checkpoint } = stoppedCheckpoint(store, run);
+  if (reasons.length > 0) throw new ControlError("run-stop-proof-required", "handoff-checkpoint");
   return checkpoint;
 }
 /** A stopped run's checkpoint, every artifact it names present, and what keeps the run from being continued from it. */

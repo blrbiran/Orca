@@ -63,3 +63,12 @@ pre-check that has begun a folder's placement cannot be handed over. So nothing 
   try. It is now a move.
 - **Criteria changed** (authorised for this round): the four cases in `multiDirPartial.test.ts` that expected `partial` at the first
   move now move the target twice.
+
+### After the code review (independent subagent, 2026-12-25; each fault was reproduced)
+
+- **A landing whose plan is done ends `idle`, not `landed`, when a carried work branch moved meanwhile.** Rounds now run while a push
+  is open, so a task can land in that time; `landed` would have called the group done and released its dependents without that work.
+- What landed stays on the record while the second try's checks run, so a restart there still ends `partial`.
+- An archived group drops an answer it has not taken, as a stopped one does.
+- Known, older than this change: with three groups landing on one push target at the same time, the third can end
+  `multi-dir-target-moved` and ask a person.

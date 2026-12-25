@@ -529,8 +529,10 @@ async function landPlan(deps: MultiLandingDeps, groupId: string, multi: FrozenMu
     crashAt(deps, `multi-land-after-publish:${entry.key}`);
     recordLanded(deps, groupId, entry);
   }
+  // Rounds run while a plan is carried out, so a task can land meanwhile. What it left is due: the group is not done yet.
+  const due = await isDue(deps, groupId, multi, readMultiLanding(multiDirOf(bodyOf(deps.store, groupId))!.landing)!);
   saveLanding(deps, groupId, (current) => ({
-    ...current, state: "landed", pending: null, movedBeforeAny: 0, failedKey: null, reason: null, detail: null, resolution: null,
+    ...current, state: due ? "idle" : "landed", pending: null, movedBeforeAny: 0, failedKey: null, reason: null, detail: null, resolution: null,
   }));
 }
 
@@ -663,7 +665,7 @@ function recordPrecheck(deps: MultiLandingDeps, groupId: string, result: Prechec
 /** Starts the opt-in checks off the round, under state `prechecking`, and answers the journal's result asynchronously. */
 function startChecks(deps: MultiLandingDeps, groupId: string, prechecked: Prechecked, started: StartedWith): void {
   if (!saveLanding(deps, groupId, (current) => answeredSince(current, started) ? current : ({
-    ...current, state: "prechecking", pending: current.state === "idle" ? current.pending : null, failedKey: null, reason: null, detail: null, resolution: null,
+    ...current, state: "prechecking", failedKey: null, reason: null, detail: null, resolution: null,
     lastLanded: { ...current.lastLanded, ...prechecked.carried },
   }))) return;
   const entry: MultiPrecheck = { settled: null };
@@ -757,18 +759,18 @@ export async function landMultiDirGroups(deps: MultiLandingDeps): Promise<boolea
   for (const row of deps.store.db.prepare("SELECT id, body FROM groups ORDER BY id").all()) {
     if (deps.stopped?.() === true || deps.admissionGate?.draining === true) break;
     const groupId = String(row.id);
+    // An answer this turn does not take is dropped: it would be old when the group goes on.
+    const dropAnswer = (): void => { if (deps.remote?.asks.get(groupId)?.settled != null) deps.remote.asks.delete(groupId); };
     let multi: FrozenMultiDir | null;
     try {
       const body = JSON.parse(String(row.body)) as Record<string, unknown>;
       multi = multiDirOf(body);
-      if (multi === null || archivedMarkOf(body) !== null) continue;
+      if (multi === null || archivedMarkOf(body) !== null) { dropAnswer(); continue; }
     } catch (error) { process.stderr.write(`orca-driver: multi landing ${groupId}: ${describe(error)}\n`); continue; }
     let landing: MultiLanding | null;
     try { landing = readMultiLanding(multi.landing); }
     catch (error) { process.stderr.write(`orca-driver: multi landing ${groupId}: ${describe(error)}\n`); continue; }
     if (landing === null || landing.delivery.length === 0) continue;
-    // An answer this turn does not take is dropped: it would be old when the group goes on.
-    const dropAnswer = (): void => { if (deps.remote?.asks.get(groupId)?.settled != null) deps.remote.asks.delete(groupId); };
     if (groupStopped(deps.store, groupId) || groupHasReconcilingRun(deps.store, groupId) || !groupComplete(deps.store, groupId)) { dropAnswer(); continue; }
     const before = projection(landing);
     try {

@@ -28,7 +28,7 @@ import { retryFundingOf } from "./retryFunding.js";
 import { validateRetryGrantSource } from "./retryGrant.js";
 import { terminalClosureEvidenceMissing, validTerminalClosure } from "./terminalRunClosure.js";
 import { abandonedRun } from "./abandonRun.js";
-import { hasValidUsageSettlement, lineageWorkUsage, releasedSettlementCheckpoint, settlementSame } from "./usageSettlement.js";
+import { hasValidUsageSettlement, lineageWorkUsage, settlementSame, wholeStopCheckpoint } from "./usageSettlement.js";
 import { readConfirmedTaskExecution } from "./executionSnapshot.js";
 import { applyRetryAfter, refuseRetryAfter } from "./retryAfter.js";
 import { recordActivity } from "./activity.js";
@@ -332,7 +332,8 @@ export function applyRetryTask(deps: RetryTaskDeps, command: RetryTaskCommand): 
         // Nor is an unrecoverable one's (dead ends spec D4): a succeeded attempt that never landed is discarded, and the receipt says so.
         // D5 (salvage narrow fix): a run Orca's own bound stopped (outcome succeeded, out-of-bounds) is retried as a failed one is.
         if (!held && !heldReleased && !unrecoverable && !isBoundStoppedRun(run as never) && (drive.outcome === null || drive.outcome === "succeeded")) throw new ControlError("task-not-retryable", `outcome:${drive.outcome ?? "none"}${live && drive.outcome === null ? `:${recoveryRetryCommand(runId)}` : ""}`);
-        const discarded = unrecoverable ? { discardedAttempt: { runId, outcome: drive.outcome, reason: stopReason! } } : {};
+        const discarded = unrecoverable ? { discardedAttempt: { runId, outcome: drive.outcome, reason: stopReason! } }
+          : (held || heldReleased) && drive.outcome === "succeeded" ? { discardedAttempt: { runId, outcome: drive.outcome, reason: "stopped-before-landing" } } : {};
         const observed = command.payload.allowObservedPaths === true ? drive.pathPolicyMisses : null;
         if (command.payload.allowanceId !== undefined && command.payload.allowObservedPaths !== true) throw new ControlError("observed-paths-invalid", "allowance-id-needs-observed-paths");
         if (command.payload.allowObservedPaths === true) {
@@ -371,7 +372,7 @@ export function applyRetryTask(deps: RetryTaskDeps, command: RetryTaskCommand): 
         }
         if (held || heldReleased) {
           if (request?.state !== "settled-recoverable") throw new ControlError("task-not-retryable", "handoff-settlement");
-          releasedSettlementCheckpoint(store, run as never);
+          wholeStopCheckpoint(store, run as never);
         }
         // Quota failover spec §8: the switch, after every eligibility check above and before A2 re-reads the task, so the
         // re-issued snapshot and the work item's new selection are checked together; a refusal below rolls it back.

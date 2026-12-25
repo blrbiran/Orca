@@ -114,6 +114,29 @@ describe("a multi landing asks its remotes off the round", { timeout: loadScaled
     expect(world.tipOf(world.bare, "refs/heads/main")).toBe(pushed);
   });
 
+  it("work that lands while the push is open keeps the group from ending landed", async () => {
+    const world = w = await multiLandingWorld(), l = lane(), remote = l.remote;
+    await world.pass({ remote }); await l.run(); await world.pass({ remote }); await world.pass({ remote });
+    expect(world.landing().pending!.landed).toEqual(["local"]);
+    const later = world.commitWith(world.repoOf(world.local), world.localWork, { "local.txt": "later\n" }, "local later");
+    world.repoOf(world.local)(["update-ref", "refs/heads/orca/g", later]);
+    await l.run(); await world.pass({ remote });
+    // The group counts as done only when `landed`. mutation: end `landed` whatever moved -> red
+    expect(world.landing()).toMatchObject({ state: "idle", pending: null, lastLanded: { local: world.localWork, remote: world.remoteWork } });
+    await world.settle();
+    expect(world.landing()).toMatchObject({ state: "landed", lastLanded: { local: later } });
+  });
+
+  it("an answer that came while the group was archived is not used after it is brought back", async () => {
+    const world = w = await multiLandingWorld(), l = lane(), remote = l.remote;
+    await world.pass({ remote }); await l.run();
+    const body = world.body(), put = (value: unknown): void => { world.store.db.prepare("UPDATE groups SET body=? WHERE id='g'").run(JSON.stringify(value)); };
+    put({ ...body, archived: { at: 1, actor: "owner@example.invalid" } });
+    await world.pass({ remote });
+    // mutation: leave an archived group before its answer is dropped -> red
+    expect(l.asks.size).toBe(0);
+  });
+
   it("a remote that refuses is told as it was: the reason and its key on the record", async () => {
     const world = w = await multiLandingWorld(), l = lane(), remote = l.remote;
     world.repoOf(world.bare)(["update-ref", "-d", "refs/heads/main"]);

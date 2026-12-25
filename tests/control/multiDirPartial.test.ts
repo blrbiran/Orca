@@ -4,6 +4,8 @@
  * `multi-dir-partially-landed`; `retry-rest` pre-checks and lands only the rest; `mark-resolved` records `unlanded` with
  * its `by`; a target moved before anything landed retries once and then blocks `multi-dir-target-moved`.
  */
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { initialLanding } from "../../src/control/multiLandingRecord.js";
 import { readProjectionState } from "../../src/control/projectionJournal.js";
@@ -76,6 +78,20 @@ describe("a partial landing and the person's verbs (§9.5, §9.7, M11)", () => {
     expect(w.repoOf(w.bare)(["rev-list", "--parents", "-n", "1", w.tipOf(w.bare, "refs/heads/main")!]).split(" ").slice(1)).toEqual([seam.moved(), w.remoteWork]);
   });
 
+  it("a restart during the second try's checks still ends partial, naming what landed", async () => {
+    world = await multiLandingWorld();
+    const w = world, seam = moveRemote(w, 2), go = join(w.root, "go");
+    await w.settle({ beforePublish: seam.hook });
+    w.setCheck("remote", true, `while [ ! -e ${go} ]; do sleep 0.05; done`);
+    await w.pass({ beforePublish: seam.hook });
+    expect(w.landing()).toMatchObject({ state: "prechecking", pending: { landed: ["local"] } });
+    w.prechecks.clear(); // the process ended, its check with it
+    writeFileSync(go, "");
+    await w.settle({ beforePublish: seam.hook });
+    // mutation: starting the checks clears `pending` -> `blocked` with nothing landed, red
+    expect(w.landing()).toMatchObject({ state: "partial", failedKey: "remote", pending: { landed: ["local"] } });
+  });
+
   it("a checked-out local branch that moved is a move, not a refusal of the person's worktree", async () => {
     world = await multiLandingWorld();
     const w = world, l = w.repoOf(w.local);
@@ -102,7 +118,9 @@ describe("a partial landing and the person's verbs (§9.5, §9.7, M11)", () => {
     w.repoOf(w.local)(["update-ref", "refs/heads/orca/g", localLater]);
     expect(w.answer("retry-rest")).toEqual({ ok: true, result: expect.objectContaining({ kind: "multi-dir-landing-set", groupId: "g", action: "retry-rest" }) });
     await w.settle();
-    expect(w.landing()).toMatchObject({ state: "landed", pending: null, failedKey: null });
+    // The work that arrived meanwhile is still owed, so the group is not `landed`: a dependent would start without it.
+    // mutation: end `landed` whatever moved -> red
+    expect(w.landing()).toMatchObject({ state: "idle", pending: null, failedKey: null });
     // Directory 1 was not carried again: its ref is exactly the commit that landed before the failure, and the work
     // that arrived later is still unlanded.
     expect(w.tipOf(w.local, "refs/heads/main")).toBe(localAfterFailure);
