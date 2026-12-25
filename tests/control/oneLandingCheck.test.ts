@@ -17,11 +17,11 @@ const LANDED = ["landed", "settled"];
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const untilDeadline = driverWait({ deadlineMs: DRIVER_WAIT_MS, order: "round-first" });
 
-/** Independent tasks whose check notes where it runs and, on a merged tree, waits while `hold` exists. */
+/** Independent tasks whose check notes where it runs and, on a merged tree, waits while `hold` exists; the watch of a landed tip does not. */
 async function world(taskIds: string[], options: Parameters<typeof driverHarness>[1] = {}) {
   const dir = mkdtempSync(join(tmpdir(), "orca-one-check-"));
   const log = join(dir, "calls"), hold = join(dir, "hold");
-  const check = `echo "$PWD" >> '${log}'; while test -f '${hold}'; do sleep 0.05; done; true`;
+  const check = `echo "$PWD" >> '${log}'; case "$PWD" in *landing-watch-*) ;; *) while test -f '${hold}'; do sleep 0.05; done;; esac; true`;
   const t = await driverHarness(taskIds.map((taskId) => ({ taskId })), { requiredChecks: [check], ...options });
   const ids: string[] = [];
   for (const _ of taskIds) ids.push(await t.claim());
@@ -89,8 +89,12 @@ describe("one landing check at a time in a group", { timeout: loadScaledMs(60_00
   it("a started driver takes a check's answer when it is there, not at its next tick", async () => {
     const w = await world(["a", "b", "c"]); try {
       const driver = w.t.driver();
+      writeFileSync(w.hold, "");
       driver.start(3_600_000);
       driver.kick();
+      await vi.waitFor(() => expect([w.landed(), w.checks().length]).toEqual([1, 1]), { timeout: loadScaledMs(DRIVER_WAIT_MS), interval: 50 });
+      await sleep(1_000); // the driver has nothing left to do
+      await w.checkEnds();
       // mutation: no wake when a check ends -> the second run waits an hour for the timer, red
       await vi.waitFor(() => expect(w.landed()).toBe(3), { timeout: loadScaledMs(DRIVER_WAIT_MS), interval: 50 });
       await driver.stop();
@@ -123,6 +127,7 @@ describe("one landing check at a time in a group", { timeout: loadScaledMs(60_00
       const driver = w.t.driver();
       await untilDeadline(driver, () => w.checks().length === 1 && w.landed() === 1 && w.t.body(last).state === "accepted");
       const checked = w.checked();
+      for (let quiet = 0; quiet < 3; await sleep(100)) quiet = await driver.round() ? 0 : quiet + 1;
       driver.start(3_600_000);
       armed = true;
       driver.kick();
