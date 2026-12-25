@@ -1,0 +1,35 @@
+import { spawn } from "node:child_process"; import { appendFileSync, readFileSync, statSync } from "node:fs"; import { join } from "node:path"; import { monitorEventLoopDelay } from "node:perf_hooks";
+import { afterAll, it } from "vitest";
+import { ccloopWorlds, startGroup, workRuns } from "./fixtures/ccloopWorld.js";
+const { world, removeRoots } = ccloopWorlds({ rootPrefix: "orca-cap-", epochPrefix: "epoch-cap-" });
+afterAll(removeRoots, 120_000);
+const N = Number(process.env.CAP_N), HOLD = Number(process.env.CAP_HOLD_S) * 1000, OUT = process.env.CAP_OUT!;
+it("cap", { timeout: 600_000 }, async () => {
+  const ids = Array.from({ length: N }, (_, i) => `t${String(i).padStart(3, "0")}`);
+  const w = await world(ids.map((taskId) => ({ taskId, targetPaths: [`${taskId}.txt`], verifierType: "command" as const })), Object.fromEntries(ids.map((id) => [id, { files: { [`${id}.txt`]: "x\n" }, delayMs: { execute: HOLD } }])), { tokenPolicy: "optional-v1" });
+  const samples = join(OUT, `samples-${N}.jsonl`), sampler = spawn(process.execPath, ["sampler.mjs", w.root, samples, String(process.pid)], { stdio: "ignore" });
+  const lag = monitorEventLoopDelay({ resolution: 20 }); const cost: Record<string, { n: number; ms: number; early: number }> = {}; let start0 = Infinity, allSeen = false;
+  const timed = (port: any): any => new Proxy(port, { get(target, key) { const v = target[key]; if (typeof v !== "function") return v;
+    return (...a: unknown[]) => { const at = performance.now(); const out = v.apply(target, a); const done = () => { const c = cost[String(key)] ??= { n: 0, ms: 0, early: 0 }, d = performance.now() - at; c.n++; c.ms += d; if (!allSeen) c.early += d; }; if (out?.then) out.then(done, done); else done(); return out; }; } });
+  const runtime = await w.boot(undefined, process.env.CAP_TIMED ? timed : undefined);
+  try {
+    await startGroup(runtime, w.repoId, 10_000_000 + N * 5_000_000);
+    const t0 = Date.now(); lag.enable(); runtime.startPump(50);
+    let executing = 0, firstAt = 0, allAt = 0, claimedAt = 0, peak = 0; const problems = new Set<string>();
+    for (;;) {
+      const now = Date.now() - t0, runs = workRuns(runtime);
+      const started = w.scripted().filter((l) => l.startsWith("execute ")).length;
+      if (started > executing) { executing = started; if (firstAt === 0) firstAt = now; if (started >= N && allAt === 0) { allAt = now; allSeen = true; } }
+      if (claimedAt === 0 && runs.length >= N) claimedAt = now;
+      const settled = runs.filter((r) => r.body.state === "settled").length;
+      peak = Math.max(peak, started - runs.filter((r) => ["settled", "collected", "landed", "blocked"].includes(r.body.state)).length);
+      for (const r of runs) if (r.body.state === "blocked") problems.add(`${r.task}:${r.body.drive?.blockedReason}`);
+      if (settled + problems.size >= N || now > 420_000) {
+        appendFileSync(join(OUT, "results.jsonl"), JSON.stringify({ N, holdS: HOLD / 1000, claimedMs: claimedAt, firstExecuteMs: firstAt, allExecuteMs: allAt, peakTogether: peak, doneMs: now, settled, problems: [...problems].slice(0, 5), problemCount: problems.size,
+          loopLagMs: { p50: Math.round(lag.percentile(50) / 1e6), p99: Math.round(lag.percentile(99) / 1e6), max: Math.round(lag.max / 1e6) }, cost: Object.fromEntries(Object.entries(cost).map(([k, c]) => [k, [c.n, Math.round(c.ms), Math.round(c.early)]])), rssMb: Math.round(process.memoryUsage().rss / 1048576) }) + "\n");
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  } finally { sampler.kill(); await w.teardown(); }
+});

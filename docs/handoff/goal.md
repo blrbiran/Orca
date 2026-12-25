@@ -109,7 +109,7 @@ Slogan（人裁 G8，2026-09-28）：**Leave it to Orca — every idea, made rea
 | **流程模板**（多场景、可编辑、可分发、带 skill／prompt／工具组合） | **设计中**：先调研再定架构（P1） | Orca＋syncskill（＋ccloop 视设计） | `docs/research/2026-10-21-flow-templates-research.md`；调研报告见 handoff |
 | **CLI v2**（一张命令登记表生成 CLI／MCP／skill 参考；`orca <domain> <action>`；权限分档） | 已定 spec，待实施 | Orca | `2026-10-21-cli-v2-design.md`（§14–§16 优先） |
 | skill 管控 | 已接（profile、按 run 注入、版本记录）；为流程模板要补：钉版本、多版本、批量装、来源 id 不冲突、管理员安装 | syncskill＋Orca | syncskill `2026-10-03-profile-inject-version-design.md` |
-| 记忆层 | 只读面板＋纠正写回（默认关） | ccmem | ccmem handoff §6 |
+| 记忆层 | 只读面板＋纠正写回（默认开） | ccmem | ccmem handoff §6 |
 | 多模型网关 | 用 litellm，不自建 | ccloop 执行端，Orca 记账 | — |
 | A2A | Orca 作 server（远期）；ccloop 只读状态外壳；不作 client | Orca／ccloop | 裁决 G6、G10 |
 | 跨机分布式 | 推迟；保留「别做死」的约束（身份不靠本地路径、执行端是可替换 port、证据内容寻址、台账 git 为真相源） | 全系统 | 旧文 §3.8（取回见文首） |
