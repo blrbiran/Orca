@@ -7,6 +7,9 @@
  * publishing, `place` runs DIR §8.5 steps 1–6 under the folder's lock. The plan is journaled whole, then published in
  * registered order; a failure midway leaves what landed (`partial`) and never reverts it. Crash hooks replay the same
  * sequence without a pre-check. Checks are opt-in per member and run off the round under state `prechecking`.
+ *
+ * Spec 2026-12-25-multi-remote-off-the-round-design.md: a question to a remote (a target's tip, a push) is asked on the driver's
+ * remote lane. The round that finds the answer goes on from it, so every record, local branch and folder is written in a round.
  */
 import { archivedMarkOf } from "./archivedMark.js";
 import { writeGroupBodyInTransaction } from "./groupWrites.js";
@@ -38,7 +41,7 @@ import { vaultGit } from "../flow/vault/vault.js";
 import type { AdmissionGate } from "./admissionGate.js";
 import type { ControlStore } from "./store.js";
 import type { CommandErrorBodyV1, CommandSuccessV1, RawAuthorityCommandV1 } from "./webProtocol.js";
-import type { CheckSpec, MultiLandingCrashPoint, MultiPrecheck, PrecheckResult, Prechecked } from "./driverCore.js";
+import type { CheckSpec, MultiLandingCrashPoint, MultiPrecheck, PrecheckResult, Prechecked, RemoteAsk } from "./driverCore.js";
 // #644 R8-2: declared in driverCore.ts (outside the driver's import cycle); re-exported for existing importers.
 export type { MultiLandingCrashPoint, MultiPrecheck, PrecheckResult } from "./driverCore.js";
 
@@ -98,9 +101,39 @@ export interface MultiLandingDeps {
   stopped?: () => boolean;
   /** Checks running off the round, by group; the driver owns one map. */
   prechecks: Map<string, MultiPrecheck>;
+  /** The driver's remote lane, and what it was asked or has answered, by group. Without one, remotes are asked in the pass. */
+  remote?: { asks: Map<string, RemoteAsk>; start(groupId: string, turn: () => Promise<boolean>): void };
 }
 
 class Crashed { constructor(readonly error: unknown) {} }
+/** The group's turn ends here: a remote is being asked, and a round follows its answer. */
+class AwaitingRemote {}
+
+/**
+ * The answer to one question to a remote, named so that an answer to an earlier question is never taken for it. An answer lost
+ * (a restart, a stop) is asked again: a target's tip is only read, and a push first looks whether the target holds the commit.
+ */
+async function askRemote<T>(deps: MultiLandingDeps, groupId: string, name: string, ask: () => Promise<T>): Promise<T> {
+  if (deps.remote === undefined) return ask();
+  const { asks, start } = deps.remote, found = asks.get(groupId);
+  if (found !== undefined && found.settled === null) throw new AwaitingRemote();
+  asks.delete(groupId);
+  if (found?.name === name) {
+    if ("error" in found.settled!) throw found.settled.error;
+    return found.settled!.value as T;
+  }
+  const entry: RemoteAsk = { name, settled: null };
+  asks.set(groupId, entry);
+  start(groupId, async () => {
+    try {
+      // The lane may have held it for long: a group stopped or archived meanwhile asks nothing.
+      if (groupStopped(deps.store, groupId) || archivedMarkOf(bodyOf(deps.store, groupId)) !== null) { asks.delete(groupId); return false; }
+      entry.settled = { value: await ask() };
+    } catch (error) { entry.settled = { error }; }
+    return true;
+  });
+  throw new AwaitingRemote();
+}
 
 function groupStopped(store: ControlStore, groupId: string): boolean {
   return readGroup(store, groupId).stopped || store.db.prepare("SELECT group_id FROM stop_intents WHERE group_id=?").get(groupId) !== undefined;
@@ -208,9 +241,35 @@ export function taskChecksFor(store: ControlStore, groupId: string, key: string)
   return commands;
 }
 
+type RemoteBase = { base: string } | { missing: true } | { failed: string };
+/** The tip of every `push-target` branch this pre-check carries to, asked before anything else is looked at. */
+async function remoteBases(deps: MultiLandingDeps, groupId: string, multi: FrozenMultiDir, landing: MultiLanding, skip: ReadonlySet<string>): Promise<Record<string, RemoteBase>> {
+  const due: Array<{ key: string; tip: string; repo: string; scheme: PublishableScheme }> = [];
+  for (const { key, scheme } of landing.delivery) {
+    const member = memberOf(multi, key);
+    if (scheme.delivery !== "push-target" || skip.has(key) || member === null) continue;
+    const repo = repoPathOf(deps, groupId, member), tip = await refTip(repo, workBranchRef(groupId));
+    if (tip !== null && tip !== landing.lastLanded[key] && await remoteConfigured(repo, scheme.remote)) due.push({ key, tip, repo, scheme });
+  }
+  if (due.length === 0) return {};
+  return askRemote(deps, groupId, `bases:${due.map(({ key, tip }) => `${key}@${tip}`).join(",")}`, async () => {
+    const bases: Record<string, RemoteBase> = {};
+    for (const { key, repo, scheme } of due) {
+      try { bases[key] = { base: await deliveryOf(groupId, repo, scheme).readBase() }; }
+      catch (error) {
+        if (error instanceof BranchMissing) bases[key] = { missing: true };
+        else if (error instanceof RemoteFailure) bases[key] = { failed: error.message };
+        else throw error;
+      }
+    }
+    return bases;
+  });
+}
+
 /** §9.4: the pre-check of every directory not in `skip`, writing nothing into any target. */
 async function precheckGroup(deps: MultiLandingDeps, groupId: string, multi: FrozenMultiDir, landing: MultiLanding, skip: ReadonlySet<string>): Promise<PrecheckResult> {
   const plan: MultiPlanEntry[] = [], carried: Record<string, string> = {}, specs: Array<{ key: string; member: FrozenMultiDirTarget; repo: string; repoId: string; next: string }> = [];
+  const bases = await remoteBases(deps, groupId, multi, landing, skip);
   for (const { key } of landing.delivery) {
     // A stop mid-walk journals nothing: a truncated plan would look like a complete pre-check on replay.
     if (deps.stopped?.() === true) return { kind: "aborted" };
@@ -235,14 +294,14 @@ async function precheckGroup(deps: MultiLandingDeps, groupId: string, multi: Fro
     if (scheme.delivery === "push-target" && !(await remoteConfigured(repo, scheme.remote))) {
       return { kind: "blocked", state: "blocked", reason: `integration-remote-missing:${key}`, failedKey: key, detail: null };
     }
-    const delivery = deliveryOf(groupId, repo, scheme);
-    let base: string;
-    try { base = await delivery.readBase(); }
-    catch (error) {
-      if (error instanceof BranchMissing) return { kind: "blocked", state: "blocked", reason: `multi-dir-target-missing:${key}`, failedKey: key, detail: null };
-      if (error instanceof RemoteFailure) return { kind: "blocked", state: "blocked", reason: `integration-preflight-failed:${key}`, failedKey: key, detail: error.message };
-      throw error;
-    }
+    let read: RemoteBase | undefined;
+    if (scheme.delivery === "push-target") read = bases[key];
+    else { const base = await refTip(repo, localRef(scheme)); read = base === null ? { missing: true } : { base }; }
+    // The work branch moved since the remote was asked: the next round asks for it as well.
+    if (read === undefined) return { kind: "aborted" };
+    if ("missing" in read) return { kind: "blocked", state: "blocked", reason: `multi-dir-target-missing:${key}`, failedKey: key, detail: null };
+    if ("failed" in read) return { kind: "blocked", state: "blocked", reason: `integration-preflight-failed:${key}`, failedKey: key, detail: read.failed };
+    const { base } = read;
     if (await isAncestor(repo, tip, base)) { carried[key] = tip; continue; }
     const computed = await computeNew({ roots: deps.roots }, repo, groupId, standIn(scheme, lastLanded), scheme.method, base, tip);
     if (computed.kind === "conflict") {
@@ -414,7 +473,11 @@ async function publishCarried(groupId: string, repo: string, scheme: Publishable
   const published = await deliveryOf(groupId, repo, scheme).publish(entry.next, entry.base);
   if (published === "ok") return "ok";
   if (published === "moved") return { kind: "moved" };
-  if (published.kind === "blocked") return { kind: "blocked", reason: published.reason };
+  if (published.kind === "blocked") {
+    // A checked-out branch that moved is refused as "not a fast-forward"; the move is the cause.
+    if (scheme.delivery === "local" && await refTip(repo, localRef(scheme)) !== entry.base) return { kind: "moved" };
+    return { kind: "blocked", reason: published.reason };
+  }
   if (published.kind === "transient") return { kind: "transient", message: published.message };
   // A delivery that answers anything else for a pre-checked plan (a conflict, a drop) is this directory's failure.
   return { kind: "blocked", reason: `multi-dir-landing-failed:${published.kind}` };
@@ -440,20 +503,22 @@ async function landPlan(deps: MultiLandingDeps, groupId: string, multi: FrozenMu
     const member = memberOf(multi, entry.key);
     if (scheme === null || !isCarried(scheme) || member === null) throw new ControlError("recovery-blocked", `multi-landing-plan:${entry.key}`);
     const repo = repoPathOf(deps, groupId, member);
-    // §9.6: a target that already holds `next` is recorded, not published again.
-    if (scheme.delivery !== "place" && await targetHolds(groupId, repo, scheme, entry)) {
-      recordLanded(deps, groupId, entry);
-      continue;
-    }
-    await deps.beforePublish?.(entry.key);
     if (scheme.delivery === "place") {
+      await deps.beforePublish?.(entry.key);
       const failure = await publishPlace(deps, groupId, multi, member);
       if (failure !== null) {
         recordFailure(deps, groupId, entry.key, failure.reason, failure.detail, failure.moved);
         return;
       }
     } else {
-      const published = await publishCarried(groupId, repo, scheme, entry);
+      const publish = async (): Promise<"held" | Awaited<ReturnType<typeof publishCarried>>> => {
+        // §9.6: a target that already holds `next` is recorded, not published again.
+        if (await targetHolds(groupId, repo, scheme, entry)) return "held";
+        await deps.beforePublish?.(entry.key);
+        return publishCarried(groupId, repo, scheme, entry);
+      };
+      const published = scheme.delivery === "push-target" ? await askRemote(deps, groupId, `push:${entry.key}:${entry.next}`, publish) : await publish();
+      if (published === "held") { recordLanded(deps, groupId, entry); continue; }
       if (published !== "ok") {
         if (published.kind === "moved") recordFailure(deps, groupId, entry.key, `multi-dir-target-moved:${entry.key}`, null, true);
         else if (published.kind === "blocked") recordFailure(deps, groupId, entry.key, failureCode(published.reason, entry.key), null, false);
@@ -464,8 +529,10 @@ async function landPlan(deps: MultiLandingDeps, groupId: string, multi: FrozenMu
     crashAt(deps, `multi-land-after-publish:${entry.key}`);
     recordLanded(deps, groupId, entry);
   }
+  // Rounds run while a plan is carried out, so a task can land meanwhile. What it left is due: the group is not done yet.
+  const due = await isDue(deps, groupId, multi, readMultiLanding(multiDirOf(bodyOf(deps.store, groupId))!.landing)!);
   saveLanding(deps, groupId, (current) => ({
-    ...current, state: "landed", pending: null, movedBeforeAny: 0, failedKey: null, reason: null, detail: null, resolution: null,
+    ...current, state: due ? "idle" : "landed", pending: null, movedBeforeAny: 0, failedKey: null, reason: null, detail: null, resolution: null,
   }));
 }
 
@@ -516,12 +583,16 @@ function recordLanded(deps: MultiLandingDeps, groupId: string, entry: MultiPlanE
   crashAt(deps, `multi-land-after-record:${entry.key}`);
 }
 
-/** §9.5 step 3: what landed stays; a `moved` before anything landed retries once, then blocks. */
+/**
+ * §9.5 step 3: what landed stays. A target that moved is computed again once, by the pre-check of what is left (rounds run
+ * between two entries of a plan, so another group's landing can move one); after that a person is asked. `pending` stays on that
+ * second try when something landed, so its failure is `partial` too.
+ */
 function recordFailure(deps: MultiLandingDeps, groupId: string, key: string, reason: string, detail: string | null, moved: boolean): void {
   saveLanding(deps, groupId, (current) => {
     const landed = current.pending?.landed ?? [];
+    if (moved && current.movedBeforeAny === 0) return { ...current, state: "idle", pending: landed.length > 0 ? current.pending : null, failedKey: key, reason, detail, movedBeforeAny: 1 };
     if (landed.length > 0) return { ...current, state: "partial", failedKey: key, reason, detail, movedBeforeAny: 0 };
-    if (moved && current.movedBeforeAny === 0) return { ...current, state: "idle", pending: null, failedKey: key, reason, detail, movedBeforeAny: 1 };
     return { ...current, state: "blocked", pending: null, failedKey: key, reason, detail, movedBeforeAny: 0 };
   });
 }
@@ -584,7 +655,7 @@ function recordPrecheck(deps: MultiLandingDeps, groupId: string, result: Prechec
     return true;
   }
   if (!saveLanding(deps, groupId, (current) => answeredSince(current, started) ? current : ({
-    ...current, state: "landing", pending: { plan, landed: [], startedAt: deps.store.now() }, lastLanded: { ...current.lastLanded, ...carried },
+    ...current, state: "landing", pending: { plan, landed: (current.pending?.landed ?? []).filter((key) => !plan.some((entry) => entry.key === key)), startedAt: deps.store.now() }, lastLanded: { ...current.lastLanded, ...carried },
     failedKey: null, reason: null, detail: null, resolution: null,
   }))) return true;
   try { deps.crash?.("multi-land-after-journal"); } catch (error) { throw new Crashed(error); }
@@ -594,7 +665,7 @@ function recordPrecheck(deps: MultiLandingDeps, groupId: string, result: Prechec
 /** Starts the opt-in checks off the round, under state `prechecking`, and answers the journal's result asynchronously. */
 function startChecks(deps: MultiLandingDeps, groupId: string, prechecked: Prechecked, started: StartedWith): void {
   if (!saveLanding(deps, groupId, (current) => answeredSince(current, started) ? current : ({
-    ...current, state: "prechecking", pending: null, failedKey: null, reason: null, detail: null, resolution: null,
+    ...current, state: "prechecking", failedKey: null, reason: null, detail: null, resolution: null,
     lastLanded: { ...current.lastLanded, ...prechecked.carried },
   }))) return;
   const entry: MultiPrecheck = { settled: null };
@@ -688,21 +759,24 @@ export async function landMultiDirGroups(deps: MultiLandingDeps): Promise<boolea
   for (const row of deps.store.db.prepare("SELECT id, body FROM groups ORDER BY id").all()) {
     if (deps.stopped?.() === true || deps.admissionGate?.draining === true) break;
     const groupId = String(row.id);
+    // An answer this turn does not take is dropped: it would be old when the group goes on.
+    const dropAnswer = (): void => { if (deps.remote?.asks.get(groupId)?.settled != null) deps.remote.asks.delete(groupId); };
     let multi: FrozenMultiDir | null;
     try {
       const body = JSON.parse(String(row.body)) as Record<string, unknown>;
       multi = multiDirOf(body);
-      if (multi === null || archivedMarkOf(body) !== null) continue;
+      if (multi === null || archivedMarkOf(body) !== null) { dropAnswer(); continue; }
     } catch (error) { process.stderr.write(`orca-driver: multi landing ${groupId}: ${describe(error)}\n`); continue; }
     let landing: MultiLanding | null;
     try { landing = readMultiLanding(multi.landing); }
     catch (error) { process.stderr.write(`orca-driver: multi landing ${groupId}: ${describe(error)}\n`); continue; }
     if (landing === null || landing.delivery.length === 0) continue;
-    if (groupStopped(deps.store, groupId) || groupHasReconcilingRun(deps.store, groupId)) continue;
-    if (!groupComplete(deps.store, groupId)) continue;
+    if (groupStopped(deps.store, groupId) || groupHasReconcilingRun(deps.store, groupId) || !groupComplete(deps.store, groupId)) { dropAnswer(); continue; }
     const before = projection(landing);
     try {
-      if (await landOne(deps, groupId, multi, landing)) {
+      const acted = await landOne(deps, groupId, multi, landing).catch((error: unknown) => { if (error instanceof AwaitingRemote) return error; throw error; });
+      if (!(acted instanceof AwaitingRemote)) dropAnswer();
+      if (acted) {
         const after = readMultiLanding(multiDirOf(bodyOf(deps.store, groupId))!.landing);
         if (after !== null && projection(after) !== before) moved = true;
       }

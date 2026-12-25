@@ -44,6 +44,8 @@ const GUARD_FILES = [
 export const TREE_SCANS = [
   ...["asPerson", "groupWriteBoundary", "importEachModule", "outboxKinds", "recordPruneRegistry", "artifactReclaim"]
     .map((name) => ({ path: "src/", test: `tests/control/${name}.test.ts` })),
+  // Counts the source files a CLI start loads, in a child process, so no import names them: twice its limit was passed unseen.
+  { path: "src/", test: "tests/commands/startupLoadSet.test.ts" },
   { path: "src/commands/", test: "tests/commands/resultWalk.test.ts" },
   { path: "src/agents/", test: "tests/commands/resultWalk.test.ts" },
   { path: "web/src/", test: "tests/control/asPerson.test.ts" },

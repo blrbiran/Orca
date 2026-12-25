@@ -85,7 +85,8 @@ describe("tests that scan a source directory are selected by any change below it
       const text = readFileSync(file, "utf8");
       return text.includes("readdirSync(") && NAMES_TREE.test(text) && file !== "tests/scripts/guardTests.test.ts";
     });
-    expect(scans.sort()).toEqual([...listed].sort());
+    // The one entry that lists no directory: it counts what a child process loads from src/.
+    expect([...scans, "tests/commands/startupLoadSet.test.ts"].sort()).toEqual([...listed].sort());
     for (const file of listed) expect(existsSync(file), file).toBe(true);
   });
 

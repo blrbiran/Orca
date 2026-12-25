@@ -14,6 +14,7 @@ import { describe, expect, it } from "vitest";
 import { withCommandContext } from "../../src/control/commandClient.js";
 import { decideFundedAllowance } from "../../src/control/fundedAllowance.js";
 import { refreshCeilingReserves } from "../../src/control/liveCeiling.js";
+import { runGroupCommitment } from "../../src/control/budget.js";
 import { readGroup, readWork } from "../../src/control/queries.js";
 import { workerLostCommandId } from "../../src/control/systemDebug.js";
 import { routedCommandContext } from "../../src/panel/controlApi.js";
@@ -179,5 +180,18 @@ describe("an expectation-model run whose worker was lost settles and stays reada
       // mutation K-A4: the worker-lost floor admitted with nothing observed -> admitted at 0 tokens, red
       expect((await settle(blind, "charge-observed-floor")).error?.message).toBe("run-usage-not-settleable:observed-floor-unknown");
     } finally { await blind.t.h.dispose(); }
+  });
+
+  // Spec 2026-12-25-settle-usage-of-an-incomplete-stop-design.md A4.
+  it("a stopped one is settled the same way and leaves nothing reserved, though only its tokens are charged", async () => {
+    const lost = await lostRun(); const { t, runId } = lost; try {
+      expect(runGroupCommitment(t.body(runId) as never).attempts).toBeGreaterThan(0);
+      expect(await t.service.handoffStop(t.h.command("handoff-stop", {}))).not.toHaveProperty("error");
+      await t.until(t.driver(), () => t.body(runId).state === "settled-unrecoverable");
+      expect((await settle(lost, "charge-remaining-grant")).error).toBeUndefined();
+      // What is left is the group's own hold for a reconciliation.
+      // mutation: give back only what was charged -> its attempts, sessions and time stay reserved, red
+      expect(readGroup(t.h.store, "g").reserved).toEqual({ tokens: 200_000, activeMs: 3_600_000, attempts: 1, sessions: 1 });
+    } finally { await t.h.dispose(); }
   });
 });

@@ -12,6 +12,7 @@ import {
   settleAbandonedRunInTransaction, settleCompletedRunRequestInTransaction, settleHandoffRequestInTransaction, settleNeverStartedRunInTransaction, type HandoffRequestBody,
 } from "./stopIntent.js";
 import { latestRequestForRun } from "./handoffRequest.js";
+import { checkpointStopReasons } from "./usageSettlement.js";
 import { abandonOf, abandonSettlementOf, lowerAbandonedCeiling, RUN_ABANDONED } from "./abandonRun.js";
 import { readWorkspaceSetting } from "./repositorySettingsRecord.js";
 import { isSingleCallRun, isWebWorkRun } from "./webDispatch.js";
@@ -593,13 +594,7 @@ export async function settleHandoffCheckpointWithOperations(deps: ExecutionDrive
     const current = readRun(store, runId);
     if (candidate.usageHighWater !== current.highWater) throw new ControlError("checkpoint-usage-high-water");
     const pending = store.db.prepare("SELECT seq FROM usage_events WHERE run_id=? AND seq>?").get(runId, current.highWater);
-    // Web spec §6.2's hard conditions, each named when it fails so the panel shows why.
-    const reasons = [
-      ...(candidate.unresolvedRequestIds.length > 0 ? ["unresolved-requests"] : []),
-      ...(pending !== undefined || current.unknown.work || current.unknown.handoff || !hasObservedUsage(store, current) ? ["usage-unsettled"] : []),
-      ...(candidate.missing.length > 0 ? [`missing:${candidate.missing.join(",")}`] : []),
-      ...(candidate.snapshot === null ? ["snapshot-missing"] : []),
-    ];
+    const reasons = checkpointStopReasons(candidate, pending !== undefined || current.unknown.work || current.unknown.handoff || !hasObservedUsage(store, current));
     current.checkpointId = persisted.checkpointId;
     current.recoverable = reasons.length === 0;
     saveRun(store, current);
