@@ -398,12 +398,12 @@ export async function stepD(deps: ExecutionDriverDeps, runId: string, context?: 
   const { store } = deps;
   const run = readDriverRun(store, runId);
   if (run.state !== "collected" || run.drive?.attemptSha == null || run.drive.base === null) return false;
+  // Spec 2026-12-25-one-landing-check-at-a-time: nothing starts to land while a sibling's merge is being checked. That one
+  // lands first and moves the tip, and a merge made now would only be made and checked again.
+  if (context?.postMergeChecks !== undefined && siblingLandingChecked(store, context.postMergeChecks, run)) return false;
   // Handoff delivery spec §5.2 N2 (controller decision): at most one landing of a group is reconciling. A
   // sibling landing now would move the tip under it and make it land, and maybe pay, again.
   if (groupHasReconcilingRun(store, run.groupId)) return false;
-  // Spec 2026-12-25-one-landing-check-at-a-time: nor does it start while a sibling's merge is being checked. That one lands
-  // first and moves the tip, and a merge made now would only be made and checked again.
-  if (context?.postMergeChecks !== undefined && siblingLandingChecked(store, context.postMergeChecks, run)) return false;
   // Multi-directory projects spec §8.1: every written directory lands, produced first and swapped in registered order.
   if (isMultiGroup(store, run.groupId)) return stepDMulti(deps, runId, run);
   const drive = run.drive;
