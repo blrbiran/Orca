@@ -141,6 +141,8 @@ export interface DriverRun {
 /** Per-driver process state: reconciliation runs in flight (spec §5.3(6)), and whether the driver was stopped. */
 export interface DriverContext {
   reconciling: Map<string, Promise<void>>; stopped: boolean;
+  /** Begins a round of a started driver: work that ended off the round is taken on now, not at the next tick of the timer. */
+  wake?: () => void;
   /** Debug task plan Task 8 (fix round 1, R1): reproduce-first checks in flight, by run; absent, a process-wide map is used. */
   debugChecks?: Map<string, DebugCheck>;
   /** Multi-directory projects spec §9.4: opt-in checks in flight, by group; a restart re-pre-checks (nothing was written). */
@@ -300,4 +302,4 @@ export interface AcceptCheck {
   settled: { outcomes: CheckFailure[]; failure: CheckFailure | null } | { error: unknown } | null;
 }
 
-export interface PostMergeCheck { controller: AbortController; old: string; next: string; settled: { outcome: PostMergeOutcome } | { error: unknown } | null }
+export interface PostMergeCheck { controller: AbortController; groupId: string; old: string; next: string; settled: { outcome: PostMergeOutcome } | { error: unknown } | null }

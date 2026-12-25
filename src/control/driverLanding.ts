@@ -401,6 +401,9 @@ export async function stepD(deps: ExecutionDriverDeps, runId: string, context?: 
   // Handoff delivery spec §5.2 N2 (controller decision): at most one landing of a group is reconciling. A
   // sibling landing now would move the tip under it and make it land, and maybe pay, again.
   if (groupHasReconcilingRun(store, run.groupId)) return false;
+  // Spec 2026-12-25-one-landing-check-at-a-time: nor does it start while a sibling's merge is being checked. That one lands
+  // first and moves the tip, and a merge made now would only be made and checked again.
+  if (context?.postMergeChecks !== undefined && siblingLandingChecked(store, context.postMergeChecks, run)) return false;
   // Multi-directory projects spec §8.1: every written directory lands, produced first and swapped in registered order.
   if (isMultiGroup(store, run.groupId)) return stepDMulti(deps, runId, run);
   const drive = run.drive;
@@ -493,7 +496,7 @@ export async function stepD(deps: ExecutionDriverDeps, runId: string, context?: 
     if (await untestedMerge(landing, drive.attemptSha!, next)) {
       const contract = run.taskId === null ? null : readConfirmedTaskExecution(store, run.groupId, run.taskId).contract;
       if (contract !== null && contract.verification.requiredChecks.length > 0) {
-        startPostMergeCheck(deps, context, targetRepo, runId, old, next, contract, drive.base === null ? null : { base: drive.base, attemptSha: drive.attemptSha! });
+        startPostMergeCheck(deps, context, targetRepo, run, old, next, contract, drive.base === null ? null : { base: drive.base, attemptSha: drive.attemptSha! });
         return "deferred";
       }
       notNeeded = run.taskId === null ? "no-task" : "no-required-checks";
@@ -535,6 +538,12 @@ function postMergeChecksOf(context: DriverContext | undefined): Map<string, Post
   return context?.postMergeChecks ?? unownedPostMergeChecks;
 }
 
+/** Whether another run of this group waits for its check. Only while it is `collected`: then every round visits it, and ends the wait. */
+function siblingLandingChecked(store: ControlStore, checks: ReadonlyMap<string, PostMergeCheck>, run: DriverRun): boolean {
+  for (const [runId, check] of checks) if (runId !== run.runId && check.groupId === run.groupId && readDriverRun(store, runId).state === "collected") return true;
+  return false;
+}
+
 /** Whether the merged tree differs from the attempt's tree anywhere but the ledger the landing itself writes. */
 async function untestedMerge(landing: string, attemptSha: string, merged: string): Promise<boolean> {
   return (await git(landing, [...QUIET_GIT, "diff", "--name-only", "-z", attemptSha, merged, "--", ".", ":(exclude).decisions"])).length > 0;
@@ -542,13 +551,14 @@ async function untestedMerge(landing: string, attemptSha: string, merged: string
 
 type TaskContract = ReturnType<typeof readConfirmedTaskExecution>["contract"];
 
-function startPostMergeCheck(deps: ExecutionDriverDeps, context: DriverContext | undefined, targetRepo: string, runId: string, old: string, next: string, contract: TaskContract, change: TaskChange | null): void {
+function startPostMergeCheck(deps: ExecutionDriverDeps, context: DriverContext | undefined, targetRepo: string, { runId, groupId }: DriverRun, old: string, next: string, contract: TaskContract, change: TaskChange | null): void {
   // A round still running when stop() was called starts nothing stop() could no longer abort; the next driver merges again.
   if (context?.stopped) return;
-  const entry: PostMergeCheck = { controller: new AbortController(), old, next, settled: null };
+  const entry: PostMergeCheck = { controller: new AbortController(), groupId, old, next, settled: null };
   postMergeChecksOf(context).set(runId, entry);
   void runPostMergeCheck(deps, targetRepo, runId, next, contract, entry.controller.signal, change)
-    .then((outcome) => { entry.settled = { outcome }; }, (error: unknown) => { entry.settled = { error }; });
+    .then((outcome) => { entry.settled = { outcome }; }, (error: unknown) => { entry.settled = { error }; })
+    .then(() => context?.wake?.());
 }
 
 /**

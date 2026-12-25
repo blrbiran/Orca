@@ -2262,6 +2262,7 @@ export function createExecutionDriver(options: ExecutionDriverDeps): ExecutionDr
   let timer: NodeJS.Timeout | null = null;
   let crashed: CrashPoint | null = null;
   const stopTimer = (): void => { if (timer !== null) { clearInterval(timer); timer = null; } };
+  context.wake = () => { if (timer !== null) kick(); };
   const settles = context.settles!;
   const deliveries = context.remoteDeliveries!;
 
