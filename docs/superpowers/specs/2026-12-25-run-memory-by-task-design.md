@@ -18,3 +18,11 @@ that spec had left the selector for later.
 - **O5.** The envelope, `drive.memory`, the run view and the `ccloop-memory-v1` wire do not change; ccloop is not touched.
 - **O6.** `evalWorker.ts`, `build-orca-memory-evaluator.mjs` and their test go with the comparison they served.
 - **O7.** `orca-correction upsert` makes ccmem embed a new correction at once (ccmem spec D4b), so the next run can be given it.
+
+## Correction 1 (2026-12-25, session `c0a392e9`): two paid blind comparisons missed their pass lines
+
+Ranking by the goal gives an Orca run better memories than the old window did, but gives runs of ccmem and syncskill almost
+nothing: 13 of their 18 goals got no row. A candidate in ccmem that adds the project's standing rows is better than what is
+deployed and still missed its line, so it is not merged (`work/2026-12-25-run-memory-window` in ccmem). The numbers and the choice
+that waits for the owner are in ccmem's `2026-12-25-run-memory-one-ranking-design.md`, Correction 1. Nothing in O1 to O7
+changes with either choice: Orca sends the goal and takes ccmem's answer.
