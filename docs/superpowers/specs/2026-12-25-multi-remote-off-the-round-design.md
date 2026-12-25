@@ -43,3 +43,23 @@ unchanged records, `stop()` waits for the lane, a crash point on the lane ends t
    Mutations: no second try; try without a limit.
 5. Group stopped or archived while queued: nothing is published. Mutation: no second look.
 6. Crash after the push and before its record: replay records it and does not push again (existing cases, now on the lane).
+
+## 5. Revision 1 (independent review by a subagent of session `c0a392e9`, 2026-12-25; it replaces D1 to D3)
+
+The review found that a turn on the lane that also writes records needs every guard of the round a second time, and that a
+pre-check that has begun a folder's placement cannot be handed over. So nothing is handed over:
+
+- **D1'. The lane only asks.** Two questions go to it: the tips of the `push-target` branches a pre-check carries to (asked
+  together, before the pre-check looks at anything else), and one push (which first looks whether the target already holds the
+  commit). The question's answer is kept in memory (`multiRemoteAsks`); the group's turn in the round ends, and the round that finds
+  the answer goes on from it. All records, local branches and folders are written in the round, by the code that wrote them before.
+- **D2'. A question has a name** made of what it was asked about (work-branch tips; the entry and its commit). An answer under
+  another name is not used, and an answer the group's next turn does not take is dropped. A lost answer (restart, stop) is asked
+  again: reading a tip changes nothing, and a push looks first.
+- **D3'. While a question is open the group's turn ends at it.** No second one starts. The lane looks at the group again (stopped,
+  archived) before it asks.
+- **D5 is narrowed**: on the automatic second try `pending.landed` stays on the record, so a second move is `partial`, as today.
+- **B1.** A *checked-out* local branch that moved was refused as `integration-not-fast-forward`, which is no move and got no second
+  try. It is now a move.
+- **Criteria changed** (authorised for this round): the four cases in `multiDirPartial.test.ts` that expected `partial` at the first
+  move now move the target twice.

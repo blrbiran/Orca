@@ -104,3 +104,9 @@ Review of the implementation (2026-12-24, same session): the pass lists the conf
 its loop, so a turn that ended meanwhile could have its new copy deleted by the old record. The record is read again
 before a copy is removed. A remote group is now usually `done` before its push settles; before, a successful push came
 first within the same round. `close-group` still refuses while a delivery is owed.
+
+## 8. Correction to §7, B1 and B2 (2026-12-25, session `c0a392e9`)
+
+A multi landing no longer waits for its remotes in the round. The lane only asks the remote; the local branch, the folder and every
+record are still written in the round, so the reasons B1 and B2 gave for keeping the landing there still hold. See
+`2026-12-25-multi-remote-off-the-round-design.md`. I1 has no exception.

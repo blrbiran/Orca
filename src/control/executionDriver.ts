@@ -2418,6 +2418,7 @@ export function createExecutionDriver(options: ExecutionDriverDeps): ExecutionDr
         store: deps.store, roots: deps.roots, repoPathOf: (repoId) => deps.resolveRepository(repoId),
         personDir: deps.dispatchedPersonDir ?? join(deps.store.stateDir, DISPATCHED_PERSON_DIRNAME),
         admissionGate: deps.admissionGate, env: deps.env, stopped: () => context.stopped, prechecks: context.multiPrechecks ?? new Map(),
+        remote: { asks: context.multiRemoteAsks ?? (context.multiRemoteAsks = new Map()), start: (groupId, turn) => { delivering.push(startDelivery(groupId, turn)); } },
         ...(deps.crash === undefined ? {} : { crash: deps.crash }),
       })) progressed = true;
     });

@@ -145,6 +145,8 @@ export interface DriverContext {
   debugChecks?: Map<string, DebugCheck>;
   /** Multi-directory projects spec §9.4: opt-in checks in flight, by group; a restart re-pre-checks (nothing was written). */
   multiPrechecks?: Map<string, MultiPrecheck>;
+  /** Spec 2026-12-25-multi-remote-off-the-round-design.md: what a multi landing asked a remote, by group; a restart asks again. */
+  multiRemoteAsks?: Map<string, RemoteAsk>;
   /** Ruling R2 (#241): post-merge checks in flight, by run; a restart merges and checks again (nothing was written). */
   postMergeChecks?: Map<string, PostMergeCheck>;
   /** Reviewed acceptance (spec 2026-11-11 §7): an accepted attempt's checks in flight, by run; a restart merges and checks again. */
@@ -289,6 +291,9 @@ export type PrecheckResult = { kind: "ready"; prechecked: Prechecked } | { kind:
 export interface MultiPrecheck {
   settled: null | { kind: "ready"; prechecked: Prechecked } | { kind: "blocked"; result: Extract<PrecheckResult, { kind: "blocked" }> } | { kind: "error"; error: unknown };
 }
+
+/** One question to a remote, asked on the remote lane; the round that finds it settled takes the answer. */
+export interface RemoteAsk { name: string; settled: { value: unknown } | { error: unknown } | null }
 
 export interface AcceptCheck {
   controller: AbortController; old: string; next: string; attemptSha: string; pending: PendingEntry[];
