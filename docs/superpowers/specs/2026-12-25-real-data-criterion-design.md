@@ -60,6 +60,14 @@ figures.
 - One paid end-to-end run on a scratch repository whose real data differs from its description: the check runs, reads the place
   outside the repository, and its error reaches the next attempt, or the first attempt already passes on the real data.
 
+Result of that run (sonnet, `acceptEdits`, 0.51 USD, 1 min 44 s from start to landing): the log's description named four
+fields, and 14 of its 40 real records had no `ms`. The criterion was written, the split's check ran the command on the log
+outside the repository, and the first attempt passed it. The landed command, run by hand on the same log, reports 26 records
+read and 14 not read, and its report has no line for the hook those 14 belong to. So the check does what it says and no more:
+a format that is wrong for *every* record is caught, one that is wrong for a whole kind of record shows only in the count.
+A stricter rule (no unreadable record at all) was not chosen: real logs hold broken lines, and it would stop correct work.
+The retry on a red check was not exercised by this run.
+
 ## 6. Costs and limits
 
 - The check depends on this machine's data, and it runs wherever a task's checks run: in the run, after the merge, in group
@@ -70,6 +78,7 @@ figures.
   of it, but an error message may still quote one.
 - An agent that may not run the check itself (Claude under `acceptEdits` refuses commands with parentheses) sees the data's
   surprises only through that one retry.
-- A file of which most lines were skipped still passes; the count of unreadable records is there for the person to see.
+- A file of which most lines were skipped still passes (seen above); the count of unreadable records is there for the person
+  to see, in the check's evidence and in what the command itself reports.
 - It proves that the command reads the data, not that its numbers are right.
 - One incident supports it. If it adds unwanted criteria in real use, the rule is one constant to remove.

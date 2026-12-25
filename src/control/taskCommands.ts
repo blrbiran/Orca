@@ -1,7 +1,7 @@
-import { z } from "zod";
+import type { z } from "zod";
 import { taskContractSchema } from "../scheduler/planFile.js";
 import { canonicalBytes } from "./canonicalJson.js";
-import { expandRecipe, SETUP_BOUNDS, setupCommandSchema, type LoopRecipe } from "./loopPlans.js";
+import { expandRecipe, type LoopRecipe } from "./loopPlans.js";
 
 /**
  * Spec 2026-12-25 (tester #805, #807): the commands a stopped task's exit corrects -- `task retry` and `task accept-attempt`
@@ -10,12 +10,7 @@ import { expandRecipe, SETUP_BOUNDS, setupCommandSchema, type LoopRecipe } from 
  */
 type TaskContract = z.infer<typeof taskContractSchema>;
 
-const check = z.string().max(4096).refine((text) => text.trim().length > 0, "command-empty");
-/** The two payload fields, shared by both verbs. `setup: []` removes the setup; an absent list is unchanged. */
-export const taskCommandFields = {
-  checks: z.array(check).min(1).max(256).optional(),
-  setup: z.array(setupCommandSchema).max(SETUP_BOUNDS.commands).optional(),
-};
+/** `setup: []` removes the setup; an absent list is unchanged (`taskCommandFields`, webProtocol.ts). */
 export interface TaskCommands { checks?: string[] | undefined; setup?: string[] | undefined }
 
 export function taskCommandsOf(payload: TaskCommands): TaskCommands | null {

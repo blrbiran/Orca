@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { replaceTaskCommands, taskCommandFields, taskCommandsOf } from "../../src/control/taskCommands.js";
+import { replaceTaskCommands, taskCommandsOf } from "../../src/control/taskCommands.js";
+import { taskCommandFields } from "../../src/control/webProtocol.js";
 import { currentLoopPlanVersion, expandRecipe, LOOP_RECIPE_SCHEMA, SETUP_CONSTRAINT, SETUP_ONLY_PREPARES_CONSTRAINT, type LoopInputs, type LoopRecipe } from "../../src/control/loopPlans.js";
 import { taskContractSchema } from "../../src/scheduler/planFile.js";
 

@@ -1,4 +1,3 @@
-import { taskCommandFields } from "./taskCommands.js";
 import { acceptedIdeaShapesSchema, ideaShapeFindingSchema } from "./ideaCodeShapes.js";
 import { MEMORY_NONE_REASONS } from "../memory/memoryState.js";
 import { recoveryOfSchema, savedResultSourceEligibilitySchema } from "./savedResultProtocol.js";
@@ -9,7 +8,7 @@ import { usageSettlementSchema } from "./usageSettlementSchema.js";
 import { agentSelectionSchema, amountSchema, canonicalTimestampSchema, commandEnvelopeSchema, contextWindowSchema, idSchema, panelPartialSelectionSchema, partialSelectionSchema, runFailureCauseSchema, safeInteger } from "./schema.js";
 import { nonEmptyStoredLabelsSchema, storedLabelsSchema } from "./labels.js";
 import { CLARITIES, DRAFT_STATES, IDEA_MAX_BYTES, REQUIREMENT_WAITING, ROUND_STATES, SCOPES, classPairSchema, classificationSchema, draftBodySchema, questionIdSchema, requirementExportSchema, roundBodySchema } from "./requirementSchemas.js";
-import { LOOP_PLAN_IDS, loopInputsSchema, loopRecipeSchema, loopSkillsSchema, setupCommandsSchema } from "./loopPlans.js";
+import { LOOP_PLAN_IDS, loopInputsSchema, loopRecipeSchema, loopSkillsSchema, SETUP_BOUNDS, setupCommandSchema, setupCommandsSchema } from "./loopPlans.js";
 import { isTimeZone } from "./usageCalendar.js";
 import { CHECK_KINDS, LOCKABLE_PATHS, globalChecksLayerSchema, integrationCheckLayerSchema, modelReviewLayerSchema, scheduledCheckSchema } from "./checks/settingsSchema.js";
 import { FLOW_LOCKABLE_PATHS, FLOW_SETTING_FIELDS, flowsLayerSchema, globalFlowsLayerSchema } from "../flow/settingsSchema.js";
@@ -709,6 +708,15 @@ export const recoveryRetryPayloadSchema = z.discriminatedUnion("scope", [
 // every later run (an append-only row, workTopUp.ts). Each dimension a non-negative safe integer or omitted (= 0); an
 // all-zero or empty `work` reaches the apply so its refusal (retry-top-up-empty) is booked.
 export const retryTopUpWorkSchema = z.object({ tokens: safeInteger.optional(), activeMs: safeInteger.optional(), attempts: safeInteger.optional(), sessions: safeInteger.optional() }).strict();
+/**
+ * Spec 2026-12-25 (#805, #807): the corrected lists `task retry` and `task accept-attempt` take. `setup: []` removes the
+ * setup; an absent list is unchanged. taskCommands.ts applies them; it is not imported here, or the Web types reach the plan parser.
+ */
+const taskCheckSchema = z.string().max(4096).refine((text) => text.trim().length > 0, "command-empty");
+export const taskCommandFields = {
+  checks: z.array(taskCheckSchema).min(1).max(256).optional(),
+  setup: z.array(setupCommandSchema).max(SETUP_BOUNDS.commands).optional(),
+};
 // Tester follow-up G §6.3 (#189): `allowanceId` names the group path allowance an Orca retry acts under (only with allowObservedPaths).
 // Off-plan writes W4 (#346): `after` orders the task after one of its frozen parallel siblings and drops that sibling's claims.
 // Tester #368 (b): `model` -- the retry's model, on `agent` or the task's own installation (webService.ts retryTaskOnAgent).
