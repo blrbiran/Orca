@@ -2262,7 +2262,8 @@ export function createExecutionDriver(options: ExecutionDriverDeps): ExecutionDr
   let timer: NodeJS.Timeout | null = null;
   let crashed: CrashPoint | null = null;
   const stopTimer = (): void => { if (timer !== null) { clearInterval(timer); timer = null; } };
-  context.wake = () => { if (timer !== null) kick(); };
+  // After the round in flight, not within it: that one may be past the run whose work just ended.
+  context.wake = () => { if (timer !== null) void (inFlight ?? Promise.resolve()).then(kick); };
   const settles = context.settles!;
   const deliveries = context.remoteDeliveries!;
 
