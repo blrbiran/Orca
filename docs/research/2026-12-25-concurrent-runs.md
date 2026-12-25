@@ -49,3 +49,55 @@ process limit (5,333) and the file limit (245,760) are far away.
    about the number collected at once.
 2. No limit setting now. Nothing fails with more tasks; they only start later, and the driver itself holds the number down.
    When (1) is done, measure again with real agents and then add a limit by memory.
+
+## Update, same day: both recommendations done, and real agents measured
+
+Same session, third round. This section replaces the answer above where they differ; the numbers above stay as the state before.
+
+**Answer now.** 24 real agents ran together and no task failed for want of a process or memory; the driver starts them all in about 40 s. Nothing
+larger was run with real agents. Memory is the next limit: 0.42 GB a task was measured, so about 50 tasks on 32 GB beside the
+person's own programs, still an estimate.
+
+Two changes were made, each with its own spec: reports are read ahead, four at a time (`2026-12-25-collect-ahead-design.md`), and a
+group checks one merge at a time (`2026-12-25-one-landing-check-at-a-time-design.md`).
+
+### Starting: until all N are in execute (scripted agents, load average 20 to 60)
+
+| N | driver's interval | before (`aa908e447`) | reports read ahead (`d1fcc2fc9`) |
+|---|---|---|---|
+| 10 | 50 ms | 12.8, 13.5 s | 9.1, 11.4 s |
+| 20 | 50 ms | 42.6, 50.7 s | 25.3, 33.9 s |
+| 20 | 5 s, the panel's | 60.1 s | 33.9 s |
+| 40 | 50 ms | 32 of 40 after 130 s | all 40 after 82.5 s |
+
+No run failed. The last two rows are one run each. Part of the first pair for N=10 and N=20 ran beside another test suite, so the spread is wide.
+
+### Real agents (claude-haiku-5-5, ten small text files a task, a check that they are not empty, interval 200 ms)
+
+| N | revision | most at once | last agent ended | last landing after that | peak memory of all task processes | cost |
+|---|---|---|---|---|---|---|
+| 2 | `d1fcc2fc9` | 2 | - | - | 1.6 GB | 0.05 USD |
+| 12 | `d1fcc2fc9` | 12 | - | - | 5.5 GB | 0.19 USD |
+| 24 | `d1fcc2fc9` | 24 | 118 s | 270 s | 9.3 GB | 0.43 USD |
+| 24 | `b7accbd7b` | 24 | 112 s | 88 s | 10.1 GB | 0.42 USD |
+
+One run each. A fifth run (24, `b7accbd7b`, 0.27 USD reported) was ended by the script at the first blocked run, before most had landed;
+the script was changed to let the others finish. Its numbers are not used, except for the finding below. At 24 the memory was: ccloop
+4.4 GB, claude 4.2 GB (about 170 MB each, much less than the 348 to 443 MB of the long sessions seen earlier), the script's own output recorder 1.3 GB, which a normal run does not have.
+
+**What limited landing.** Before, every finished run merged and checked on the same tip, one landed, and the others did it again: the gap
+between two landings was 19 s with all waiting and 3 s at the end. After, 21 of the 24 landed within 31 s, 1 to 2 s apart. Of the 88 s,
+the first 57 went by with only three landings, while the driver took the evidence of the finished runs one after another. That is the next thing to improve, if anything.
+
+**One attempt was lost to the answer's format.** In 6 of 86 execute calls the agent did the work and called it `partial`; three of the six
+said that they could not produce the patch text. Five passed their checks anyway. One wrote failure fields without `completionStatus: "partial"`, and ccloop refused the whole answer. See the handoff, "等人定".
+
+### Until all have landed (scripted agents, N=20, 15 s in execute, 5 s interval)
+
+| revision | all finished, in the order before, after, after, before | last start to all finished |
+|---|---|---|
+| `d1fcc2fc9`, before the landing rule | 162, 193 s | 56, 81 s |
+| `b7accbd7b`, after | 146, 126 s | 40, 34 s |
+
+Two runs each, load average 10 to 25, no failure. The gain is smaller than with real agents because the first tasks finish while the last are still
+being started: at most 11 to 14 were in execute together, so fewer finished runs waited at once.

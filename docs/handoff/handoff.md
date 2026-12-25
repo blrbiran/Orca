@@ -48,16 +48,20 @@ node_modules/.bin/tsx src/cli.ts dev resume       # 从最近的检查点接手
 
 ## 三、当前状态
 
-### 3.最新（2026-12-25 第二轮，会话 `c0a392e9`）—— 旧缺口、整套测试、记忆盲评、交接瘦身
+### 3.最新（2026-12-25 第三轮，会话 `c0a392e9`）—— 很多任务同时跑时不再越跑越慢
 
-- **停止时用量未知、快照又不完整的 run 能结账了**（spec `2026-12-25-settle-usage-of-an-incomplete-stop-design.md`，主题行 `fix(control): a stop with unknown usage is settled whether or not its checkpoint is whole, then retried`）：`orca task settle-usage` 之后 `orca task retry`；没有 token 上限的组由 Orca 自己结。规则只有一句：结账后的状态＝用量已知时停止会得到的状态。只有证据文件本身没了，或 run 已被人放弃，才仍只能归档。
-- **多目录组推远端移出驱动的一轮**（spec `2026-12-25-multi-remote-off-the-round-design.md`）：远端通道只**问**（读目标提交、推送），记录、本地分支、文件夹仍只在轮次里写。目标被别人动过一次，Orca 自己重算一次；第二次才问人。推送期间又落地了新工作时，组以 `idle` 收尾，不会误报做完。
-- **`npm test -- --rerun-failed` 以前会在类型检查红时仍以 0 退出**，已修：`last-run.json` 多记 `buildStatus`、`typechecks`，重跑会补跑它们。
-- **`test:full` 跑了一次（合入前的 `b80664588`）**：10,918＋2,512 过，56 跳过，1 红，没有不稳定的用例。红的是 `startupLoadSet`（`orca --help` 加载的文件数 166，上限 165），是上一轮拆文件带来的，已登记。它靠子进程读源码，门禁一直选不到；现在 `src/` 任何改动都会选它（`scripts/guardTests.mjs` 的 `TREE_SCANS`）。
-- **run 记忆盲评两次都没过事先写好的线**（共 3.83 美元；全文在 ccmem 的 `2026-12-25-run-memory-one-ranking-design.md` Correction 1）：现在上线的「只按目标挑」在 Orca 项目更好，在 ccmem、syncskill 却有 13/18 的目标一条也拿不到。候选「再加上项目常驻规则」明显好于现状，但没过线，**没合入，等人定**（§八）。
-- **同时启动任务数**：实测约 20 个，限制在 Orca 自己的驱动：它对每个在跑的 run 逐个起一次 ccloop 收结果（每次 0.13 秒），所以在跑的越多一轮越长。全部进入执行：10 个 12 秒，20 个 37 秒，40 个 7 分钟都没完成。机器离上限还远；再往后是内存（每个任务约 0.5 GB，32 GB 估约 50 个）。没有加上限设置。全文 `docs/research/2026-12-25-concurrent-runs.md`。
-- **交接有大小提示了**：`docs/handoff/handoff.md` 超过 40,000 字节，Orca 在提交时、ccloop 和 ccmem 在跑 `npm test` 时会提示，不拦。
-- **验证**：合入前在干净克隆里对同一个提交跑影响门，289 个文件 exit 0；推迟的 73 个文件也过；本轮新增的 27 条变异全红。独立代码审查找到 4 处，都改了。没有 repin。面板已换成含这批改动的制品，`orca doctor` 全 ok。
+- **驱动提前并行收结果**（spec `2026-12-25-collect-ahead-design.md`）：每轮最多提前读 4 个 run 的报告；处理仍按原来的顺序一个一个来。正在处理的那个 run 自己去问，不走提前读，所以它的失败照旧计数。提前读失败就丢掉，由处理时再问。
+- **同组一次只检查一个待落地的合并**（spec `2026-12-25-one-landing-check-at-a-time-design.md`）：以前每个做完的 run 都各自合并、各自跑检查，落地一个，其余全部作废重来。现在其余的等着；检查一结束驱动立刻起一轮，不等 5 秒定时器。代价：检查失败时，下一个才开始自己的检查。
+- **实测**（`docs/research/2026-12-25-concurrent-runs.md`）：24 个真 claude（haiku）同时跑，没有进程起不来；最后一个 agent 结束后，全部落地由 270 秒降到 88 秒（各一次）。全部进入执行（脚本 agent，面板的 5 秒间隔，20 个）由 60 秒降到 34 秒。每个任务约 0.42 GB，所以 32 GB 机器估计约 50 个；真 agent 只测到 24 个。
+- **本轮验证**：两批各在干净克隆里跑过影响门和推迟的文件，都是 exit 0；变异 12＋6 条全红；两份 spec 都有独立审查。没有 repin。面板已换成含这批改动的制品。Orca、ccloop、ccmem 的这一轮写完时只在本地 main，等人以 `allow-push` 开头的消息才推（是否已推，用 `ls-remote` 看）。
+
+### 3.同日第二轮（会话 `c0a392e9`）—— 仍要知道的
+
+- **停止时用量未知、快照又不完整的 run 能结账了**：`orca task settle-usage` 之后 `orca task retry`；没有 token 上限的组由 Orca 自己结。规则：结账后的状态＝用量已知时停止会得到的状态。证据文件本身没了，或 run 已被人放弃，才仍只能归档。
+- **多目录组推远端移出驱动的一轮**：远端通道只**问**，记录和落地仍只在轮次里写。目标被别人动过一次，Orca 自己重算；第二次才问人。
+- **`npm test -- --rerun-failed`** 会补跑红过的构建和类型检查（`last-run.json` 的 `buildStatus`、`typechecks`）。`src/` 任何改动都会跑 `startupLoadSet`（`scripts/guardTests.mjs` 的 `TREE_SCANS`）。
+- **run 的记忆＝目标匹配＋本项目常驻规则**（人裁，已在 ccmem 上线；协议没变，Orca 没改）。盲评没过事先写好的线，是人看过数据后定的。
+- `docs/handoff/handoff.md` 超过 40,000 字节会提示，不拦。
 
 ### 3.同日第一轮（会话 `c0a392e9`）—— 仍要知道的
 
@@ -83,7 +87,6 @@ node_modules/.bin/tsx src/cli.ts dev resume       # 从最近的检查点接手
 ### 4.0 接手顺序
 
 **当前入口（2026-12-25，会话 `c0a392e9`）**：先读 §三 3.最新 与 §八，再现核四仓远端与面板制品。按时间排：
-0. 人点头后：驱动并行收结果（先写 spec、独立审查；依据见上面那份实测）。
 1. 12-26 后读 #742／#743。
 2. 12-27 的周综合，在测试者机器上验 #761。
 3. 12-31 后读 #698 的一周数据，同时定攒批重不重开。
@@ -185,12 +188,13 @@ Board 预算回退、#764 的取消／可信启动没有真实需要，先别开
 
 ## 八、什么在等人（awaitingHuman）
 
-**等人定（2026-12-25 第二轮提出）**
-- run 用哪种记忆：上线「目标匹配＋项目常驻规则」（ccmem 分支 `work/2026-12-25-run-memory-window`，建议），还是保持现状，还是退回旧办法。数据见 §三。
-- 要不要把驱动收结果改成并行（建议做，排下一轮第一件）。
+**等人定（2026-12-25 第三轮更新）**
+- **ccloop：做完的活被 agent 报成「部分完成」时怎么办**（建议下一轮第一件）。付费真跑 86 次执行里 6 次（claude haiku，活都做完了）：3 次提到写不出 `diffPatch`（`acceptEdits` 下跑不了 `git diff`），其余理由各异；6 次里 5 次照样通过验收，1 次因为答案里 `completionStatus` 与失败字段自相矛盾，整次作废。建议：补丁改由 ccloop 从 git 读，不再要 agent 写；自相矛盾的答案按「部分完成」收下、交给检查判定，不作废。要改既有判据（至少 `claudePhaseSchemas.test.ts` 的「refuses a partial execute answer that lacks its failure type or message…」），要人点名。
+- **ccloop #193 两份流合并**：建议关掉不做。人点名的只有 2 条判据，实际要改 19 条，好处很小（ccloop handoff「等人定」）。
 - 被放弃的 run 停在用量未知上，要不要也允许结账（建议不动，没人碰到过）。
 
 **请人过目的决定（都已生效、可逆；2026-12-25 会话 `c0a392e9` 更新）**
+- 会话 `c0a392e9` 第三轮：一次只检查一个待落地的合并，检查失败时后面的要多等一次；ccmem 等额度不消耗重试次数，陈旧检查一直超时会让那一周记为失败，`inject.max_per_prompt: 0` 不再停常驻规则。
 - 会话 `c0a392e9` 第二轮：结账规则扩到所有停止；目标分支动过一次由 Orca 自己重算；`src/` 任何改动都跑 `startupLoadSet`；交接超过 40,000 字节只提示不拦。
 - 会话 `c0a392e9`：#806 改为做，只加一条规则、不加机器检查；run 的记忆不再含全局记忆，也不再按信任分排；配了远端 embedding 时目标会发出去；run 取记忆时每个 embedding 请求最多等 5 秒，超时改按词排；`ccmem eval build|judge|report` 随旧对照臂删了；网页类型图上限改为 71 个文件。
 - 会话 `1ada9bbd`：更正放在 `accept-attempt`／`retry` 上，不是先前说的 `set-loop`；`accept-attempt` 自己结账；更正在命令执行时就写下，检查红了也保留；`retry --check` 只有人能用、`--setup` 有人值守的 agent 也能用；syncskill 的 `core.hooksPath` 指到仓内钩子。
@@ -204,8 +208,8 @@ Board 预算回退、#764 的取消／可信启动没有真实需要，先别开
 
 **要人动手或点头**
 - 真面板上改组的合入方案（`orca group set-integration`）要人的令牌，agent 没有绕过；所以真跑都在隔离目录做。
-- **残留**：`~/.Trash/orca-*-20261225`（`Orca/.worktrees`、三个旧克隆、5 个草稿目录）要不要清空；`branch-backups-20261224/`（四仓已删分支的 bundle）建议留一两周；ccmem 的 7 份 plist 备份、`~/.codex/worktrees/` 下多支没问过人，先放着。`/private/tmp/claude-501` 里约 21 GB 是别的项目的，没动。
-- **没合入的分支**：ccmem `work/2026-12-24-batch-extraction`（留；没过付费对照，不要合入）、`work/2026-12-25-run-memory-window`（留；等人定，见上）；syncskill `design/link-editor-grouping`、`prototype/link-editor-on-q1`（设计稿，留）、`fix/source-move-owner-relocate`（可删，备份里有；要人 `git branch -D`）。
+- **残留**：`~/.Trash/orca-*-20261225`（`Orca/.worktrees`、三个旧克隆、5 个草稿目录）、`~/.Trash/ccmem-backup-1796226062160`（可能有凭据，别打开）要不要清空；`branch-backups-20261224/`（四仓已删分支的 bundle）建议留一两周；ccmem 的 7 份 plist 备份、`~/.codex/worktrees/` 下多支没问过人，先放着。`/private/tmp/claude-501` 里约 21 GB 是别的项目的，没动。
+- **没合入的分支**：ccmem `work/2026-12-24-batch-extraction`（留；没过付费对照，不要合入）；`work/2026-12-25-run-memory-window`（内容已合入，提交号不同，所以删除要人 `git branch -D`）；syncskill `design/link-editor-grouping`、`prototype/link-editor-on-q1`（设计稿，留）、`fix/source-move-owner-relocate`（可删，备份里有；要人 `git branch -D`）。
 - `~/.orca/dev/level.json` 已补 `claude-opus-5-6: 1000000`（备份 `level.json.bak-20261225`）。
 - `textstats-paid-20261203`、`wordkit-paid-c9926f89` 两个孤儿付费组最早约 2027-01-20 起会被自动回收；要留就 `orca orchestration set --orphan-hold <id>`。
 - **安全**：2026-09-17 一把 API key 明文进过 transcript，建议轮换（是否在 12-10 轮换的三把之中没查清）；人说 ccmem 配置里的 key 已轮换。
@@ -240,7 +244,8 @@ Board 预算回退、#764 的取消／可信启动没有真实需要，先别开
 - 三个组同时往同一个远端分支落地时，第三个可能以 `multi-dir-target-moved` 停下问人（早就有，没人碰到过）。
 - 停止一个 flow run 时，已落地子任务的结果可能留在 vault，不复制回人的文件夹（目前没有人用到）。
 - web 生产 build 是单 chunk，1,526 kB（gzip 455 kB）；人裁不修，到 gzip 500 kB 再看。
-- **驱动逐个收结果**，在跑的任务越多一轮越长（§三 3.最新，`docs/research/2026-12-25-concurrent-runs.md`）。Codex skills 在真模型被杀后的续跑未验。
+- **几个 run 同时做完时，取证据和归档仍是一个接一个**，24 个约 1 分钟。人对同一组一次接受好几个失败 run 时（`accept-attempt`），它们的检查仍各跑各的、互相作废（spec `2026-12-25-one-landing-check-at-a-time-design.md` 登记）。
+- Codex skills 在真模型被杀后的续跑未验。
 - 控制 run 写决定：E/D 的 reconciling 检查与 CAS 之间有窗口；串行只在单进程内。面板重启后归档整 clone 工作区见过一次耗时数分钟（未复现）。
 
 ---
