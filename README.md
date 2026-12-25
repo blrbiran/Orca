@@ -162,7 +162,7 @@ finished. The skill explains how to retry an uncertain submission using its orig
 ## How to read this README
 
 - **People:** [Install](#install), then [First run](#first-run-the-panel), then [Configure](#configure) as you need it.
-- **Agents developing Orca itself:** read [AGENTS.md](AGENTS.md) and [docs/handoff/handoff.md](docs/handoff/handoff.md)
+- **Agents developing Orca itself:** read [AGENTS.md](AGENTS.md) and [docs/handoff/handoff.md](docs/handoff/handoff.md) ([docs/handoff/reference.md](docs/handoff/reference.md) holds the conclusions by topic)
   first; this README does not replace them.
 - Deep material lives in [docs/](docs/): the CLI reference is [docs/cli.md](docs/cli.md), panel operations and
   troubleshooting are [docs/troubleshooting.md](docs/troubleshooting.md).
@@ -894,7 +894,8 @@ Chains have a soft cost limit checked after each session.
 
 - [docs/cli.md](docs/cli.md) — the CLI and development reference (the previous README).
 - [AGENTS.md](AGENTS.md) — rules for agents developing Orca.
-- [docs/handoff/handoff.md](docs/handoff/handoff.md) — current state and open work, for the next agent.
+- [docs/handoff/handoff.md](docs/handoff/handoff.md) — current state and open work, for the next agent;
+  [docs/handoff/reference.md](docs/handoff/reference.md) — standing conclusions by topic, read when working on one.
 
 ## Troubleshooting
 

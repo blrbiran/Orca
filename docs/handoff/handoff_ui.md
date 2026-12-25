@@ -2,7 +2,7 @@
 
 > ✅ **第一批（§〇–§五）已由人 merge 进 main（2026-09-27）；结论已并回 `docs/handoff/handoff.md` §三、§四 4.0.a、§6.19、§9.0d —— 以那里为准。**
 > ✅ 第二批（§六）已合入 main。
-> ✅ 第三批（§七，精修）已由人合入 main 并 push（合并提交主题行 `Merge branch 'ui/panel-taste'`）；稳定结论已并入 `handoff.md` §五 5.2.6、§六 6.7。
+> ✅ 第三批（§七，精修）已由人合入 main 并 push（合并提交主题行 `Merge branch 'ui/panel-taste'`）；稳定结论现在在 `reference.md` R17 第 6 条、R18。
 > ✅ 第三批第二轮（§七.二）已由人合入 main 并 push（合并提交主题行 `Merge branch 'ui/panel-taste'`，2026-10-14）。
 > ✅ 第二轮与 §七.三 已由人视觉验收、合并并 push（会话 `fb98aa31`）。
 > ✅ §七.四 已由人复验、合并并 push（之后人删了分支与 worktree）。
@@ -253,7 +253,7 @@ U3 主题跟随系统深浅、可手动切；U4 授权改写四条既有判据�
 5. `cp` 在本机是 `cp -i` 别名：覆盖文件用 `/bin/cp -f`，否则静默不覆盖（本轮合并时差点把冲突标记 stage 进去）。
 
 **awaitingHuman**
-- 🔴 视觉验收第二轮（合并与 push 人已做完；稳定结论已在 Task 11 并入 `handoff.md` 5.2.6 与已知缺口）。
+- 🔴 视觉验收第二轮（合并与 push 人已做完；稳定结论已在 Task 11 并入，现在在 `reference.md` R17 第 6 条与 `handoff.md` §八「已知缺口」）。
 - agent 裁定 R-a（金样随 H2 改）与 A7 取消（需求页不加第二个主按钮）：人在会话 `fb98aa31` 追认。
 - 登记项的去向见 §七.三。
 - 本会话留下的 clone（都是干净副本，删除归人）：会话 `1f3cceb2` 的 scratchpad 下 `final/`、`base/`、`mut-t1`、`mut-t1b`、`mut-t2`、`mut-t3`、`mut-t4`、`mut-t5`、`mut-t6`、`mut-t7`、`mut-t10`、`mut-t12`。
@@ -268,7 +268,7 @@ U3 主题跟随系统深浅、可手动切；U4 授权改写四条既有判据�
 **做了什么**（按主题行找，`git log main..ui/panel-taste`）：
 - `fix(web): stop a projection refetch from lighting the red tasks dot` —— `refetchRequired` 移出 `ControlAlertInput`（同 I2 的做法）。改写 `web/tests/shell.test.tsx`：`quiet` 去掉该键、refetch 那行改期望 `false`（类型断言传入以示被忽略）、describe 标题 five → four，每处带 `REWRITTEN (human authorisation, session fb98aa31)`。
 - `fix(web): make a single notice Dismiss fail loudly and exclude Dismiss all` —— `dismiss()` 与 `dismissAll` 同用 `dismissing` 守卫＋try/catch/finally；`web/tests/authGate.test.tsx` 只新增两条。
-- `handoff.md` 5.2.6 的红点例外只剩 B2；已知缺口删掉单条 Dismiss 那条。
+- `reference.md` R17 第 6 条的红点例外只剩 B2；已知缺口删掉单条 Dismiss 那条。
 
 **现测**（`git clone --local --branch ui/panel-taste` 的干净副本，尖端＝主题行 `fix(web): make a single notice Dismiss fail…`，load 8.06）：先红后绿各见过（shell 第 41 行；authGate 新两条）。变异 M1（恢复改前 `Shell.tsx`／`App.tsx`）→ `shell.test.tsx:41` 红；M2（`dismiss()` 不置守卫）→ `authGate.test.tsx:402` 红；M3（去掉 catch）→ `authGate.test.tsx:382` 红；还原后 `git diff`／`--cached` 0／0 字节。typecheck／web build／`--ws check`（124 文件／1076 条全过）／根 `tests/metrics` ＋ `tests/panel/scanPanelText.test.ts`（68 条全过）均 RC 0。日志在会话 `fb98aa31` scratchpad 的 `vlogs/`、`m1-3.log`。未跑 `verify:panel` 与根全量（只动了 web）。
 

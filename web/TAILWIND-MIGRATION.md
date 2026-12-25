@@ -60,7 +60,7 @@ the base every page still stands on. Consequences:
     `lightTheme.test.ts`, `themes.test.ts`, `tone.test.tsx`, `styles.test.ts` read them as text;
   - `.section-pane:not([data-active="true"])` and `.settings-category:not([data-active="true"]),
     .settings[data-active="false"]` — `display: none !important`. Never conditionally render or `hidden` a pane
-    (handoff §5.2 item 6), never put a `display` utility on a `.section-pane` / `.settings-category` element;
+    (docs/handoff/reference.md R17 item 6), never put a `display` utility on a `.section-pane` / `.settings-category` element;
   - the element base above, `role`/`data-tone` rules, and the shared component classes listed in §3.
 - `className` hooks that tests query (`check-field`, `group-card-row`, `settings`, `settings-category`,
   `section-pane`, `nav-item` in the sidebar, `metric-health`, …) stay on the element even when their CSS rule is gone.
