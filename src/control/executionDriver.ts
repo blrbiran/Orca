@@ -94,7 +94,7 @@ import { catalogMissReason, selectorMissOf } from "./estimatorCompatibility.js";
 import type { CollectedReportEvidence, ExecutionReport, ExecutionStatus, StartEnvelope } from "./executionPort.js";
 import type { FrozenProfile } from "./profiles.js";
 import { reportEvidenceRefs } from "./reportEvidence.js";
-import { closeReportEvidence, collectReportEvidence } from "./reportEvidenceReader.js";
+import { closeReportEvidence, collectReportEvidence, reportsAhead, type EarlyRead } from "./reportEvidenceReader.js";
 import type { ControlStore } from "./store.js";
 import type { ArtifactRef, Candidate, StopProof } from "./types.js";
 import {
@@ -973,8 +973,8 @@ export async function stepBPrime(deps: ExecutionDriverDeps, runId: string): Prom
  * C's collection half (spec §2.2), shared with the handoff step H (handoff delivery spec §3): collect, check
  * every piece of evidence against its hash and archive it, book usage, and check the report is this run's.
  */
-export async function collectInto(deps: ExecutionDriverDeps, run: DriverRun, allowScoped = false): Promise<ExecutionReport> {
-  const reader = await collectReportEvidence(portFor(deps, run), readStartEnvelope(deps.store, run), run.highWater, allowScoped === true);
+export async function collectInto(deps: ExecutionDriverDeps, run: DriverRun, allowScoped = false, early: CollectedReportEvidence | null = null): Promise<ExecutionReport> {
+  const reader = early ?? await collectReportEvidence(portFor(deps, run), readStartEnvelope(deps.store, run), run.highWater, allowScoped === true);
   try { return await collectReport(deps, run, reader); }
   finally { await closeReportEvidence(reader, run.runId); }
 }
@@ -1137,7 +1137,7 @@ async function requestPriorBaseCheck(deps: ExecutionDriverDeps, groupId: string,
   } catch (error) { process.stderr.write(`orca-driver: ${runId}: base check not asked for: ${logError(error)}\n`); }
 }
 
-export async function stepC(deps: ExecutionDriverDeps, runId: string, context?: DriverContext): Promise<boolean> {
+export async function stepC(deps: ExecutionDriverDeps, runId: string, context?: DriverContext, early: CollectedReportEvidence | null = null): Promise<boolean> {
   const { store } = deps;
   const run = readDriverRun(store, runId);
   if (run.state !== "accepted" || run.drive === undefined || run.taskId === null) return false;
@@ -1148,7 +1148,7 @@ export async function stepC(deps: ExecutionDriverDeps, runId: string, context?: 
   // Spec §9 / defect 9: only an ordinary accepted run opts into report-scoped reads. `mode` and `recoveryOf` name the
   // saved-result and recovery branches, which keep Task 1's envelope binding on the unary reader.
   const allowScoped = run.mode === undefined && run.recoveryOf === undefined && openRequestOf(store, run) === null;
-  let report = await collectInto(deps, run, allowScoped);
+  let report = await collectInto(deps, run, allowScoped, early);
   if((run.mode==="verify-saved-result"||run.recoveryOf!==undefined)&&(!report.terminal||!report.candidate?.stopProof)){
     const status=await portFor(deps,run).inspect(readStartEnvelope(store,run));
     if(status.kind==="unknown"&&await settleDeadSavedRecovery(deps,run))report=await collectInto(deps,readDriverRun(store,runId));
@@ -1563,12 +1563,12 @@ export function normalizeSingleCallErrorCode(errorCode: string | null): string |
  * was collecting wins (drafter finding F6): the settlement yields and step H closes the run next round.
  * N1 spec §5.1: written once for every purpose; the purpose's handler builds, classifies and completes.
  */
-export async function stepCSingleCall(deps: ExecutionDriverDeps, runId: string): Promise<boolean> {
+export async function stepCSingleCall(deps: ExecutionDriverDeps, runId: string, early: CollectedReportEvidence | null = null): Promise<boolean> {
   const { store } = deps;
   const run = readDriverRun(store, runId);
   const purpose = singleCallPurposeOf(run);
   if (purpose === null || run.state !== "accepted" || run.drive === undefined) return false;
-  const report = await collectInto(deps, run, openRequestOf(store, run) === null);
+  const report = await collectInto(deps, run, openRequestOf(store, run) === null, early);
   const candidate = report.candidate;
   if (!candidate?.stopProof) return report.events.length > 0;
   const envelope = readStartEnvelope(store, run);
@@ -2102,8 +2102,25 @@ function noteCeilingInEnvelope(run: DriverRun, envelope: StartEnvelope): void {
   (run as { liveCeiling?: unknown }).liveCeiling = { ...ceiling, deliveredRevision: Math.max(ceiling.deliveredRevision, envelope.liveCeiling.revision) };
 }
 
+/**
+ * Spec 2026-12-25-collect-ahead-design.md D2: what step C would ask ccloop about this run now, or null when the run's visit
+ * reads for itself. A run that cannot be read is left for its visit, which reports it.
+ */
+function earlyReadOf(deps: ExecutionDriverDeps, runId: string): EarlyRead | null {
+  try {
+    const run = readDriverRun(deps.store, runId);
+    if (run.state !== "accepted" || run.drive === undefined || run.mode !== undefined || run.recoveryOf !== undefined) return null;
+    if (singleCallPurposeOf(run) === null && (run.taskId === null || run.drive.debugRepro?.state === "checking")) return null;
+    if (openRequestOf(deps.store, run) !== null) return null;
+    return {
+      key: JSON.stringify([run.generation, run.executionId, run.drive.envelopeHash, run.highWater]),
+      read: async () => collectReportEvidence(portFor(deps, run), readStartEnvelope(deps.store, run), run.highWater, true),
+    };
+  } catch { return null; }
+}
+
 /** One step for one run (spec §2.2 table). Later tasks add D, R and E here. */
-export async function advance(deps: ExecutionDriverDeps, runId: string, context: DriverContext): Promise<boolean> {
+export async function advance(deps: ExecutionDriverDeps, runId: string, context: DriverContext, early: CollectedReportEvidence | null = null): Promise<boolean> {
   const run = readDriverRun(deps.store, runId);
   // N1 spec §5.1: every single call has the same chain, whatever it is for; the work chain below is unchanged.
   if (singleCallPurposeOf(run) !== null) {
@@ -2111,7 +2128,7 @@ export async function advance(deps: ExecutionDriverDeps, runId: string, context:
       case "starting": return stepA1(deps, runId);
       case "start-pending": return run.drive?.prepared ? stepB(deps, runId) : stepA2SingleCall(deps, runId);
       case "unknown": return stepBPrime(deps, runId);
-      case "accepted": return stepCSingleCall(deps, runId);
+      case "accepted": return stepCSingleCall(deps, runId, early);
       default: return false;
     }
   }
@@ -2124,7 +2141,7 @@ export async function advance(deps: ExecutionDriverDeps, runId: string, context:
     case "start-pending": return run.drive?.prepared ? stepB(deps, runId) : stepA2(deps, runId);
     case "unknown": return stepBPrime(deps, runId);
     // Stuck-runs spec S2: an abandoned run still running past the handoff grace is named abandon-unresolved first.
-    case "accepted": { const named = noteAbandonUnresolved(deps, run); return await stepC(deps, runId, context) || named; }
+    case "accepted": { const named = noteAbandonUnresolved(deps, run); return await stepC(deps, runId, context, early) || named; }
     case "collected": return stepD(deps, runId, context);
     case "reconciling": return stepR(deps, runId, context);
     case "landed": case "settled": return stepE(deps, runId);
@@ -2322,16 +2339,20 @@ export function createExecutionDriver(options: ExecutionDriverDeps): ExecutionDr
     } catch (error) { passFailed("ceilings", error); }
     // Only awaited when a ceiling waits to be told: an idle pass reaches its runs in the same tick, as before.
     if (undeliveredCeilings(deps.store) && await deliverLiveCeilings(deps)) progressed = true;
-    for (const runId of visitOrder(deps.store)) {
+    const order = visitOrder(deps.store);
+    // Spec 2026-12-25-collect-ahead-design.md: the next runs' reports are read side by side; visits and writes stay one by one.
+    const ahead = reportsAhead(order, (runId) => earlyReadOf(deps, runId), () => !context.stopped && deps.admissionGate?.draining !== true);
+    try { for (const runId of order) {
       if (context.stopped) break;
       // #192: a run settling on the lane is the lane's until its step E answered.
       if (settles.has(runId)) continue;
       try {
+        const early = await ahead.arrive(runId);
         const run = readDriverRun(deps.store, runId);
         // Handoff delivery spec §3: a run with an open request goes to H (its settle stays inline); every other run is advanced as before.
         const open = openRequestOf(deps.store, run) !== null;
         if (!open && settlesOnLane(run)) { started.push(startSettle(runId)); continue; }
-        const moved = open ? await stepH(deps, runId, context) : await advance(deps, runId, context);
+        const moved = open ? await stepH(deps, runId, context) : await advance(deps, runId, context, early);
         // Tester #267: a step that answered ends its run of transient failures; only consecutive ones count toward a block.
         context.transientRetries?.delete(runId);
         if (moved) progressed = true;
@@ -2340,7 +2361,7 @@ export function createExecutionDriver(options: ExecutionDriverDeps): ExecutionDr
         if (next === "draining") return progressed;
         if (next === "progressed") progressed = true;
       }
-    }
+    } } finally { await ahead.close(); }
     // Spec 2026-11-06 soft-mode loop run settlement §3.3: after the runs moved (a run just blocked at C is settled in this
     // round), before the claims (the pump's), a loop run of an unlimited group with unknown usage is booked at its floor.
     // Loaded on first use, not imported (the import-cycle rule, as groupDone below).
