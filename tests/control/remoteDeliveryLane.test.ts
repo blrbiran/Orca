@@ -183,7 +183,13 @@ describe("a delivery to a remote does not hold the round", { timeout: loadScaled
         broken = false;
         const body = String(t.h.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body);
         t.h.store.db.prepare("UPDATE groups SET body='{' WHERE id='g'").run();
-        setTimeout(() => { t.h.store.db.prepare("UPDATE groups SET body=? WHERE id='g'").run(body); }, 300);
+        // Readable again once the turn was named, not after a fixed time: a busy machine reached the settle later than that.
+        const named = setInterval(() => {
+          if (!stderr.mock.calls.some(([line]) => String(line).startsWith("orca-driver: integration g:"))) return;
+          clearInterval(named);
+          t.h.store.db.prepare("UPDATE groups SET body=? WHERE id='g'").run(body);
+        }, 20);
+        named.unref();
         return null;
       });
       const driver = t.driver();
