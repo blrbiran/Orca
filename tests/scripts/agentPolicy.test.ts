@@ -98,3 +98,21 @@ it("rejects a second copy of instructions in the loader", () => {
   expect(r.code, r.out).toBe(1);
   expect(r.out).toContain("CLAUDE.md");
 });
+
+it("tells a commit that the handoff has outgrown its size, and lets it through", () => {
+  const f = fixture();
+  f.write("AGENTS.md", policy);
+  f.write("CLAUDE.md", loader);
+  mkdirSync(join(f.cwd, "docs/handoff"), { recursive: true });
+  // Bytes, not characters: the handoff is Chinese. mutation: count characters -> no warning, red
+  f.write("docs/handoff/handoff.md", "\u4ea4".repeat(13_334));
+  f.git("add", ".");
+  for (const staged of [true, false]) {
+    const r = f.check(staged);
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain("handoff.md is 40002 bytes, over 40000");
+  }
+  f.write("docs/handoff/handoff.md", "\u4ea4".repeat(13_333));
+  f.git("add", ".");
+  expect(f.check(true).out).not.toContain("warning");
+});

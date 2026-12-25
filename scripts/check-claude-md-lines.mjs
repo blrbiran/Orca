@@ -4,6 +4,8 @@ import { spawnSync } from "node:child_process";
 import { lstatSync, readFileSync } from "node:fs";
 
 const LIMIT = 200;
+// A handoff holds the current state; history goes to reference.md beside it. Past this many bytes the commit is told, not refused.
+const HANDOFF = "docs/handoff/handoff.md", HANDOFF_BYTES = 40_000;
 const bodyPath = "AGENTS.md";
 const loaderPath = "CLAUDE.md";
 const scopes = process.argv[2] === "--staged" ? [true] : process.argv[2] === "--worktree" ? [false] : [true, false];
@@ -35,6 +37,9 @@ try {
     const lines = policy.split("\n").length - (policy.endsWith("\n") ? 1 : 0);
     if (lines > LIMIT) throw new Error(`${bodyPath}: ${lines} lines exceeds the hard budget of ${LIMIT} (spec §2.1)`);
     console.log(`ok: ${bodyPath} is ${lines}/${LIMIT} lines; ${loaderPath} imports it (${staged ? "index" : "worktree"})`);
+    const listed = staged ? git(["ls-files", "--", HANDOFF]).trim() !== "" : lstatSync(HANDOFF, { throwIfNoEntry: false })?.isFile() === true;
+    const bytes = listed ? Buffer.byteLength(readPolicyFile(HANDOFF, staged)) : 0;
+    if (bytes > HANDOFF_BYTES) console.warn(`warning: ${HANDOFF} is ${bytes} bytes, over ${HANDOFF_BYTES}: move what is finished to docs/handoff/reference.md, by topic`);
   }
 } catch (error) {
   console.error(error.message);
