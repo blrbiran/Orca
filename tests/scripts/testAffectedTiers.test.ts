@@ -584,6 +584,23 @@ describe("--rerun-failed", () => {
     expect(added[0].argv!.filter((a) => a.endsWith(".test.ts"))).toEqual(["tests/a/util.test.ts"]);
   });
 
+  it("a red typecheck is repeated and keeps the re-run red until it passes, with or without failed tests", () => {
+    const { repo, run, calls } = tierRepo(CACHE, {
+      "scripts/check-imports.mjs": `import { appendFileSync } from "node:fs";\nappendFileSync(process.env.FAKE_LOG, JSON.stringify({ tool: "check-imports" }) + "\\n");\nprocess.exit(Number(process.env.FAKE_IMPORTS_EXIT ?? 0));\n`,
+    });
+    write(repo, "tests/a/util.test.ts", T("// changed"));
+    commit(repo);
+    const report = JSON.stringify({ testResults: [{ name: join(repo, "tests/a/util.test.ts"), status: "failed", assertionResults: [] }] });
+    expect(run(["--base", "main"], { FAKE_IMPORTS_EXIT: "1", FAKE_VITEST_JSON: report, FAKE_VITEST_EXIT: "1" }).code).not.toBe(0);
+    // mutation: pass no typechecks to the re-run -> the test passes now, exit 0 while the import check is still red
+    expect(run(["--rerun-failed"], { FAKE_IMPORTS_EXIT: "1" }).code).not.toBe(0);
+    const before = calls().length;
+    // Only the typecheck is red now. mutation: leave when no test file failed -> nothing runs, red
+    const again = run(["--rerun-failed"]);
+    expect(again.code, again.out).toBe(0);
+    expect(calls().slice(before).map((c) => c.tool)).toEqual(["typecheck", "check-imports"]);
+  });
+
   it("without a previous report it refuses instead of running anything", () => {
     const { run, calls } = tierRepo();
     const r = run(["--rerun-failed"]);

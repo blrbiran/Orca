@@ -430,7 +430,7 @@ async function runSelection(kind, rootFiles, webFiles, typechecks, { reuse = tru
   }));
   writeFileSync(lastRunPath, JSON.stringify({ kind, at: new Date().toISOString(), head,
     base: base ?? null, startHead, baseCommit: inputs?.baseCommit ?? null, startClean: inputs?.startClean ?? null, revisionEvidence,
-    status, typecheckStatus, selection: { root: rootFiles, web: webFiles },
+    status, buildStatus: built, typecheckStatus, typechecks, selection: { root: rootFiles, web: webFiles },
     deferred: deferred.map(([suite, file, reason, selectedBecause]) => ({ suite, file, reason, selectedBecause })),
     reused: Object.fromEntries(Object.entries(parts).map(([s, p]) => [s, p.reuse.map(([f]) => f)])), reusedSkips, observed, suites }, null, 2) + "\n");
   if (rootFiles.length + webFiles.length) {
@@ -468,12 +468,16 @@ if (rerunFailed) {
     failed[suite].push(...neverRanFiles(entry.files, report, root));
   }
   console.log(`test-affected: --rerun-failed: a re-run of failed files, not a gate (last run: ${last.kind}, ${last.at}, HEAD ${last.head})`);
-  if (last.typecheckStatus !== 0) console.log("test-affected: the last run's typecheck failed; a re-run does not repeat it: run npm run typecheck");
+  if ((last.buildStatus ?? 0) !== 0) fail("--rerun-failed: the last run's web build failed, so its tests never ran; run the gate again");
+  // A red typecheck (the import check is one) is a failure like any other: without repeating it, a re-run of the tests alone
+  // exits 0, and main stayed red for two sessions that way (2026-12-25). Older reports do not name the commands.
+  const failedTypechecks = last.typecheckStatus === 0 ? [] : last.typechecks ?? fail("--rerun-failed: the last run's typecheck failed and its report does not name the commands; run the gate again");
+  if (failedTypechecks.length > 0) console.log("test-affected: the last run's typecheck failed; it runs again");
   const files = { root: [...new Set(failed.root)].sort(), web: [...new Set(failed.web)].sort() };
   for (const suite of ["root", "web"]) for (const f of files[suite]) console.log(`  rerun ${suite} ${f}`);
   console.log(`test-affected: ${files.root.length + files.web.length} failed files to re-run (${files.root.length} root, ${files.web.length} web)`);
-  if (files.root.length + files.web.length === 0) process.exit(last.typecheckStatus === 0 ? 0 : 1);
-  const status = await runSelection("rerun-failed", files.root, files.web, [], { reuse: false, record: false });
+  if (files.root.length + files.web.length + failedTypechecks.length === 0) process.exit(0);
+  const status = await runSelection("rerun-failed", files.root, files.web, failedTypechecks, { reuse: false, record: false });
   console.log(`test-affected: that was a re-run of failed files, not a gate (exit ${status})`);
   process.exit(status);
 }
