@@ -9,10 +9,10 @@ import { readArchivedPlan, readBudgetProposal } from "../../src/control/queries.
 // human 2026-12-01 session eea3b4cf: 这次批准改写所有必要的判据 -- tester #548: a single-directory round is sent clarify v5
 // and a new split call instruction v10, so the fake claude queue matches those heads (still: it answers the calls Orca sends).
 // Ruling: human approved rewriting necessary criteria (Orca session 74135111, 2026-12-03)
-import { CLARIFY_PROMPT_HEAD_V6 as CLARIFY_PROMPT_HEAD } from "../../src/control/requirementClarify.js";
+import { CLARIFY_PROMPT_HEAD_V7 as CLARIFY_PROMPT_HEAD } from "../../src/control/requirementClarify.js";
 import { readDraft, readRequirementGroup, readRound } from "../../src/control/requirementRecords.js";
 // Ruling: 「这次批准改写所有必要的判据」 (human, session 9982cf01, 2026-11-17): #328 made a new single-directory split call
-// send instruction version 6, so the fake claude queue must match that head or no draft ever arrives.
+// send instruction version 7, so the fake claude queue must match that head or no draft ever arrives.
 // Ruling: human 「这次批准改写所有必要的判据」 (Orca session ca534c51, 2026-11-18) — the #351 addendum makes a new single-directory
 // split call send instruction version 7, so the fake claude queue matches that head.
 // Ruling: human 「这次批准改写所有必要的判据」 (Orca session 3ba26002, 2026-11-19): dogfood finding (3) and tester #362 make a new single-directory split call send instruction version 8;

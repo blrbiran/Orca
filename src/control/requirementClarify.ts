@@ -110,7 +110,14 @@ const IDEA_SIGNATURE_RULE = "When the idea spells out a function signature in co
 export const CLARIFY_INSTRUCTION_V6 = CLARIFY_INSTRUCTION_V5
   .replace(CLARIFY_PROMPT_HEAD_V5, CLARIFY_PROMPT_HEAD_V6)
   .replace("Keep identifiers, paths and code as they are.", `Keep identifiers, paths and code as they are.\n${IDEA_SIGNATURE_RULE}`);
-export const CLARIFY_INSTRUCTION_MULTI_V3 = CLARIFY_INSTRUCTION_V6.replace(
+
+/** #806 (spec 2026-12-25-real-data-criterion-design.md): the finished command is run on the real data once. */
+export const CLARIFY_PROMPT_HEAD_V7 = "Orca requirement clarification, instruction version 7.";
+export const REAL_DATA_RULE = "When the finished work reads data that another program writes, and the idea or an answer says where that data is, one acceptance criterion runs the finished command on that real data. It names the place, only reads it, and is met when the command succeeds and reports, for each file or source named there, at least one record it read and used, counted before any time window or filter, and how many records it could not read. Its check prints counts only, and no real record is copied into the repository. State no count or value you were not told. The tests are written from the same reading of the idea as the code, so only the real data can show that a format was guessed wrong. Write no such criterion when nobody has said where the data is, when the work writes that data itself, or when running the command would change it; when the data is on another machine, let no criterion need it here.";
+export const CLARIFY_INSTRUCTION_V7 = CLARIFY_INSTRUCTION_V6
+  .replace(CLARIFY_PROMPT_HEAD_V6, CLARIFY_PROMPT_HEAD_V7)
+  .replace("\n## Size and limits\n", `\n## Data another program writes\n\n${REAL_DATA_RULE}\n\n## Size and limits\n`);
+export const CLARIFY_INSTRUCTION_MULTI_V4 = CLARIFY_INSTRUCTION_V7.replace(
   "for one software repository",
   "for a project made of several directories (repositories or folders), listed in order; the first is the primary",
 );

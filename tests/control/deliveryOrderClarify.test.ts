@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { flowClarifyInstruction } from "../../src/control/clarifyHost.js";
 import {
   buildClarifyPrompt, CLARIFY_INSTRUCTION_MULTI_V1, CLARIFY_INSTRUCTION_MULTI_V2, CLARIFY_INSTRUCTION_V3, CLARIFY_JSON_SCHEMA, CLARIFY_JSON_SCHEMA_V5, CLARIFY_PROMPT_HEAD,
-  CLARIFY_INSTRUCTION_MULTI_V3, CLARIFY_PROMPT_HEAD_V6,
+  CLARIFY_INSTRUCTION_MULTI_V4, CLARIFY_INSTRUCTION_V6, CLARIFY_INSTRUCTION_V7, CLARIFY_PROMPT_HEAD_V6, CLARIFY_PROMPT_HEAD_V7, REAL_DATA_RULE,
   CLARIFY_INSTRUCTION_V5, CLARIFY_PROMPT_HEAD_V5, classifyClarifyOutput, CLOSING_NOTE, CLOSING_NOTE_V5, DELIVERY_ORDER_RULE,
 } from "../../src/control/requirementClarify.js";
 import { newRound } from "../../src/control/requirementRecords.js";
@@ -195,11 +195,11 @@ describe("only the single-directory requirement host takes the key (#548 criteri
   });
 
   // Ruling: human approved rewriting necessary criteria (Orca session 74135111, 2026-12-03)
-  it("a single-directory round is sent the v6 head and the v5 schema, which requires deliveryOrder as object-or-null", async () => {
+  it("a single-directory round is sent the v7 head and the v5 schema, which requires deliveryOrder as object-or-null", async () => {
     const x = await requirementHarness({ answers: [{ purpose: "clarify", output: ROUND_ONE }] });
     try {
       await x.until(() => x.round(1).state === "awaiting-answers");
-      expect(promptAt(x, 0).split("\n", 1)[0]).toBe(CLARIFY_PROMPT_HEAD_V6);
+      expect(promptAt(x, 0).split("\n", 1)[0]).toBe(CLARIFY_PROMPT_HEAD_V7);
       expect(promptAt(x, 0)).toContain("When the idea spells out a function signature in code");
       expect(schemaAt(x, 0)).toEqual(CLARIFY_JSON_SCHEMA_V5);
       const v5 = CLARIFY_JSON_SCHEMA_V5 as { required: string[]; properties: { deliveryOrder: { anyOf: Array<{ type: string }> } } };
@@ -220,14 +220,14 @@ describe("only the single-directory requirement host takes the key (#548 criteri
   // M1 mutation "leave deliveryOrder off MULTI_DIR_FRAME" -> the v4 head and schema are sent and the key refused, red.
   // M2 mutation "point MULTI_DIR_FRAME at CLARIFY_INSTRUCTION_V5" -> the several-directories sentence is missing, red.
   // Ruling: human approved rewriting necessary criteria (Orca session 74135111, 2026-12-03)
-  it("a multi-directory round is sent multi v3 (v6 head, several directories) and the v5 schema, and stores the order with ids", async () => {
+  it("a multi-directory round is sent multi v4 (v7 head, several directories) and the v5 schema, and stores the order with ids", async () => {
     const x = await multiHarness({ answers: [{ purpose: "clarify", output: withOrder(ORDER) }] });
     try {
       await x.open();
       await x.until(() => x.round(1).state === "awaiting-answers");
       const prompt = x.promptOf(0);
-      expect(prompt.split("\n", 1)[0]).toBe(CLARIFY_PROMPT_HEAD_V6);
-      expect(prompt.startsWith(`${CLARIFY_INSTRUCTION_MULTI_V3}\n`)).toBe(true);
+      expect(prompt.split("\n", 1)[0]).toBe(CLARIFY_PROMPT_HEAD_V7);
+      expect(prompt.startsWith(`${CLARIFY_INSTRUCTION_MULTI_V4}\n`)).toBe(true);
       expect(prompt).toContain("When the idea spells out a function signature in code");
       expect(prompt).toContain("for a project made of several directories (repositories or folders), listed in order; the first is the primary");
       expect(prompt).not.toContain("for one software repository");
@@ -250,6 +250,14 @@ describe("only the single-directory requirement host takes the key (#548 criteri
     } finally { await x.dispose(); }
     expect(CLARIFY_INSTRUCTION_MULTI_V2.replace("for a project made of several directories (repositories or folders), listed in order; the first is the primary", "for one software repository"))
       .toBe(CLARIFY_INSTRUCTION_V5);
+  });
+
+  // #806 (spec 2026-12-25-real-data-criterion-design.md I1, I2). Mutation "drop the REAL_DATA_RULE replace from V7" -> the
+  // rule is missing, red; mutation "build multi v4 on v6" -> red on the second line.
+  it("v7 is v6 plus the real-data rule, once, in both frames", () => {
+    expect(CLARIFY_INSTRUCTION_V7.split(REAL_DATA_RULE)).toHaveLength(2);
+    expect(CLARIFY_INSTRUCTION_MULTI_V4.split(REAL_DATA_RULE)).toHaveLength(2);
+    expect(CLARIFY_INSTRUCTION_V7.replace(CLARIFY_PROMPT_HEAD_V7, CLARIFY_PROMPT_HEAD_V6).replace(`## Data another program writes\n\n${REAL_DATA_RULE}\n\n`, "")).toBe(CLARIFY_INSTRUCTION_V6);
   });
 
   // M10 (narrowed by Revision 1). Mutation "leave deliveryOrder off MULTI_DIR_FRAME" -> the closing prompt carries

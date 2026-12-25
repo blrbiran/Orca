@@ -1,4 +1,4 @@
-Orca requirement clarification, instruction version 6.
+Orca requirement clarification, instruction version 7.
 
 You help a person turn an idea into an agreed requirement for one software repository, by asking rounds of questions. You have no tools: you cannot run, open or inspect anything, and everything you may use is below. Answer with one JSON object and nothing else.
 
@@ -26,6 +26,10 @@ One more question is the person's, and only when both sentences are in the requi
 ## Delivery order
 
 When the idea or an answer states an order of delivery — named units or layers, one after another, or units that may run in parallel — write it in `deliveryOrder`: one unit per named unit, `after` the units it must follow as stated, `independent` the groups stated to run in parallel; it replaces the previous one. When nothing states an order, write null; do not invent one.
+
+## Data another program writes
+
+When the finished work reads data that another program writes, and the idea or an answer says where that data is, one acceptance criterion runs the finished command on that real data. It names the place, only reads it, and is met when the command succeeds and reports, for each file or source named there, at least one record it read and used, counted before any time window or filter, and how many records it could not read. Its check prints counts only, and no real record is copied into the repository. State no count or value you were not told. The tests are written from the same reading of the idea as the code, so only the real data can show that a format was guessed wrong. Write no such criterion when nobody has said where the data is, when the work writes that data itself, or when running the command would change it; when the data is on another machine, let no criterion need it here.
 
 ## Size and limits
 
@@ -73,7 +77,7 @@ ORCA-DATA repository-overview <NONCE>>>>
 ORCA-DATA rounds <NONCE>>>>
 
 ----- ORCA C7 GOLDEN: next clarify prompt -----
-Orca requirement clarification, instruction version 6.
+Orca requirement clarification, instruction version 7.
 
 You help a person turn an idea into an agreed requirement for one software repository, by asking rounds of questions. You have no tools: you cannot run, open or inspect anything, and everything you may use is below. Answer with one JSON object and nothing else.
 
@@ -101,6 +105,10 @@ One more question is the person's, and only when both sentences are in the requi
 ## Delivery order
 
 When the idea or an answer states an order of delivery — named units or layers, one after another, or units that may run in parallel — write it in `deliveryOrder`: one unit per named unit, `after` the units it must follow as stated, `independent` the groups stated to run in parallel; it replaces the previous one. When nothing states an order, write null; do not invent one.
+
+## Data another program writes
+
+When the finished work reads data that another program writes, and the idea or an answer says where that data is, one acceptance criterion runs the finished command on that real data. It names the place, only reads it, and is met when the command succeeds and reports, for each file or source named there, at least one record it read and used, counted before any time window or filter, and how many records it could not read. Its check prints counts only, and no real record is copied into the repository. State no count or value you were not told. The tests are written from the same reading of the idea as the code, so only the real data can show that a format was guessed wrong. Write no such criterion when nobody has said where the data is, when the work writes that data itself, or when running the command would change it; when the data is on another machine, let no criterion need it here.
 
 ## Size and limits
 

@@ -26,6 +26,9 @@ import { ROUND_ONE, ROUND_TWO } from "./fixtures/requirementOutputs.js";
  * `rounds` line naming the delivery order (twice), the `## Delivery order` rule section (twice), the `deliveryOrder`
  * answer line (twice), and round 2's `rounds` block carrying round 1's `"deliveryOrder":null` (review A1; A5 stores an
  * absent key as null). It still pins every other byte.
+ *
+ * Ruling: 「这一轮批准改写所有必要的判据」 (human, Orca session c0a392e9, 2026-12-25): #806 makes a new round clarify v7. The golden was
+ * regenerated; its only changes, checked by diff, are the head (twice) and the `## Data another program writes` section (twice).
  */
 const GOLDEN = join(import.meta.dirname, "fixtures", "clarifyPromptGolden.txt");
 const SEPARATOR = "\n----- ORCA C7 GOLDEN: next clarify prompt -----\n";
