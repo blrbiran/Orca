@@ -152,4 +152,16 @@ describe("a round's reports are read ahead", { timeout: loadScaledMs(60_000) }, 
     expect(w.closed - before).toBeLessThanOrEqual(COLLECT_AHEAD);
     expect(w.calls.size).toBe(4);
   });
+
+  it("once the driver is stopped no further run is asked", async () => {
+    const w = await accepted(7);
+    w.state.onCollect = async () => { for (let i = 0; i < 20; i += 1) await tick(); };
+    const round = w.driver.round();
+    await tick();
+    await w.driver.stop();
+    await round;
+    // mutation: start reads whether or not the driver is stopped -> a fifth run is asked, red
+    expect(w.calls.size).toBe(COLLECT_AHEAD);
+    expect(w.open).toBe(0);
+  });
 });
