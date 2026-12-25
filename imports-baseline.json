@@ -1,19 +1,15 @@
 {
   "cycles": 18,
-  "filesInCycles": 83,
-  "largest": 17,
+  "filesInCycles": 80,
+  "largest": 16,
   "edges": [
     "src/agents/command.ts -> src/control/ccloopPort.ts",
     "src/chain/decide.ts -> src/chain/launch/claudeCode.ts",
     "src/chain/launch/claudeCode.ts -> src/chain/decide.ts",
     "src/commands/domains/meta.ts -> src/commands/help.ts",
-    "src/commands/domains/proposal.ts -> src/commands/run.ts",
     "src/commands/help.ts -> src/commands/registry.ts",
     "src/commands/panelCommand.ts -> src/commands/write.ts",
     "src/commands/registry.ts -> src/commands/domains/meta.ts",
-    "src/commands/registry.ts -> src/commands/domains/proposal.ts",
-    "src/commands/run.ts -> src/commands/help.ts",
-    "src/commands/run.ts -> src/commands/registry.ts",
     "src/commands/status.ts -> src/service/command.ts",
     "src/commands/write.ts -> src/commands/panelCommand.ts",
     "src/control/agentSelection.ts -> src/control/webProtocol.ts",
@@ -62,7 +58,6 @@
     "src/control/overGrantBlock.ts -> src/control/store.ts",
     "src/control/planImport.ts -> src/control/planLibrary/codec.ts",
     "src/control/planLibrary/codec.ts -> src/control/planImport.ts",
-    "src/control/preexistingFailure.ts -> src/control/stopIntent.ts",
     "src/control/projectionJournal.ts -> src/control/store.ts",
     "src/control/proposalReopen.ts -> src/control/budgetBalance.ts",
     "src/control/proposalReopen.ts -> src/control/tokenPolicy.ts",
@@ -79,7 +74,6 @@
     "src/control/requirementRecords.ts -> src/control/commands.ts",
     "src/control/requirementRecords.ts -> src/control/fundedAllowance.ts",
     "src/control/requirementReview.ts -> src/control/groupSingleCall.ts",
-    "src/control/requirementReview.ts -> src/control/preexistingFailure.ts",
     "src/control/requirementReview.ts -> src/control/singleCallPurposes.ts",
     "src/control/requirementReview.ts -> src/control/usagePause.ts",
     "src/control/requirementSchemas.ts -> src/control/tokenPolicy.ts",
@@ -153,7 +147,7 @@
     "src/service/command.ts -> src/commands/status.ts"
   ],
   "webTypeGraph": {
-    "srcFiles": 70
+    "srcFiles": 71
   },
   "boundaries": [
     "control-imports-panel src/control/webProtocol.ts -> src/panel/operations.ts"
