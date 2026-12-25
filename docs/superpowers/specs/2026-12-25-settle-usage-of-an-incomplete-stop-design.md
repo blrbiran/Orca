@@ -52,3 +52,26 @@ group. No migration. Nothing already stored changes meaning.
 5. No token limit: the driver's round settles it with no command. Mutation: admission as before.
 6. A succeeded, unlanded run. Mutation: keep the `succeeded` refusal.
 7. A failed run is settled the same way; the existing `recovered` and `released` suites pass unchanged.
+
+## 5. Revision 1 (independent review by a subagent of session `c0a392e9`, 2026-12-25; where it differs, this section rules)
+
+The rule of §2 stands and is now applied to every stop, not only to those with a second reason:
+
+- **A1. R2 changes.** A stop whose only reason is unknown usage and whose checkpoint is whole is `recovered` also for a failed run
+  under the optional policy, and for a `succeeded` run that never landed. Both used to be refused for good. `released` stays the
+  answer for a failed finite-legacy run.
+- **A2. The remaining reasons are derived from the checkpoint**, by the function the stop itself uses (`checkpointStopReasons`), not
+  by editing the stored string. The settlement and `hasValidUsageSettlement` compare the request with it.
+- **A3. The evidence depends on the disposition** (`settlementEvidence`): a whole checkpoint for `recovered`, the run's own incomplete
+  one for `unrecoverable`. The panel's advice asks the same function, so it never names a command that will be refused.
+- **A4. An optional-policy stop gives back the whole reservation it kept**, also for a run whose worker was lost and which is
+  charged less than its remainder; the rest used to stay reserved.
+- **A5. Compatibility.** In a group whose settlement Orca already sent and was refused, the refusal is a stored command row and is
+  not sent again: a person runs the one command the list names. An abandoned run stays refused, whatever its reasons (ruling of
+  2026-11-18).
+- **A6. Evidence that is gone** (an artifact the checkpoint names) refuses with `run-stop-proof-required`; the advice is then to
+  archive.
+- **Criteria changed** (rewriting was authorised for this round): in `partialHandoffRetry.test.ts` "archiving is the only way when
+  the usage is unknown and the checkpoint is incomplete too" now settles and retries; the archive advice is checked with missing
+  evidence. In `softModeLoopRunSettlement.test.ts` the failed optional-v1 stop is settled; O16's permanent admission refusal is
+  checked with an abandoned run.

@@ -11,10 +11,10 @@ import { AGENT_SETTLE_NOTE, settlingPrincipalFor } from "./commandClient.js";
 import { ControlError } from "./errors.js";
 import { readGroup, readBudgetProposal, readWork, saveGroup, saveWork, type GroupRecord } from "./queries.js";
 import { abandonOf, abandonSettlementOf, RUN_ABANDONED } from "./abandonRun.js";
-import { ADOPTABLE_STATES, commandSuccess, groupCommandTarget, readStopIntent, settleAbandonedRunInTransaction, settleManuallyFailedRequestInTransaction, settleRecoveredRequestInTransaction } from "./stopIntent.js";
+import { ADOPTABLE_STATES, commandSuccess, groupCommandTarget, readStopIntent, settleAbandonedRunInTransaction, settleManuallyFailedRequestInTransaction, settleRecoveredRequestInTransaction, settleUnrecoverableRequestInTransaction } from "./stopIntent.js";
 import { latestRequestForRun } from "./handoffRequest.js";
-import { knownZeroProved, releasedSettlementCheckpoint, settlementProof, settlementSame, workerLostRun, type SettlementRun } from "./usageSettlement.js";
-import { unmeteredChargeSchema, usageSettlementSchema, type UsageSettlement } from "./usageSettlementSchema.js";
+import { knownZeroProved, remainingStopReason, settlementEvidence, settlementSame, USAGE_UNSETTLED, workerLostRun, type SettlementEvidence, type SettlementRun } from "./usageSettlement.js";
+import { unmeteredChargeSchema, usageSettlementSchema, type SettlementDisposition, type UsageSettlement } from "./usageSettlementSchema.js";
 import { bookSettledUsage } from "./usageLedger.js";
 import type { AdmissionGate } from "./admissionGate.js";
 import type { ControlStore } from "./store.js";
@@ -73,7 +73,7 @@ export interface SettlementAdmissionReadContext {
   readWork(id: string): unknown;
 }
 
-export function settlementAdmission(store: ControlStore, run: SettlementRun, context?: SettlementAdmissionReadContext, acknowledge: SettleAcknowledge = settlementAcknowledgeFor(run)): "committed" | "released" | "recovered" {
+export function settlementAdmission(store: ControlStore, run: SettlementRun, context?: SettlementAdmissionReadContext, acknowledge: SettleAcknowledge = settlementAcknowledgeFor(run)): SettlementDisposition {
   const group = readGroup(store, run.groupId), work = (context?.store === store && context.groupId === run.groupId
     ? context.readWork(run.workItemId) : readWork(store, run.groupId, run.workItemId)) as unknown as { taskId: string; currentRunId?: string; status: string; grant: unknown; pendingRunId?: string | null };
   if (acknowledge === "release-known-zero" && !knownZeroProved(run)) throw new ControlError("run-usage-not-settleable", "known-zero-not-proved");
@@ -88,47 +88,57 @@ export function settlementAdmission(store: ControlStore, run: SettlementRun, con
   if (run.usageSettlement !== undefined) throw new ControlError("run-usage-settled");
   if ((group as { status?: string }).status === "clarifying") throw new ControlError("group-state-invalid", "clarifying");
   if (run.phase !== "work" || run.taskId === null || run.estimateId !== null || work.taskId !== run.taskId || work.currentRunId !== run.runId
-    || ["done", "continuing"].includes(work.status) || work.pendingRunId != null || !run.drive || run.drive.outcome === "succeeded"
-    || (run.drive.outcome == null && !stoppedWorking(run))) throw new ControlError("run-usage-not-settleable", "current-failed-task");
+    || ["done", "continuing"].includes(work.status) || work.pendingRunId != null || !run.drive 
+    || (run.state !== "settled-unrecoverable" && (run.drive.outcome == null || run.drive.outcome === "succeeded"))) throw new ControlError("run-usage-not-settleable", "current-failed-task");
   const active = Number(store.db.prepare("SELECT active FROM runs WHERE id=?").get(run.runId)?.active) === 1;
   const request = latestRequestForRun(store, run.groupId, run.runId);
   if (request && ADOPTABLE_STATES.includes(request.state)) throw new ControlError("run-usage-not-settleable", "handoff-request-open");
   if (store.db.prepare("SELECT seq FROM usage_events WHERE run_id=? AND seq>?").get(run.runId, run.highWater)) throw new ControlError("run-usage-pending");
   if (!run.unknown.work && !run.unknown.handoff) throw new ControlError("run-usage-not-unknown");
   const stop = readStopIntent(store, run.groupId);
-  if (stoppedWorking(run)) {
-    // Stuck-runs Correction 3, re-review (controller's ruling 2026-11-18: abandon wins): a run a person abandoned is never
-    // made continuable; `recovered` is the only disposition this branch has, so it is refused (driverHandoff.ts
-    // settleAbandonedUnderStop). Settling it as abandoned instead would change this branch's reservation arithmetic.
-    if ((run as { abandon?: unknown }).abandon !== undefined) throw new ControlError("run-usage-not-settleable", "abandoned");
-    // Spec 2026-10-14-handoff-stop-unknown-usage-design.md §3.1: stopped while working, so there is no failure to settle;
-    // its usage alone kept the handoff from settling recoverable, and the run goes back to recoverable once it is settled.
-    // Its partial checkpoint is checked with the evidence (settlementProof, releasedSettlementCheckpoint).
-    if (active || work.status !== "blocked" || request?.state !== "settled-unrecoverable" || request.failureCode !== "usage-unsettled") throw new ControlError("run-usage-not-settleable", "stopped-handoff");
-    if (stop?.mode === "pause" || (group.stopped && !stop)) throw new ControlError("stop-mode-conflict");
-    if (!hasTokenPolicy(store, run.groupId)) {
-      // §3.2 finite-legacy: the charge and the commitment parked again for the continuation must both fit the group limit.
-      const parked = runGroupCommitment(run), available = budgetBalance(group.limit, group.used, group.reserved).reserve;
-      // Tester follow-up F §2: an observed floor charges its tokens only and parks the remainder after it (bookObservedFloor).
-      const floor = acknowledge === "charge-observed-floor" ? workerLostFloor(run)! : null;
-      const after = floor === null ? null : { ...parked, tokens: (remainderAfterFloor(run, floor) ?? 0) + run.remaining.handoff.tokens };
-      for (const d of dimensions) {
-        const needed = after === null ? 2 * parked[d] : after[d] + (d === "tokens" ? floor! : 0);
-        const shortfall = available[d] === null ? 0 : needed - available[d]!;
-        if (shortfall > 0) throw new ControlError("group-reserve-insufficient", `${d}:${shortfall}`);
-      }
-    }
-    return "recovered";
-  }
   if (active && run.state === "blocked" && run.drive.blockedAt === "C") {
     if (group.stopped || stop) throw new ControlError("stop-mode-conflict");
     return "committed";
   }
-  const allocations = readBudgetProposal(store, run.groupId).allocations.filter(a => a.ownerKind === "task" && a.ownerId === run.taskId);
-  if (active || run.state !== "settled-unrecoverable" || work.status !== "blocked" || allocations.length !== 2 || allocations.some(a => a.state !== "terminal")
-    || !settlementSame(work.grant, run.grant) || request?.state !== "settled-unrecoverable" || request.failureCode !== "usage-unsettled") throw new ControlError("run-usage-not-settleable", "released-handoff");
+  // Below: a run a handoff stop ended. Spec 2026-12-25-settle-usage-of-an-incomplete-stop-design.md §2: settling its usage gives
+  // the state the stop would have reached had the usage been known, and the other reasons it recorded decide which.
+  const legacy = !hasTokenPolicy(store, run.groupId), failed = run.drive.outcome !== null && run.drive.outcome !== "succeeded";
+  const refused = failed ? "released-handoff" : "stopped-handoff", reasons = request?.failureCode ?? "";
+  if (active || run.state !== "settled-unrecoverable" || work.status !== "blocked" || request?.state !== "settled-unrecoverable"
+    || !reasons.split(";").includes(USAGE_UNSETTLED)) throw new ControlError("run-usage-not-settleable", refused);
+  const whole = reasons === USAGE_UNSETTLED;
   if (stop?.mode === "pause" || (group.stopped && !stop)) throw new ControlError("stop-mode-conflict");
-  return "released";
+  if (whole && failed && legacy) {
+    const allocations = readBudgetProposal(store, run.groupId).allocations.filter(a => a.ownerKind === "task" && a.ownerId === run.taskId);
+    if (allocations.length !== 2 || allocations.some(a => a.state !== "terminal") || !settlementSame(work.grant, run.grant)) throw new ControlError("run-usage-not-settleable", refused);
+    return "released";
+  }
+  // Stuck-runs Correction 3, re-review (controller's ruling 2026-11-18: abandon wins): a run a person abandoned is never made
+  // continuable (driverHandoff.ts settleAbandonedUnderStop); settling it as abandoned instead is not built.
+  if ((run as { abandon?: unknown }).abandon !== undefined) throw new ControlError("run-usage-not-settleable", "abandoned");
+  if (!whole) return "unrecoverable";
+  if (legacy) {
+    // Spec 2026-10-14 §3.2 finite-legacy: the charge and the commitment parked again for the continuation must both fit the group limit.
+    const parked = runGroupCommitment(run), available = budgetBalance(group.limit, group.used, group.reserved).reserve;
+    // Tester follow-up F §2: an observed floor charges its tokens only and parks the remainder after it (bookObservedFloor).
+    const floor = acknowledge === "charge-observed-floor" ? workerLostFloor(run)! : null;
+    const after = floor === null ? null : { ...parked, tokens: (remainderAfterFloor(run, floor) ?? 0) + run.remaining.handoff.tokens };
+    for (const d of dimensions) {
+      const needed = after === null ? 2 * parked[d] : after[d] + (d === "tokens" ? floor! : 0);
+      const shortfall = available[d] === null ? 0 : needed - available[d]!;
+      if (shortfall > 0) throw new ControlError("group-reserve-insufficient", `${d}:${shortfall}`);
+    }
+  }
+  return "recovered";
+}
+/**
+ * What a settlement does with the group's reservation for its run. A `committed` run holds it still, and the charge comes out
+ * of it. An optional-policy stop kept it (allocations `unknown`), so the settlement gives the whole of it back; a finite-legacy
+ * stop gave it back already, and a continuation's is parked again (`parks`).
+ */
+export function settlementReservation(store: ControlStore, groupId: string, disposition: SettlementDisposition): { givesBackAll: boolean; parks: boolean } {
+  const stopped = disposition === "recovered" || disposition === "unrecoverable", legacy = !hasTokenPolicy(store, groupId);
+  return { givesBackAll: stopped && !legacy, parks: disposition === "recovered" && legacy };
 }
 /**
  * The charge arithmetic of a settlement (spec 2026-10-13 §A), shared with a single call's settlement (spec 2026-10-27
@@ -177,9 +187,9 @@ export function chargeRunRemainder(
  * finite-legacy continuation's commitment, §3.4 last row).
  */
 export function bookObservedFloor(store: ControlStore, run: SettlementRun, group: GroupRecord,
-  input: { floorTokens: number | null; reason: string; disposition: "committed" | "released" | "recovered"; legacy: boolean; at: number; basis: "observed-floor" | "soft-loop-floor" },
+  input: { floorTokens: number | null; reason: string; disposition: SettlementDisposition; givesBackAll: boolean; at: number; basis: "observed-floor" | "soft-loop-floor" },
 ): { charged: { work: Amount; handoff: Amount }; parked: { work: unknown; handoff: Amount } } {
-  const { disposition, legacy, at } = input, floor = input.floorTokens ?? 0;
+  const { disposition, givesBackAll, at } = input, floor = input.floorTokens ?? 0;
   if (!Number.isSafeInteger(floor) || floor < 0) throw new ControlError("recovery-blocked", `approximate-floor:${floor}`);
   const commitment = runGroupCommitment(run), held = run.remaining.work.tokens ?? 0;
   run.cumulative.work = { ...run.cumulative.work, tokens: run.cumulative.work.tokens + floor };
@@ -188,10 +198,10 @@ export function bookObservedFloor(store: ControlStore, run: SettlementRun, group
   run.usageApproximate = { floorTokens: input.floorTokens, reason: input.reason, at };
   group.used = { ...group.used, tokens: group.used.tokens + floor };
   // §3.4: committed -- the floor leaves the run's own reservation (approximateUsage.ts semantics), the rest stays for its
-  // retry; released -- the stop already gave it back; recovered optional-v1 (plan reading 3) -- the whole remainder is
-  // released, as a known-usage recoverable stop's (stopIntent.ts terminaliseRun); finite-legacy -- re-parked by the caller.
+  // retry; released -- the stop already gave it back; a stopped optional-v1 run (plan reading 3) -- the whole remainder is
+  // released, as a known-usage stop's (stopIntent.ts terminaliseRun); finite-legacy -- a continuation's re-parked by the caller.
   if (disposition === "committed") group.reserved = { ...group.reserved, tokens: Math.max(group.reserved.tokens - Math.min(floor, held), 0) };
-  if (disposition === "recovered" && !legacy) {
+  if (givesBackAll) {
     group.reserved = Object.fromEntries(dimensions.map(d => [d, Math.max(group.reserved[d] - commitment[d], 0)])) as unknown as Amount;
   }
   bookSettledUsage(store, { run, groupBody: group as unknown as Record<string, unknown>, bucket: "work", tokens: floor, appliedAt: at, basis: input.basis });
@@ -204,14 +214,17 @@ export function bookObservedFloor(store: ControlStore, run: SettlementRun, group
  * continuation's commitment (a person's: the remainder before the charge; Orca's: the remainder after the floor).
  */
 export function finishUsageSettlement(store: ControlStore, input: {
-  groupId: string; run: SettlementRun; group: GroupRecord; marker: UsageSettlement; disposition: "committed" | "released" | "recovered";
-  requestId: string | null; legacy: boolean; parked: { work: unknown; handoff: Amount }; activity: Record<string, unknown>;
+  groupId: string; run: SettlementRun; group: GroupRecord; marker: UsageSettlement; disposition: SettlementDisposition;
+  requestId: string | null; reservation: ReturnType<typeof settlementReservation>; parked: { work: unknown; handoff: Amount }; activity: Record<string, unknown>;
 }): void {
-  const { groupId, run, group, marker, disposition, legacy, parked } = input;
+  const { groupId, run, group, marker, disposition, reservation, parked } = input;
+  // Spec 2026-12-25 R1: from here on the stop's record is a known-usage one's, with the reasons its checkpoint still gives.
+  const remaining = disposition === "unrecoverable" ? remainingStopReason(store, run) : null;
   run.usageSettlement = marker;
   // Preserve endedAt/activity: this is manual accounting, not another provider terminalisation/release.
   if (disposition === "released") { run.state = "settled-failed"; run.recoverable = false; }
   if (disposition === "recovered") Object.assign(run, { state: "settled-recoverable", recoverable: true, failureCode: null });
+  if (remaining !== null) run.failureCode = remaining;
   if (disposition !== "committed") store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify(run), run.runId);
   else saveRun(store, run as never);
   syncWebBudget(store, group, run as never);
@@ -222,11 +235,16 @@ export function finishUsageSettlement(store: ControlStore, input: {
     // §3.2: where terminaliseRun puts a recoverable stop with known usage. A finite-legacy continuation is funded from
     // the parked commitment.
     const task = readWork(store, groupId, run.workItemId) as unknown as Record<string, unknown>;
-    Object.assign(task, { status: "held" }, legacy ? { grant: parked } : { fundingReleased: true });
+    Object.assign(task, { status: "held" }, reservation.parks ? { grant: parked } : { fundingReleased: true });
     saveWork(store, groupId, task as never);
-    setAllocationStates(store, groupId, run.workItemId, "held", legacy ? parked as never : undefined);
-    if (legacy) reserveCommitment(store, groupId, add(parked.work as never, parked.handoff));
+    setAllocationStates(store, groupId, run.workItemId, "held", reservation.parks ? parked as never : undefined);
+    if (reservation.parks) reserveCommitment(store, groupId, add(parked.work as never, parked.handoff));
     settleRecoveredRequestInTransaction(store, groupId, input.requestId!, marker);
+  }
+  if (remaining !== null) {
+    if (reservation.givesBackAll) saveWork(store, groupId, { ...readWork(store, groupId, run.workItemId), fundingReleased: true } as never);
+    setAllocationStates(store, groupId, run.workItemId, "terminal");
+    settleUnrecoverableRequestInTransaction(store, groupId, input.requestId!, marker, remaining);
   }
   recordActivity(store, { groupId, taskId: run.taskId, runId: run.runId, kind: "usage-settled", body: input.activity });
   settleAbandonedOnceKnown(store, groupId, run.runId);
@@ -247,8 +265,6 @@ function settleAbandonedOnceKnown(store: ControlStore, groupId: string, runId: s
   store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify({ ...current, drive: { ...current.drive, blockedReason: RUN_ABANDONED } }), runId);
   settleAbandonedRunInTransaction(store, groupId, runId, abandonSettlementOf(request));
 }
-/** A run the owner's handoff stop ended while it was still working: no outcome, and only its usage kept it unrecoverable. */
-const stoppedWorking = (run: SettlementRun): boolean => run.drive?.outcome === null && run.state === "settled-unrecoverable";
 export async function applySettleUnknownUsage(deps: SettleUnknownUsageDeps, command: SettleUnknownUsageCommand): Promise<CommandSuccessV1 | CommandErrorBodyV1> {
   const { store } = deps;
   // Tester #103 review (2026-10-28) kept this the Web owner's: the marker is checked against this command's ledger row,
@@ -261,11 +277,11 @@ export async function applySettleUnknownUsage(deps: SettleUnknownUsageDeps, comm
   const release = deps.admissionGate?.enter();
   try {
     // Evidence read before authority transaction. Its exact run/report/checkpoint snapshot is rechecked inside it.
-    let evidence: { body: unknown; proof: ReturnType<typeof settlementProof>; checkpoint: ReturnType<typeof releasedSettlementCheckpoint> | null } | { error: unknown };
+    let evidence: SettlementEvidence & { body: unknown } | { error: unknown };
     try {
       const run = readRun(store, command.payload.runId) as unknown as SettlementRun;
       const disposition = settlementAdmission(store, run, undefined, command.payload.acknowledge);
-      evidence = { body: structuredClone(run), proof: settlementProof(store, run), checkpoint: disposition !== "committed" ? releasedSettlementCheckpoint(store, run) : null };
+      evidence = { body: structuredClone(run), ...settlementEvidence(store, run, disposition) };
     } catch (error) { evidence = { error }; }
     await deps.afterEvidence?.();
     return applyWebCommand<CommandSuccessV1 | CommandErrorBodyV1>(store, {
@@ -275,24 +291,24 @@ export async function applySettleUnknownUsage(deps: SettleUnknownUsageDeps, comm
         if (run.groupId !== groupId || run.taskId !== command.payload.taskId || run.generation !== command.payload.generation) throw new ControlError("run-usage-not-settleable", "identity");
         const disposition = settlementAdmission(store, run, undefined, command.payload.acknowledge);
         if ("error" in evidence) throw evidence.error;
-        if (!settlementSame(run, evidence.body) || !settlementSame(settlementProof(store, run), evidence.proof)
-          || (disposition !== "committed" && !settlementSame(releasedSettlementCheckpoint(store, run), evidence.checkpoint))) throw new ControlError("run-usage-not-settleable", "evidence-changed");
+        const { body, ...proved } = evidence;
+        if (!settlementSame(run, body) || !settlementSame(settlementEvidence(store, run, disposition), proved)) throw new ControlError("run-usage-not-settleable", "evidence-changed");
         const resolution = (request: ReturnType<typeof latestRequestForRun>) => disposition !== "committed"
-          ? { handoffResolution: { requestId: request!.requestId, previousState: "settled-unrecoverable", previousFailureCode: "usage-unsettled", ...evidence.checkpoint! } } : {};
+          ? { handoffResolution: { requestId: request!.requestId, previousState: "settled-unrecoverable", previousFailureCode: request!.failureCode!, ...proved.checkpoint! } } : {};
         if (command.payload.acknowledge === "charge-observed-floor") {
           // Tester follow-up F §2 (#116, ledger C3): booked as the soft path books it (bookObservedFloor), but by this settler.
           const at = (deps.now ?? (() => new Date()))().getTime(), floorTokens = workerLostFloor(run)!;
           const reason = (run.drive as { blockedReason?: string | null } | undefined)?.blockedReason ?? (run.failureCode as string | null | undefined) ?? "usage-unknown";
           const request = latestRequestForRun(store, groupId, run.runId), group = readGroup(store, groupId);
-          const legacy = disposition === "recovered" && !hasTokenPolicy(store, groupId);
-          const { charged, parked } = bookObservedFloor(store, run, group, { floorTokens, reason, disposition, legacy, at, basis: "observed-floor" });
+          const reservation = settlementReservation(store, groupId, disposition);
+          const { charged, parked } = bookObservedFloor(store, run, group, { floorTokens, reason, disposition, givesBackAll: reservation.givesBackAll, at, basis: "observed-floor" });
           // Tester follow-up I (G spec §16): the floor is booked and the unused live ceiling held for the unknown usage
           // (follow-up H, gap k) is given back in the same write; the run's usage is no longer unknown.
           if (boundingCeilingOf(run) !== null) syncCeilingReserve(store, group, run as never);
           const marker = usageSettlementSchema.parse({ method: "observed-floor", commandId: command.commandId, principal, at,
             groupId, taskId: run.taskId, workItemId: run.workItemId, runId: run.runId, generation: run.generation, highWater: run.highWater,
-            charged, floorTokens, reason, reservationDisposition: disposition, ...evidence.proof, ...resolution(request) });
-          finishUsageSettlement(store, { groupId, run, group, marker, disposition, requestId: request?.requestId ?? null, legacy, parked,
+            charged, floorTokens, reason, reservationDisposition: disposition, ...proved.proof, ...resolution(request) });
+          finishUsageSettlement(store, { groupId, run, group, marker, disposition, requestId: request?.requestId ?? null, reservation, parked,
             activity: { method: marker.method, floorTokens, reason, charged, principal, at } });
           deps.beforeCommit?.();
           return commandSuccess(context, { kind: "usage-settled" as const, taskId: run.taskId!, runId: run.runId, generation: run.generation, at, charged, method: marker.method });
@@ -312,18 +328,17 @@ export async function applySettleUnknownUsage(deps: SettleUnknownUsageDeps, comm
         const request = latestRequestForRun(store, groupId, run.runId);
         const marker = usageSettlementSchema.parse({ method: knownZero ? "known-zero" : unmetered ? "owner-acknowledged-unmetered" : "remaining-grant", commandId: command.commandId, principal, at,
           groupId, taskId: run.taskId, workItemId: run.workItemId, runId: run.runId, generation: run.generation, highWater: run.highWater,
-          charged, reservationDisposition: disposition, ...evidence.proof, ...resolution(request),
+          charged, reservationDisposition: disposition, ...proved.proof, ...resolution(request),
         });
         const group = readGroup(store, groupId);
-        // §3.2: an optional-v1 stop kept its reservation (allocations `unknown`); a finite-legacy stop already released it.
-        const legacy = disposition === "recovered" && !hasTokenPolicy(store, groupId), parked = { work: structuredClone(run.remaining.work), handoff: structuredClone(run.remaining.handoff) };
-        chargeRunRemainder(store, run, group, charged, { unmetered, keepUncharged: lostWorker, releaseReserved: disposition === "committed" || (disposition === "recovered" && !legacy),
-          giveBackRemainder: disposition === "recovered" && !legacy,
-          ...(knownZero ? { releaseReservedAmount: runGroupCommitment(run) }
+        const reservation = settlementReservation(store, groupId, disposition), parked = { work: structuredClone(run.remaining.work), handoff: structuredClone(run.remaining.handoff) };
+        chargeRunRemainder(store, run, group, charged, { unmetered, keepUncharged: lostWorker, releaseReserved: disposition === "committed" || reservation.givesBackAll,
+          giveBackRemainder: reservation.givesBackAll,
+          ...(knownZero || reservation.givesBackAll ? { releaseReservedAmount: runGroupCommitment(run) }
             : ceilingHeld > 0 ? { releaseReservedAmount: subtract(add(charged.work as Amount, charged.handoff), { tokens: ceilingHeld, activeMs: 0, attempts: 0, sessions: 0 }) } : {}), at,
           basis: knownZero ? "known-zero" : "remaining-grant" });
         if (boundingCeilingOf(run) !== null) syncCeilingReserve(store, group, run as never);
-        finishUsageSettlement(store, { groupId, run, group, marker, disposition, requestId: request?.requestId ?? null, legacy, parked, activity: { method: marker.method, charged, principal, at } });
+        finishUsageSettlement(store, { groupId, run, group, marker, disposition, requestId: request?.requestId ?? null, reservation, parked, activity: { method: marker.method, charged, principal, at } });
         deps.beforeCommit?.();
         const receipt = { kind: "usage-settled" as const, taskId: run.taskId!, runId: run.runId, generation: run.generation, at };
         return commandSuccess(context, { ...receipt, charged: marker.charged, method: marker.method });

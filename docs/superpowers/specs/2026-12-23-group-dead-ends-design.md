@@ -220,3 +220,9 @@ Not changed: `repairAcceptedWork`, which serves only runs from before the driver
 - **Known and left.** A run that ended `succeeded` whose checkpoint is `partial` and names nothing missing keeps its task
   `blocked`. The review found one possible cause in ccloop by reading (a handoff deadline just before the settle); it has not
   been observed.
+
+### Correction (2026-12-25, session `c0a392e9`)
+
+"Rule 3" of D4, not built here for want of a settlement disposition, is built by
+`2026-12-25-settle-usage-of-an-incomplete-stop-design.md`: a stop with unknown usage *and* an incomplete checkpoint is settled with
+`task settle-usage` and then retried. Archiving is the only way only when the evidence itself is gone.

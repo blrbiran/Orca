@@ -16,9 +16,10 @@ const markerFields = {
   at: safeInteger,
   groupId: idSchema, taskId: idSchema, workItemId: idSchema, runId: idSchema, generation: safeInteger.positive(), highWater: safeInteger,
   // "recovered": spec 2026-10-14-handoff-stop-unknown-usage-design.md §3.2, a handoff-stopped run settled back to recoverable.
-  reservationDisposition: z.enum(["committed", "released", "recovered"]), report: artifactSchema,
+  // "unrecoverable": spec 2026-12-25-settle-usage-of-an-incomplete-stop-design.md, a stop that left nothing to continue from.
+  reservationDisposition: z.enum(["committed", "released", "recovered", "unrecoverable"]), report: artifactSchema,
   stopProof: z.object({ executionId: z.string().min(1), generation: safeInteger.positive(), isolated: z.literal(true), source: artifactSchema }).strict(),
-  handoffResolution: z.object({ requestId: idSchema, previousState: z.literal("settled-unrecoverable"), previousFailureCode: z.literal("usage-unsettled"), checkpointId: idSchema, checkpointHash: z.string().regex(/^[a-f0-9]{64}$/) }).strict().optional(),
+  handoffResolution: z.object({ requestId: idSchema, previousState: z.literal("settled-unrecoverable"), previousFailureCode: z.string().min(1), checkpointId: idSchema, checkpointHash: z.string().regex(/^[a-f0-9]{64}$/) }).strict().optional(),
 };
 export const usageSettlementSchema = z.union([
   z.object({ method: z.literal("remaining-grant"), charged: pair, ...settlerFields, ...markerFields }).strict(),
@@ -38,8 +39,11 @@ export const usageSettlementSchema = z.union([
   z.object({ method: z.literal("observed-floor"), charged: pair, floorTokens: safeInteger, reason: z.string().min(1), ...settlerFields, ...markerFields }).strict(),
 ]).superRefine((v, ctx) => {
   if ((v.reservationDisposition !== "committed") !== (v.handoffResolution !== undefined)) ctx.addIssue({ code: "custom", message: "settlement-disposition-resolution" });
+  // Only an unrecoverable stop had another reason beside its usage.
+  if (v.handoffResolution !== undefined && (v.reservationDisposition === "unrecoverable") !== (v.handoffResolution.previousFailureCode !== "usage-unsettled")) ctx.addIssue({ code: "custom", message: "settlement-disposition-reason" });
 });
 export type UsageSettlement = z.infer<typeof usageSettlementSchema>;
+export type SettlementDisposition = UsageSettlement["reservationDisposition"];
 /**
  * Spec 2026-10-27 single-call unknown usage §5 O1, §9 R4: ccloop's lower bound on a failed single call's usage (record key
  * `usageLowerBound`), kept on the blocked run as `singleCallUsageLowerBound`. Shown to the person, never charged (D3).

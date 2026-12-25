@@ -1057,6 +1057,13 @@ export function settleRecoveredRequestInTransaction(store: ControlStore, groupId
   if (intent && intent.mode !== "pause") rewriteStopIntentState(store, groupId, intent, deriveStopState(store, groupId, intent.frozenRunIds));
 }
 
+/** Spec 2026-12-25-settle-usage-of-an-incomplete-stop-design.md R1: the usage is settled, so only the checkpoint's own reasons remain; the stop stays partial. */
+export function settleUnrecoverableRequestInTransaction(store: ControlStore, groupId: string, requestId: string, marker: UsageSettlement, remaining: string): void {
+  const request = readHandoffRequest(store, groupId, requestId).request;
+  if (request.state !== "settled-unrecoverable" || request.failureCode !== marker.handoffResolution?.previousFailureCode || marker.reservationDisposition !== "unrecoverable" || marker.handoffResolution.requestId !== requestId) throw new ControlError("run-usage-not-settleable", "handoff-resolution");
+  saveHandoffRequest(store, groupId, { ...request, failureCode: remaining });
+}
+
 export function settleManuallyFailedRequestInTransaction(store: ControlStore, groupId: string, requestId: string, marker: UsageSettlement): void {
   const request = readHandoffRequest(store, groupId, requestId).request;
   if (request.state !== "settled-unrecoverable" || request.failureCode !== "usage-unsettled" || marker.reservationDisposition !== "released" || marker.handoffResolution?.requestId !== requestId) throw new ControlError("run-usage-not-settleable", "handoff-resolution");

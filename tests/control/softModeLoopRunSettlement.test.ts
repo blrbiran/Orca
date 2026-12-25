@@ -206,14 +206,26 @@ describe("soft mode: a loop run's unknown usage is booked at its floor by Orca",
     } finally { await driver.stop(); await t.h.dispose(); }
   });
 
-  it("O16: a permanent admission code is booked too (a failed optional-v1 run a handoff stopped, allocations unknown)", async () => {
+  // Spec 2026-12-25-settle-usage-of-an-incomplete-stop-design.md: this stop used to be refused for good.
+  it("a failed optional-v1 run a handoff stopped is settled at its floor too, and holds nothing", async () => {
     const { t, runId, driver } = await loopUnknown({ tokenPolicy: "optional-v1", floor: 500 }); try {
       await handoff(t, runId, driver);
+      since(t);
+      expect(pass(t)).toBe(true);
+      expect(t.body(runId)).toMatchObject({ unknown: { work: false }, usageSettlement: { reservationDisposition: "recovered" } });
+      expect(view(t).ledger.usageUnknown).toBe(false);
+    } finally { await driver.stop(); await t.h.dispose(); }
+  });
+
+  it("O16: a permanent admission code is booked too (an abandoned run a handoff stopped)", async () => {
+    const { t, runId, driver } = await loopUnknown({ tokenPolicy: "optional-v1", floor: 500 }); try {
+      await handoff(t, runId, driver);
+      t.h.store.db.prepare("UPDATE runs SET body=json_set(body,'$.abandon',json('{}')) WHERE id=?").run(runId);
       since(t);
       expect(pass(t)).toBe(false);
       const rows = approximateRows(t);
       expect(rows).toHaveLength(1);
-      expect(JSON.parse(String(rows[0]!.body_json)).error).toMatchObject({ code: "run-usage-not-settleable", message: "run-usage-not-settleable:released-handoff" });
+      expect(JSON.parse(String(rows[0]!.body_json)).error).toMatchObject({ code: "run-usage-not-settleable", message: "run-usage-not-settleable:abandoned" });
       expect(t.body(runId).unknown.work).toBe(true);
     } finally { await driver.stop(); await t.h.dispose(); }
   });

@@ -1,11 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createExecutionDriver } from "../../src/control/executionDriver.js";
 import { readBudgetProposal } from "../../src/control/queries.js";
 import { commandSuccessSchema } from "../../src/control/webProtocol.js";
 import { validateRetryGrantSource } from "../../src/control/retryGrant.js";
+import { hasValidUsageSettlement } from "../../src/control/usageSettlement.js";
+import { createExecutionProfileRouter, resolveProfile } from "../../src/control/profiles.js";
 import { REGISTRY } from "../../src/commands/registry.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { groupStopState, latestRequestForRun } from "../../src/control/stopIntent.js";
@@ -13,6 +15,7 @@ import { readWebGroup } from "../../src/control/webService.js";
 import { readControlGroup, readControlRecovery, readGroupSummary } from "../../src/panel/controlViews.js";
 import { driverHarness, git, type HarnessOptions } from "./fixtures/driverHarness.js";
 import type { FakeBehaviour } from "./fixtures/driverPort.js";
+import { profileSnapshot } from "./fixtures/web.js";
 import { active, work } from "./fixtures/handoffHarness.js";
 import { ds, settle, sum } from "./fixtures/unknownFailure.js";
 import { loadScaledMs } from "../helpers/loadScale.js";
@@ -220,15 +223,82 @@ describe.each(MODES)("a partial handoff stop is lifted and its task starts again
     } finally { await t.h.dispose(); }
   });
 
-  it("says archiving is the only way when the usage is unknown and the checkpoint is incomplete too", async () => {
-    const { t, runId } = await stopped(mode, "stoppable-usage-unknown"); try {
+  // Spec 2026-12-25-settle-usage-of-an-incomplete-stop-design.md: with the usage settled the run is what the same stop with
+  // known usage leaves, so the retry takes it.
+  it("unknown usage and an incomplete checkpoint: settle-usage, then task retry, and a new run lands", async () => {
+    const { t, runId, driver, set } = await stopped(mode, "stoppable-usage-unknown"); try {
       expect(t.body(runId).failureCode).toBe("usage-unsettled;missing:submodule:vendor");
       expect(await resume(t)).not.toHaveProperty("error");
       expect(retry(t)).toHaveProperty("error.message", "task-not-retryable:usage-unknown");
-      expect(rows(t)).toEqual([{ groupId: "g", taskId: "a", runId, reason: "usage-unsettled;missing:submodule:vendor", next: ["orca group archive g"] }]);
-      expect(failure(t)).toMatchObject({ next: "orca group archive g" });
-      expect(t.service.archiveGroup(t.h.command("archive-group", {}))).not.toHaveProperty("error");
-      expect(rows(t)).toBeUndefined();
+      const next = "orca task settle-usage g a --acknowledge charge-remaining-grant";
+      expect(rows(t)).toEqual([{ groupId: "g", taskId: "a", runId, reason: "usage-unsettled;missing:submodule:vendor", next: [next] }]);
+      expect(failure(t)).toMatchObject({ next });
+      const before = ledger(t), charge = sum(t.body(runId).remaining);
+      expect(await settle(t, runId)).not.toHaveProperty("error");
+      // Charged once, and nothing of it stays reserved in either mode. mutations: release nothing under the optional policy;
+      // release in finite-legacy too (subtract refuses)
+      expect(ledger(t)).toEqual({ used: plus(before.used, charge), reserved: HOLD });
+      expect(states(t, "a")).toEqual(["terminal", "terminal"]);
+      expect(t.body(runId)).toMatchObject({ state: "settled-unrecoverable", recoverable: false, failureCode: "missing:submodule:vendor", usageSettlement: { reservationDisposition: "unrecoverable" } });
+      expect(latestRequestForRun(t.h.store, "g", runId)).toMatchObject({ state: "settled-unrecoverable", failureCode: "missing:submodule:vendor" });
+      expect(hasValidUsageSettlement(t.h.store, t.body(runId))).toBe(true);
+      expect(rows(t)).toEqual([{ groupId: "g", taskId: "a", runId, reason: "missing:submodule:vendor", next: ["orca task retry g a"] }]);
+      set("succeed");
+      // The charge is the group's, not the task's own budget's. mutation: keep it in lineageWorkUsage -> refused, red
+      expect(retry(t)).toMatchObject({ result: { kind: "task-retried", discardedAttempt: { runId, reason: "missing:submodule:vendor" } } });
+      expect(await claimNext(t, driver)).not.toBe(runId);
+      await t.until(driver, () => work(t, "a").status === "done");
+    } finally { await t.h.dispose(); }
+  });
+
+  it.each([["whole", "recovered", null], ["incomplete", "unrecoverable", "missing:submodule:vendor"]] as const)("a succeeded run that never landed, its usage unknown and its checkpoint %s, is settled %s", async (kind, disposition, failureCode) => {
+    const t = await harness(mode, () => "succeed", kind === "whole" ? { prepare: () => {} } : {}); try {
+      const collect = t.fake.port.collect;
+      t.fake.port.collect = async (envelope, after) => {
+        const report = await collect(envelope, after);
+        if (report.candidate && report.terminal && report.events.length) {
+          report.events.push({ ...report.events[0]!, eventSeq: 3, bucket: "work", cumulative: null });
+          report.candidate.usageHighWater = 3;
+        }
+        return report;
+      };
+      t.deps.router = createExecutionProfileRouter([resolveProfile(profileSnapshot(), t.fake.port)]);
+      const refusing = createExecutionDriver({ ...t.deps, beforeCas: async () => { throw new Error("landing refused"); } });
+      const runId = await t.claim();
+      await t.until(refusing, () => t.body(runId).state === "blocked");
+      await refusing.stop();
+      await stopAll(t, t.driver(), [runId]);
+      expect(t.body(runId)).toMatchObject({ state: "settled-unrecoverable", drive: { outcome: "succeeded", landedCommit: null }, unknown: { work: true } });
+      // mutation: refuse a succeeded run, as before -> red
+      expect(await settle(t, runId)).not.toHaveProperty("error");
+      expect(t.body(runId)).toMatchObject({ usageSettlement: { reservationDisposition: disposition }, failureCode });
+      expect(hasValidUsageSettlement(t.h.store, t.body(runId))).toBe(true);
+    } finally { await t.h.dispose(); }
+  });
+
+  it("a stop settled so is still not one to continue from", async () => {
+    const { t, runId } = await stopped(mode, "stoppable-usage-unknown"); try {
+      expect(await settle(t, runId)).not.toHaveProperty("error");
+      expect(groupStopState(t.h.store, "g")).toBe("handoff-partial");
+      // mutation: settle it `recovered` -> the continuation is taken, red
+      expect(await resume(t, [{ taskId: "a", predecessorRunId: runId, checkpointId: t.body(runId).checkpointId }])).toHaveProperty("error.code", "continuation-predecessor-unrecoverable");
+      expect(await resume(t)).not.toHaveProperty("error");
+    } finally { await t.h.dispose(); }
+  });
+
+  it.each([
+    ["its request gives other reasons", (t: Harness) => t.h.store.db.prepare("UPDATE handoff_requests SET body=json_set(body,'$.failureCode','snapshot-missing') WHERE group_id='g'").run()],
+    ["its request is closed otherwise", (t: Harness) => t.h.store.db.prepare("UPDATE handoff_requests SET state='settled-failed',body=json_set(body,'$.state','settled-failed') WHERE group_id='g'").run()],
+    ["an artifact its checkpoint names is gone", (t: Harness, runId: string) => {
+      const ref = JSON.parse(String(t.h.store.db.prepare("SELECT body FROM checkpoints WHERE run_id=?").get(runId)!.body)).handoff.artifactId as string;
+      rmSync(join(t.h.store.stateDir, "artifacts", ref, "data"), { force: true });
+    }],
+  ])("the settlement stops counting when %s", async (_name, tamper) => {
+    const { t, runId } = await stopped(mode, "stoppable-usage-unknown"); try {
+      expect(await settle(t, runId)).not.toHaveProperty("error");
+      expect(hasValidUsageSettlement(t.h.store, t.body(runId))).toBe(true);
+      tamper(t, runId);
+      expect(hasValidUsageSettlement(t.h.store, t.body(runId))).toBe(false);
     } finally { await t.h.dispose(); }
   });
 });
@@ -306,10 +376,15 @@ describe("the partial-stop retry's proof", { timeout: loadScaledMs(60_000) }, ()
     return { t, ids, driver };
   };
   it("another ended run's unknown usage refuses the retry, and every row and the card name what ends that", async () => {
-    const { t } = await pair("stoppable-usage-unknown", undefined); try {
+    const { t, ids } = await pair("stoppable-usage-unknown", undefined); try {
+      const command = "orca task settle-usage g b --acknowledge charge-remaining-grant";
       expect(retry(t, "a")).toHaveProperty("error.message", "task-not-retryable:usage-unknown");
-      expect(rows(t)!.map((row) => [row.taskId, row.next])).toEqual([["a", ["orca group archive g"]], ["b", ["orca group archive g"]]]);
-      expect(failure(t)).toMatchObject({ taskId: "a", next: "orca group archive g" });
+      expect(rows(t)!.map((row) => [row.taskId, row.next])).toEqual([["a", [command]], ["b", [command]]]);
+      expect(failure(t)).toMatchObject({ taskId: "a", next: command });
+      // Evidence that is gone can never be settled, so the advice is not a command that always fails.
+      const ref = JSON.parse(String(t.h.store.db.prepare("SELECT body FROM checkpoints WHERE run_id=?").get(ids[1]!)!.body)).handoff.artifactId as string;
+      rmSync(join(t.h.store.stateDir, "artifacts", ref, "data"), { force: true });
+      expect(rows(t)!.map((row) => row.next)).toEqual([["orca group archive g"], ["orca group archive g"]]);
     } finally { await t.h.dispose(); }
   });
 

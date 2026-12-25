@@ -9,7 +9,7 @@ import { committedCheckpoint } from "./committedCheckpoint.js";
 import { isBoundStoppedRun } from "./driveRecord.js";
 import type { ControlStore } from "./store.js";
 import type { Amount, ArtifactRef, Candidate, Grant } from "./types.js";
-import { unmeteredChargeSchema, usageSettlementSchema, type UsageSettlement } from "./usageSettlementSchema.js";
+import { unmeteredChargeSchema, usageSettlementSchema, type SettlementDisposition, type UsageSettlement } from "./usageSettlementSchema.js";
 export interface SettlementRun {
   runId: string; groupId: string; taskId: string | null; workItemId: string; generation: number; highWater: number;
   graphVersion: number; targetVersion: number; executionId: string | null; grant: Grant; remaining: Grant; cumulative: {work:Amount;handoff:Amount};
@@ -48,15 +48,9 @@ function candidateIdentity(c: Candidate, run: SettlementRun): void {
     || c.usageHighWater !== run.highWater) throw new Error("candidate-identity");
 }
 export function settlementProof(store: ControlStore, run: SettlementRun): { report: ArtifactRef; stopProof: UsageSettlement["stopProof"] } {
-  try {
-    if (run.drive?.outcome === null) {
-      // Spec 2026-10-14-handoff-stop-unknown-usage-design.md §3.2: a run the handoff stopped while working has no terminal
-      // report; its handoff checkpoint carries the stop proof, and its handoff packet stands in as the marker's report.
-      const c = storedCheckpoint(store, run).c;
-      if (c.result !== "partial" || !c.stopProof) throw new Error("checkpoint-not-partial");
-      validateStopProof(store, run, c);
-      return { report: c.handoff, stopProof: c.stopProof };
-    }
+  // Spec 2026-10-14-handoff-stop-unknown-usage-design.md §3.2: a run the handoff stopped while working has no terminal report.
+  if (run.drive?.outcome === null) return stoppedProof(store, run);
+  return proved(() => {
     const row = store.db.prepare("SELECT body FROM outbox WHERE id=? AND kind='report'").get(`report:${run.runId}`);
     if (!row) throw new Error("report-missing");
     const source = artifactSchema.parse(JSON.parse(String(row.body)).source);
@@ -68,7 +62,19 @@ export function settlementProof(store: ControlStore, run: SettlementRun): { repo
       || report.terminal.sourceDir !== run.drive?.sourceDir || c.terminalOutcome !== report.terminal.outcome || !c.stopProof) throw new Error("report-terminal");
     validateStopProof(store, run, c);
     return { report: source, stopProof: c.stopProof };
-  } catch (error) {
+  });
+}
+/** A stopped run's own proof: its handoff checkpoint carries the stop proof, and its handoff packet stands in as the marker's report. */
+function stoppedProof(store: ControlStore, run: SettlementRun): { report: ArtifactRef; stopProof: UsageSettlement["stopProof"] } {
+  return proved(() => {
+    const c = storedCheckpoint(store, run).c;
+    if (c.result !== "partial" || !c.stopProof) throw new Error("checkpoint-not-partial");
+    validateStopProof(store, run, c);
+    return { report: c.handoff, stopProof: c.stopProof };
+  });
+}
+function proved<T>(read: () => T): T {
+  try { return read(); } catch (error) {
     // Tester #469: a proof that is gone from disk is still required; the refusal names which artifact is missing.
     throw new ControlError("run-stop-proof-required", error instanceof ControlError && error.code === "artifact-data-missing" ? `artifact-data-missing:${error.detail}` : undefined);
   }
@@ -107,18 +113,52 @@ function storedCheckpoint(store: ControlStore, run: SettlementRun): { c: Candida
   return { c, hash };
 }
 
+export const USAGE_UNSETTLED = "usage-unsettled";
+/**
+ * Web spec §6.2's hard conditions: why this checkpoint cannot be continued from, each named so the panel shows why; empty when
+ * it can. The one writer of a stop's failure code (driverHandoff.ts) and the settlement of its usage both read them here.
+ */
+export function checkpointStopReasons(checkpoint: { unresolvedRequestIds: readonly string[]; missing: readonly string[]; snapshot: unknown }, usageUnsettled: boolean): string[] {
+  return [
+    ...(checkpoint.unresolvedRequestIds.length > 0 ? ["unresolved-requests"] : []),
+    ...(usageUnsettled ? [USAGE_UNSETTLED] : []),
+    ...(checkpoint.missing.length > 0 ? [`missing:${checkpoint.missing.join(",")}`] : []),
+    ...(checkpoint.snapshot === null ? ["snapshot-missing"] : []),
+  ];
+}
+
 /** Recompute every non-usage handoff condition, rather than trusting the failureCode string. */
 export function releasedSettlementCheckpoint(store: ControlStore, run: SettlementRun): { checkpointId: string; checkpointHash: string } {
+  const { reasons, terminalOutcome, ...checkpoint } = stoppedCheckpoint(store, run);
+  if (terminalOutcome === "succeeded" || reasons.length > 0) throw new ControlError("run-stop-proof-required", "handoff-checkpoint");
+  return checkpoint;
+}
+/** A stopped run's checkpoint, every artifact it names present, and what keeps the run from being continued from it. */
+function stoppedCheckpoint(store: ControlStore, run: SettlementRun): { checkpointId: string; checkpointHash: string; terminalOutcome: string | null; reasons: string[] } {
   try {
     const { c, hash } = storedCheckpoint(store, run);
     // A failed run's checkpoint names its failure; a run stopped while working (no outcome) has a partial one (2026-10-14 §3.1).
-    if (c.terminalOutcome === "succeeded" || (run.drive?.outcome === null ? c.result !== "partial" : c.terminalOutcome !== run.drive?.outcome)
-      || c.missing.length || c.unresolvedRequestIds.length || c.snapshot === null) throw new Error("checkpoint-incomplete");
+    if (run.drive?.outcome === null ? c.result !== "partial" : c.terminalOutcome !== run.drive?.outcome) throw new Error("checkpoint-outcome");
     validateStopProof(store, run, c);
-    for (const ref of [...c.artifacts, c.handoff, c.snapshot]) settlementArtifact(store, ref);
+    for (const ref of [...c.artifacts, c.handoff, ...(c.snapshot === null ? [] : [c.snapshot])]) settlementArtifact(store, ref);
     for (const event of store.db.prepare("SELECT body FROM usage_events WHERE run_id=? AND seq<=?").all(run.runId, run.highWater)) settlementArtifact(store, JSON.parse(String(event.body)).source);
-    return { checkpointId: c.checkpointId, checkpointHash: hash };
+    return { checkpointId: c.checkpointId, checkpointHash: hash, terminalOutcome: c.terminalOutcome ?? null, reasons: checkpointStopReasons(c, false) };
   } catch { throw new ControlError("run-stop-proof-required", "handoff-checkpoint"); }
+}
+/** Why a stop whose usage is settled still cannot be continued from: its failure code from then on. */
+export const remainingStopReason = (store: ControlStore, run: SettlementRun): string => stoppedCheckpoint(store, run).reasons.join(";");
+
+export interface SettlementEvidence { proof: ReturnType<typeof settlementProof>; checkpoint: { checkpointId: string; checkpointHash: string } | null }
+/**
+ * What a settlement rests on, by its disposition: a failure's terminal report (`committed`, `released`), or the stop's own
+ * checkpoint, whatever the run's outcome was -- whole for `recovered`, and for `unrecoverable` with what it lacks.
+ */
+export function settlementEvidence(store: ControlStore, run: SettlementRun, disposition: SettlementDisposition): SettlementEvidence {
+  if (disposition === "committed") return { proof: settlementProof(store, run), checkpoint: null };
+  if (disposition === "released") return { proof: settlementProof(store, run), checkpoint: releasedSettlementCheckpoint(store, run) };
+  const { reasons, terminalOutcome: _outcome, ...checkpoint } = stoppedCheckpoint(store, run);
+  if ((reasons.length > 0) !== (disposition === "unrecoverable")) throw new ControlError("run-stop-proof-required", "handoff-checkpoint");
+  return { proof: stoppedProof(store, run), checkpoint };
 }
 
 /**
@@ -128,11 +168,12 @@ export function releasedSettlementCheckpoint(store: ControlStore, run: Settlemen
  */
 export function lineageWorkUsage(run: { cumulative: { work: Amount }; usageSettlement?: unknown }): Amount {
   const m = run.usageSettlement as UsageSettlement | undefined, work = run.cumulative.work;
-  // A run settled back to recoverable (spec 2026-10-14-handoff-stop-unknown-usage-design.md §3.2) is continued, so the same
-  // ruling holds for its remaining-grant charge: otherwise the charge exhausts the authored budget the continuation needs.
+  // A run settled back to recoverable (spec 2026-10-14-handoff-stop-unknown-usage-design.md §3.2) is continued, and an
+  // unrecoverable one retried (2026-12-25 R4), so the same ruling holds for their remaining-grant charge: otherwise the
+  // charge exhausts the authored budget the next run needs.
   // Spec 2026-11-06 §3.2: an approximate floor is provider-observed usage, so it stays in the lineage, recovered or not.
   // Tester follow-up F §2: so does an observed floor a person or agent booked explicitly.
-  if (m === undefined || m.method === "approximate-floor" || m.method === "observed-floor" || (m.method !== "owner-acknowledged-unmetered" && m.reservationDisposition !== "recovered")) return work;
+  if (m === undefined || m.method === "approximate-floor" || m.method === "observed-floor" || (m.method !== "owner-acknowledged-unmetered" && m.reservationDisposition !== "recovered" && m.reservationDisposition !== "unrecoverable")) return work;
   const c = m.charged.work;
   return { tokens: c.tokens === null ? work.tokens : work.tokens - c.tokens, activeMs: work.activeMs - c.activeMs, attempts: work.attempts - c.attempts, sessions: work.sessions - c.sessions };
 }
@@ -218,7 +259,7 @@ export function hasValidUsageSettlement(store: ControlStore, subject: unknown): 
       if (run.grant[b][d]===null || run.remaining[b][d] !== 0 || m.charged[b][d] !== Math.max(run.grant[b][d]! - baseline[b][d], 0)
         || run.cumulative[b][d] !== baseline[b][d] + m.charged[b][d]) return false;
     }
-    const proof = settlementProof(store, run);
+    const { proof, checkpoint } = settlementEvidence(store, run, m.reservationDisposition);
     if (!settlementSame(proof.report, m.report) || !settlementSame(proof.stopProof, m.stopProof)) return false;
     const row = store.db.prepare("SELECT principal,client,person_principal,verb,body_json FROM commands WHERE group_id=? AND id=?").get(run.groupId, m.commandId);
     if (!row) return false;
@@ -235,14 +276,16 @@ export function hasValidUsageSettlement(store: ControlStore, subject: unknown): 
     if (receipt?.kind !== "usage-settled" || receipt.runId !== run.runId || receipt.taskId !== run.taskId || receipt.generation !== run.generation
       || receipt.method !== m.method || receipt.at !== m.at || !settlementSame(receipt.charged, m.charged)) return false;
     if (m.handoffResolution) {
-      const h = m.handoffResolution, c = releasedSettlementCheckpoint(store, run);
-      if (c.checkpointId !== h.checkpointId || c.checkpointHash !== h.checkpointHash) return false;
+      const h = m.handoffResolution;
+      if (checkpoint?.checkpointId !== h.checkpointId || checkpoint.checkpointHash !== h.checkpointHash) return false;
       const r = store.db.prepare("SELECT state,body FROM handoff_requests WHERE group_id=? AND id=? AND run_id=?").get(run.groupId, h.requestId, run.runId);
-      // A recovered run's request settled recoverable with no failure (spec 2026-10-14-handoff-stop-unknown-usage-design.md §3.2).
-      const recovered = m.reservationDisposition === "recovered", state = recovered ? "settled-recoverable" : "settled-failed";
+      // A recovered run's request settled recoverable with no failure (spec 2026-10-14-handoff-stop-unknown-usage-design.md
+      // §3.2); an unrecoverable one's keeps its state and the reasons its checkpoint still gives.
+      const [state, failureCode] = m.reservationDisposition === "recovered" ? ["settled-recoverable", null]
+        : m.reservationDisposition === "unrecoverable" ? ["settled-unrecoverable", remainingStopReason(store, run)] : ["settled-failed", h.previousFailureCode];
       if (!r || r.state !== state) return false;
       const body = JSON.parse(String(r.body));
-      if (body.requestId !== h.requestId || body.runId !== run.runId || body.state !== state || body.failureCode !== (recovered ? null : h.previousFailureCode)) return false;
+      if (body.requestId !== h.requestId || body.runId !== run.runId || body.state !== state || body.failureCode !== failureCode) return false;
     }
     return true;
   } catch { return false; }

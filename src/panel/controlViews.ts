@@ -47,7 +47,7 @@ import type { ExecutionPort } from "../control/executionPort.js";
 import { z } from "zod";
 import { retiredEstimateIdentity, runRetryCommand, settleableSingleCallBlock, singleCallPurposeOf } from "../control/singleCall.js";
 import { approximateCommandId } from "../control/softLoopSince.js";
-import { hasValidUsageSettlement, runEvidenceMissing, settlementProof, releasedSettlementCheckpoint } from "../control/usageSettlement.js";
+import { hasValidUsageSettlement, runEvidenceMissing, settlementEvidence } from "../control/usageSettlement.js";
 import { usageSettlementSchema, singleCallSettlementSchema, singleCallUsageLowerBoundSchema } from "../control/usageSettlementSchema.js";
 import { workerLostFloor, settlementAcknowledgeFor, settlementAdmission, type SettleAcknowledge } from "../control/settleUnknownUsage.js";
 import { resolveEvidence } from "../control/archive.js";
@@ -2899,7 +2899,7 @@ export function heldTaskOf(groupId: string, taskId: string, run: { state?: unkno
 /**
  * Group dead ends spec 2026-12-23 D4: a task blocked behind a run a handoff stop settled unrecoverable, and the one command
  * that moves it. `task retry` starts it again once its usage is known; unknown usage is settled first; where `settle-usage`
- * can never take the run (its checkpoint is incomplete too), only archiving the group ends it. The admission itself
+ * can never take the run (a usage event past a gap, evidence that is gone), only archiving the group ends it. The admission itself
  * decides, so a refusal that passes (a stop being placed, a reserve to raise) keeps the settlement as the advice. Another ended
  * run's unknown usage holds the whole group, so its command is the advice for every such task.
  */
@@ -2910,9 +2910,9 @@ function stoppedTaskOf(store: ControlStore, groupId: string, taskId: string, run
   const pending = store.db.prepare("SELECT 1 FROM usage_events WHERE run_id=? AND seq>?").get(run.runId, run.highWater) !== undefined;
   if (!pending && !run.unknown.work && !run.unknown.handoff) return { reason, next: usageHolderNext(store, groupId) ?? [`orca task retry ${groupId} ${taskId}`] };
   let settleable = true;
-  try { settlementAdmission(store, run as never); } catch (error) {
+  try { settlementEvidence(store, run as never, settlementAdmission(store, run as never)); } catch (error) {
     if (!(error instanceof ControlError)) throw error;
-    settleable = error.code !== "run-usage-not-settleable" && error.code !== "run-usage-pending";
+    settleable = !["run-usage-not-settleable", "run-usage-pending", "run-stop-proof-required"].includes(error.code);
   }
   if (!settleable) return { reason, next: [`orca group archive ${groupId}`] };
   const acknowledge = settlementAcknowledgeFor(run as never), command = `orca task settle-usage ${groupId} ${taskId} --acknowledge ${acknowledge}`;
@@ -3232,7 +3232,7 @@ function settlementPreview(store: ControlStore, run: z.infer<typeof persistedRun
       const result = snapshot.decodeWork(id);
       if (result === undefined) throw new ControlError("work-not-found");
       return decodedValue(result);
-    } }, acknowledge); settlementProof(store, run); if (disposition !== "committed") releasedSettlementCheckpoint(store, run); } catch (error) { return error instanceof ControlError ? error.code : "run-usage-not-settleable"; }
+    } }, acknowledge); settlementEvidence(store, run, disposition); } catch (error) { return error instanceof ControlError ? error.code : "run-usage-not-settleable"; }
     return null;
   };
   const refusalReason = refusalFor();

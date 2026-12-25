@@ -11,13 +11,12 @@ import { readRun } from "./runRecord.js";
 import { withCommandContext } from "./commandClient.js";
 import { applyWebCommand } from "./commandLedger.js";
 import { ControlError } from "./errors.js";
-import { hasTokenPolicy } from "./fundedAllowance.js";
 import { readBudgetProposal, readGroup } from "./queries.js";
-import { bookObservedFloor, finishUsageSettlement, settlementAdmission } from "./settleUnknownUsage.js";
+import { bookObservedFloor, finishUsageSettlement, settlementAdmission, settlementReservation } from "./settleUnknownUsage.js";
 import { approximateCommandId, softLoopSince } from "./softLoopSince.js";
 import { commandSuccess, groupCommandTarget } from "./stopIntent.js";
 import { latestRequestForRun } from "./handoffRequest.js";
-import { releasedSettlementCheckpoint, settlementProof, type SettlementRun } from "./usageSettlement.js";
+import { settlementEvidence, type SettlementRun } from "./usageSettlement.js";
 import { usageSettlementSchema } from "./usageSettlementSchema.js";
 import type { AdmissionGate } from "./admissionGate.js";
 import type { ControlStore } from "./store.js";
@@ -70,20 +69,20 @@ export function applySettleApproximateUsage(deps: SoftLoopSettlementDeps, comman
       const groupId = groupCommandTarget(command), run = readRun(store, command.payload.runId) as unknown as LoopRun;
       if (run.groupId !== groupId || run.taskId !== command.payload.taskId || run.generation !== command.payload.generation) throw new ControlError("run-usage-not-settleable", "identity");
       const disposition = settlementAdmission(store, run);
-      const proof = settlementProof(store, run), checkpoint = disposition !== "committed" ? releasedSettlementCheckpoint(store, run) : null;
+      const { proof, checkpoint } = settlementEvidence(store, run, disposition);
       const at = (deps.now ?? (() => new Date()))().getTime(), floorTokens = run.usageLowerBound?.tokens ?? null;
       const reason = (run.drive as { blockedReason?: string | null } | undefined)?.blockedReason ?? run.failureCode ?? "usage-unknown";
       const request = latestRequestForRun(store, groupId, run.runId), group = readGroup(store, groupId);
-      const legacy = disposition === "recovered" && !hasTokenPolicy(store, groupId);
+      const reservation = settlementReservation(store, groupId, disposition);
       // §3.2 arithmetic (finding 1) and §3.4 reservations: shared with the explicit observed-floor form (tester follow-up F §2).
       // A finite-legacy continuation is funded from the remainder after the floor (§3.4 last row): `parked`.
-      const { charged, parked } = bookObservedFloor(store, run, group, { floorTokens, reason, disposition, legacy, at, basis: "soft-loop-floor" });
+      const { charged, parked } = bookObservedFloor(store, run, group, { floorTokens, reason, disposition, givesBackAll: reservation.givesBackAll, at, basis: "soft-loop-floor" });
       const marker = usageSettlementSchema.parse({ method: "approximate-floor", commandId: command.commandId, principal: ORCA_AUTO, at,
         groupId, taskId: run.taskId, workItemId: run.workItemId, runId: run.runId, generation: run.generation, highWater: run.highWater,
         charged, floorTokens, reason, reservationDisposition: disposition, ...proof,
-        ...(disposition !== "committed" ? { handoffResolution: { requestId: request!.requestId, previousState: "settled-unrecoverable", previousFailureCode: "usage-unsettled", ...checkpoint! } } : {}),
+        ...(disposition !== "committed" ? { handoffResolution: { requestId: request!.requestId, previousState: "settled-unrecoverable", previousFailureCode: request!.failureCode!, ...checkpoint! } } : {}),
       });
-      finishUsageSettlement(store, { groupId, run, group, marker, disposition, requestId: request?.requestId ?? null, legacy, parked,
+      finishUsageSettlement(store, { groupId, run, group, marker, disposition, requestId: request?.requestId ?? null, reservation, parked,
         activity: { method: "approximate-floor", floorTokens, reason, principal: ORCA_AUTO, at } });
       return commandSuccess(context, { kind: "usage-settled", taskId: run.taskId!, runId: run.runId, generation: run.generation, at, charged, method: "approximate-floor" });
     },
