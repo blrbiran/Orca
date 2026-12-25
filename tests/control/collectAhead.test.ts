@@ -157,10 +157,17 @@ describe("a round's reports are read ahead", { timeout: loadScaledMs(60_000) }, 
 
   it("once the driver is stopped no further run is asked", async () => {
     const w = await accepted(7);
-    w.state.onCollect = async () => { for (let i = 0; i < 20; i += 1) await tick(); };
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    w.state.onCollect = async (runId) => { if (runId !== w.ids[0]) await held; };
+    const visited = new Promise<void>((resolve) => { w.state.onVisit = (runId) => { if (runId === w.ids[0]) resolve(); }; });
     const round = w.driver.round();
-    await tick();
-    await w.driver.stop();
+    await visited;
+    for (let i = 0; i < 50; i += 1) await tick();
+    // The first visit is over and the round waits for the second run's answer: that is when the driver is stopped.
+    const stopping = w.driver.stop();
+    release();
+    await stopping;
     await round;
     // mutation: start reads whether or not the driver is stopped -> a sixth run is asked, red
     expect(w.calls.size).toBe(COLLECT_AHEAD + 1);
