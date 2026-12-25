@@ -969,12 +969,17 @@ export async function stepBPrime(deps: ExecutionDriverDeps, runId: string): Prom
  * terminal: succeeded becomes an attempt commit (§3.3) checked against the task's paths (§5.2);
  * anything else is blocked where it stands and nothing is landed.
  */
+/** The question a collect puts to ccloop: what happened to this run since the last event booked. */
+async function askReport(deps: ExecutionDriverDeps, run: DriverRun, allowScoped: boolean): Promise<CollectedReportEvidence> {
+  return collectReportEvidence(portFor(deps, run), readStartEnvelope(deps.store, run), run.highWater, allowScoped);
+}
+
 /**
  * C's collection half (spec §2.2), shared with the handoff step H (handoff delivery spec §3): collect, check
  * every piece of evidence against its hash and archive it, book usage, and check the report is this run's.
  */
 export async function collectInto(deps: ExecutionDriverDeps, run: DriverRun, allowScoped = false, early: CollectedReportEvidence | null = null): Promise<ExecutionReport> {
-  const reader = early ?? await collectReportEvidence(portFor(deps, run), readStartEnvelope(deps.store, run), run.highWater, allowScoped === true);
+  const reader = early ?? await askReport(deps, run, allowScoped === true);
   try { return await collectReport(deps, run, reader); }
   finally { await closeReportEvidence(reader, run.runId); }
 }
@@ -2114,7 +2119,7 @@ function earlyReadOf(deps: ExecutionDriverDeps, runId: string): EarlyRead | null
     if (openRequestOf(deps.store, run) !== null) return null;
     return {
       key: JSON.stringify([run.generation, run.executionId, run.drive.envelopeHash, run.highWater]),
-      read: async () => collectReportEvidence(portFor(deps, run), readStartEnvelope(deps.store, run), run.highWater, true),
+      read: () => askReport(deps, run, true),
     };
   } catch { return null; }
 }

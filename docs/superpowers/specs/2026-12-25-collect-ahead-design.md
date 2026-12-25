@@ -15,8 +15,8 @@ more than one `collect` is open.
 
 ## Decision
 
-The round starts the reads of the next runs before it reaches them, at most `COLLECT_AHEAD` = 4 at a time. The
-visit takes its run's read and does everything else as before, in the same order, one run at a time. A read holds its place from its start
+The round starts the reads of the next runs before it reaches them, at most `COLLECT_AHEAD` = 4 ahead of the visit it is
+in. The visit takes its run's read and does everything else as before, in the same order, one run at a time. A read holds its place from its start
 until it has ended *and* its visit has taken or refused it. That one rule bounds both the open processes and the age of an answer.
 
 - **D1. Only the read moves.** What runs early is `collectReportEvidence(port, envelope, highWater, true)`. It changes no run state, in Orca or
@@ -40,7 +40,8 @@ until it has ended *and* its visit has taken or refused it. That one rule bounds
   and closes them. They run side by side, each bounded by the port's timeout. No read starts before the loop (raised ceilings are
   delivered first, as today), or once the driver is stopped or the panel drains; the visit in progress still uses the answer it has.
 - **D7. No setting.** 4 is a chosen number: a collect is a Node process of some tens of MB that uses a core for 0.13 s, and the machine is also running
-  the agents. With one active run nothing changes.
+  the agents. A run whose visit has come is never read ahead: with one active run nothing
+  changes, its failures included (the gate found this: the first version read the visited run ahead too and swallowed its first failure).
 
 ## Rejected
 
@@ -60,7 +61,7 @@ Step H (runs being stopped), saved-result recovery, `accept`, and failed-run cle
 
 ## Checks
 
-1. The failing observation above, turned: at most 4 reads open at any moment, more than 1, and visits in the old order.
+1. The failing observation above, turned: at most 4 reads ahead beside the visit's own, more than 1 open, and visits in the old order.
 2. A run that changes between the read and its visit (new `highWater`; a handoff request opened by an earlier visit) does not get the old answer.
 3. A rejected early read has no effect on any run, and there is no unhandled rejection.
 4. A round cut by stop, draining or a crash leaves no open read, and closes the ones not taken.

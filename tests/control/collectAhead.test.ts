@@ -53,13 +53,13 @@ async function accepted(count: number) {
 }
 
 describe("a round's reports are read ahead", { timeout: loadScaledMs(60_000) }, () => {
-  it("reads at most four at once, more than one, and visits in the old order", async () => {
+  it("reads at most four ahead of the visit, more than one, and visits in the old order", async () => {
     const w = await accepted(7), used: string[] = [];
     w.state.onCollect = async () => { for (let i = 0; i < 20; i += 1) await tick(); };
     w.state.onVisit = (runId) => { if (used.at(-1) !== runId) used.push(runId); };
     await w.driver.round();
     // mutation: COLLECT_AHEAD = 1 -> red; fill without the limit -> red
-    expect(w.most).toBe(COLLECT_AHEAD);
+    expect(w.most).toBe(COLLECT_AHEAD + 1); // the first visit asks for itself, beside four ahead
     expect(used).toEqual(w.ids);
     expect([...w.calls.values()]).toEqual(w.ids.map(() => 1));
     expect(w.closed).toBe(7);
@@ -70,10 +70,10 @@ describe("a round's reports are read ahead", { timeout: loadScaledMs(60_000) }, 
     const ahead = reportsAhead(order, (runId): EarlyRead => ({ key: "k", read: async () => { asked.push(runId); return { report: { runId } as never, readEvidence: async () => Buffer.alloc(0) }; } }));
     await ahead.arrive("a");
     for (let i = 0; i < 20; i += 1) await tick();
-    // `a` was taken, so its place went to `e`. mutation: free the place when the read ends -> `f` too, red
-    expect(asked).toEqual(["a", "b", "c", "d", "e"]);
+    // `a` is its own visit's to ask. mutation: free the place when the read ends -> `f` too, red
+    expect(asked).toEqual(["b", "c", "d", "e"]);
     await ahead.close();
-    expect(asked).toHaveLength(5);
+    expect(asked).toHaveLength(4);
   });
 
   it("a run whose question changed is asked again, and the old answer is closed", async () => {
@@ -115,11 +115,11 @@ describe("a round's reports are read ahead", { timeout: loadScaledMs(60_000) }, 
   it("an early read that fails has no effect: the visit asks again and no run is blocked", async () => {
     const w = await accepted(4);
     // Not a transient code: taken as the visit's own error it would block the run at once.
-    w.state.onCollect = async (_runId, call) => { if (call === 1) throw new ControlError("control-peer-exit", "ENOENT:/x: ccloop could not be started (ENOENT)"); };
+    w.state.onCollect = async (runId, call) => { if (call === 1 && runId !== w.ids[0]) throw new ControlError("control-peer-exit", "ENOENT:/x: ccloop could not be started (ENOENT)"); };
     await w.driver.round();
     // mutation: rethrow the early error in arrive -> blocked, red
     expect(w.ids.map((id) => w.t.body(id).state)).toEqual(w.ids.map(() => "accepted"));
-    expect([...w.calls.values()]).toEqual(w.ids.map(() => 2));
+    expect(w.ids.map((id) => w.calls.get(id))).toEqual([1, 2, 2, 2]);
   });
 
   it("the visit's own failure still counts as before", async () => {
@@ -128,6 +128,8 @@ describe("a round's reports are read ahead", { timeout: loadScaledMs(60_000) }, 
     await w.driver.round();
     expect(w.t.body(first).state).toBe("blocked");
     expect(w.t.body(second).state).toBe("accepted");
+    // The visit's question is asked once. mutation: read the visited run ahead as well -> asked twice, red
+    expect(w.calls.get(first)).toBe(1);
   });
 
   it("a round cut by a crash or by stop waits for the reads it started, and closes them", async () => {
@@ -160,8 +162,8 @@ describe("a round's reports are read ahead", { timeout: loadScaledMs(60_000) }, 
     await tick();
     await w.driver.stop();
     await round;
-    // mutation: start reads whether or not the driver is stopped -> a fifth run is asked, red
-    expect(w.calls.size).toBe(COLLECT_AHEAD);
+    // mutation: start reads whether or not the driver is stopped -> a sixth run is asked, red
+    expect(w.calls.size).toBe(COLLECT_AHEAD + 1);
     expect(w.open).toBe(0);
   });
 });
