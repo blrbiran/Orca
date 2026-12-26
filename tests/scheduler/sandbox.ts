@@ -52,6 +52,8 @@ export interface ContractSpec {
   // the adapter's verify at all, so the pauseSignals/pauseOn route is dead.
   maxAttempts?: number;
   denylistPaths?: string[];
+  /** One file per target path unless a scenario writes more. */
+  maxFilesTouched?: number;
   // Task 9: the only route to a run that RETRIES. runRequiredChecks hard-codes
   // `safeToRetry: false` on its own rejection, and under `verifierType:
   // "command"` runLoop never calls adapter.verify at all, so a command-verified
@@ -185,7 +187,7 @@ export async function writeContract(s: Sandbox, taskId: string, spec: ContractSp
     safetyPolicy: {
       allowlistPaths: [],
       denylistPaths: spec.denylistPaths ?? [],
-      maxFilesTouched: spec.targetPaths.length,
+      maxFilesTouched: spec.maxFilesTouched ?? spec.targetPaths.length,
       humanGateConditions: [],
     },
     verification: {

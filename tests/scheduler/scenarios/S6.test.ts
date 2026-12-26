@@ -27,6 +27,7 @@ describe("S6 (spec §7.3 direction one, second tier: out of bounds but disjoint)
           contract: {
             goal: "write a.txt",
             targetPaths: ["a.txt"],
+            maxFilesTouched: 2, // ccloop judges the tree it publishes, so the limit must admit both files
             // Writes one declared path and one that nothing in the plan
             // declares. Both are real files in the attempt worktree, so the
             // out-of-bounds write is measured from the tree rather than
