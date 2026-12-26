@@ -425,11 +425,11 @@ describe("#670 R3.4: an absent repository", () => {
     mkdirSync(join(root, "kept-gitdir"), { recursive: true });
     writeFileSync(join(ws, ".git"), `gitdir: ${join(root, "kept-gitdir")}\n`);
     expect(repositoryAbsent(join(root, "tmp-repo"), ws, root)).toBe(false);
-    mkdirSync(join(root, "tmp-repo"));
-    expect(repositoryAbsent(join(root, "tmp-repo"), ws, root)).toBe(false);
     // git's worktree.useRelativePaths writes the path relative to the workspace. mutation: read it as it is -> true, red.
     mkdirSync(join(root, "elsewhere", "worktrees", "w"), { recursive: true });
     writeFileSync(join(ws, ".git"), `gitdir: ${relative(ws, join(root, "elsewhere", "worktrees", "w"))}\n`);
+    expect(repositoryAbsent(join(root, "tmp-repo"), ws, root)).toBe(false);
+    mkdirSync(join(root, "tmp-repo"));
     expect(repositoryAbsent(join(root, "tmp-repo"), ws, root)).toBe(false);
   });
 
