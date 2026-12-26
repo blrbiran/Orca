@@ -2,9 +2,9 @@
  * Multi-directory projects spec §9.5, §9.7, criterion M11: a target that moves after the pre-check stops the sequence
  * mid-way (`partial`), the directories that landed are not reverted, and the overview asks the person with
  * `multi-dir-partially-landed`; `retry-rest` pre-checks and lands only the rest; `mark-resolved` records `unlanded` with
- * its `by`; a target moved before anything landed retries once and then blocks `multi-dir-target-moved`.
+ * its `by`; a target that moves, or a remote that does not answer, is tried again and nobody is asked.
  */
-import { writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { initialLanding } from "../../src/control/multiLandingRecord.js";
@@ -29,12 +29,13 @@ function moveRemote(w: MultiLandingWorld, times: number): { hook: (key: string) 
     moved: () => sibling,
   };
 }
-/** The target moved, and moved again on the second try Orca makes by itself: a person is asked. */
-async function partial(w: MultiLandingWorld): Promise<ReturnType<typeof moveRemote>> {
-  const seam = moveRemote(w, 2);
-  await w.settle({ beforePublish: seam.hook });
-  expect(w.landing()).toMatchObject({ state: "idle", movedBeforeAny: 1 });
-  await w.settle({ beforePublish: seam.hook });
+/** The remote refuses the push after the first directory landed: only a person can answer that. */
+async function partial(w: MultiLandingWorld): Promise<{ moved: () => string }> {
+  const seam = moveRemote(w, 1), refusal = join(w.bare, "hooks", "pre-receive");
+  seam.hook("remote");
+  writeFileSync(refusal, "#!/bin/sh\necho 'main is protected' >&2\nexit 1\n", { mode: 0o755 });
+  await w.settle();
+  rmSync(refusal); // the person allowed it; Orca learns that from their answer
   return seam;
 }
 
@@ -43,7 +44,7 @@ describe("a partial landing and the person's verbs (§9.5, §9.7, M11)", () => {
     world = await multiLandingWorld();
     const w = world;
     const seam = await partial(w);
-    expect(w.landing()).toMatchObject({ state: "partial", failedKey: "remote", reason: "multi-dir-target-moved:remote", pending: { landed: ["local"] } });
+    expect(w.landing()).toMatchObject({ state: "partial", failedKey: "remote", reason: expect.stringMatching(/^integration-push-refused:/), pending: { landed: ["local"] } });
     // The first directory stays landed; the moved target is left where the person put it.
     const landedLocal = w.tipOf(w.local, "refs/heads/main")!;
     expect(landedLocal).not.toBe(w.localMain);
@@ -80,14 +81,15 @@ describe("a partial landing and the person's verbs (§9.5, §9.7, M11)", () => {
 
   it("a restart during the second try's checks still ends partial, naming what landed", async () => {
     world = await multiLandingWorld();
-    const w = world, seam = moveRemote(w, 2), go = join(w.root, "go");
+    const w = world, seam = moveRemote(w, 1), go = join(w.root, "go");
     await w.settle({ beforePublish: seam.hook });
     w.setCheck("remote", true, `while [ ! -e ${go} ]; do sleep 0.05; done`);
     await w.pass({ beforePublish: seam.hook });
     expect(w.landing()).toMatchObject({ state: "prechecking", pending: { landed: ["local"] } });
     w.prechecks.clear(); // the process ended, its check with it
     writeFileSync(go, "");
-    await w.settle({ beforePublish: seam.hook });
+    writeFileSync(join(w.bare, "hooks", "pre-receive"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    await w.settle();
     // mutation: starting the checks clears `pending` -> `blocked` with nothing landed, red
     expect(w.landing()).toMatchObject({ state: "partial", failedKey: "remote", pending: { landed: ["local"] } });
   });
@@ -102,7 +104,6 @@ describe("a partial landing and the person's verbs (§9.5, §9.7, M11)", () => {
       done = true;
       l(["commit", "-q", "--allow-empty", "-m", "person"]);
     } });
-    // mutation: keep the publish's own reason -> `blocked integration-not-fast-forward:local`, red
     expect(w.landing()).toMatchObject({ state: "idle", reason: "multi-dir-target-moved:local" });
     await w.settle();
     expect(w.landing().state).toBe("landed");
@@ -152,12 +153,12 @@ describe("a partial landing and the person's verbs (§9.5, §9.7, M11)", () => {
     expect(w.tipOf(w.bare, "refs/heads/main")).toBe(seam.moved());
   });
 
-  it("retries a target moved before anything landed once, then blocks", async () => {
+  it("keeps trying a target that keeps moving, further apart each time, and never asks", async () => {
     world = await multiLandingWorld();
     const w = world;
     let moved = 0;
     const hook = (key: string): void => {
-      if (key !== "local") return;
+      if (key !== "local" || moved === 3) return;
       moved += 1;
       const next = w.commitWith(w.repoOf(w.local), w.tipOf(w.local, "refs/heads/main")!, { [`before-${moved}.txt`]: "p\n" }, `person ${moved}`);
       w.repoOf(w.local)(["update-ref", "refs/heads/main", next]);
@@ -165,10 +166,34 @@ describe("a partial landing and the person's verbs (§9.5, §9.7, M11)", () => {
     await w.settle({ beforePublish: hook });
     expect(w.landing()).toMatchObject({ state: "idle", pending: null, failedKey: "local", reason: "multi-dir-target-moved:local", movedBeforeAny: 1 });
     await w.settle({ beforePublish: hook });
-    expect(w.landing()).toMatchObject({ state: "blocked", pending: null, failedKey: "local", reason: "multi-dir-target-moved:local", movedBeforeAny: 0 });
+    // mutation: ask after the second move -> blocked, red
+    expect(w.landing()).toMatchObject({ state: "idle", pending: null, failedKey: "local", reason: "multi-dir-target-moved:local", movedBeforeAny: 2 });
     // Nothing else was attempted.
     expect(w.tipOf(w.bare, "refs/heads/main")).toBe(w.remoteMain);
     expect(w.landing().lastLanded).toMatchObject({ remote: w.remoteMain, posts: w.base });
+    // The third try waits 30 s. mutation: no wait -> a third move at once, red
+    const failedAt = w.landing().at;
+    w.setNow(failedAt + 29_999);
+    await w.settle({ beforePublish: hook });
+    expect(moved).toBe(2);
+    w.setNow(failedAt + 30_000);
+    await w.settle({ beforePublish: hook });
+    expect(w.landing()).toMatchObject({ state: "idle", movedBeforeAny: 3 });
+    w.setNow(w.landing().at + 60_000);
+    await w.settle({ beforePublish: hook });
+    expect(w.landing()).toMatchObject({ state: "landed", movedBeforeAny: 0, failedKey: null, reason: null });
+  });
+
+  it("tries again when the remote cannot be reached, and lands once it can", async () => {
+    world = await multiLandingWorld();
+    const w = world, git = w.repoOf(w.remote), url = git(["config", "--get", "remote.origin.url"]).trim();
+    git(["config", "remote.origin.url", "https://127.0.0.1:1/none.git"]);
+    await w.settle();
+    // mutation: a transient read blocks like a refusal -> blocked, red
+    expect(w.landing()).toMatchObject({ state: "idle", failedKey: "remote", reason: "multi-dir-landing-transient:remote", movedBeforeAny: 1 });
+    git(["config", "remote.origin.url", url]);
+    await w.settle();
+    expect(w.landing()).toMatchObject({ state: "landed", movedBeforeAny: 0 });
   });
 
   // Review of H7 (Orca session 7753e97d): a pre-check that threw wrote the record back unchanged, bumped the projection

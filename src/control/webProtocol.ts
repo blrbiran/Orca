@@ -1857,7 +1857,7 @@ export const groupSummarySchema = z
         state: z.enum(["idle", "prechecking", "landing", "landed", "partial", "blocked", "folder-changed", "folder-unwritable"]),
         landedKeys: z.array(nonemptyString),
         reason: z.string().nullable(), detail: z.string().nullable(), failedKey: z.string().nullable(),
-        movedBeforeAny: z.union([z.literal(0), z.literal(1)]),
+        movedBeforeAny: safeInteger,
         resolution: z.object({
           action: z.enum(["retry-rest", "mark-resolved"]), by: nonemptyString, at: safeInteger, unlanded: z.array(nonemptyString).optional(),
         }).strict().nullable(),

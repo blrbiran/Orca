@@ -1148,7 +1148,8 @@ export const zh: Translation<typeof en> = {
       reason: {
         conflict: "任务组的工作与 {{key}} 的目标分支在这些路径上冲突：{{paths}}",
         checkFailed: "{{key}} 中的检查失败：{{command}}",
-        targetMoved: "{{key}} 的目标分支在 Orca 将要更新时两次发生变动",
+        targetMoved: "{{key}} 的目标分支在 Orca 将要更新时发生变动；Orca 会自动重试",
+        transient: "{{key}} 的远端没有应答：{{detail}}；Orca 会自动重试",
         targetMissing: "{{key}} 的目标分支不存在",
         folderChanged: "{{key}} 的文件夹在 Orca 之外被改动过；没有覆盖任何内容",
         folderUnwritable: "有些文件不能按原样写进 {{key}} 的文件夹",
@@ -2877,7 +2878,7 @@ export const zhErrors: Record<string, string> = {
   "multi-dir-precheck-failed": "Orca 会在更新任何目录之前先检查全部目录，这次没能更新这个任务组的目录。没有任何目录被改动。原因见任务组的集成区域。",
   "multi-dir-precheck-conflict": "任务组的工作与某个目录的目标分支在这些路径上冲突：{{detail}}",
   "multi-dir-precheck-check-failed": "某个目录中的检查失败：{{detail}}",
-  "multi-dir-target-moved": "某个目录的目标分支在 Orca 将要更新时两次发生变动：{{detail}}",
+  "multi-dir-target-moved": "某个目录的目标分支在 Orca 将要更新时发生变动：{{detail}}",
   "multi-dir-target-missing": "某个目录的目标分支不存在：{{detail}}",
   "multi-dir-landing-conflict": "这个任务的改动与任务组在另一个目录中已有的工作冲突。重试这个任务，让它基于任务组的最新工作重新运行。",
   "multi-dir-continuation-unsupported": "跨多个目录的任务暂时不能从中断处继续。请重试，从头开始。",

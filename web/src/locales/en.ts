@@ -1319,7 +1319,8 @@ export const en = {
       reason: {
         conflict: "The group's work conflicts with {{key}}'s target in: {{paths}}",
         checkFailed: "A check failed in {{key}}: {{command}}",
-        targetMoved: "{{key}}'s target moved twice while Orca was about to update it",
+        targetMoved: "{{key}}'s target moved while Orca was about to update it; Orca tries again by itself",
+        transient: "{{key}}'s remote did not answer: {{detail}}; Orca tries again by itself",
         targetMissing: "{{key}}'s target branch does not exist",
         folderChanged: "{{key}}'s folder changed under Orca; nothing in it was overwritten",
         folderUnwritable: "Some files cannot be written into {{key}}'s folder as they are",
@@ -3004,7 +3005,7 @@ export const enErrors: Record<string, string> = {
   "multi-dir-precheck-failed": "Orca checks every directory before updating any, and could not update this group's directories. No directory was changed. Open the group's integration region for the reason.",
   "multi-dir-precheck-conflict": "The group's work conflicts with the target of a directory in: {{detail}}",
   "multi-dir-precheck-check-failed": "A check failed in a directory: {{detail}}",
-  "multi-dir-target-moved": "A directory's target moved twice while Orca was about to update it: {{detail}}",
+  "multi-dir-target-moved": "A directory's target moved while Orca was about to update it: {{detail}}",
   "multi-dir-target-missing": "A directory's target branch does not exist: {{detail}}",
   "multi-dir-landing-conflict": "This task's changes conflict with work already in the group in another directory. Retry the task to run it again on the group's latest work.",
   "multi-dir-continuation-unsupported": "A task that works in several directories cannot continue from where it stopped yet. Retry it to start again.",

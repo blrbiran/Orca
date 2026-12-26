@@ -87,6 +87,7 @@ function reasonText(multi: GroupMultiDirV1, t: TFunction): string | null {
     case "multi-dir-precheck-conflict": return t("control.multiDir.reason.conflict", { key, paths: detail });
     case "multi-dir-precheck-check-failed": return t("control.multiDir.reason.checkFailed", { key, command: detail });
     case "multi-dir-target-moved": return t("control.multiDir.reason.targetMoved", { key });
+    case "multi-dir-landing-transient": return t("control.multiDir.reason.transient", { key, detail });
     case "multi-dir-target-missing": return t("control.multiDir.reason.targetMissing", { key });
     case "dir-folder-changed": return t("control.multiDir.reason.folderChanged", { key });
     case "dir-folder-unwritable": return t("control.multiDir.reason.folderUnwritable", { key });

@@ -233,6 +233,21 @@ describe("literal source-branch history delivery (#328)", { timeout: loadScaledM
     } finally { await w.h.dispose(); }
   });
 
+  it("a target that moves again before the CAS backs off, and nobody is asked", async () => {
+    const w = await world(); try {
+      let moves = 0;
+      let tip = w.base;
+      await integratePendingGroups({ ...w.deps, beforePublish: async () => {
+        moves += 1;
+        tip = w.commitOn("refs/heads/main", tip, { [`operator-${moves}.txt`]: "operator\n" });
+      } });
+      // Mutation: block instead of backing off -> state blocked, red.
+      expect(moves).toBe(2);
+      expect(w.record()).toMatchObject({ state: "idle", reason: null, transient: 1 });
+      expect(git(w.repo, "rev-parse", "refs/heads/main")).toBe(tip);
+    } finally { await w.h.dispose(); }
+  });
+
   it("uses the bound SHA even if its named branch moves before delivery", async () => {
     const w = await world(); try {
       w.commitOn("refs/heads/orca/dogfood-a", w.sourceA, { "src-a.txt": "changed after binding\n" });

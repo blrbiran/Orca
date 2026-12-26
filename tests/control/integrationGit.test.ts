@@ -312,7 +312,7 @@ describe("trigger group (integration spec §5)", { timeout: loadScaledMs(60_000)
 });
 
 describe("push-target (integration spec §6.1 step 4, §6.5)", { timeout: loadScaledMs(60_000) }, () => {
-  it("5: integrates on top of a remote main another clone advanced; moved once between fetch and push recomputes; moved twice blocks", async () => {
+  it("5: integrates on top of a remote main another clone advanced; moved once between fetch and push recomputes; moved twice backs off, and nobody is asked", async () => {
     const w = await world(PT_MERGE); try {
       const advanced = w.pushFromOther("main", { "theirs.txt": "t\n" });
       const first = w.land({ "a.txt": "a\n" });
@@ -330,9 +330,15 @@ describe("push-target (integration spec §6.1 step 4, §6.5)", { timeout: loadSc
 
       w.land({ "c.txt": "c\n" });
       let always = 0;
-      expect(await w.pass({ beforePublish: async () => { always += 1; w.pushFromOther("main", { [`m${always + 1}.txt`]: "x\n" }); } })).toBe(true);
+      expect(await w.pass({ beforePublish: async () => { always += 1; w.pushFromOther("main", { [`m${always + 1}.txt`]: "x\n" }); } })).toBe(false);
       expect(always).toBe(2);
-      expect(w.record()).toMatchObject({ state: "blocked", reason: "integration-target-moved", pending: null, lastIntegrated: second });
+      // mutation: block on the second move -> state blocked, red
+      expect(w.record()).toMatchObject({ state: "idle", reason: null, pending: null, lastIntegrated: second, transient: 1, retryAfter: w.clock() + 30_000,
+        transientReason: "the target branch moved while Orca was integrating" });
+      w.setClock(w.clock() + 30_000);
+      expect(await w.pass()).toBe(true);
+      expect(w.record()).toMatchObject({ state: "idle", transient: 0, retryAfter: null, pending: null });
+      expect(w.record().lastIntegrated).not.toBe(second);
     } finally { await w.dispose(); }
   });
 
@@ -516,15 +522,17 @@ describe("more of the failure table and the due rule (integration spec §5, §6.
     } finally { await w.dispose(); }
   });
 
-  it("H5: a checked-out target whose HEAD moved past what was computed blocks integration-not-fast-forward, untouched", async () => {
+  it("H5: a checked-out target whose HEAD moved past what was computed is computed again on the person's commit", async () => {
     const w = await world(LOCAL_MERGE); try {
       w.land({ "a.txt": "a\n" });
       let head = "";
       expect(await w.pass({ beforePublish: async () => {
+        if (head !== "") return;
         await writeFile(join(w.repo, "p.txt"), "p\n"); g(w.repo, ["add", "p.txt"]); g(w.repo, ["commit", "-qm", "person"]); head = g(w.repo, ["rev-parse", "HEAD"]);
       } })).toBe(true);
-      expect(w.record()).toMatchObject({ state: "blocked", reason: "integration-not-fast-forward", pending: null });
-      expect(g(w.repo, ["rev-parse", "HEAD"])).toBe(head);
+      // mutation: publish without reading HEAD again -> git refuses the fast-forward and the group backs off, red
+      expect(w.record()).toMatchObject({ state: "idle", reason: null, pending: null, transient: 0 });
+      expect(parents(w.repo, g(w.repo, ["rev-parse", "HEAD"]))[0]).toBe(head);
       expect(g(w.repo, ["status", "--porcelain", "--untracked-files=all"])).toBe("");
     } finally { await w.dispose(); }
   });

@@ -91,6 +91,13 @@ function crash(deps: IntegrationDeps, point: IntegrationCrashPoint): void {
 }
 
 const BACKOFF_START_MS = 30_000, BACKOFF_MAX_MS = 600_000;
+/** How long a delivery waits after `failures` transient failures in a row before this one. Multi-directory landings wait the same. */
+export const backoffMs = (failures: number): number => Math.min(BACKOFF_START_MS * 2 ** failures, BACKOFF_MAX_MS);
+/**
+ * A target that moved between reading it and publishing onto it. Someone else pushed: nothing is wrong and nobody can answer
+ * it, so it is computed again -- once at once, then after the transient backoff, for as long as the target keeps moving.
+ */
+const TARGET_MOVED: Outcome = { kind: "transient", message: "the target branch moved while Orca was integrating" };
 const integrationPathOf = (roots: WorkspaceRoots, groupId: string): string => join(roots.workspacesRoot, `integrate-${groupId}`);
 /** Orca's own refs in the target repository for what an integration fetched (the person's FETCH_HEAD is never written). */
 const fetchedRefOf = (groupId: string, what: "target" | "work"): string => `refs/orca/integration/${groupId}/${what}`;
@@ -459,7 +466,7 @@ async function writeAheadAndPublish(deps: IntegrationDeps, groupId: string, inte
 
 /**
  * spec §6.1 steps 3-4 for the deliveries that compute `new` on a base: on a base that moved in between, fetch again and
- * recompute once; moved again blocks integration-target-moved.
+ * recompute once at once; moved again backs off (TARGET_MOVED).
  */
 async function computeAndPublish(deps: IntegrationDeps, repo: string, groupId: string, integration: GroupIntegration, method: "merge" | "squash", tip: string, delivery: Delivery): Promise<Outcome> {
   for (let attempt = 0; ; attempt += 1) {
@@ -470,7 +477,7 @@ async function computeAndPublish(deps: IntegrationDeps, repo: string, groupId: s
     if (computed.kind === "conflict") return { kind: "conflict", base, tip, paths: computed.paths };
     const published = await writeAheadAndPublish(deps, groupId, integration, tip, base, computed.commit, delivery);
     if (published !== "moved") return published;
-    if (attempt > 0) return { kind: "blocked", reason: "integration-target-moved" };
+    if (attempt > 0) return TARGET_MOVED;
   }
 }
 
@@ -489,7 +496,8 @@ export function localDelivery(repo: string, scheme: Extract<Scheme, { delivery: 
       // H5: only a clean worktree, and only a fast-forward of its HEAD; the person's files are otherwise not touched.
       // --no-optional-locks: the check never writes the person's index back (a stale stat cache would make it).
       if ((await gitOk(checkedOut, ["--no-optional-locks", "status", "--porcelain", "--untracked-files=all"])).trim().length > 0) return { kind: "blocked", reason: "integration-worktree-dirty" };
-      if (!(await isAncestor(repo, await revParse(checkedOut, "HEAD"), next))) return { kind: "blocked", reason: "integration-not-fast-forward" };
+      // `next` descends from `base`, so the only thing that can stop the fast-forward is a branch that moved.
+      if (await revParse(checkedOut, "HEAD") !== base) return "moved";
       await gitOk(checkedOut, ["merge", "--ff-only", "--quiet", next]);
       return "ok";
     },
@@ -546,7 +554,7 @@ async function integrateHistory(deps: IntegrationDeps, repo: string, groupId: st
     const result = await writeAheadAndPublish(deps, groupId, integration, tip, base, built.chain.targetTip, delivery, built.chain);
     if (result !== "moved") return result;
   }
-  return { kind: "blocked", reason: "history-target-moved" };
+  return TARGET_MOVED;
 }
 
 /** The worktree of the target repository that has `ref` checked out, if any. */
@@ -678,7 +686,7 @@ function settle(deps: IntegrationDeps, groupId: string, hash: string, outcome: O
         next = { ...current, state: "idle", reason: null, resolution: null };
         break;
       case "transient":
-        next = { ...current, retryAfter: deps.now() + Math.min(BACKOFF_START_MS * 2 ** current.transient, BACKOFF_MAX_MS), transient: current.transient + 1,
+        next = { ...current, retryAfter: deps.now() + backoffMs(current.transient), transient: current.transient + 1,
           transientReason: Buffer.from(outcome.message, "utf8").subarray(0, 500).toString("utf8") };
         break;
     }

@@ -36,7 +36,9 @@ export const landingSchema = z.object({
   pending: z.object({ plan: z.array(planEntrySchema), landed: z.array(z.string()), startedAt: z.number() }).strict().nullable(),
   lastLanded: z.record(sha),
   reason: z.string().nullable(), detail: z.string().nullable(), failedKey: z.string().nullable(),
-  movedBeforeAny: z.union([z.literal(0), z.literal(1)]),
+  /** Tries in a row a target that moved, or a remote that did not answer, ended; the next one waits by it (multiLanding.ts). The
+   * name is the stored one, from when only 0 and 1 existed. */
+  movedBeforeAny: z.number().int().nonnegative(),
   resolution: z.object({
     action: z.enum(["retry-rest", "mark-resolved"]), by: z.string(), at: z.number(), unlanded: z.array(z.string()).optional(),
   }).strict().nullable(),

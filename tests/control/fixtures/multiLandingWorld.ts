@@ -105,7 +105,8 @@ export async function multiLandingWorld(options: MultiLandingWorldOptions = {}) 
   v(["update-ref", "refs/heads/orca/g", postsWork, ""]);
   const postsRepoId = flowVaultRepoId(frozen.vaultId);
 
-  const h = await openTestStore();
+  let clock: number | null = null;
+  const h = await openTestStore({ now: () => clock ?? Date.now() });
   const store: ControlStore = h.store;
   const defaults: Record<"local" | "remote" | "posts", LandingScheme> = {
     local: { delivery: "local", trigger: "task", method: "merge", target: "main" },
@@ -145,6 +146,8 @@ export async function multiLandingWorld(options: MultiLandingWorldOptions = {}) 
   return {
     root, env, personDir, store, roots, local, remote, bare, folder, vault, base, postsRepoId,
     localMain, localWork, remoteMain, remoteWork, postsWork, frozen,
+    /** Fixes the store's clock; until then it is the real one. */
+    setNow(at: number): void { clock = at; },
     body, landing: record, setLanding, tipOf, commitWith, repoOf, vaultOf, prechecks,
     pass(extra: Partial<MultiLandingDeps> = {}): Promise<boolean> {
       return landMultiDirGroups({ store, roots, repoPathOf: repoPath, personDir, env, prechecks, ...extra });

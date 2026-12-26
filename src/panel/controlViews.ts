@@ -1287,7 +1287,8 @@ function readGroupSummaryScoped(store: ControlStore, groupId: string, snapshot?:
         delivery: multiLanding?.delivery.find((entry) => entry.key === dir.key)?.scheme.delivery ?? null,
         lastLanded: multiLanding?.lastLanded[dir.key] ?? null,
         landed: landedNow(dir.key),
-        failed: multiLanding?.failedKey === dir.key,
+        // An `idle` landing that names a key is trying it again by itself.
+        failed: multiLanding?.failedKey === dir.key && multiLanding.state !== "idle",
         ...(memberPlacement === undefined ? {} : { placement: {
           state: memberPlacement.state, detail: memberPlacement.detail,
           changedTotal: memberPlacement.changedTotal, unwritableTotal: memberPlacement.unwritableTotal,

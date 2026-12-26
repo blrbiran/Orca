@@ -287,7 +287,7 @@ export type MultiLandingCrashPoint = "multi-land-after-journal" | `multi-land-af
 export interface CheckSpec { key: string; repo: string; repoId: string; target: string; commands: string[]; rev: string }
 export interface Prechecked { plan: MultiPlanEntry[]; carried: Record<string, string>; checks: CheckSpec[] }
 export type PrecheckResult = { kind: "ready"; prechecked: Prechecked } | { kind: "blocked"; state: "blocked" | "folder-changed" | "folder-unwritable"; reason: string; failedKey: string | null; detail: string | null }
-  | { kind: "aborted" };
+  | { kind: "again"; reason: string; failedKey: string; detail: string | null } | { kind: "aborted" };
 
 /** One pre-check's settled outcome, kept in memory: a restart re-pre-checks from scratch (nothing was written). */
 export interface MultiPrecheck {

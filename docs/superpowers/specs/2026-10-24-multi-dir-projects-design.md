@@ -1198,3 +1198,10 @@ legacy envelope) is pinned at `refs/orca/runs/<runId>` in that directory's own t
 (`drive.dirs[i].runRef`); §11.6 and §11.8, ccloop P1 makes no `repos/<key>` under the key although collect still names it,
 and a legacy envelope's `repos/` goes at a settle that did not land once every extra is pinned. §7.4's refusals are
 unchanged. Every other run behaves as this spec says.
+
+*** CORRECTION (Orca session 1eec4433, 2026-12-26, on `main` after "docs(handoff): what was verified on the new pin"; approved by
+the human that day) -- §7's "a second `moved` ... gives `blocked` `multi-dir-target-moved`" (and `integration-not-fast-forward:<key>` for a checked-out branch) no longer holds. A target that someone else moved is nobody's question: Orca computes again at once, and if it moves again
+waits 30 s, then 60 s and so on up to 10 min, for as long as it takes. The same now holds for a multi-directory landing whose
+remote cannot be read or reached. A person is asked only for what a person can settle: a conflict, a red check, a refused push,
+uncommitted changes. `movedBeforeAny` keeps its name for the records already on disk and now counts the tries in a row; what
+landed stays landed between them. The old reasons keep their words in the panel for records that still carry them. ***

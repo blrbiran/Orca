@@ -72,3 +72,10 @@ pre-check that has begun a folder's placement cannot be handed over. So nothing 
 - An archived group drops an answer it has not taken, as a stopped one does.
 - Known, older than this change: with three groups landing on one push target at the same time, the third can end
   `multi-dir-target-moved` and ask a person.
+
+*** CORRECTION (Orca session 1eec4433, 2026-12-26, on `main` after "docs(handoff): what was verified on the new pin"; approved by
+the human that day) -- "moved twice: `partial`" and the known gap about three groups on one push target no longer hold. A target that someone else moved is nobody's question: Orca computes again at once, and if it moves again
+waits 30 s, then 60 s and so on up to 10 min, for as long as it takes. The same now holds for a multi-directory landing whose
+remote cannot be read or reached. A person is asked only for what a person can settle: a conflict, a red check, a refused push,
+uncommitted changes. `movedBeforeAny` keeps its name for the records already on disk and now counts the tries in a row; what
+landed stays landed between them. The old reasons keep their words in the panel for records that still carry them. ***
