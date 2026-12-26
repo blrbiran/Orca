@@ -298,7 +298,7 @@ export interface MultiPrecheck {
 export interface RemoteAsk { name: string; settled: { value: unknown } | { error: unknown } | null }
 
 export interface AcceptCheck {
-  controller: AbortController; old: string; next: string; attemptSha: string; pending: PendingEntry[];
+  controller: AbortController; groupId: string; old: string; next: string; attemptSha: string; pending: PendingEntry[];
   settled: { outcomes: CheckFailure[]; failure: CheckFailure | null } | { error: unknown } | null;
 }
 

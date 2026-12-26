@@ -40,6 +40,7 @@ import { recordActivity } from "./activity.js";
 import { landingOffPlanWrite, recordOffPlanWrite, type OffPlanWriteBody } from "./offPlanWrites.js";
 import { observeHistorySource, recordHistoryBinding } from "./historySource.js";
 import { landingCommit, landingMessageOf, runTrailer } from "./landingMessage.js";
+import { anotherLandingChecked } from "./landingTurn.js";
 import { hasTrailerLine } from "./trailers.js";
 import { pinAttempt } from "./attemptPin.js";
 import { alternateGitDirOf } from "./worktreeGitGuard.js";
@@ -398,9 +399,7 @@ export async function stepD(deps: ExecutionDriverDeps, runId: string, context?: 
   const { store } = deps;
   const run = readDriverRun(store, runId);
   if (run.state !== "collected" || run.drive?.attemptSha == null || run.drive.base === null) return false;
-  // Spec 2026-12-25-one-landing-check-at-a-time: nothing starts to land while a sibling's merge is being checked. That one
-  // lands first and moves the tip, and a merge made now would only be made and checked again.
-  if (context?.postMergeChecks !== undefined && siblingLandingChecked(store, context.postMergeChecks, run)) return false;
+  if (anotherLandingChecked(store, context, run)) return false;
   // Handoff delivery spec §5.2 N2 (controller decision): at most one landing of a group is reconciling. A
   // sibling landing now would move the tip under it and make it land, and maybe pay, again.
   if (groupHasReconcilingRun(store, run.groupId)) return false;
@@ -536,12 +535,6 @@ export async function stepD(deps: ExecutionDriverDeps, runId: string, context?: 
 const unownedPostMergeChecks = new Map<string, PostMergeCheck>();
 function postMergeChecksOf(context: DriverContext | undefined): Map<string, PostMergeCheck> {
   return context?.postMergeChecks ?? unownedPostMergeChecks;
-}
-
-/** Whether another run of this group waits for its check. Only while it is `collected`: then every round visits it, and ends the wait. */
-function siblingLandingChecked(store: ControlStore, checks: ReadonlyMap<string, PostMergeCheck>, run: DriverRun): boolean {
-  for (const [runId, check] of checks) if (runId !== run.runId && check.groupId === run.groupId && readDriverRun(store, runId).state === "collected") return true;
-  return false;
 }
 
 /** Whether the merged tree differs from the attempt's tree anywhere but the ledger the landing itself writes. */

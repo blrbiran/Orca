@@ -62,3 +62,22 @@ next round. That needs a person's command for each, so it is registered, not bui
 4. A started driver with a long interval lands the run when its check ends, also when it ends during a round that is past the run. A driver
    that was not started begins nothing. Mutations: no wake; a wake that joins the round in flight; a wake without the started test.
 5. The existing criteria of #241 and #245 stay as they are.
+
+## Correction 2026-12-27: accepted attempts take the same turn
+
+Orca session `bb37f3c7`, on `work/2026-12-27-one-evidence-reader`. The last paragraph of §4 no longer holds for attempts a person accepted:
+what it registered is built. Several accepted at once is what a person does after a bad round, and then each landing threw the others'
+checks away, exactly as in §1.
+
+- One function, `anotherLandingChecked` (`src/control/landingTurn.ts`), asks both maps of running checks. `stepD` and the visit of an accepted
+  attempt both ask it before any git command. A check counts while its run is still to land: `collected`, or `settled-failed` with the
+  acceptance pending. L3 holds for both, because every round visits both.
+- An accepted attempt that already has a check takes its answer before it asks for the turn, and one whose landing is staged finishes it. So
+  two checks can never wait for each other.
+- The end of an accepted attempt's check begins a round of a started driver (L5).
+
+What gets worse is what §4 says, with one addition: a finished run now also waits for a check a person's acceptance started, and the reverse.
+
+Acceptance: three attempts accepted at once are checked once each; each kind waits for the other's check, and only while that run is still to
+land; two checks side by side both end; a started driver with a long interval lands two accepted attempts. Mutations: drop the rule for
+accepted attempts; look at one map only; ask for the turn before taking one's own answer; no wake.

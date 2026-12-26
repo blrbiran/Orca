@@ -16,6 +16,7 @@ import {
   archiveAdmission, describeError, DriverCrash, groupStopped, readDriverRun, savedReport, saveDriverRun, write,
   type DriverContext, type DriverRun, type ExecutionDriverDeps,
 } from "./driverCore.js";
+import { anotherLandingChecked } from "./landingTurn.js";
 import { insertPendingDecisions } from "./pendingDecisions.js";
 import { landedUndoOf } from "./landedUndo.js";
 import { groupHasReconcilingRun, readWork, saveWork } from "./queries.js";
@@ -95,6 +96,8 @@ async function visit(deps: ExecutionDriverDeps, run: DriverRun, intent: Operator
   if (intent.staged === null && (work.status !== "blocked" || work.currentRunId !== runId)) throw new Refusal(`task-moved:${work.status}`);
   // As D: no landing while a sibling reconciles or the group is stopped; the next round looks again.
   if (groupHasReconcilingRun(store, groupId) || groupStopped(store, groupId)) return false;
+  // One whose own check ran takes its answer first, so that two checks never wait for each other.
+  if (intent.staged === null && !checksOf(context).has(runId) && anotherLandingChecked(store, context, run)) return false;
   if (drive.base === null) throw new Refusal("base-missing");
   let targetRepo: string;
   try { targetRepo = deps.resolveRepository(groupRepoId(store, groupId)); } catch { throw new Refusal("repository-path"); }
@@ -149,23 +152,23 @@ async function visit(deps: ExecutionDriverDeps, run: DriverRun, intent: Operator
     if (measured.outOfBounds.length > 0) throw new Refusal(`out-of-bounds:${measured.outOfBounds.join(",")}`.slice(0, 2048));
     const change = await classifyCriteriaChange(attemptRepo, drive.base, attemptSha, contract.verification.requiredChecks, contract.context.setupCommands);
     if (flagged(change)) throw new Refusal(`criteria-${change.kind}:${[...change.signals, ...change.files].join(", ")}`.slice(0, 2048));
+    const start = (landing: Pick<AcceptCheck, "next" | "attemptSha" | "pending">): boolean => {
+      // A round still running when stop() was called starts nothing stop() could no longer abort; the next driver merges again.
+      if (context?.stopped) return false;
+      const entry: AcceptCheck = { controller: new AbortController(), groupId, old: tip, ...landing, settled: null };
+      checks.set(runId, entry);
+      void runAcceptChecks(deps, targetRepo, runId, landing.next, contract, entry.controller.signal, acceptRed, { base: drive.base!, attemptSha })
+        .then((settled) => { entry.settled = settled; }, (error: unknown) => { entry.settled = { error }; })
+        .then(() => context?.wake?.());
+      return true;
+    };
     // Spec 2026-11-16: an E-block's work already landed (the archive step failed after the landing).
     // Its attempt is on the tip; do not merge it twice -- check the tip and record the acceptance there.
     if (typeof drive.landedCommit === "string" && await isAncestor(targetRepo, drive.landedCommit, tip)) {
-      const entry: AcceptCheck = { controller: new AbortController(), old: tip, next: tip, attemptSha: drive.landedCommit, pending: [], settled: null };
-      checks.set(runId, entry);
-      void runAcceptChecks(deps, targetRepo, runId, tip, contract, entry.controller.signal, acceptRed, drive.base === null ? null : { base: drive.base, attemptSha })
-        .then((settled) => { entry.settled = settled; }, (error: unknown) => { entry.settled = { error }; });
-      return true;
+      return start({ next: tip, attemptSha: drive.landedCommit, pending: [] });
     }
     const merged = await mergeOnTip(deps, run, intent, targetRepo, attemptRepo, tip, attemptSha);
-    // A round still running when stop() was called starts nothing stop() could no longer abort; the next driver merges again.
-    if (context?.stopped) return false;
-    const entry: AcceptCheck = { controller: new AbortController(), old: tip, next: merged.next, attemptSha, pending: merged.pending, settled: null };
-    checks.set(runId, entry);
-    void runAcceptChecks(deps, targetRepo, runId, merged.next, contract, entry.controller.signal, acceptRed, drive.base === null ? null : { base: drive.base, attemptSha })
-      .then((settled) => { entry.settled = settled; }, (error: unknown) => { entry.settled = { error }; });
-    return true;
+    return start({ next: merged.next, attemptSha, pending: merged.pending });
   } finally {
     await removeOwnPath(targetRepo, deps.roots, rebuilt).catch(() => undefined);
   }
