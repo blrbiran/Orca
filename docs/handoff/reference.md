@@ -451,7 +451,7 @@ spec `2026-12-25-correct-commands-on-exit-design.md`（会话 `1ada9bbd`，#805�
 
 ## R20 判过不值得做的，和判据层的弱点
 
-**判过、不值得做**（理由没变就不要重开）：#363 settle lane 分片；额度被拒的探针不记零；claude 工具另开的进程组；`evidenceRequired` 子串；`rejectOn` 无效；`PARTIAL_FLUSH_MARGIN_MS` 手抄一份；ccloop 恢复窗口的 60 秒上限；`agent-selection.json` 只冻结选择与 hash；agent-entry N2 小项；`npm start`／`restart` 未豁免；`npm ci` 的 prepare 改 `core.hooksPath`；嵌套 git 仓库躲过清理；`deferredWakes[]` 没有年龄；图上不画写集冲突；`.orca-<hex>` 临时名；take-folder 的 resolution；多目录拆分非主仓的路径形状；额度探针 P11／P14；若干纯样式小项。
+**判过、不值得做**（理由没变就不要重开）：#816 没人引用的 artifact 清不掉（测试者那里 2.8 MB，不值得加参数）；#813 仓库已删的旧 run 清不掉（共 3.6 MB，不加新参数，并入 #670，等 2027-01-19 看自动回收）；#193 ccloop 流写两份（要改 19 条判据，每次最多省约 0.2 秒）；#363 settle lane 分片；额度被拒的探针不记零；claude 工具另开的进程组；`evidenceRequired` 子串；`rejectOn` 无效；`PARTIAL_FLUSH_MARGIN_MS` 手抄一份；ccloop 恢复窗口的 60 秒上限；`agent-selection.json` 只冻结选择与 hash；agent-entry N2 小项；`npm start`／`restart` 未豁免；`npm ci` 的 prepare 改 `core.hooksPath`；嵌套 git 仓库躲过清理；`deferredWakes[]` 没有年龄；图上不画写集冲突；`.orca-<hex>` 临时名；take-folder 的 resolution；多目录拆分非主仓的路径形状；额度探针 P11／P14；若干纯样式小项。
 
 **判据层的弱点**（登记，没编假判据）：`webFixture`／`createHarness` 的 `capabilities()` 没有独立钩子，用 `setObserved` 写「认领时能力不符」会假绿；`capabilitySchema.test.ts` 标题证伪不了；ccloop 流式用量有四处删了不红（`setEncoding`、写观测的 `catch`、`total !== null`、`observedUsagePath`）；ccloopProtocol 的 SIGKILL 两行、controlReadApi 键数、controlConfigPort `defaults` 本来就弱。
 
