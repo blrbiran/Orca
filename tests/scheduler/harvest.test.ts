@@ -16,17 +16,16 @@ async function declaredOf(contractPath: string): Promise<ClaimedPath[]> {
 
 describe("harvest (spec §7.2: C measures the change set itself)", () => {
   it("measures the actual change set itself instead of consuming ccloop's changedFiles", async () => {
-    // ccloop's collection is honest -- it shells out to `git status
-    // --porcelain=v1 -z --untracked-files=all` rather than asking the model --
-    // but its entry point is called observeChangedPathsBestEffort, and a
-    // best-effort measurement cannot carry a correctness argument. A diff
-    // between two commits is deterministic: it fails loudly or it is right.
+    // ccloop's list is what its worktree held right after execute. What is
+    // published is the tree after verify, and a diff between two commits is
+    // what says that.
     //
-    // The scripted frame below therefore reports a changedFiles list that is a
-    // LIE -- a path no attempt ever wrote -- while the required check writes a
-    // different path for real. Without that divergence an implementation that
-    // consumed ccloop's list would agree with one that measured the tree, and
-    // this criterion could not go red.
+    // The two differ here: execute writes src/said.ts, which ccloop records,
+    // and the required check removes it and writes src/a.ts. Without that
+    // divergence an implementation that consumed ccloop's list would agree
+    // with one that measured the tree, and this criterion could not go red.
+    // (Rewritten 2026-12-26 with the person's approval: before, the scripted
+    // answer named a path nobody wrote, and ccloop no longer reads one.)
     const s = await makeSandbox();
     try {
       const base = await headOf(s.targetRepo);
@@ -37,22 +36,22 @@ describe("harvest (spec §7.2: C measures the change set itself)", () => {
             goal: "write src/a.ts",
             targetPaths: ["src/**"],
             // Runs with cwd = the attempt worktree (runLoop.runRequiredChecks
-            // passes context.worktreePath), so this is how a scripted run --
-            // whose adapter touches no files at all -- produces a real tree
+            // passes context.worktreePath), so this is how a scripted run,
+            // whose frame writes only src/said.ts, produces its tree
             // change for publishAttemptCommit's `git add -A` to commit.
-            requiredChecks: ["mkdir -p src && printf 'x' > src/a.ts"],
+            requiredChecks: ["rm src/said.ts && printf 'x' > src/a.ts"],
             buildTestCommands: ["true"],
           },
         },
       ]);
       const t1 = plan.tasks[0];
       const runId = await allocateRunId(s.runsDir, "T1", await readFile(t1.contract), base);
-      const run = await runTask(plan, t1, base, runId, await agentsFor(s, await writeScriptedConfig(s, "T1", [{ changedFiles: ["ccloop-said-this.txt"] }])));
+      const run = await runTask(plan, t1, base, runId, await agentsFor(s, await writeScriptedConfig(s, "T1", [{ changedFiles: ["src/said.ts"] }])));
       expect(run.outcome).toBe("succeeded");
 
       const r = await harvest(run, base, await declaredOf(t1.contract));
       expect(r.actualPaths).toEqual(["src/a.ts"]);
-      expect(r.actualPaths).not.toContain("ccloop-said-this.txt");
+      expect(r.actualPaths).not.toContain("src/said.ts");
       expect(r.empty).toBe(false);
       expect(r.outOfBounds).toEqual([]);
     } finally {

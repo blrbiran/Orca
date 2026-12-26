@@ -7,7 +7,7 @@ const schemaOption = args.indexOf('--output-schema');
 if (schemaOption !== -1) {
   const wire = JSON.parse(readFileSync(args[schemaOption + 1], 'utf8'));
   const schema = wire.properties?.result ?? wire;
-  const phase = schema.anyOf ? 'execute' : schema.properties?.approved ? 'verify' : 'plan';
+  const phase = schema.properties?.commandOutputs ? 'execute' : schema.properties?.approved ? 'verify' : 'plan';
   if (phase === wanted) {
     writeFileSync(`${gate}.ready`, phase, { mode: 0o600, flag: 'wx' });
     const deadline = Date.now() + 90_000;

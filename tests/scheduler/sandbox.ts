@@ -441,8 +441,8 @@ export async function commitOnTop(s: Sandbox, file: string, content: string): Pr
 export interface ScriptedFrameSpec {
   // Fed to ccloop's evaluatePathPolicy (policy/pathPolicy.ts). This is the
   // handle a scenario uses to trip a denylist and reach
-  // `blocked_waiting_human`; it is NOT what the run actually writes, because
-  // the scripted adapter touches no files at all.
+  // `blocked_waiting_human`: the fake writes these files when it executes, and
+  // ccloop judges what git shows.
   changedFiles?: string[];
   // Task 9: read by ccloop only under `verifierType: "agent"` (see
   // ContractSpec.verifierType). `approved: false` with `safeToRetry: true` is
@@ -559,9 +559,9 @@ export async function seedFanOutPlan(
 // produce a file.
 //
 // ⚠️ Non-obvious, and load-bearing for every scenario that has to see real
-// work land on W. ccloop's ScriptedAdapter touches no files at all — its
-// `execution.changedFiles` is a declaration fed to evaluatePathPolicy, not a
-// write. Measured on ccloop 7f2c5f6: runLoop's `runRequiredChecks` executes
+// work land on W. The fake codex writes only the files its frame lists in
+// `changedFiles`, each with fixed text, so a scenario that needs its own
+// content writes it in a check. Measured on ccloop 7f2c5f6: runLoop's `runRequiredChecks` executes
 // each check with `sh -lc <command>` and `cwd` set to the attempt worktree
 // (`src/controller/runLoop.ts:175`), and `publishAttemptCommit` then runs
 // `git add -A` in that same worktree before the ref is written. So a required

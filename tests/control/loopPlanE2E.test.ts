@@ -24,10 +24,8 @@ const without = (snapshot: any, taskId: string) => ({
   derivedContracts: snapshot.derivedContracts.filter((entry: { taskId: string }) => entry.taskId !== taskId),
   allocations: snapshot.allocations.filter((row: { ownerKind: string; ownerId: string }) => !(row.ownerKind === "task" && row.ownerId === taskId)),
 });
-// A loop plan's allowlist is its targetPaths (spec §3), and ccloop's fake codex reports `answer.txt` as changed on every
-// execute whatever it writes (tests/fixtures/fake-codex.mjs), so the allowlist names it too, or ccloop stops the attempt
-// at `allowlist miss: answer.txt` (measured: b7/dbg.json.root). Tasks a and b therefore share answer.txt in their write
-// sets on purpose (final review Minor 8 / B7): it is the fake codex's, not a real overlap between the two tasks.
+// A loop plan's allowlist is its targetPaths (spec §3). Tasks a and b share answer.txt in their write sets on purpose
+// (final review Minor 8 / B7), so they run one after the other; no task writes it.
 const loopFor = (goal: string, path: string) => ({ plan: "standard", goal, successCondition: `${path} holds the scripted text`, targetPaths: [path, "answer.txt"], checks: ["true"] });
 
 describe("a loop task changed after confirmation, against real ccloop (spec §6 criterion 10)", { timeout: loadScaledMs(420_000) }, () => {

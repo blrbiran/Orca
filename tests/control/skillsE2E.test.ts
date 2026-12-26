@@ -32,9 +32,7 @@ afterAll(async () => {
 
 const workStatus = (runtime: ControlRuntime, taskId: string): string =>
   JSON.parse(String(runtime.store.db.prepare("SELECT body FROM work_items WHERE group_id='g' AND id=?").get(taskId)!.body)).status;
-// ccloop's fake claude reports answer.txt as changed on every execute (tests/fixtures/fake-claude-cli.mjs), so a loop
-// plan's allowlist (its targetPaths) names it too, as loopPlanE2E.test.ts explains.
-const loopWithSkills = { plan: "standard", goal: "write shared.txt", successCondition: "shared.txt holds the scripted text", targetPaths: ["shared.txt", "answer.txt"], checks: ["true"], skills: { names: ["alpha"] } };
+const loopWithSkills = { plan: "standard", goal: "write shared.txt", successCondition: "shared.txt holds the scripted text", targetPaths: ["shared.txt"], checks: ["true"], skills: { names: ["alpha"] } };
 
 describe("a run with skills against real ccloop (syncskill integration spec §10.8 C9)", { timeout: loadScaledMs(300_000) }, () => {
   relocateHome("orca-skills-e2e-home-");
@@ -105,7 +103,7 @@ import {pathToFileURL} from "node:url";
 const mode=process.argv[2],fake=process.argv[3],marker=process.argv[5];
 if(process.argv.includes("exec")) {
  const args=process.argv;const schema=JSON.parse(readFileSync(args[args.indexOf("--output-schema")+1],"utf8"));const business=schema.properties?.result??schema;
- const phase=business.anyOf?"execute":business.properties?.approved?"verify":"plan";
+ const phase=business.properties?.commandOutputs?"execute":business.properties?.approved?"verify":"plan";
  appendFileSync(marker+".skills",JSON.stringify({phase,skill:readFileSync(".agents/skills/alpha/SKILL.md","utf8"),legacy:readFileSync(".agents/skills/legacy/SKILL.md","utf8")})+"\\n");
  if(mode==="cleanup")chmodSync(".agents/skills",0o500);
 }
