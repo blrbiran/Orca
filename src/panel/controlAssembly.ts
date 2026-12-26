@@ -2,11 +2,8 @@ import { sweepWorkingTreeStaging } from "../control/workingTreeDelivery.js";
 import { createArtifactsSizer } from "../control/artifactsSizeCache.js";
 import type { PanelCorrections } from "../control/webServiceTypes.js";
 import { createPanelFlow, type PanelFlow } from "./flowAssembly.js";
-import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
-import { installedCcloopBin } from "../control/ccloopBin.js";
-import { verifyReleaseArtifact } from "../service/release.js";
+import { mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { join } from "node:path";
 import { createAdmissionGate, type AdmissionGate } from "../control/admissionGate.js";
 import { ControlError } from "../control/errors.js";
 import { createCcloopExecutionPort } from "../control/ccloopPort.js";
@@ -178,8 +175,6 @@ export interface ControlAssemblyInput {
    * is built on it, so a criterion can record which selection each gate asked ccloop about. Never set by the CLI.
    */
   wrapPort?: (port: ExecutionPort) => ExecutionPort;
-  /** Exact ccloop build commit supplied by a paired fixture. Production uses the verified release artifact. */
-  evidenceReaderFixtureCommit?: string;
   /**
    * The panel's corrections store and resolved identity, the very values
    * `/api/corrections` records with (cross-plan resolution 1). Absent, what needs them is refused by name.
@@ -198,32 +193,15 @@ export interface ControlAssemblyInput {
  * the refusing port, never `legacyExecutionPort`, which has no ledger authority and no handoff
  * protocol. "Quietly ran the work somewhere else" is worse than "refused by name".
  */
-function releaseCcloopCommit(binary: string): string | undefined {
-  const root = fileURLToPath(new URL("../../", import.meta.url));
-  if (!existsSync(join(root, "manifest.json")) || installedCcloopBin() !== binary) return undefined;
-  // The existing artifact verifier covers the package and its compiled files at assembly, once per opt-in runtime.
-  // The build-info beside the selected binary is the same commit fact that `orca status` compares with the pin.
-  const manifest = verifyReleaseArtifact(root);
-  const buildInfo = join(dirname(binary), "build-info.json");
-  const installed = relative(root, buildInfo);
-  if (!Object.hasOwn(manifest.files, relative(root, binary)) || !Object.hasOwn(manifest.files, installed)
-    || !Object.hasOwn(manifest.files, "package.json") || manifest.files[installed] !== manifest.files["ccloop-build-info.json"]) return undefined;
-  const built = JSON.parse(readFileSync(buildInfo, "utf8"))?.commit;
-  const pin = JSON.parse(readFileSync(join(root, "package.json"), "utf8"))?.dependencies?.ccloop;
-  return typeof built === "string" && /^[a-f0-9]{40}$/.test(built) && typeof pin === "string" && pin.endsWith(`#${built}`) ? built : undefined;
-}
-
-function choosePort(control: ControlOptions, env: NodeJS.ProcessEnv, dispatchedPersonDir: () => string | undefined, admissionGate: AdmissionGate, fixtureCommit?: string): ExecutionPort {
+function choosePort(control: ControlOptions, env: NodeJS.ProcessEnv, dispatchedPersonDir: () => string | undefined, admissionGate: AdmissionGate): ExecutionPort {
   if (control.executionPort === "unconfigured") return createUnconfiguredControlPort();
   const binary = env.ORCA_CCLOOP_BIN!;
-  const verifiedCommit = env.ORCA_EVIDENCE_READER === "1" ? fixtureCommit ?? releaseCcloopCommit(binary) : undefined;
   return createCcloopExecutionPort({
     binary,
     agentsTablePath: env.ORCA_AGENTS_TABLE!,
     timeoutMs: PORT_TIMEOUT_MS,
     dispatchedPersonDir,
     admissionGate,
-    ...(verifiedCommit === undefined ? {} : { evidenceReader: { verifiedCommit } }),
   });
 }
 
@@ -256,7 +234,7 @@ export async function assembleControlRuntime(input: ControlAssemblyInput): Promi
   // The admission gate exists before the port: a report-scoped evidence reader registers at this same lifecycle
   // boundary, so drain closes admission atomically and awaits the children this process owns.
   const admissionGate = createAdmissionGate();
-  const chosen = choosePort(control, env, () => dispatchedPersonDir, admissionGate, input.evidenceReaderFixtureCommit);
+  const chosen = choosePort(control, env, () => dispatchedPersonDir, admissionGate);
   const port = input.wrapPort ? input.wrapPort(chosen) : chosen;
   const profiles = loadProfiles(control.profilePaths, port);
 

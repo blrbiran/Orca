@@ -47,13 +47,8 @@ describe("a scripted flow run end to end through the pump (plan Task 10)", { tim
 
   it("draft → work → check completes: outputs on the flow head and in the folder, flow_decisions written, the pool settled", async () => {
     const vaults = await realpath(await mkdtemp(join(tmpdir(), "orca-flow-e2e-vaults-")));
-    const readerEnabled = process.env.ORCA_EVIDENCE_READER === "1";
-    const fixtureCommit = readerEnabled ? process.env.ORCA_FLOW_FIXTURE_CCLOOP_COMMIT : undefined;
-    if (readerEnabled && !/^[a-f0-9]{40}$/.test(fixtureCommit ?? ""))
-      throw new Error("ORCA_FLOW_FIXTURE_CCLOOP_COMMIT must identify the exact paired ccloop build");
     const w = await world([], {}, { claudeScript: {}, declaredContextWindowTokens: 1_000_000,
-      env: { ORCA_VAULT_DIR: vaults, ...(readerEnabled ? { ORCA_EVIDENCE_READER: "1" } : {}) },
-      evidenceReaderFixtureCommit: fixtureCommit });
+      env: { ORCA_VAULT_DIR: vaults } });
     const f = await flowRunWorld(w, {
       templates: { three: TEMPLATE }, folder: { "notes.md": "the person's notes\n" },
       claudeQueue: [{ match: "Outline the answer file.", output: { content: "1. write 42 to answer.txt" } }], decisions: [DECISION],

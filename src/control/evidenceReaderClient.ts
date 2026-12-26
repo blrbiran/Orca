@@ -39,8 +39,6 @@ export interface OpenEvidenceReaderOptions {
   timeoutMs: number;
   /** Test/qualification bound for a close or reap; production uses EVIDENCE_READER_CLOSE_TIMEOUT_MS. */
   closeTimeoutMs?: number;
-  /** The build commit already verified for this executable identity. The peer's `ready` must agree exactly. */
-  expectedCommit: string;
   /** The complete envelope and the ordered members (2...8) `open` freezes. Caller pre-checks the frame bound. */
   open: { input: object; refs: unknown[] };
 }
@@ -88,14 +86,13 @@ function exactKeys(value: object, keys: readonly string[]): boolean {
   return actual.length === keys.length && keys.every((key) => Object.hasOwn(value, key));
 }
 
-function parseReady(line: string): { protocol: 1; commit: string } {
+function assertReady(line: string): void {
   let value: unknown;
   try { value = JSON.parse(line); } catch { throw invalidResponse("evidence-reader-ready"); }
   if (value === null || typeof value !== "object" || Array.isArray(value)) throw invalidResponse("evidence-reader-ready");
   const frame = value as { type?: unknown; protocol?: unknown; commit?: unknown };
   if (!exactKeys(frame, ["type", "protocol", "commit"])) throw invalidResponse("evidence-reader-ready");
   if (frame.type !== "ready" || frame.protocol !== 1 || typeof frame.commit !== "string" || !/^[a-f0-9]{40}$/.test(frame.commit)) throw invalidResponse("evidence-reader-ready");
-  return { protocol: 1, commit: frame.commit };
 }
 
 function parseItem(line: string, ordinal: number): { kind: "item"; result: unknown } | { kind: "refused"; code: 1 | 2; stderr: string } {
@@ -237,8 +234,7 @@ class Session implements EvidenceReaderSession {
 
   async handshake(): Promise<void> {
     const reply = await this.exchange({ type: "open", protocol: 1, ...this.options.open }, EVIDENCE_READER_REQUEST_BYTES, this.firstDeadline);
-    const ready = parseReady(reply);
-    if (ready.commit !== this.options.expectedCommit) throw new ControlError("control-binary-invalid", "evidence-reader-identity-mismatch");
+    assertReady(reply);
   }
 
   async read(ordinal: number): Promise<unknown> {
