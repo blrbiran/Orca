@@ -88,6 +88,26 @@ describe("one landing check at a time in a group", { timeout: loadScaledMs(60_00
     } finally { await w.dispose(); }
   });
 
+  it("two finished runs that both have a check do not wait for each other", async () => {
+    const w = await world(["a", "b", "c"]); try {
+      const driver = w.t.driver();
+      writeFileSync(w.hold, "");
+      await untilDeadline(driver, () => w.checks().length === 1 && w.landed() === 1 && w.ids.filter((id) => w.t.body(id).state === "collected").length === 2);
+      const [one, two] = w.ids.filter((id) => w.t.body(id).state === "collected") as [string, string];
+      const context: DriverContext = { reconciling: new Map(), stopped: false, postMergeChecks: new Map() };
+      await rm(w.hold, { force: true });
+      await stepD(w.t.deps, one, context);
+      const mine = context.postMergeChecks!.get(one)!;
+      await vi.waitFor(() => expect(mine.settled).not.toBeNull(), { timeout: loadScaledMs(10_000) });
+      // A run whose visit was blocked keeps its check; retried, it is finished again, beside one that began meanwhile.
+      context.postMergeChecks!.set(two, { ...mine, settled: null });
+      // mutation: ask for the turn before taking one's own answer -> neither ever lands, red
+      await stepD(w.t.deps, one, context);
+      expect(LANDED).toContain(w.t.body(one).state);
+      await driver.stop();
+    } finally { await w.dispose(); }
+  });
+
   it("a started driver takes a check's answer when it is there, not at its next tick", async () => {
     const w = await world(["a", "b", "c"]); try {
       const driver = w.t.driver();
@@ -232,6 +252,14 @@ describe("an accepted attempt takes the group's one landing check too", { timeou
       // mutation: look at one kind of check only -> it goes on and finds its landing, true, red
       expect(await stepD(w.t.deps, ordinary, held)).toBe(false);
       const intent = w.t.body(attempt).operatorAcceptance;
+      // A stopped group visits no accepted attempt, but still lands what was finished, and its handoff waits for that.
+      const group = w.t.h.store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId) as { body: string };
+      const setGroup = (body: string) => w.t.h.store.db.prepare("UPDATE groups SET body=? WHERE id=?").run(body, groupId);
+      setGroup(JSON.stringify({ ...JSON.parse(group.body), stopped: true }));
+      // mutation: count the accepted attempt of a stopped group -> the handoff never ends, false, red
+      expect(await stepD(w.t.deps, ordinary, held)).toBe(true);
+      setGroup(group.body);
+      set(ordinary, { state: "collected" });
       set(attempt, { operatorAcceptance: { ...intent, state: "refused" } });
       expect(await stepD(w.t.deps, ordinary, held)).toBe(true);
       set(attempt, { operatorAcceptance: intent });

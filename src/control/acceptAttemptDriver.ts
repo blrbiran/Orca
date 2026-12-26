@@ -16,7 +16,7 @@ import {
   archiveAdmission, describeError, DriverCrash, groupStopped, readDriverRun, savedReport, saveDriverRun, write,
   type DriverContext, type DriverRun, type ExecutionDriverDeps,
 } from "./driverCore.js";
-import { anotherLandingChecked } from "./landingTurn.js";
+import { waitsForLandingCheck } from "./landingTurn.js";
 import { insertPendingDecisions } from "./pendingDecisions.js";
 import { landedUndoOf } from "./landedUndo.js";
 import { groupHasReconcilingRun, readWork, saveWork } from "./queries.js";
@@ -96,8 +96,7 @@ async function visit(deps: ExecutionDriverDeps, run: DriverRun, intent: Operator
   if (intent.staged === null && (work.status !== "blocked" || work.currentRunId !== runId)) throw new Refusal(`task-moved:${work.status}`);
   // As D: no landing while a sibling reconciles or the group is stopped; the next round looks again.
   if (groupHasReconcilingRun(store, groupId) || groupStopped(store, groupId)) return false;
-  // One whose own check ran takes its answer first, so that two checks never wait for each other.
-  if (intent.staged === null && !checksOf(context).has(runId) && anotherLandingChecked(store, context, run)) return false;
+  if (intent.staged === null && waitsForLandingCheck(store, context, run)) return false;
   if (drive.base === null) throw new Refusal("base-missing");
   let targetRepo: string;
   try { targetRepo = deps.resolveRepository(groupRepoId(store, groupId)); } catch { throw new Refusal("repository-path"); }

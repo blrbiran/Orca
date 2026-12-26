@@ -40,7 +40,7 @@ import { recordActivity } from "./activity.js";
 import { landingOffPlanWrite, recordOffPlanWrite, type OffPlanWriteBody } from "./offPlanWrites.js";
 import { observeHistorySource, recordHistoryBinding } from "./historySource.js";
 import { landingCommit, landingMessageOf, runTrailer } from "./landingMessage.js";
-import { anotherLandingChecked } from "./landingTurn.js";
+import { waitsForLandingCheck } from "./landingTurn.js";
 import { hasTrailerLine } from "./trailers.js";
 import { pinAttempt } from "./attemptPin.js";
 import { alternateGitDirOf } from "./worktreeGitGuard.js";
@@ -399,7 +399,7 @@ export async function stepD(deps: ExecutionDriverDeps, runId: string, context?: 
   const { store } = deps;
   const run = readDriverRun(store, runId);
   if (run.state !== "collected" || run.drive?.attemptSha == null || run.drive.base === null) return false;
-  if (anotherLandingChecked(store, context, run)) return false;
+  if (waitsForLandingCheck(store, context, run)) return false;
   // Handoff delivery spec §5.2 N2 (controller decision): at most one landing of a group is reconciling. A
   // sibling landing now would move the tip under it and make it land, and maybe pay, again.
   if (groupHasReconcilingRun(store, run.groupId)) return false;

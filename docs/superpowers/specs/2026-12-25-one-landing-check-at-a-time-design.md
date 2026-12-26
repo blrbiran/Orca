@@ -69,15 +69,18 @@ Orca session `bb37f3c7`, on `work/2026-12-27-one-evidence-reader`. The last para
 what it registered is built. Several accepted at once is what a person does after a bad round, and then each landing threw the others'
 checks away, exactly as in §1.
 
-- One function, `anotherLandingChecked` (`src/control/landingTurn.ts`), asks both maps of running checks. `stepD` and the visit of an accepted
+- One function, `waitsForLandingCheck` (`src/control/landingTurn.ts`), asks both maps of running checks. `stepD` and the visit of an accepted
   attempt both ask it before any git command. A check counts while its run is still to land: `collected`, or `settled-failed` with the
-  acceptance pending. L3 holds for both, because every round visits both.
-- An accepted attempt that already has a check takes its answer before it asks for the turn, and one whose landing is staged finishes it. So
-  two checks can never wait for each other.
+  acceptance pending and the group not stopped. L3 holds for both, because every round visits such a run. The stop matters: a stopped group
+  visits no accepted attempt, but a handoff still lands what was finished and ends only then.
+- A run that already has a check takes its answer before it asks for the turn, and an accepted attempt whose landing is staged finishes it. So
+  two checks can never wait for each other. Before, two finished runs could: one blocked during its visit kept its check, a sibling began
+  its own, and `recovery retry` made the first `collected` again.
 - The end of an accepted attempt's check begins a round of a started driver (L5).
 
 What gets worse is what §4 says, with one addition: a finished run now also waits for a check a person's acceptance started, and the reverse.
 
 Acceptance: three attempts accepted at once are checked once each; each kind waits for the other's check, and only while that run is still to
-land; two checks side by side both end; a started driver with a long interval lands two accepted attempts. Mutations: drop the rule for
-accepted attempts; look at one map only; ask for the turn before taking one's own answer; no wake.
+land and its group runs; two checks of either kind side by side both end; a started driver with a long interval lands two accepted attempts. Mutations: drop the rule for
+accepted attempts; look at one map only; ask for the turn before taking one's own answer; no wake; count the accepted attempt of
+a stopped group. The last two rules came from an independent review of the first version.
