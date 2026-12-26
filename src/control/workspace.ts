@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import { chmod, lstat, readdir, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { ORCA_IDENTITY, git } from "../scheduler/gitExec.js";
@@ -68,6 +68,15 @@ export function isLandingWatchPathOf(name: string, groupId: string): boolean {
 export const reconcileRunsDirOf = (roots: WorkspaceRoots, runId: string): string => join(roots.workspacesRoot, `reconcile-${runId}`);
 /** Syncskill integration spec §10.6: the run's skill snapshot, the plugin dir ccloop is handed (runIds are `run-<uuid>`, so no collision). */
 export const skillsPathOf = (roots: WorkspaceRoots, runId: string): string => join(roots.workspacesRoot, `skills-${runId}`);
+/**
+ * The run a leaf of workspacesRoot belongs to and goes with: its workspace, an extra directory's, its check worktree or its
+ * skill snapshot (what cleanupRunWorkspace and cleanupExtraWorkspace remove). Null for every other leaf.
+ */
+export function runOfWorkspaceLeaf(name: string): string | null {
+  return /^(?:check-|skills-)?(run-[A-Za-z0-9][A-Za-z0-9_-]*)(?:\.dir-.+)?$/.exec(name)?.[1] ?? null;
+}
+/** Whether such a leaf is Orca's own scratch, which nobody works in. */
+export const isRunScratchLeaf = (name: string): boolean => /^(?:check|skills)-run-/.test(name);
 export const workBranchRef = (groupId: string): string => `refs/heads/orca/${groupId}`;
 export const incomingRefOf = (runId: string): string => `refs/orca/incoming/${runId}`;
 
@@ -111,15 +120,75 @@ export async function ensureWorkBranch(targetRepo: string, groupId: string, star
   return revParse(targetRepo, ref);
 }
 
+/**
+ * #670 spec R3.4 (and Slice A review B1): the repository is absent -- its path is ENOENT, the workspace's `.git` file
+ * names a gitdir that is ENOENT too, and the nearest existing ancestor of the repository path is an ordinary directory on
+ * the state directory's device. An unplugged volume removes `/Volumes/<X>` on macOS, leaving `/Volumes` (same device as
+ * `/`) as the nearest ancestor: a mount-point parent (`/Volumes`, `/media`, `/mnt`, `/run/media` and their direct
+ * children) or a mount point itself (its device differs from its parent's) is never evidence of absence -- unreadable.
+ */
+export interface AbsenceIo { missing(path: string): boolean; readGit(workspace: string): string | null; dev(path: string): number | null }
+const MOUNT_PARENTS = new Set(["/Volumes", "/media", "/mnt", "/run/media"]);
+const realAbsenceIo: AbsenceIo = {
+  missing: (path) => { try { lstatSync(path); return false; } catch (error) { return (error as NodeJS.ErrnoException).code === "ENOENT"; } },
+  readGit: (workspace) => {
+    try { return readFileSync(join(workspace, ".git"), "utf8"); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return ""; throw error; }
+  },
+  dev: (path) => { try { return statSync(path).dev; } catch { return null; } },
+};
+export function repositoryAbsent(repo: string, workspace: string, stateDir: string, io: AbsenceIo = realAbsenceIo): boolean {
+  if (!io.missing(repo)) return false;
+  let text: string | null;
+  try { text = io.readGit(workspace); } catch { return false; } // a .git directory (a clone) or unreadable
+  let gitdir: string | null = null;
+  if (text !== null && text !== "") {
+    const match = /^gitdir:\s*(.+)$/m.exec(text);
+    if (match === null) return false;
+    gitdir = match[1]!.trim();
+  }
+  if (gitdir !== null && !io.missing(gitdir)) return false;
+  let ancestor = dirname(repo);
+  while (io.missing(ancestor)) {
+    const parent = dirname(ancestor);
+    if (parent === ancestor) return false;
+    ancestor = parent;
+  }
+  if (MOUNT_PARENTS.has(ancestor) || MOUNT_PARENTS.has(dirname(ancestor))) return false;
+  const dev = io.dev(ancestor), parentDev = io.dev(dirname(ancestor)), stateDev = io.dev(stateDir);
+  if (dev === null || stateDev === null) return false;
+  if (dirname(ancestor) !== ancestor && parentDev !== dev) return false; // the ancestor is itself a mount point
+  return dev === stateDev;
+}
+
+/** A clone-mode workspace is its own repository (`.git` is a directory), so no repository ever registers it. */
+export function holdsOwnRepository(path: string): boolean {
+  try { return lstatSync(join(path, ".git")).isDirectory(); } catch { return false; }
+}
+
+/** The repository a worktree's `.git` file points into, by its text (the repository itself may be gone); null without one. */
+export function repositoryNamedBy(workspace: string): string | null {
+  let text: string;
+  try { text = readFileSync(join(workspace, ".git"), "utf8"); } catch { return null; }
+  const gitdir = /^gitdir:\s*(.+)$/m.exec(text)?.[1]?.trim();
+  return gitdir === undefined ? null : gitdir.replace(/\/worktrees\/[^/]+$/, "").replace(/\/\.git$/, "");
+}
+
 async function registeredWorktree(targetRepo: string, path: string): Promise<boolean> {
   const list = await git(targetRepo, [...QUIET_GIT, "worktree", "list", "--porcelain"]);
   return list.split("\n").some((line) => line === `worktree ${path}`);
 }
 
-/** A path the driver named: a registered worktree goes through git, anything else is deleted from disk. */
-export async function removeOwnPath(targetRepo: string, roots: WorkspaceRoots, path: string): Promise<void> {
+/**
+ * A path the driver named: a registered worktree goes through git, anything else is deleted from disk. A repository that is
+ * really gone (or none: null) registers nothing; one that cannot be read right now throws, and the caller tries again.
+ */
+export async function removeOwnPath(targetRepo: string | null, roots: WorkspaceRoots, path: string): Promise<void> {
   assertOwnPath(roots, path);
-  if (await registeredWorktree(targetRepo, path)) await git(targetRepo, [...QUIET_GIT, "worktree", "remove", "--force", path]);
+  if (targetRepo !== null && !holdsOwnRepository(path) && await registeredWorktree(targetRepo, path).catch((error: unknown) => {
+    if (repositoryAbsent(targetRepo, path, roots.workspacesRoot)) return false;
+    throw error;
+  })) await git(targetRepo, [...QUIET_GIT, "worktree", "remove", "--force", path]);
   await rm(path, { recursive: true, force: true });
 }
 
@@ -197,7 +266,7 @@ export async function makeReadOnly(path: string): Promise<void> {
 }
 
 /** `chmod -R u+w` (and u+x on directories, so they can be entered): undoes makeReadOnly for the owner. A missing path is fine. */
-async function restoreOwnerWrite(path: string): Promise<void> {
+export async function restoreOwnerWrite(path: string): Promise<void> {
   let stat;
   try { stat = await lstat(path); } catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return; throw error; }
   if (stat.isSymbolicLink()) return;
@@ -210,7 +279,7 @@ async function restoreOwnerWrite(path: string): Promise<void> {
  * before it injects (a leftover is never reused) and by cleanupRunWorkspace. The snapshot is read-only, which a recursive
  * rm cannot empty, so the owner's write permission is restored first.
  */
-export async function removeSkillsSnapshot(targetRepo: string, roots: WorkspaceRoots, runId: string): Promise<void> {
+export async function removeSkillsSnapshot(targetRepo: string | null, roots: WorkspaceRoots, runId: string): Promise<void> {
   const dir = skillsPathOf(roots, runId);
   assertOwnPath(roots, dir);
   await restoreOwnerWrite(dir);
@@ -222,7 +291,7 @@ export async function removeSkillsSnapshot(targetRepo: string, roots: WorkspaceR
  * Syncskill integration spec §10.6: the snapshot is keyed on the runId, never on the drive record's `skills`, so a run
  * whose A2 died or was blocked before recording it (restartRun) loses it too.
  */
-export async function cleanupRunWorkspace(targetRepo: string, roots: WorkspaceRoots, runId: string, workspacePath: string): Promise<void> {
+export async function cleanupRunWorkspace(targetRepo: string | null, roots: WorkspaceRoots, runId: string, workspacePath: string): Promise<void> {
   if (basename(workspacePath) !== runId) throw new Error(`orca: refusing to clean ${workspacePath}, which is not named after ${runId}`);
   await removeOwnPath(targetRepo, roots, workspacePath);
   // Change-sized runs §5.3, §9 (P2 review): a v2 run's check worktree is removed after its verdict and remade on a restart;
@@ -231,7 +300,7 @@ export async function cleanupRunWorkspace(targetRepo: string, roots: WorkspaceRo
   const check = checkPathOf(roots, runId);
   if (existsSync(check)) await removeOwnPath(targetRepo, roots, check);
   await removeSkillsSnapshot(targetRepo, roots, runId);
-  await git(targetRepo, [...QUIET_GIT, "update-ref", "-d", incomingRefOf(runId)]).catch(() => undefined);
+  if (targetRepo !== null) await git(targetRepo, [...QUIET_GIT, "update-ref", "-d", incomingRefOf(runId)]).catch(() => undefined);
 }
 
 /**

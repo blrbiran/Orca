@@ -107,21 +107,29 @@ describe("#670 Slot A: orphan-groups check", () => {
 
   // #670 (spec "not done" list): the automatic reclaim's first possible deletion date per seen orphan, so a person can
   // hold one in time. Mutation: drop the dates -> red.
-  it("names when the automatic reclaim may first delete each orphan it has seen", async () => {
-    const w = await world([orphan("g1"), orphan("g2", true)]);
+  it("names when the automatic reclaim may first delete each orphan it has seen, and what holds the others", async () => {
+    const w = await world([orphan("g1", true), orphan("g2")]);
     const { DatabaseSync } = await import("node:sqlite");
+    const { ORPHAN_REGISTRY_META_KEY } = await import("../../src/control/orphanGc.js");
     const { emptyAutoState, writeAutoState } = await import("../../src/control/orphanMeta.js");
     const db = new DatabaseSync(join(w.stateDir, "control.sqlite"));
     try {
       const state = emptyAutoState();
-      state.seen = { g1: { firstSeenAt: Date.UTC(2026, 11, 18), passes: 1 } };
+      state.seen = { g1: { firstSeenAt: Date.UTC(2026, 11, 18), passes: 1 }, g2: { firstSeenAt: Date.UTC(2026, 11, 18), passes: 1 } };
       writeAutoState(db, state);
+      db.prepare("INSERT INTO meta(key,value) VALUES (?,?)").run(ORPHAN_REGISTRY_META_KEY, JSON.stringify({ mode: "file", path: w.projectsFile }));
     } finally { db.close(); }
     const check = await orphanGroupsCheck(ctxFor(w.stateDir, w.projectsFile));
-    expect(check.fact).toContain("automatic reclaim may delete g1 from 2027-01-17");
+    expect(check.fact).toContain("automatic reclaim may delete g1 not before 2027-01-17");
     // #727: the hold command names the listed group, not a `<group>` placeholder. Mutation: print `--orphan-hold <group>` -> red.
     expect(check.fact).toContain("(keep one: orca orchestration set --orphan-hold g1)");
+    // mutation: date every seen group -> g2, which the plan holds, gets a date, red.
+    expect(check.fact).toContain("automatic reclaim keeps g2 (not-terminal)");
     expect(check.fact).not.toMatch(/<dir>|<group>|<groupId>/);
+    // mutation: swallow the refusal -> the warning vanishes with no word, red.
+    rmSync(w.projectsFile);
+    writeFileSync(join(w.root, "other.json"), JSON.stringify({ version: 1, projects: [] }), { mode: 0o600 });
+    expect((await orphanGroupsCheck(ctxFor(w.stateDir, join(w.root, "other.json")))).fact).toContain("automatic reclaim dates unknown (orphan-registry-unreadable)");
   });
 
   it("is ok without orphans, but unknown without a store", async () => {

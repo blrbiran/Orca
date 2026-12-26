@@ -146,8 +146,6 @@ export interface ArtifactReclaimOptions {
   olderThanDays?: number;
   /** The newest N runs keep what they name whatever their age (0: none). */
   keepLast?: number;
-  /** As `orca gc --include-uncleaned`: a run whose driver never wrote `cleanedUp` may retire. */
-  includeUncleaned?: boolean;
   /** Only what this group's holders retire is planned; every other holder counts as live. */
   groupId?: string;
   /** #670 orphan GC: as `groupId`, for a set of groups (the groups one orphan reclaim deletes). */
@@ -405,7 +403,7 @@ function planArtifactReclaim(input: ArtifactPlanInput, finishRead?: () => void):
   const touched = new Map<string, number>();
   for (const [runId, row] of u.runs) {
     const group = u.groups.get(row.groupId);
-    const skip = basicSkip(row, group, input.includeUncleaned === true);
+    const skip = basicSkip(row, group);
     if (skip !== undefined) { runBasic.set(runId, { reason: skip.reason, groupId: row.groupId, ...(skip.detail === undefined ? {} : { detail: skip.detail }) }); continue; }
     const endedAt = typeof row.body.endedAt === "number" && Number.isFinite(row.body.endedAt) ? row.body.endedAt : null;
     const at = endedAt ?? input.runTouched?.get(runId) ?? null;

@@ -37,12 +37,6 @@ export function readAutoState(db: Pick<DatabaseSync, "prepare">): OrphanAutoStat
   } catch { return emptyAutoState(); }
 }
 
-/** When the automatic pass may first delete each orphan it has seen (first seen + TTL), soonest first; empty when it is off. */
-export function reclaimDue(state: OrphanAutoState, ttlDays: number | "off"): Array<{ groupId: string; at: number }> {
-  if (ttlDays === "off") return [];
-  return Object.entries(state.seen).map(([groupId, seen]) => ({ groupId, at: seen.firstSeenAt + ttlDays * 86_400_000 })).sort((a, b) => a.at - b.at);
-}
-
 /** Inside the caller's transaction. */
 export function writeAutoState(db: Pick<DatabaseSync, "prepare">, state: OrphanAutoState): void {
   db.prepare("INSERT INTO meta(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(ORPHAN_AUTO_META_KEY, JSON.stringify(state));

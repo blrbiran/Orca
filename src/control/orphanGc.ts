@@ -6,9 +6,9 @@ import type { DatabaseSync } from "node:sqlite";
 import { applyArtifactReclaim, dryRunArtifactReclaim, scanContentSync, type ArtifactItem, type ArtifactReclaimResult } from "./artifactReclaim.js";
 import { gcControl, GcRefusal, type GcItem, type GcResult, type GcSkip, type GcWorktreeEntry } from "./gc.js";
 import { runDirectories } from "./diskUsage.js";
-import { ORPHAN_RECLAIM_META_PREFIX, readAutoState, reclaimDue } from "./orphanMeta.js";
+import { ORPHAN_RECLAIM_META_PREFIX, readAutoState } from "./orphanMeta.js";
 import { readOrchestrationSettings } from "./orchestration.js";
-import { DAY_MS, orphanKeysOf, planOrphanReclaim, type OrphanFkRow, type OrphanPlan, type OrphanPlannedGroup, type OrphanSkip } from "./orphanReclaim.js";
+import { DAY_MS, orphanKeysOf, orphanOutlook, planOrphanReclaim, type OrphanFkRow, type OrphanOutlook, type OrphanPlan, type OrphanPlannedGroup, type OrphanSkip } from "./orphanReclaim.js";
 import { exportAndDeleteOrphanRows, ORPHAN_EXPORT_DIR } from "./orphanRows.js";
 import type { ControlStore } from "./store.js";
 import { controlRepoKey } from "./repoKey.js";
@@ -35,7 +35,6 @@ export interface OrphanGcOptions {
   olderThanDays: number;
   /** Who applies: a person (`orca gc --orphans --apply`, the default) or the automatic pass. */
   trigger?: "explicit" | "auto";
-  includeUncleaned?: boolean;
   groupId?: string;
   now?: number;
 }
@@ -79,8 +78,8 @@ export interface OrphanGcResult {
   holdMissing: string[];
   /** Slice B: the automatic pass as the dry run reads it (absent on an apply's answer). */
   auto?: { ttlDays: number | "off"; lastPass: { completedAt: number; deleted: number; note: string | null } | null; open: boolean; failure: { at: number; code: string } | null;
-    /** The orphan the automatic pass may delete first, and from when; null when it is off or has seen none. */
-    earliest?: { groupId: string; at: number } | null };
+    /** Every orphan the pass has seen: the day it may go at the earliest, or what holds it. */
+    outlook: OrphanOutlook[] };
 }
 
 /** The registry the panel booted with (R2.1, R3.1); null when no file-mode panel ever recorded one. */
@@ -176,7 +175,7 @@ function artifactSelection(db: Planner["db"], items: readonly ArtifactItem[]): M
 
 function planToken(p: Pick<Planner, "stateDir" | "registry" | "options">, database: string, groups: readonly string[], files: readonly string[], artifacts: ReadonlyMap<string, string>): string {
   return `orphan-v1-${createHash("sha256").update(JSON.stringify(["orphan-v1", realpathSync(p.stateDir), database, p.registry.path,
-    p.options.olderThanDays, p.options.groupId ?? null, p.options.includeUncleaned === true, groups, files, [...artifacts]])).digest("hex")}`;
+    p.options.olderThanDays, p.options.groupId ?? null, groups, files, [...artifacts]])).digest("hex")}`;
 }
 
 /** Spec §3 predicate 5: every held group is held by name before the scan (so what it ties to is held too). */
@@ -215,13 +214,12 @@ async function planFully(p: Planner): Promise<FullPlan> {
     const before = p.held.size;
     const namedBy = new Map<string, Set<string>>();
     const artifacts = dryRunArtifactReclaim({ db: p.db as DatabaseSync, stateDir: p.stateDir, groupIds: selected, olderThanDays: 0, keepLast: 0, now: p.now, namedBy,
-      ...(p.pinned === undefined ? {} : { pinned: p.pinned }), ...(p.runTouched === undefined ? {} : { runTouched: p.runTouched }),
-      ...(p.options.includeUncleaned === true ? { includeUncleaned: true } : {}) });
+      ...(p.pinned === undefined ? {} : { pinned: p.pinned }), ...(p.runTouched === undefined ? {} : { runTouched: p.runTouched }) });
     const holdAll = (reason: string, detail?: string) => { for (const id of selected) if (!p.held.has(id)) p.held.set(id, { reason, ...(detail === undefined ? {} : { detail }) }); };
     if (artifacts.scan.incomplete !== null) holdAll("artifact-scan-incomplete", artifacts.scan.incomplete);
     else { holdForKeptArtifacts(p.held, selected, artifacts.skipped, namedBy); heldByArtifactContents(p, plan, artifacts); }
-    const files = await gcControl({ stateDir: p.stateDir, apply: false, olderThanDays: 0, keepLast: 0, now: p.now, groupIds: selected, absentRepositories: true, noAgeFloor: true,
-      ...(p.options.includeUncleaned === true ? { includeUncleaned: true } : {}), ...(p.repoResolver === undefined ? {} : { repoResolver: p.repoResolver }) });
+    const files = await gcControl({ stateDir: p.stateDir, apply: false, olderThanDays: 0, keepLast: 0, now: p.now, groupIds: selected, noAgeFloor: true,
+      ...(p.repoResolver === undefined ? {} : { repoResolver: p.repoResolver }) });
     for (const skip of files.skipped) holdForFile(p.held, skip, selected);
     if (p.held.size === before) return { plan, artifacts, files };
     if (round >= 8) throw new GcRefusal("orphan-plan-unsettled", "orphan reclaim did not settle its holds; no deletion was authorized");
@@ -230,7 +228,7 @@ async function planFully(p: Planner): Promise<FullPlan> {
 
 function replan(db: Pick<DatabaseSync, "prepare">, registry: OrphanRegistry, options: OrphanGcOptions, now: number, held: ReadonlyMap<string, { reason: string; detail?: string }>): OrphanPlan {
   return planOrphanReclaim(db, { registry: registry.keys, now, olderThanDays: options.olderThanDays,
-    ...(options.includeUncleaned === true ? { includeUncleaned: true } : {}), ...(options.groupId === undefined ? {} : { groupId: options.groupId }), held });
+    ...(options.groupId === undefined ? {} : { groupId: options.groupId }), held });
 }
 
 function holdForFile(held: Map<string, { reason: string; detail?: string }>, skip: GcSkip, selected: ReadonlySet<string>): void {
@@ -310,7 +308,7 @@ export async function dryRunOrphansAt(stateDirPath: string, options: OrphanGcOpt
       artifactSelection(db, full.artifacts?.planned ?? []));
     const state = readAutoState(db);
     const auto = { ttlDays: settings.ttlDays, lastPass: state.lastPass === null ? null : { completedAt: state.lastPass.completedAt, deleted: state.lastPass.deleted, note: state.lastPass.note },
-      open: state.open !== null, failure: state.failure, earliest: reclaimDue(state, settings.ttlDays)[0] ?? null };
+      open: state.open !== null, failure: state.failure, outlook: orphanOutlook(db, state.seen, settings.ttlDays, registry.keys, settings.hold) };
     return { ...resultOf(true, registry, full, readOrphanLog(db).at(-1) ?? null), ifPlan, holdMissing: holdMissingOf(db, settings.hold), auto };
   } finally { db.close(); }
 }
@@ -406,9 +404,9 @@ export async function applyOrphanReclaim(deps: OrphanApplyDeps, options: OrphanG
       stoppedByChange.add(owner);
       return false;
     };
-    const removed = await gcControl({ stateDir: store.stateDir, apply: true, olderThanDays: 0, keepLast: 0, now, groupIds: selected, absentRepositories: true, noAgeFloor: true,
+    const removed = await gcControl({ stateDir: store.stateDir, apply: true, olderThanDays: 0, keepLast: 0, now, groupIds: selected, noAgeFloor: true,
       ...(token === null ? {} : { authorize: authorizeFiles, mayRemove }),
-      ...(options.includeUncleaned === true ? { includeUncleaned: true } : {}), ...(deps.repoResolver === undefined ? {} : { repoResolver: deps.repoResolver }) });
+      ...(deps.repoResolver === undefined ? {} : { repoResolver: deps.repoResolver }) });
     files.push(...removed.removed);
     registrations.push(...removed.unregistered);
     for (const skip of removed.skipped) holdForFile(held, skip, selected);
@@ -436,8 +434,7 @@ export async function applyOrphanReclaim(deps: OrphanApplyDeps, options: OrphanG
       if (ok.size === 0) return ok;
       const namedBy = new Map<string, Set<string>>();
       let effectsChanged = false;
-      const reclaimed = applyArtifactReclaim(store, { groupIds: ok, olderThanDays: 0, keepLast: 0, now, pinned: deps.pinned, runTouched: touchedNow, namedBy,
-        ...(options.includeUncleaned === true ? { includeUncleaned: true } : {}) }, token === null ? undefined : hashes => {
+      const reclaimed = applyArtifactReclaim(store, { groupIds: ok, olderThanDays: 0, keepLast: 0, now, pinned: deps.pinned, runTouched: touchedNow, namedBy }, token === null ? undefined : hashes => {
         effectsChanged = [...hashes].some(([id, hash]) => firstArtifacts.get(id) !== hash);
         return !effectsChanged;
       });

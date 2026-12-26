@@ -9,13 +9,13 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { openControlStore, type ControlStore } from "../../src/control/store.js";
-import { planOrphanReclaim } from "../../src/control/orphanReclaim.js";
+import { orphanOutlook, planOrphanReclaim } from "../../src/control/orphanReclaim.js";
 import { applyOrphanReclaim, dryRunOrphansAt, recordRegistry, registryKeysOf } from "../../src/control/orphanGc.js";
 import { ORPHAN_DELETE_TABLES, ORPHAN_HOLD_IF_PRESENT_TABLES } from "../../src/control/orphanRows.js";
 import { ORPHAN_RECLAIM_META_PREFIX } from "../../src/control/orphanMeta.js";
 import { dryRunArtifactReclaim } from "../../src/control/artifactReclaim.js";
 import { readProjectionChanges, readProjectionState } from "../../src/control/projectionJournal.js";
-import { repositoryAbsent } from "../../src/control/gc.js";
+import { repositoryAbsent } from "../../src/control/workspace.js";
 import { controlRepoKey } from "../../src/control/repoKey.js";
 
 const DAY = 86_400_000;
@@ -44,7 +44,7 @@ function insert(db: DatabaseSync, table: string, values: Record<string, unknown>
 }
 
 const group = (repoId: string, extra: Record<string, unknown> = {}) => JSON.stringify({ status: "done", plan: { repoId }, archived: { at: OLD, actor: "human" }, ...extra });
-const run = (extra: Record<string, unknown> = {}) => JSON.stringify({ state: "settled", endedAt: OLD, drive: { cleanedUp: true }, highWater: 0, ...extra });
+const run = (extra: Record<string, unknown> = {}) => JSON.stringify({ state: "settled", endedAt: OLD, drive: { cleanedUp: true, publishError: null }, highWater: 0, ...extra });
 
 async function world() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "orca-orphan-gc-")));
@@ -87,8 +87,6 @@ describe("#670 planner guards (spec §3, R2.3)", () => {
     });
     expect(p.skipped.find((s) => s.groupId === "unknown")!.detail).toContain("usage-unknown");
     expect(p.skipped.find((s) => s.groupId === "unapplied")!.detail).toContain("usage-unapplied");
-    // --include-uncleaned admits the uncleaned run (the gc rule).
-    expect(plan(w, { includeUncleaned: true }).planned.map((g) => g.groupId)).toContain("uncleaned");
   });
 
   // Mutation: skip the reference scan (or count snapshot hashes out of its index) -> the named group is planned -> red.
@@ -446,21 +444,20 @@ describe("#670 R3.4: an absent repository", () => {
   });
 });
 
-describe("#670 review B1: an uncleaned run never uses the absent rule", () => {
-  // Mutation: drop `!uncleaned` from gc.ts's absent branch -> the workspace is planned as a plain directory -> red.
-  it("plans a workspace of an absent repository as a plain directory, except for a run selected through --include-uncleaned", async () => {
-    const { gcControl } = await import("../../src/control/gc.js");
+describe("what the automatic pass will do with what it has seen (spec 2026-12-26 R6)", () => {
+  it("dates a group the plan would delete from the later of its clocks, and names what holds the rest", async () => {
     const w = await world();
-    w.addGroup("g", group(GONE)); w.addRun("run-g", "g", run({ drive: { cleanedUp: false } }));
-    const ws = join(`${w.stateDir}.workspaces`, "run-g");
-    mkdirSync(ws, { recursive: true });
-    writeFileSync(join(ws, ".git"), `gitdir: ${join(w.root, "gone-repo", ".git", "worktrees", "w")}\n`);
-    const base = { stateDir: w.stateDir, olderThanDays: 0, noAgeFloor: true, groupIds: new Set(["g"]), absentRepositories: true, repoResolver: () => join(w.root, "gone-repo") };
-    const uncleaned = await gcControl({ ...base, includeUncleaned: true });
-    expect(uncleaned.planned.filter((item) => item.kind === "workspaces")).toEqual([]);
-    expect(uncleaned.skipped.map((skip) => skip.reason)).toContain("repository-unreadable");
-    w.store.db.prepare("UPDATE runs SET body=? WHERE id='run-g'").run(run());
-    const cleaned = await gcControl(base);
-    expect(cleaned.planned.filter((item) => item.kind === "workspaces").map((item) => item.runId)).toEqual(["run-g"]);
+    const seen = Object.fromEntries(["single", "quiet", "failed", "kept", "back"].map((id) => [id, { firstSeenAt: NOW }]));
+    w.addGroup("single", group(GONE)); w.addRun("run-s", "single", run({ state: "settled-restartable", drive: { cleanedUp: false } }));
+    w.addGroup("quiet", group(GONE, { archived: { at: NOW + DAY, actor: "human" } }));
+    w.addGroup("failed", group(GONE)); w.addRun("run-f", "failed", run({ state: "settled-failed", drive: { cleanedUp: false } }));
+    w.addGroup("kept", group(GONE)); w.addGroup("back", group(LIVE)); w.addGroup("unseen", group(GONE));
+    const outlook = orphanOutlook(w.store.db, seen, 30, w.registry.keys, new Set(["kept"]));
+    // mutations: date from `seen` alone -> quiet a day early and failed gets a date; drop the holds -> kept gets one. Red.
+    expect(outlook).toEqual([
+      { groupId: "single", notBefore: NOW + 30 * DAY }, { groupId: "quiet", notBefore: NOW + 31 * DAY },
+      { groupId: "failed", held: "live-run: cleanup-pending (run-f)" }, { groupId: "kept", held: "held" },
+    ]);
+    expect(orphanOutlook(w.store.db, seen, "off", w.registry.keys, new Set())).toEqual([]);
   });
 });

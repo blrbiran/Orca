@@ -6,7 +6,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -43,7 +43,7 @@ function seedRun(
   const body = {
     state: options.state ?? "settled",
     ...(options.endedAt === undefined ? {} : { endedAt: options.endedAt }),
-    ...(options.drive === undefined ? {} : { drive: options.drive }),
+    ...(options.drive === undefined ? {} : { drive: { publishError: null, ...options.drive } }),
     ...(options.operatorAcceptance === undefined ? {} : { operatorAcceptance: options.operatorAcceptance }),
   };
   h.store.db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES (?,?,?,?,?,?)")
@@ -93,16 +93,16 @@ describe("orca gc (#366)", () => {
       // mutation (count runs per reason but not distinct groups) -> `groups` would equal the run count, red.
       expect(result.skippedByReason).toEqual([
         { reason: "group-not-archived", count: 3, groups: 2 },
-        { reason: "not-cleaned-up", count: 1, groups: 1 },
+        { reason: "cleanup-pending", count: 1, groups: 1 },
       ]);
       const text = formatGc(result);
       // mutation (drop the summary line) -> red.
-      expect(text).toContain("skipped by reason: group-not-archived 3, not-cleaned-up 1");
+      expect(text).toContain("skipped by reason: group-not-archived 3, cleanup-pending 1");
       // mutation (omit the per-reason next lines) -> both assertions red.
       // Tester #727: the next line names the groups, not a <groupId> placeholder. Mutation: render the placeholder -> red.
       expect(text).toContain("next: 3 runs in 2 groups are not archived; archive them first: orca group archive g-open; orca group archive g-open-2");
       expect(text).not.toContain("<groupId>");
-      expect(text).toContain("next: pass --include-uncleaned to plan the 1 run whose driver never finished cleaning");
+      expect(text).toContain("next: the panel is still cleaning up 1 run, and tries again while it runs");
     } finally { await h.dispose(); }
   });
 
@@ -304,7 +304,9 @@ describe("orca gc (#366)", () => {
       const result = await gcControl({ stateDir, now: NOW, apply: true });
       // mutation (treat every child as a run) -> these appear in the plan, red.
       expect(result.planned).toEqual([]);
-      expect(result.skipped).toEqual([]);
+      // A leaf that names a run the store does not have is reported, as a run directory is; nothing else is listed.
+      expect(result.skipped.map((entry) => [entry.runId, entry.reason])).toEqual([["run-y", "run-not-found"]]);
+      expect(existsSync(join(workspacesRoot, "skills-run-y"))).toBe(true);
       expect(existsSync(join(workspacesRoot, "landing-run-x"))).toBe(true);
       expect(existsSync(join(workspacesRoot, "not-a-run"))).toBe(true);
       expect(existsSync(stray)).toBe(true);
@@ -326,49 +328,138 @@ describe("orca gc (#366)", () => {
       expect(existsSync(join(runsRoot, "run-open"))).toBe(true);
     } finally { await h.dispose(); }
   });
-  // Tester #366 follow-up: historical runs whose driver never wrote `cleanedUp` were unreclaimable. The default stays
-  // conservative; the explicit opt-in still requires the terminal group, terminal run and age guards.
-  it("keeps a run whose driver never finished cleanup by default", async () => {
+  // Spec 2026-12-26-gc-driver-scope-design.md R1: the driver says whether it is finished with a run; `cleanedUp` alone does
+  // not. A single call settles `settled-restartable` with the mark unwritten, and nothing will ever write it (#670).
+  it("holds a run the driver still has work for, by what the work is, and plans one it never comes back to", async () => {
     const { h, stateDir, runsRoot } = await caseDir();
     try {
       seedGroup(h, "g-archived");
-      seedRun(h, "g-archived", "run-uncleaned", { endedAt: OLD, drive: { cleanedUp: false, targetRepo: null } });
-      await makeRunDir(join(runsRoot, "run-uncleaned"), 256, OLD);
+      const states = ["settled-restartable", "settled-recoverable", "settled-unrecoverable"];
+      for (const state of states) seedRun(h, "g-archived", `run-${state}`, { state, endedAt: OLD, drive: { cleanedUp: false } });
+      seedRun(h, "g-archived", "run-uncleaned", { endedAt: OLD, drive: { cleanedUp: false } });
+      seedRun(h, "g-archived", "run-failed", { state: "settled-failed", endedAt: OLD, drive: { cleanedUp: false, cleanupError: "cleanup-awaiting-stop" } });
+      seedRun(h, "g-archived", "run-publish", { endedAt: OLD, drive: { cleanedUp: true, publishError: "projection unavailable" } });
+      seedRun(h, "g-archived", "run-accept", { state: "settled-failed", endedAt: OLD, drive: { cleanedUp: true }, operatorAcceptance: { state: "pending" } });
+      const ids = [...states.map((state) => `run-${state}`), "run-uncleaned", "run-failed", "run-publish", "run-accept"];
+      for (const id of ids) await makeRunDir(join(runsRoot, id), 128, OLD);
       const result = await gcControl({ stateDir, now: NOW });
-      expect(reasonOf(result, "run-uncleaned")).toBe("not-cleaned-up");
-      expect(result.planned).toEqual([]);
-    } finally { await h.dispose(); }
-  });
-
-  it("--include-uncleaned plans it, marks it, and still refuses a pending publish or acceptance", async () => {
-    const { h, stateDir, runsRoot } = await caseDir();
-    try {
-      seedGroup(h, "g-archived");
-      seedRun(h, "g-archived", "run-uncleaned", { endedAt: OLD, drive: { cleanedUp: false, targetRepo: null } });
-      seedRun(h, "g-archived", "run-publish", { endedAt: OLD, drive: { cleanedUp: false, publishError: "projection unavailable" } });
-      seedRun(h, "g-archived", "run-accept", { endedAt: OLD, drive: { cleanedUp: false }, operatorAcceptance: { state: "pending" } });
-      for (const id of ["run-uncleaned", "run-publish", "run-accept"]) await makeRunDir(join(runsRoot, id), 128, OLD);
-      const result = await gcControl({ stateDir, now: NOW, includeUncleaned: true });
-      expect(result.planned.map((entry) => entry.runId)).toEqual(["run-uncleaned"]);
-      expect(result.planned[0]).toMatchObject({ uncleaned: true });
+      // mutation: hold every run whose `cleanedUp` is not true -> nothing planned, red.
+      expect(result.planned.map((entry) => entry.runId).sort()).toEqual(states.map((state) => `run-${state}`).sort());
+      // mutation: drop one clause of driverWork -> that run is planned, red.
+      expect(reasonOf(result, "run-uncleaned")).toBe("cleanup-pending");
+      expect(result.skipped.find((entry) => entry.runId === "run-failed")).toMatchObject({ reason: "cleanup-pending", detail: "cleanup-awaiting-stop" });
       expect(reasonOf(result, "run-publish")).toBe("publish-pending");
       expect(reasonOf(result, "run-accept")).toBe("acceptance-pending");
     } finally { await h.dispose(); }
   });
 
-  it("the CLI passes --include-uncleaned through", async () => {
+  it("marks a task's result copy that no complete archive holds (R8)", async () => {
     const { h, stateDir, runsRoot } = await caseDir();
     try {
       seedGroup(h, "g-archived");
-      seedRun(h, "g-archived", "run-uncleaned", { endedAt: OLD, drive: { cleanedUp: false } });
-      await makeRunDir(join(runsRoot, "run-uncleaned"), 256, OLD);
-      const { io, out } = capture();
-      const args = parsed({ json: true, "include-uncleaned": true }, stateDir);
-      args.global.json = true;
-      expect(await printed(runGc, args, io)).toBe(0);
-      const line = JSON.parse(out().trim()) as { body: { planned: Array<{ runId: string; uncleaned?: boolean }> } };
-      expect(line.body.planned).toEqual([expect.objectContaining({ runId: "run-uncleaned", uncleaned: true })]);
+      const work = JSON.stringify({ state: "settled-unrecoverable", phase: "work", endedAt: OLD });
+      for (const id of ["run-kept", "run-partial"]) {
+        h.store.db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES (?,?,?,?,?,?)").run(id, "g-archived", id, 1, 0, work);
+        await makeRunDir(join(runsRoot, id, "repo"), 64, OLD);
+        await utimes(join(runsRoot, id), OLD / 1000, OLD / 1000);
+      }
+      const archive = h.store.db.prepare("INSERT INTO outbox(id,kind,body,delivered) VALUES (?,'archive',?,0)");
+      archive.run("a1", JSON.stringify({ runId: "run-kept", missing: ["x"], snapshot: null }));
+      archive.run("a2", JSON.stringify({ runId: "run-kept", missing: [], snapshot: { artifactId: "s" } }));
+      archive.run("a3", JSON.stringify({ runId: "run-partial", missing: ["x"], snapshot: { artifactId: "s" } }));
+      const result = await gcControl({ stateDir, now: NOW });
+      // mutation: read any archive row instead of the newest, or ignore `missing` -> red.
+      expect(result.planned.map((entry) => [entry.runId, entry.unarchived ?? false])).toEqual([["run-kept", false], ["run-partial", true]]);
+      expect(formatGc(result)).toContain("not fully archived: the only copy");
     } finally { await h.dispose(); }
+  });
+
+  /** A run's workspace as Orca makes it: `git worktree add --no-checkout`, holding only `.git` (workspace.ts ensureWorkspace). */
+  async function handles(names: string[]) {
+    const c = await caseDir();
+    const repo = await repoWithCommit(c.root);
+    seedGroup(c.h, "g-archived");
+    seedRun(c.h, "g-archived", "run-a", { state: "settled-recoverable", endedAt: OLD, drive: { cleanedUp: false, targetRepo: repo } });
+    await mkdir(c.workspacesRoot, { recursive: true });
+    for (const name of names) git(repo, "worktree", "add", "-q", "--no-checkout", "--detach", join(c.workspacesRoot, name), "HEAD");
+    return { ...c, repo, listed: () => git(repo, "worktree", "list", "--porcelain").split("\n").filter((line) => line.startsWith("worktree ")).length - 1 };
+  }
+  // The handle's own mtime is now: --older-than 0 against a later clock.
+  const LATER = Date.now() + DAY;
+
+  it("removes and unregisters Orca's own empty handle, and keeps one that holds a file (R3)", async () => {
+    const c = await handles(["run-a"]);
+    try {
+      writeFileSync(join(c.workspacesRoot, "run-a", "work.txt"), "mine");
+      const kept = await gcControl({ stateDir: c.stateDir, now: LATER, olderThanDays: 0, apply: true });
+      // mutation: treat every registered workspace as a handle -> the file is deleted, red.
+      expect(reasonOf(kept, "run-a")).toBe("worktree-dirty");
+      expect(await readFile(join(c.workspacesRoot, "run-a", "work.txt"), "utf8")).toBe("mine");
+      await rm(join(c.workspacesRoot, "run-a", "work.txt"));
+      const result = await gcControl({ stateDir: c.stateDir, now: LATER, olderThanDays: 0, apply: true });
+      // mutation: drop the handle path -> git refuses it as dirty, red.
+      expect(result.removed.map((entry) => entry.kind)).toEqual(["workspaces"]);
+      expect(existsSync(join(c.workspacesRoot, "run-a"))).toBe(false);
+      expect(c.listed()).toBe(0);
+    } finally { await c.h.dispose(); }
+  });
+
+  it("a handle deleted before git was told is unregistered by the next pass, unless the driver may rebuild it (review B1)", async () => {
+    const c = await handles(["run-a"]);
+    try {
+      await rm(join(c.workspacesRoot, "run-a"), { recursive: true });
+      c.h.store.db.prepare("UPDATE runs SET body=json_set(body,'$.state','settled-failed') WHERE id='run-a'").run();
+      // mutation: sweep without asking basicSkip -> unregistered under the driver, red.
+      expect((await gcControl({ stateDir: c.stateDir, now: LATER, olderThanDays: 0, apply: true })).unregistered).toEqual([]);
+      c.h.store.db.prepare("UPDATE runs SET body=json_set(body,'$.state','settled-recoverable') WHERE id='run-a'").run();
+      const result = await gcControl({ stateDir: c.stateDir, now: LATER, olderThanDays: 0, apply: true, groupIds: new Set(["g-archived"]) });
+      // mutation: read only the runs root's registrations -> it stays registered for ever, red.
+      expect(result.unregistered.map((entry) => [entry.runId, entry.orphan])).toEqual([["run-a", true]]);
+      expect(c.listed()).toBe(0);
+    } finally { await c.h.dispose(); }
+  });
+
+  it("a locked handle is reported, and stays a registration a later pass finds", async () => {
+    const c = await handles(["run-a"]);
+    try {
+      git(c.repo, "worktree", "lock", join(c.workspacesRoot, "run-a"));
+      const first = await gcControl({ stateDir: c.stateDir, now: LATER, olderThanDays: 0, apply: true });
+      expect(reasonOf(first, "run-a")).toBe("worktree-remove-failed");
+      const again = await gcControl({ stateDir: c.stateDir, now: LATER, olderThanDays: 0, apply: true });
+      expect(again.skipped.map((entry) => [entry.runId, entry.groupId, entry.reason])).toEqual([["run-a", "g-archived", "worktree-unregister-failed"]]);
+      git(c.repo, "worktree", "unlock", join(c.workspacesRoot, "run-a"));
+      expect((await gcControl({ stateDir: c.stateDir, now: LATER, olderThanDays: 0, apply: true })).unregistered).toHaveLength(1);
+      expect(c.listed()).toBe(0);
+    } finally { await c.h.dispose(); }
+  });
+
+  it("everything a run left in the workspaces root goes with it (R7)", async () => {
+    const c = await handles(["run-a", "run-a.dir-web", "check-run-a"]);
+    try {
+      writeFileSync(join(c.workspacesRoot, "check-run-a", "build.log"), "scratch");
+      const skill = join(c.workspacesRoot, "skills-run-a", "skill");
+      mkdirSync(skill, { recursive: true });
+      writeFileSync(join(skill, "SKILL.md"), "x", { mode: 0o400 });
+      chmodSync(skill, 0o500);
+      mkdirSync(join(c.workspacesRoot, "landing-watch-g-archived.check-1"));
+      const result = await gcControl({ stateDir: c.stateDir, now: LATER, olderThanDays: 0, apply: true, groupIds: new Set(["g-archived"]) });
+      // mutation: list only names that are a run's id -> three leaves stay, red.
+      expect(result.skipped).toEqual([]);
+      expect(result.removed).toHaveLength(4);
+      expect(readdirSync(c.workspacesRoot)).toEqual(["landing-watch-g-archived.check-1"]);
+      expect(c.listed()).toBe(0);
+    } finally { await c.h.dispose(); }
+  });
+
+  it("a workspace whose repository is really gone is a plain directory in every pass (#813)", async () => {
+    const c = await handles(["run-a"]);
+    try {
+      await rm(c.repo, { recursive: true });
+      const result = await gcControl({ stateDir: c.stateDir, now: LATER, olderThanDays: 0, apply: true });
+      // mutation: treat every unreadable repository as unknown -> repository-unreadable, red.
+      expect(result.removed.map((entry) => [entry.runId, entry.worktree])).toEqual([["run-a", false]]);
+      expect(existsSync(join(c.workspacesRoot, "run-a"))).toBe(false);
+    } finally { await c.h.dispose(); }
   });
 });
 

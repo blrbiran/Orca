@@ -858,10 +858,9 @@ orca gc --include-artifacts --apply  # the running panel deletes them
 `<state dir>.workspaces/<runId>` (Orca's own git handle) -- and nothing else. A run is eligible only when its group
 carries a terminal mark (archived/closed), the run itself is terminal, the driver has finished with it, and it is older
 than `--older-than-days` (unless it is among the newest `--keep-last`). `--json` lists every skip with its reason
-(`too-recent`, `group-not-archived`, `not-cleaned-up`, `run-not-found`, ...); nothing is force-removed, and a dirty or
-no-checkout workspace is skipped rather than passed to `git worktree remove --force`.
-
-`--include-uncleaned` widens the run trees only; it never touches artifacts.
+(`too-recent`, `group-not-archived`, `cleanup-pending`, `run-not-found`, ...); nothing is force-removed, and a dirty
+workspace is skipped rather than passed to `git worktree remove --force`. The driver's own rule decides whether it has
+finished with a run, so there is no flag to override it. A result copy no complete archive holds is marked as the only copy.
 
 **`artifacts` is usually the biggest directory, and `gc` touches it only with `--include-artifacts`.** Every run's
 evidence and sha256-addressed blobs live in `<state dir>artifacts/` (tens of thousands of directories on a long-lived

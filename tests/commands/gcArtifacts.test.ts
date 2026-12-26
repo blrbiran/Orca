@@ -49,7 +49,7 @@ async function world() {
   const live = artifact(`sha256-${sha("live")}`, "live");
   const nested = artifact(`sha256-${sha("nested")}`, "nested");
   const manifest = artifact(`archive-${sha("m")}`, JSON.stringify({ logs: [{ path: "x.log", ref: nested }] }));
-  const body = (artifacts: unknown[]) => JSON.stringify({ state: "settled", endedAt: OLD, drive: { cleanedUp: true }, artifacts });
+  const body = (artifacts: unknown[]) => JSON.stringify({ state: "settled", endedAt: OLD, drive: { cleanedUp: true, publishError: null }, artifacts });
   store.db.prepare("INSERT INTO groups(id,revision,graph_version,body) VALUES (?,?,?,?)").run("g-old", 1, 1, JSON.stringify({ status: "done", archived: { at: OLD, actor: "human" } }));
   store.db.prepare("INSERT INTO groups(id,revision,graph_version,body) VALUES (?,?,?,?)").run("g-open", 1, 1, JSON.stringify({ status: "done" }));
   store.db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES (?,?,?,?,?,?)").run("run-old", "g-old", "T1", 1, 0, body([retired, nested]));

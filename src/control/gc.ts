@@ -1,18 +1,19 @@
 import { createRequire } from "node:module";
-import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { realpath, rm } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { lstat, readdir, realpath, rm, rmdir, unlink } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { isTerminalRunState } from "./budget.js";
 import { archivedMarkOf } from "./archivedMark.js";
 import { directorySize, runDirectories, type RunDirectory } from "./diskUsage.js";
-import { QUIET_GIT } from "./workspace.js";
+import { driverWork } from "./driverScope.js";
+import { holdsOwnRepository, isRunScratchLeaf, QUIET_GIT, repositoryAbsent, restoreOwnerWrite, runOfWorkspaceLeaf } from "./workspace.js";
 import { git } from "../scheduler/gitExec.js";
 
 /**
  * Issue #366, the retention/GC half. `orca gc` reclaims the two per-run trees -- `<stateDir>.runs/<runId>` (ccloop's
  * materialised result repository) and `<stateDir>.workspaces/<runId>` (Orca's own git handle) -- and nothing else: the
  * control store, `staging`, `artifacts`, the service lock and every path outside those roots are out of scope by
- * construction (only direct children named `run-…` are ever considered, diskUsage.ts).
+ * construction (only direct children named after a run are ever considered: diskUsage.ts, `runOfWorkspaceLeaf`).
  * Tester #468: `artifacts` stays out of THIS pass. `orca gc --include-artifacts` is a separate pass with its own guards
  * (artifactReclaim.ts): its dry run plans here, read-only, and only the panel deletes.
  *
@@ -20,13 +21,15 @@ import { git } from "../scheduler/gitExec.js";
  *  - its group carries a terminal mark (`archived`, or the `closed` kind of the same mark, archivedMark.ts);
  *  - its own state is terminal (`isTerminalRunState`: settled, settled-*, failed-before-provider) -- `landed` and the
  *    driver's working states are not, and an active run never is (`active=1`);
- *  - the driver has finished with it (`drive.cleanedUp`, when a drive record exists): a settled run's cleanup or publish
- *    retry may still read what is on disk;
+ *  - the driver has nothing left to do for it (`driverWork`, the driver's own predicate): a cleanup or publish retry may
+ *    still read what is on disk;
  *  - it is older than `olderThanDays`, unless it is among the `keepLast` newest runs in scope.
  *
  * A workspace is a git worktree of a registered target. It is removed by `git worktree remove` WITHOUT `--force`: git
  * refuses a dirty worktree, and that refusal is reported as a skip, never overridden. Git's own metadata is therefore
- * cleaned too, not just the directory. A workspace nothing registers is a plain directory and is removed if eligible.
+ * cleaned too, not just the directory. Orca's own handle holds only a `.git` file (`worktree add --no-checkout`), which git
+ * calls dirty; it is removed by hand and unregistered the same unforced way (spec 2026-12-26-gc-driver-scope-design.md R3).
+ * A workspace nothing registers is a plain directory and is removed if eligible.
  */
 
 /** A refusal `orca gc` makes here (the CLI turns it into its one-line error); `code` is stable for scripts. */
@@ -43,22 +46,10 @@ export interface GcOptions {
   olderThanDays?: number;
   /** Keep the newest N runs in scope whatever their age (0: none). */
   keepLast?: number;
-  /**
-   * Tester #366 follow-up: also reclaim runs whose driver never wrote `cleanedUp` (historical runs, or a driver that
-   * died before its cleanup pass). Off by default: the skip is the conservative answer. Every other guard still holds,
-   * and each such item is marked `uncleaned` in the plan so the output says what it is.
-   */
-  includeUncleaned?: boolean;
   /** Only runs of this group are considered. */
   groupId?: string;
   /** #670 orphan GC: only runs of these groups are considered (the groups one orphan reclaim deletes). */
   groupIds?: ReadonlySet<string>;
-  /**
-   * #670 orphan GC spec R2.5 / R3.4: a workspace whose repository is ABSENT (the path and the worktree's gitdir are gone,
-   * on the state directory's own device) is a plain directory -- no registration is left to clean. Never for a run the
-   * driver did not finish cleaning (`--include-uncleaned`). Anything else unreadable stays `repository-unreadable`.
-   */
-  absentRepositories?: boolean;
   /** #670 spec R2.6: the caller already applied the age (orphan GC's group predicate); no second floor from mtimes. */
   noAgeFloor?: boolean;
   /** The clock, ms since the epoch (tests). */
@@ -70,11 +61,13 @@ export interface GcOptions {
   mayRemove?: (item: GcItem | GcWorktreeEntry) => boolean;
 }
 
-export interface GcItem { runId: string; kind: "runs" | "workspaces"; path: string; bytes: number; worktree: boolean; uncleaned?: boolean }
+/** `unarchived`: a task's result copy that no complete archive holds, so this is the only copy (marked, never held). */
+export interface GcItem { runId: string; kind: "runs" | "workspaces"; path: string; bytes: number; worktree: boolean; unarchived?: boolean }
 /**
  * Tester #466 (narrowed, human-approved): a git worktree registration in a target repository whose path lies under
  * `<stateDir>.runs` -- ccloop's attempt worktrees (`run-*` / run / worktrees / attempt-*). `orphan`: its run directory was
- * already gone before this gc (an earlier gc, or anything else, deleted it without unregistering).
+ * already gone before this gc (an earlier gc, or anything else, deleted it without unregistering). A run's own workspace
+ * under `<stateDir>.workspaces` that is gone but still registered is an orphan too.
  */
 export interface GcWorktreeEntry { runId: string; repo: string; path: string; orphan: boolean }
 export interface GcSkip { runId: string; groupId?: string; path: string | null; reason: string; detail?: string }
@@ -103,7 +96,7 @@ export interface GroupRow { body: Record<string, unknown> }
 
 const DAY_MS = 86_400_000;
 
-function readTables(dbPath: string): { runs: Map<string, RunRow>; groups: Map<string, GroupRow> } {
+function readTables(dbPath: string): { runs: Map<string, RunRow>; groups: Map<string, GroupRow>; archived: Set<string> } {
   if (!existsSync(dbPath)) throw new GcRefusal("control-store-missing", `no control store at ${dbPath}; is the panel installed?`);
   const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
   let db;
@@ -120,7 +113,12 @@ function readTables(dbPath: string): { runs: Map<string, RunRow>; groups: Map<st
     for (const row of db.prepare("SELECT id, body FROM groups").all() as Array<{ id: string; body: string }>) {
       groups.set(String(row.id), { body: parseBody(row.body) });
     }
-    return { runs, groups };
+    // As cleanup.ts `latestArchiveComplete`: the newest archive row decides.
+    const archived = new Set<string>();
+    for (const row of db.prepare("SELECT json_extract(body,'$.runId') AS run, json_array_length(body,'$.missing') AS missing, json_type(body,'$.snapshot') AS snapshot FROM outbox WHERE kind='archive' AND json_valid(body) ORDER BY rowid").all() as Array<{ run: string; missing: number | null; snapshot: string | null }>) {
+      if (Number(row.missing) === 0 && row.snapshot !== null && row.snapshot !== "null") archived.add(String(row.run)); else archived.delete(String(row.run));
+    }
+    return { runs, groups, archived };
   } catch (error) {
     if (error instanceof GcRefusal) throw error;
     throw new GcRefusal("control-store-unreadable", `${dbPath}: ${(error as Error).message}`);
@@ -187,7 +185,7 @@ async function commonDirRepo(workspacePath: string): Promise<string | null> {
   } catch { return null; }
 }
 
-interface Plan { item: GcItem; worktreeRepo: string | null }
+interface Plan { item: GcItem; worktreeRepo: string | null; scratch: boolean }
 
 /** `path` canonicalised through its longest existing ancestor, so a registration whose directory is gone still compares. */
 async function canonLoose(path: string): Promise<string> {
@@ -204,20 +202,25 @@ async function canonLoose(path: string): Promise<string> {
 }
 
 /**
- * Tester #466: every worktree `repo` registers whose path lies under `runsRoot`, with the run directory it is in. Only
+ * Tester #466: every worktree `repo` registers whose path lies under one of gc's roots, with the run it belongs to. Only
  * such entries are ever touched: a user's own worktrees (stale or not) are never listed here, and `git worktree prune`
  * -- which would drop every stale entry of the repository -- is never run.
  */
-async function registrationsUnder(repo: string, runsRoot: string): Promise<Array<{ path: string; runId: string }>> {
+async function registrationsUnder(repo: string, runsRoot: string, workspacesRoot: string): Promise<Array<{ path: string; runId: string; workspace: boolean }>> {
   const list = await git(repo, [...QUIET_GIT, "worktree", "list", "--porcelain"]);
-  const found: Array<{ path: string; runId: string }> = [];
+  const found: Array<{ path: string; runId: string; workspace: boolean }> = [];
   for (const line of list.split("\n")) {
     if (!line.startsWith("worktree ")) continue;
     const listed = line.slice("worktree ".length);
     const canonical = await canonLoose(listed);
+    if (dirname(canonical) === workspacesRoot) {
+      const owner = runOfWorkspaceLeaf(basename(canonical));
+      if (owner !== null) found.push({ path: listed, runId: owner, workspace: true });
+      continue;
+    }
     if (!canonical.startsWith(`${runsRoot}/`)) continue;
     const runId = canonical.slice(runsRoot.length + 1).split("/")[0]!;
-    if (runId.startsWith("run-")) found.push({ path: listed, runId });
+    if (runId.startsWith("run-")) found.push({ path: listed, runId, workspace: false });
   }
   return found;
 }
@@ -230,6 +233,24 @@ function worktreeRefusal(error: unknown): { reason: string; detail: string } {
   return { reason: /modified or untracked|contains modified|is dirty/i.test(text) ? "worktree-dirty" : "worktree-remove-failed", detail };
 }
 
+/** Whether `path` holds nothing but a worktree's `.git` file: Orca's own handle, with no work in it. */
+async function isEmptyHandle(path: string): Promise<boolean> {
+  const entries = await readdir(path);
+  return entries.length === 1 && entries[0] === ".git" && (await lstat(join(path, ".git"))).isFile();
+}
+
+/** Removes one planned directory; a refusal is thrown, and nothing is ever forced. */
+async function removePlanned({ item, worktreeRepo, scratch }: Plan): Promise<void> {
+  if (scratch) await restoreOwnerWrite(item.path);
+  if (worktreeRepo === null) return rm(item.path, { recursive: true, force: true });
+  // What Orca made and nobody works in goes first; git then unregisters a path that is gone. The handle is taken apart by
+  // name, not recursively, so a file that appears meanwhile survives. A crash in between leaves an orphan registration.
+  if (scratch) await rm(item.path, { recursive: true, force: true });
+  else if (await isEmptyHandle(item.path)) { await unlink(join(item.path, ".git")); await rmdir(item.path); }
+  // No --force: a dirty worktree's refusal is git's own, and is the caller's skip (the workspace is kept).
+  await git(worktreeRepo, [...QUIET_GIT, "worktree", "remove", item.path]);
+}
+
 /** Only a direct child of a root is ever removed, in the same shape workspace.ts's assertOwnPath enforces for the driver. */
 function assertDirectChild(root: string, path: string): void {
   if (dirname(path) !== root) throw new GcRefusal("gc-path-unsafe", `refusing to touch ${path}, which is not a direct child of ${root}`);
@@ -240,26 +261,24 @@ interface Candidate {
   run: RunRow;
   group: GroupRow | undefined;
   runsDir: RunDirectory | undefined;
-  workspacesDir: RunDirectory | undefined;
+  /** Its workspace and every other leaf of the workspaces root that names it (spec 2026-12-26 R7). */
+  workspaceDirs: RunDirectory[];
   touchedAt: number;
   /** Set by the run-level guards (before keep-last and age); both directories are then skipped. */
   skip: { reason: string; detail?: string } | undefined;
 }
 
-export function basicSkip(run: RunRow, group: GroupRow | undefined, includeUncleaned: boolean): { reason: string; detail?: string } | undefined {
+export function basicSkip(run: RunRow, group: GroupRow | undefined): { reason: string; detail?: string } | undefined {
   if (run.active) return { reason: "run-active" };
   const terminal = groupIsTerminal(group);
   if (terminal === "no") return { reason: group === undefined ? "group-not-found" : "group-not-archived" };
   if (terminal === "invalid") return { reason: "group-archived-invalid" };
   const state = typeof run.body.state === "string" ? run.body.state : "unknown";
   if (!isTerminalRunState(state)) return { reason: `run-not-terminal:${state}` };
-  const drive = run.body.drive as { cleanedUp?: unknown; publishError?: unknown } | undefined;
-  if (drive !== undefined && drive.cleanedUp !== true && !includeUncleaned) return { reason: "not-cleaned-up" };
-  // The driver keeps a settled, cleaned run in scope until a failed publish succeeds (executionDriver.driverRunIds).
-  if (drive !== undefined && drive.publishError !== null && drive.publishError !== undefined) return { reason: "publish-pending" };
-  // ... and an owner's acceptance still to carry out (acceptAttemptDriver.acceptPending).
-  if ((run.body.operatorAcceptance as { state?: unknown } | null | undefined)?.state === "pending") return { reason: "acceptance-pending" };
-  return undefined;
+  const work = driverWork(run.body);
+  if (work === null) return undefined;
+  const error = (run.body.drive as { cleanupError?: unknown } | null | undefined)?.cleanupError;
+  return { reason: `${work}-pending`, ...(work === "cleanup" && typeof error === "string" ? { detail: error.slice(0, 300) } : {}) };
 }
 
 export async function gcControl(options: GcOptions): Promise<GcResult> {
@@ -271,31 +290,34 @@ export async function gcControl(options: GcOptions): Promise<GcResult> {
   const keepLast = Math.max(0, options.keepLast ?? 0);
   const runsRoot = `${stateDir}.runs`;
   const workspacesRoot = `${stateDir}.workspaces`;
-  const { runs, groups } = readTables(join(stateDir, "control.sqlite"));
+  const { runs, groups, archived } = readTables(join(stateDir, "control.sqlite"));
   // Tester #735: a misspelt --group answered "0 planned" with rc 0; a group gc has no row for is refused by name.
   if (options.groupId !== undefined && !groups.has(options.groupId)) throw new GcRefusal("group-not-found", options.groupId);
 
   // Only direct children named after a run, from the two roots; every other leaf is left alone silently.
-  const byName = new Map<string, Candidate["runsDir"] | undefined>();
-  const workspaceByName = new Map<string, RunDirectory | undefined>();
+  const byName = new Map<string, RunDirectory>();
+  const workspacesOf = new Map<string, RunDirectory[]>();
   for (const dir of await runDirectories(runsRoot)) byName.set(dir.name, dir);
-  for (const dir of await runDirectories(workspacesRoot)) workspaceByName.set(dir.name, dir);
-  const names = [...new Set([...byName.keys(), ...workspaceByName.keys()])].sort();
+  for (const dir of await runDirectories(workspacesRoot, runOfWorkspaceLeaf)) {
+    const owner = runOfWorkspaceLeaf(dir.name)!;
+    workspacesOf.set(owner, [...(workspacesOf.get(owner) ?? []), dir]);
+  }
+  const names = [...new Set([...byName.keys(), ...workspacesOf.keys()])].sort();
 
   const candidates: Candidate[] = [];
   for (const runId of names) {
-    const run = runs.get(runId);
+    const run = runs.get(runId), runsDir = byName.get(runId), workspaceDirs = workspacesOf.get(runId) ?? [];
     if (run === undefined) {
       // Tester #735: a directory with no run row belongs to no group, so a --group scope does not list it.
       if (options.groupId !== undefined || options.groupIds !== undefined) continue;
-      candidates.push({ runId, run: { groupId: "", active: false, body: {} }, group: undefined, runsDir: byName.get(runId), workspacesDir: workspaceByName.get(runId), touchedAt: touchOf(byName.get(runId), workspaceByName.get(runId), undefined), skip: { reason: "run-not-found" } });
+      candidates.push({ runId, run: { groupId: "", active: false, body: {} }, group: undefined, runsDir, workspaceDirs, touchedAt: touchOf([runsDir, ...workspaceDirs], undefined), skip: { reason: "run-not-found" } });
       continue;
     }
     if (options.groupId !== undefined && run.groupId !== options.groupId) continue;
     if (options.groupIds !== undefined && !options.groupIds.has(run.groupId)) continue;
     const group = groups.get(run.groupId);
-    const touchedAt = touchOf(byName.get(runId), workspaceByName.get(runId), run.body);
-    candidates.push({ runId, run, group, runsDir: byName.get(runId), workspacesDir: workspaceByName.get(runId), touchedAt, skip: basicSkip(run, group, options.includeUncleaned === true) });
+    const touchedAt = touchOf([runsDir, ...workspaceDirs], run.body);
+    candidates.push({ runId, run, group, runsDir, workspaceDirs, touchedAt, skip: basicSkip(run, group) });
   }
 
   // --keep-last protects the newest N eligible runs whatever their age; age then applies to the rest.
@@ -316,43 +338,43 @@ export async function gcControl(options: GcOptions): Promise<GcResult> {
       skipped.push({ runId: candidate.runId, path: null, ...groupIdOf(candidate.runId), reason: "too-recent", detail: new Date(candidate.touchedAt).toISOString() });
       continue;
     }
-    const uncleaned = options.includeUncleaned === true && candidate.run.body.drive !== undefined
-      && (candidate.run.body.drive as { cleanedUp?: unknown }).cleanedUp !== true;
     if (candidate.runsDir !== undefined) {
       assertDirectChild(runsRoot, candidate.runsDir.path);
       const size = await directorySize(candidate.runsDir.path, undefined, { reclaim: true });
-      planned.push({ item: { runId: candidate.runId, kind: "runs", path: candidate.runsDir.path, bytes: size.bytes, worktree: false, ...(uncleaned ? { uncleaned: true } : {}) }, worktreeRepo: null });
+      const unarchived = candidate.run.body.phase === "work" && !archived.has(candidate.runId)
+        && ["repo", "repos"].some((copy) => existsSync(join(candidate.runsDir!.path, copy)));
+      planned.push({ item: { runId: candidate.runId, kind: "runs", path: candidate.runsDir.path, bytes: size.bytes, worktree: false, ...(unarchived ? { unarchived } : {}) }, worktreeRepo: null, scratch: false });
     }
-    if (candidate.workspacesDir !== undefined) {
-      assertDirectChild(workspacesRoot, candidate.workspacesDir.path);
-      const size = await directorySize(candidate.workspacesDir.path, undefined, { reclaim: true });
-      const item: GcItem = { runId: candidate.runId, kind: "workspaces", path: candidate.workspacesDir.path, bytes: size.bytes, worktree: false, ...(uncleaned ? { uncleaned: true } : {}) };
+    for (const dir of candidate.workspaceDirs) {
+      assertDirectChild(workspacesRoot, dir.path);
+      const size = await directorySize(dir.path, undefined, { reclaim: true });
+      const item: GcItem = { runId: candidate.runId, kind: "workspaces", path: dir.path, bytes: size.bytes, worktree: false };
+      const scratch = isRunScratchLeaf(dir.name);
+      // A clone answers for itself; no repository registers it.
+      if (holdsOwnRepository(dir.path)) { planned.push({ item, worktreeRepo: null, scratch }); continue; }
       // Registration decides the removal command, so it is resolved in both modes: dry-run then names what apply would do.
       const candidatePaths = repoCandidates(candidate.run, candidate.group, options.repoResolver);
-      const derived = await commonDirRepo(candidate.workspacesDir.path);
+      const derived = await commonDirRepo(dir.path);
       if (derived !== null && !candidatePaths.includes(derived)) candidatePaths.push(derived);
-      const self = await canon(candidate.workspacesDir.path);
+      const self = await canon(dir.path);
       let registered: string | null = null;
       const unreadable: string[] = [];
       for (const repo of candidatePaths) {
-        if (await canon(repo) === self) continue; // a clone's own .git is not a registration of the clone
-        try { if (await registeredWorktree(repo, candidate.workspacesDir.path, self)) { registered = repo; break; } }
+        try { if (await registeredWorktree(repo, dir.path, self)) { registered = repo; break; } }
         catch { unreadable.push(repo); }
       }
-      const absent = unreadable.length > 0 && options.absentRepositories === true && !uncleaned
-        && unreadable.every((repo) => repositoryAbsent(repo, candidate.workspacesDir!.path, stateDir));
-      if (registered !== null) planned.push({ item: { ...item, worktree: true }, worktreeRepo: registered });
-      else if (absent) planned.push({ item, worktreeRepo: null });
-      else if (unreadable.length > 0) skipped.push({ runId: candidate.runId, path: candidate.workspacesDir.path, ...groupIdOf(candidate.runId), reason: "repository-unreadable", detail: unreadable.join(", ") });
-      else planned.push({ item, worktreeRepo: null });
+      // A repository that is really gone holds no registration: what is left is a plain directory (#813).
+      if (registered !== null) planned.push({ item: { ...item, worktree: true }, worktreeRepo: registered, scratch });
+      else if (unreadable.every((repo) => repositoryAbsent(repo, dir.path, stateDir))) planned.push({ item, worktreeRepo: null, scratch });
+      else skipped.push({ runId: candidate.runId, path: dir.path, ...groupIdOf(candidate.runId), reason: "repository-unreadable", detail: unreadable.join(", ") });
     }
   }
 
   // Tester #466 (narrowed): ccloop's attempt worktrees live inside a run's `runs` directory and are registered in the
   // target repository; deleting the directory alone left each registration behind as `prunable`. The registrations
   // under a runs directory this gc removes are unregistered after it, and those whose run directory is already gone
-  // (orphans) are swept. Only registrations under `<stateDir>.runs` are read; the repositories are those any run in
-  // scope names (repoCandidates).
+  // (orphans) are swept, a run's own workspace included (a crash between its removal and git's). Only registrations under
+  // gc's two roots are read; the repositories are those any run in scope names (repoCandidates).
   const plannedRuns = new Set(planned.filter((plan) => plan.item.kind === "runs").map((plan) => plan.item.runId));
   const repos: string[] = [];
   for (const run of runs.values()) {
@@ -363,15 +385,19 @@ export async function gcControl(options: GcOptions): Promise<GcResult> {
   const unregisterPlanned: GcWorktreeEntry[] = [];
   for (const repo of repos) {
     if (!existsSync(repo)) continue; // a removed project registers nothing any more
-    let entries: Array<{ path: string; runId: string }>;
-    try { entries = await registrationsUnder(repo, runsRoot); }
+    let entries: Awaited<ReturnType<typeof registrationsUnder>>;
+    try { entries = await registrationsUnder(repo, runsRoot, workspacesRoot); }
     catch (error) { skipped.push({ runId: "(worktree sweep)", path: repo, reason: "repository-unreadable", detail: (error as Error).message.slice(0, 300) }); continue; }
     for (const entry of entries) {
       if (unregisterPlanned.some((planned) => planned.path === entry.path)) continue;
-      if (plannedRuns.has(entry.runId)) { unregisterPlanned.push({ runId: entry.runId, repo, path: entry.path, orphan: false }); continue; }
+      const run = runs.get(entry.runId);
+      if (entry.workspace) {
+        // One still on disk goes with its run above. A run the driver may still rebuild is not touched.
+        if (existsSync(entry.path) || run === undefined || basicSkip(run, groups.get(run.groupId)) !== undefined) continue;
+      } else if (plannedRuns.has(entry.runId)) { unregisterPlanned.push({ runId: entry.runId, repo, path: entry.path, orphan: false }); continue; }
       // An orphan: its run directory is gone (one still on disk is a run gc has not reclaimed; its worktree is live).
-      if (byName.has(entry.runId) || existsSync(entry.path)) continue;
-      const owner = runs.get(entry.runId)?.groupId;
+      else if (byName.has(entry.runId) || existsSync(entry.path)) continue;
+      const owner = run?.groupId;
       if (options.groupId !== undefined && owner !== options.groupId) continue;
       if (options.groupIds !== undefined && (owner === undefined || !options.groupIds.has(owner))) continue;
       unregisterPlanned.push({ runId: entry.runId, repo, path: entry.path, orphan: true });
@@ -391,12 +417,7 @@ export async function gcControl(options: GcOptions): Promise<GcResult> {
     for (const plan of planned) {
       if (keptNow(plan.item)) continue;
       try {
-        if (plan.worktreeRepo !== null) {
-          // No --force: a dirty worktree's refusal is git's own, and is the skip below (the workspace is kept).
-          await git(plan.worktreeRepo, [...QUIET_GIT, "worktree", "remove", plan.item.path]);
-        } else {
-          await rm(plan.item.path, { recursive: true, force: true });
-        }
+        await removePlanned(plan);
         removed.push(plan.item);
       } catch (error) {
         if (plan.worktreeRepo !== null) skipped.push({ runId: plan.item.runId, path: plan.item.path, ...groupIdOf(plan.item.runId), ...worktreeRefusal(error) });
@@ -437,51 +458,10 @@ function summarizeSkips(skipped: readonly GcSkip[]): GcSkipReason[] {
     .sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
 }
 
-/**
- * #670 spec R3.4 (and Slice A review B1): the repository is absent -- its path is ENOENT, the workspace's `.git` file
- * names a gitdir that is ENOENT too, and the nearest existing ancestor of the repository path is an ordinary directory on
- * the state directory's device. An unplugged volume removes `/Volumes/<X>` on macOS, leaving `/Volumes` (same device as
- * `/`) as the nearest ancestor: a mount-point parent (`/Volumes`, `/media`, `/mnt`, `/run/media` and their direct
- * children) or a mount point itself (its device differs from its parent's) is never evidence of absence -- unreadable.
- */
-export interface AbsenceIo { missing(path: string): boolean; readGit(workspace: string): string | null; dev(path: string): number | null }
-const MOUNT_PARENTS = new Set(["/Volumes", "/media", "/mnt", "/run/media"]);
-const realAbsenceIo: AbsenceIo = {
-  missing: (path) => { try { lstatSync(path); return false; } catch (error) { return (error as NodeJS.ErrnoException).code === "ENOENT"; } },
-  readGit: (workspace) => {
-    try { return readFileSync(join(workspace, ".git"), "utf8"); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return ""; throw error; }
-  },
-  dev: (path) => { try { return statSync(path).dev; } catch { return null; } },
-};
-export function repositoryAbsent(repo: string, workspace: string, stateDir: string, io: AbsenceIo = realAbsenceIo): boolean {
-  if (!io.missing(repo)) return false;
-  let text: string | null;
-  try { text = io.readGit(workspace); } catch { return false; } // a .git directory (a clone) or unreadable
-  let gitdir: string | null = null;
-  if (text !== null && text !== "") {
-    const match = /^gitdir:\s*(.+)$/m.exec(text);
-    if (match === null) return false;
-    gitdir = match[1]!.trim();
-  }
-  if (gitdir !== null && !io.missing(gitdir)) return false;
-  let ancestor = dirname(repo);
-  while (io.missing(ancestor)) {
-    const parent = dirname(ancestor);
-    if (parent === ancestor) return false;
-    ancestor = parent;
-  }
-  if (MOUNT_PARENTS.has(ancestor) || MOUNT_PARENTS.has(dirname(ancestor))) return false;
-  const dev = io.dev(ancestor), parentDev = io.dev(dirname(ancestor)), stateDev = io.dev(stateDir);
-  if (dev === null || stateDev === null) return false;
-  if (dirname(ancestor) !== ancestor && parentDev !== dev) return false; // the ancestor is itself a mount point
-  return dev === stateDev;
-}
-
 /** When the run last moved: its `endedAt` (stamped on entering a terminal state), else the directory's own mtime. */
-function touchOf(runsDir: RunDirectory | undefined, workspacesDir: RunDirectory | undefined, body: Record<string, unknown> | undefined): number {
+function touchOf(dirs: ReadonlyArray<RunDirectory | undefined>, body: Record<string, unknown> | undefined): number {
   let touched = 0;
   if (body !== undefined && typeof body.endedAt === "number" && Number.isFinite(body.endedAt)) touched = body.endedAt;
-  for (const dir of [runsDir, workspacesDir]) if (dir !== undefined) touched = Math.max(touched, dir.mtimeMs);
+  for (const dir of dirs) if (dir !== undefined) touched = Math.max(touched, dir.mtimeMs);
   return touched;
 }

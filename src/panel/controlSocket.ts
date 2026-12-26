@@ -85,17 +85,16 @@ function registerArtifactReclaimRoute(app: Express, deps: ControlReadApiDeps): v
       return;
     }
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const known = ["olderThanDays", "keepLast", "includeUncleaned", "groupId"];
+    const known = ["olderThanDays", "keepLast", "groupId"];
     if (typeof body !== "object" || Array.isArray(body) || Object.keys(body).some((key) => !known.includes(key))
       || (body.olderThanDays !== undefined && !integerAtLeast0(body.olderThanDays)) || (body.keepLast !== undefined && !integerAtLeast0(body.keepLast))
-      || (body.includeUncleaned !== undefined && typeof body.includeUncleaned !== "boolean") || (body.groupId !== undefined && typeof body.groupId !== "string")) {
-      sendControlError(res, 400, "query-invalid", "gc/artifacts takes { olderThanDays?: integer >= 0, keepLast?: integer >= 0, includeUncleaned?: boolean, groupId?: string }");
+      || (body.groupId !== undefined && typeof body.groupId !== "string")) {
+      sendControlError(res, 400, "query-invalid", "gc/artifacts takes { olderThanDays?: integer >= 0, keepLast?: integer >= 0, groupId?: string }");
       return;
     }
     const options = {
       ...(body.olderThanDays === undefined ? {} : { olderThanDays: body.olderThanDays as number }),
       ...(body.keepLast === undefined ? {} : { keepLast: body.keepLast as number }),
-      ...(body.includeUncleaned === true ? { includeUncleaned: true } : {}),
       ...(typeof body.groupId === "string" ? { groupId: body.groupId } : {}),
     };
     deps.service.reclaimArtifacts(options).then(
@@ -126,22 +125,21 @@ function registerOrphanReclaimRoute(app: Express, deps: ControlReadApiDeps): voi
       return;
     }
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const known = ["olderThanDays", "includeUncleaned", "groupId", "ifPlan"];
+    const known = ["olderThanDays", "groupId", "ifPlan"];
     if (typeof body === "object" && !Array.isArray(body) && body.ifPlan === undefined && Array.isArray(body.expect)
       && (body.expectFk === undefined || (Array.isArray(body.expectFk) && body.expectFk.every(Number.isSafeInteger)))) {
       sendControlError(res, 409, "orphan-plan-required", "use a matching Orca CLI: run `orca gc --orphans` and use the apply command from its preview");
       return;
     }
     if (typeof body !== "object" || Array.isArray(body) || Object.keys(body).some((key) => !known.includes(key))
-      || !integerAtLeast0(body.olderThanDays) || (body.includeUncleaned !== undefined && typeof body.includeUncleaned !== "boolean")
+      || !integerAtLeast0(body.olderThanDays)
       || (body.groupId !== undefined && (typeof body.groupId !== "string" || body.groupId.trim() === ""))
       || typeof body.ifPlan !== "string" || !ORPHAN_PLAN_TOKEN.test(body.ifPlan)) {
-      sendControlError(res, 400, "query-invalid", "gc/orphans requires olderThanDays, the preview's ifPlan, and optional includeUncleaned and groupId");
+      sendControlError(res, 400, "query-invalid", "gc/orphans requires olderThanDays, the preview's ifPlan, and optional groupId");
       return;
     }
     const options = {
       olderThanDays: body.olderThanDays as number,
-      ...(body.includeUncleaned === true ? { includeUncleaned: true } : {}),
       ...(typeof body.groupId === "string" ? { groupId: body.groupId } : {}),
     };
     deps.service.reclaimOrphans(options, body.ifPlan).then(

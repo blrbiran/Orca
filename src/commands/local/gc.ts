@@ -47,9 +47,9 @@ function nextLines(result: GcResult): string[] {
     const ids = result.skipped.filter((skip) => skip.reason === "group-not-archived" && skip.groupId !== undefined).map((skip) => skip.groupId!);
     lines.push(`  next: ${plural(notArchived.count, "run", "runs")} in ${plural(notArchived.groups, "group", "groups")} ${notArchived.count === 1 ? "is" : "are"} not archived; archive ${notArchived.groups === 1 ? "it" : "them"} first: ${groupCommands("orca group archive", ids)}`);
   }
-  const uncleaned = byReason.get("not-cleaned-up");
+  const uncleaned = byReason.get("cleanup-pending");
   if (uncleaned !== undefined) {
-    lines.push(`  next: pass --include-uncleaned to plan the ${plural(uncleaned.count, "run", "runs")} whose driver never finished cleaning`);
+    lines.push(`  next: the panel is still cleaning up ${plural(uncleaned.count, "run", "runs")}, and tries again while it runs; the reason below, if any, is its last failure`);
   }
   const dirty = byReason.get("worktree-dirty");
   if (dirty !== undefined) {
@@ -74,7 +74,6 @@ function artifactNext(result: ArtifactReclaimResult): string[] {
   }
   const recent = [byReason.get("too-recent"), byReason.get("group-ended-recently"), byReason.get("group-archived-recently")].filter((entry) => entry !== undefined);
   if (recent.length > 0) lines.push(`    next: ${formatBytes(recent.reduce((sum, entry) => sum + entry.bytes, 0))} held by runs or archives newer than --older-than; a smaller --older-than plans them (--older-than 0 sets no age floor)`);
-  if (byReason.has("not-cleaned-up")) lines.push(`    next: pass --include-uncleaned to retire runs whose driver never finished cleaning`);
   if (byReason.has("published-since-panel-start")) lines.push(`    next: the running panel published (or reused) some of these since it started; a later gc after a panel restart can plan them`);
   if (result.scan.incomplete !== null) lines.push(`    nothing planned: a held artifact could not be read (${result.scan.incomplete}); gc never guesses what it names`);
   return lines;
@@ -122,7 +121,7 @@ export function formatGc(result: GcResult & { artifacts?: ArtifactReclaimResult;
     lines.push(...nextLines(result));
   }
   for (const item of result.dryRun ? result.planned : result.removed) {
-    lines.push(`  ${result.dryRun ? "would remove" : "removed"} ${item.kind} ${item.path} (${formatBytes(item.bytes)}${item.worktree ? ", git worktree" : ""}${item.uncleaned === true ? ", driver cleanup incomplete" : ""})`);
+    lines.push(`  ${result.dryRun ? "would remove" : "removed"} ${item.kind} ${item.path} (${formatBytes(item.bytes)}${item.worktree ? ", git worktree" : ""}${item.unarchived === true ? ", not fully archived: the only copy" : ""})`);
   }
   for (const skip of result.skipped.slice(0, LINES_SHOWN)) {
     lines.push(`  skipped ${skip.runId}${skip.path === null ? "" : ` ${skip.path}`}: ${skip.reason}${skip.detail === undefined ? "" : ` (${skip.detail})`}`);
@@ -141,11 +140,10 @@ export function formatGc(result: GcResult & { artifacts?: ArtifactReclaimResult;
 }
 
 /** The options both halves read (the runs pass here, the artifacts pass here or in the panel). */
-function artifactOptions(args: ParsedArgs): { olderThanDays: number; keepLast: number; includeUncleaned?: true; groupId?: string } {
+function artifactOptions(args: ParsedArgs): { olderThanDays: number; keepLast: number; groupId?: string } {
   return {
     olderThanDays: integer(args, "older-than", 30),
     keepLast: integer(args, "keep-last", 0),
-    ...(args.flags["include-uncleaned"] === true ? { includeUncleaned: true as const } : {}),
     ...(typeof args.flags.group === "string" ? { groupId: args.flags.group } : {}),
   };
 }
@@ -194,8 +192,9 @@ export function formatOrphanGc(result: OrphanGcResult, preview?: { stateDir: str
   if (result.lastPass !== null && result.dryRun) lines.push(`  last apply: ${isoTime(result.lastPass.at)}, ${result.lastPass.groups.length} groups`);
   if (result.auto !== undefined) {
     const auto = result.auto;
+    const earliest = auto.outlook.find((entry) => "notBefore" in entry), held = auto.outlook.filter((entry) => "held" in entry).length;
     const last = auto.lastPass === null ? "never" : `${isoTime(auto.lastPass.completedAt)}, ${auto.lastPass.deleted} deleted${auto.lastPass.note === null ? "" : ` (${auto.lastPass.note})`}`;
-    lines.push(`  automatic reclaim: ${auto.ttlDays === "off" ? "off (orca orchestration set --orphan-reclaim <days>)" : `on, ${auto.ttlDays} days`}${auto.earliest == null ? "" : `; earliest: group ${auto.earliest.groupId} from ${isoTime(auto.earliest.at).slice(0, 10)}`}; last pass: ${last}${auto.open ? "; a pass is open" : ""}${auto.failure === null ? "" : `; last failure: ${auto.failure.code}`}`);
+    lines.push(`  automatic reclaim: ${auto.ttlDays === "off" ? "off (orca orchestration set --orphan-reclaim <days>)" : `on, ${auto.ttlDays} days`}${earliest === undefined ? "" : `; earliest: group ${earliest.groupId}, not before ${isoTime(earliest.notBefore).slice(0, 10)}`}${held === 0 ? "" : `; ${plural(held, "group", "groups")} held whatever the age (orca doctor --storage says why)`}; last pass: ${last}${auto.open ? "; a pass is open" : ""}${auto.failure === null ? "" : `; last failure: ${auto.failure.code}`}`);
   }
   // Tester #670: a dry run that plans nothing says what would, as the artifacts section does (artifactNext).
   if (result.dryRun && result.groups.length === 0 && result.skippedByReason.some((entry) => entry.reason === "too-recent")) {
@@ -205,8 +204,7 @@ export function formatOrphanGc(result: OrphanGcResult, preview?: { stateDir: str
   if (result.dryRun && result.groups.length > 0 && result.ifPlan !== undefined && preview !== undefined) {
     const { stateDir, options } = preview;
     const command = ["orca gc --orphans", "--control-state-dir", shellQuote(stateDir), "--older-than", String(options.olderThanDays),
-      ...(options.groupId === undefined ? [] : ["--group", shellQuote(options.groupId)]),
-      ...(options.includeUncleaned ? ["--include-uncleaned"] : [])];
+      ...(options.groupId === undefined ? [] : ["--group", shellQuote(options.groupId)])];
     lines.push(result.groups.length > 50
       ? `  next: ${command.join(" ")} --json (inspect the complete group list before applying its ifPlan)`
       : `  next: ${[...command, "--apply", "--if-plan", result.ifPlan].join(" ")}`);
@@ -220,7 +218,6 @@ async function runOrphanGc(args: ParsedArgs, io: LocalIo, stateDir: string): Pro
   }
   const options = {
     olderThanDays: integer(args, "older-than", 30),
-    ...(args.flags["include-uncleaned"] === true ? { includeUncleaned: true } : {}),
     ...(typeof args.flags.group === "string" ? { groupId: args.flags.group } : {}),
   };
   const ifPlan = args.flags["if-plan"];
@@ -271,7 +268,6 @@ export async function runGc(args: ParsedArgs, io: LocalIo): Promise<LocalResult>
       apply: args.flags.apply === true,
       olderThanDays: integer(args, "older-than", 30),
       keepLast: integer(args, "keep-last", 0),
-      ...(args.flags["include-uncleaned"] === true ? { includeUncleaned: true } : {}),
       ...(typeof args.flags.group === "string" ? { groupId: args.flags.group } : {}),
       repoResolver: repoResolver(io),
     });

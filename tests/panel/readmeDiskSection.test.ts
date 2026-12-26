@@ -20,7 +20,7 @@ describe("README documents disk use and gc's real scope (#443)", () => {
 
   it("names every skip reason gc can report", () => {
     // mutation: drop a reason from README -> it is documented nowhere the person looks
-    for (const reason of ["too-recent", "group-not-archived", "not-cleaned-up", "run-not-found"]) {
+    for (const reason of ["too-recent", "group-not-archived", "cleanup-pending", "run-not-found"]) {
       expect(README, reason).toContain(reason);
     }
   });
@@ -41,7 +41,5 @@ describe("README documents disk use and gc's real scope (#443)", () => {
     expect(gcSource).toMatch(/`orca gc --include-artifacts` is a separate pass/);
     expect(README).toContain("`gc` touches it only with `--include-artifacts`");
     expect(README).not.toMatch(/artifacts[^\n]*out of `gc`'s scope/);
-    // Tester #468 (issue's third ask): --include-uncleaned is the run trees' flag; a person must not read it as reclaiming artifacts.
-    expect(README).toContain("`--include-uncleaned` widens the run trees only; it never touches artifacts.");
   });
 });

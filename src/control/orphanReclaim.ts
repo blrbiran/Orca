@@ -32,7 +32,6 @@ export interface OrphanPlanOptions {
   now: number;
   /** Age floor from the group's last recorded activity (§3 predicate 4, explicit form). */
   olderThanDays: number;
-  includeUncleaned?: boolean;
   /** Narrow to this group and the groups it must be deleted with. */
   groupId?: string;
   /** Groups held for a reason found outside the store (a file or artifact step), with that reason. */
@@ -109,7 +108,7 @@ export function planOrphanReclaim(db: Db, options: OrphanPlanOptions): OrphanPla
     const runs = runsByGroup.get(groupId) ?? [];
     let held: string | null = null;
     for (const { id, row: run } of runs) {
-      const basic = basicSkip(run, { body }, options.includeUncleaned === true);
+      const basic = basicSkip(run, { body });
       if (basic !== undefined) { held = `${basic.reason}${basic.detail === undefined ? "" : `:${basic.detail}`} (${id})`; break; }
       const unknown = run.body.unknown as { work?: unknown; handoff?: unknown } | undefined;
       if (unknown?.work === true || unknown?.handoff === true) { held = `usage-unknown (${id})`; break; }
@@ -174,6 +173,22 @@ export function planOrphanReclaim(db: Db, options: OrphanPlanOptions): OrphanPla
     .map(({ snapshots: _snapshots, ...group }) => group);
   const keys = orphanKeysOf(planned);
   return { planned, skipped: skipped.sort((a, b) => a.groupId.localeCompare(b.groupId)), rows: countRows(db, keys), retained: countRetained(db, keys), notRepaired: fkViolations(db) };
+}
+
+/**
+ * What the automatic pass will do with each group it has seen (spec 2026-12-26-gc-driver-scope-design.md R6): the plan itself,
+ * read as if every age had passed. A planned group may go no earlier than the later of its two clocks plus the TTL (the
+ * passes, a tied younger group and its files are judged when the pass runs); a held one has its reason and no date.
+ */
+export type OrphanOutlook = { groupId: string } & ({ notBefore: number } | { held: string });
+export function orphanOutlook(db: Db, seen: Readonly<Record<string, { firstSeenAt: number }>>, ttlDays: number | "off", registry: ReadonlySet<string>, hold: ReadonlySet<string>): OrphanOutlook[] {
+  if (ttlDays === "off" || Object.keys(seen).length === 0) return [];
+  const plan = planOrphanReclaim(db, { registry, now: Number.MAX_SAFE_INTEGER, olderThanDays: 0, held: new Map([...hold].map((id) => [id, { reason: "held" }])) });
+  const dated = plan.planned.filter((group) => Object.hasOwn(seen, group.groupId))
+    .map((group) => ({ groupId: group.groupId, notBefore: Math.max(seen[group.groupId]!.firstSeenAt, group.lastActivityAt) + ttlDays * DAY_MS }));
+  const held = plan.skipped.filter((group) => Object.hasOwn(seen, group.groupId))
+    .map((group) => ({ groupId: group.groupId, held: group.detail === undefined ? group.reason : `${group.reason}: ${group.detail}` }));
+  return [...dated.sort((a, b) => a.notBefore - b.notBefore), ...held];
 }
 
 /** Spec §5.2: every placeable group whose owner is not registered, whatever its state (the automatic pass's `seen`). */

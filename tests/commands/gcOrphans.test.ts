@@ -39,7 +39,7 @@ async function world(recorded: boolean) {
   writeFileSync(projects, JSON.stringify({ version: 1, projects: [] }));
   const store = await openControlStore({ stateDir: state });
   store.db.prepare("INSERT INTO groups(id,revision,graph_version,body) VALUES (?,?,?,?)").run("g-gone", 1, 1, JSON.stringify({ status: "done", plan: { repoId: GONE }, archived: { at: OLD, actor: "human" } }));
-  store.db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES (?,?,?,?,?,?)").run("run-gone", "g-gone", "T1", 1, 0, JSON.stringify({ state: "settled", endedAt: OLD, drive: { cleanedUp: true }, highWater: 0 }));
+  store.db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES (?,?,?,?,?,?)").run("run-gone", "g-gone", "T1", 1, 0, JSON.stringify({ state: "settled", endedAt: OLD, drive: { cleanedUp: true, publishError: null }, highWater: 0 }));
   if (recorded) store.db.prepare("INSERT INTO meta(key,value) VALUES (?,?)").run("orphanReclaimRegistry", JSON.stringify({ mode: "file", path: projects }));
   store.close();
   const runDir = join(`${state}.runs`, "run-gone");
@@ -105,7 +105,7 @@ describe("orca gc --orphans (#670)", { timeout: loadScaledMs(180_000) }, () => {
     // mutation: print next only when a group is planned -> red
     expect(out.stdout).toContain("next: the too-recent groups are newer than --older-than; a smaller --older-than plans them");
     // mutation: take the first seen entry instead of the soonest -> g-later, red
-    expect(out.stdout).toContain("earliest: group g-gone from 2027-01-19;");
+    expect(out.stdout).toContain("earliest: group g-gone, not before 2027-01-19;");
     // The advice holds: with a smaller age the same store plans the group.
     expect((await run(w, ["gc", "--orphans", "--older-than", "0"])).stdout).toContain("would delete group g-gone");
   });
@@ -202,7 +202,7 @@ describe("orca gc --orphans (#670)", { timeout: loadScaledMs(180_000) }, () => {
     const w = await world(false);
     changeSelection(w, "new-group");
     await spawnPanel(w);
-    const flags = ["--group", "g-gone", "--older-than", "20", "--include-uncleaned"];
+    const flags = ["--group", "g-gone", "--older-than", "20"];
     const dry = await run(w, ["gc", "--orphans", ...flags]);
     const next = dry.stdout.split("\n").find(line => line.trimStart().startsWith("next:"));
     const parsed = parseShell(next?.trimStart().slice("next:".length).trim() ?? "");
@@ -211,7 +211,7 @@ describe("orca gc --orphans (#670)", { timeout: loadScaledMs(180_000) }, () => {
     const [program, ...argv] = parsed.commands[0]!.words.map(word => word.text);
     expect(program).toBe("orca");
     expect(argv).toEqual(["gc", "--orphans", "--control-state-dir", w.state, "--older-than", "20", "--group", "g-gone",
-      "--include-uncleaned", "--apply", "--if-plan", expect.stringMatching(/^orphan-v1-[0-9a-f]{64}$/)]);
+      "--apply", "--if-plan", expect.stringMatching(/^orphan-v1-[0-9a-f]{64}$/)]);
     argv.splice(2, 2); // The CLI fixture adds the same --control-state-dir at the end.
     const out = await run(w, [...argv, "--json"]);
     expect(out.json().body.groups.map((g: { groupId: string }) => g.groupId)).toEqual(["g-gone"]);

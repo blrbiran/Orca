@@ -19,7 +19,7 @@ command topic to discover the flags available in the installed version.
 
 ### `orca gc`
 
-- `orca gc [--apply] [--if-plan <if-plan>] [--older-than <older-than>] [--keep-last <keep-last>] [--include-uncleaned] [--include-artifacts] [--include-records] [--group <group>] [--orphans]` — reclaim disk from settled runs in archived groups: <stateDir>.runs/<runId> and <stateDir>.workspaces/<runId>, and with --include-artifacts the stored artifacts only they name; dry run by default
+- `orca gc [--apply] [--if-plan <if-plan>] [--older-than <older-than>] [--keep-last <keep-last>] [--include-artifacts] [--include-records] [--group <group>] [--orphans]` — reclaim disk from settled runs in archived groups: <stateDir>.runs/<runId> and <stateDir>.workspaces/<runId>, and with --include-artifacts the stored artifacts only they name; dry run by default
 
 ### `orca doctor`
 

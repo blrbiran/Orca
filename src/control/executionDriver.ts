@@ -60,6 +60,7 @@ import { groupExecutionPendingInStore } from "./executionPending.js";
 import { integratePendingGroups, type IntegrationDeps } from "./integrationPass.js";
 import { landMultiDirGroups } from "./multiLanding.js";
 import { DISPATCHED_PERSON_DIRNAME } from "./commandClient.js";
+import { DRIVEN_STATES, driverWork } from "./driverScope.js";
 import { isSingleCallRun, isWebWorkRun, nextClaimableTask, readFrozenSnapshot, readSingleCallClaimEnvelope, readWorkClaimEnvelope, reserveProviderAttemptInTransaction } from "./webDispatch.js";
 import { acceptContextObservationInTransaction, PROVIDER_REPORTED } from "./contextControl.js";
 import { singleCallPurposeOf } from "./singleCall.js";
@@ -67,7 +68,7 @@ import { approximateUsageApplies, bookApproximateFloorInTransaction } from "./ap
 import { noteTranscriptListing } from "../agentTranscript/listing.js";
 import { singleCallHandler } from "./singleCallPurposes.js";
 import { readWorkspaceSetting, type WorkspaceMode } from "./repositorySettingsRecord.js";
-import { checkPathOf, cleanupExtraWorkspace, cleanupRunWorkspace, commitAttempt, ensureWorkBranch, ensureWorkspace, extraWorkspacePathOf, makeReadOnly, removeOwnPath, removeSkillsSnapshot, revParse, skillsPathOf, workBranchRef, QUIET_GIT } from "./workspace.js";
+import { checkPathOf, cleanupExtraWorkspace, cleanupRunWorkspace, commitAttempt, ensureWorkBranch, ensureWorkspace, extraWorkspacePathOf, makeReadOnly, removeOwnPath, removeSkillsSnapshot, repositoryNamedBy, revParse, skillsPathOf, workBranchRef, QUIET_GIT } from "./workspace.js";
 import { git } from "../scheduler/gitExec.js";
 import { injectSkills, SyncskillError } from "../skills/syncskill.js";
 import { abortPostMergeChecks, recordEmptyResultDecisions, resolveFrozenAgent, stepD, stepR } from "./driverLanding.js";
@@ -1407,6 +1408,16 @@ function cleanupRepoIdOf(store: ControlStore, run: DriverRun): string {
   return dirTargetRepoId(store, run.groupId, first?.dir ?? multi.dirs[0]!.key);
 }
 
+/**
+ * Spec 2026-12-26-gc-driver-scope-design.md R4: where a run's workspace was made. The registry answers first (a project may
+ * have moved); a project no longer registered must not keep its runs from ever being cleaned, so the run's own record and
+ * then the workspace itself are asked. Null: nothing names a repository, so what is left is a plain directory.
+ */
+function cleanupRepoOf(deps: ExecutionDriverDeps, run: DriverRun): string | null {
+  try { return deps.resolveRepository(cleanupRepoIdOf(deps.store, run)); }
+  catch { return run.drive?.targetRepo ?? repositoryNamedBy(workspaceOf(run.drive!)); }
+}
+
 function debugChecksOf(context: DriverContext | undefined): Map<string, DebugCheck> {
   return context?.debugChecks ?? unownedDebugChecks;
 }
@@ -1816,7 +1827,7 @@ export async function stepE(deps: ExecutionDriverDeps, runId: string, lane?: { w
   const afterPublish = readDriverRun(store, runId);
   if (afterPublish.state !== "settled" || afterPublish.drive === undefined || afterPublish.drive.cleanedUp) return settledJustNow;
   deps.crash?.("E-before-cleanup");
-  await cleanupRunWorkspace(deps.resolveRepository(cleanupRepoIdOf(store, afterPublish)), deps.roots, runId, workspaceOf(afterPublish.drive));
+  await cleanupRunWorkspace(cleanupRepoOf(deps, afterPublish), deps.roots, runId, workspaceOf(afterPublish.drive));
   for (const dir of afterPublish.drive.dirs?.slice(1) ?? []) await cleanupExtraWorkspace(dir.targetRepo, deps.roots, runId, dir.key);
   // Change-sized runs spec 2026-11-19 §5.6 (P0): the result copy goes once the archive above holds it; every extra's
   // attempt is landed by now, so repos/ goes too. `cleanedUp` is written after it: written first, a crash would leave
@@ -1908,7 +1919,7 @@ export async function stepCleanupFailed(deps: ExecutionDriverDeps, runId: string
       checked.delete(runId);
     } finally { await closeReportEvidence(reader, runId); }
   }
-  await cleanupRunWorkspace(deps.resolveRepository(cleanupRepoIdOf(store, run)), deps.roots, runId, workspaceOf(drive));
+  await cleanupRunWorkspace(cleanupRepoOf(deps, run), deps.roots, runId, workspaceOf(drive));
   for (const dir of drive.dirs?.slice(1) ?? []) await cleanupExtraWorkspace(dir.targetRepo, deps.roots, runId, dir.key);
   // repos/ stays for a v1 run: a failed multi run never landed its extras, and the v1 archive has no snapshot of them
   // (§5.6). Change-sized runs §5.7 (P2): a v2 run whose every extra is pinned in its own target drops repos/ too (read after
@@ -2000,8 +2011,6 @@ export function replenishStartWakes(deps: Pick<ExecutionDriverDeps, "store" | "a
   return armedIds;
 }
 
-const DRIVEN = new Set(["starting", "start-pending", "accepted", "unknown", "collected", "landed", "reconciling"]);
-
 /**
  * spec §2.1: every Web work run the driver can still move, by runId; plus a settled run that is not
  * yet cleaned or not yet published (deviation D15, extended by fix round 1's independent publish
@@ -2017,16 +2026,11 @@ export function driverRunIds(store: ControlStore): string[] {
   return ids;
 }
 
-/** The unchanged predicate: whether the driver can still move this run (spec §2.1 above, and its extensions). */
+/** Whether the driver can still move this run (spec §2.1 above, and its extensions): the driver's own, with work left. */
 export function isDriverRun(store: ControlStore, runId: string, run: DriverRun): boolean {
   // Single-call estimate spec §6.1, N1 spec §5.1: a single-call run the Web ledger claimed is the driver's too.
   const ours = (run.phase === "work" && isWebWorkRun(store, runId)) || isSingleCallRun(store, runId);
-  if (!ours) return false;
-  return DRIVEN.has(run.state) || (run.state === "settled" && run.drive !== undefined && (!run.drive.cleanedUp || run.drive.publishError !== null))
-    // Issue fixes spec §4.2(2): a settled-failed run until its evidence is archived and its workspace removed.
-    || (run.state === "settled-failed" && run.drive !== undefined && !run.drive.cleanedUp)
-    // Reviewed acceptance (spec 2026-11-11 §7): a settled-failed run whose owner's acceptance is still to be carried out.
-    || (run.state === "settled-failed" && run.drive !== undefined && acceptPending(run));
+  return ours && driverWork(run) !== null;
 }
 
 /**
@@ -2037,12 +2041,12 @@ export function isDriverRun(store: ControlStore, runId: string, run: DriverRun):
  * body does not parse is returned too, so that the caller can name it.
  */
 export function driverRunCandidates(store: ControlStore): Array<{ id: string; body: string }> {
-  const driven = [...DRIVEN].map(() => "?").join(",");
+  const driven = DRIVEN_STATES.map(() => "?").join(",");
   return store.db.prepare(`SELECT id, body FROM runs WHERE ${overReadable("body", `json_extract(body,'$.state') IN (${driven})
     OR (json_extract(body,'$.state') IN ('settled','settled-failed') AND json_type(body,'$.drive') = 'object'
       AND (json_extract(body,'$.drive.cleanedUp') IS NOT 1 OR json_type(body,'$.drive.publishError') IS NOT 'null'
         OR json_extract(body,'$.operatorAcceptance.state') = 'pending'))`, "active=1")}
-    ORDER BY id`).all(...DRIVEN).map((row) => ({ id: String(row.id), body: String(row.body) }));
+    ORDER BY id`).all(...DRIVEN_STATES).map((row) => ({ id: String(row.id), body: String(row.body) }));
 }
 
 /** The step a run is at, for blocking it where it failed. `running` is persisted `accepted` (deviation D3). */

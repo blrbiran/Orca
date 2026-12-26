@@ -230,28 +230,32 @@ export async function orphanGroupsCheck(ctx: CheckContext): Promise<StatusCheck>
 }
 
 /**
- * #670 (spec 2026-12-18-orphan-gc-design.md, "not done" list): when the automatic reclaim will first be allowed to delete
- * each orphan it has seen -- the later of first seen + TTL -- so a person can hold one before it goes. Read-only; empty
- * when the store cannot be read or nothing was seen.
+ * #670 (spec 2026-12-26-gc-driver-scope-design.md R6): what the automatic reclaim will do with the orphans it has seen -- the
+ * earliest day each may go, so a person can hold one before it does, or what holds it. Read-only; the plan the pass makes.
  */
 async function orphanReclaimDates(stateDir: string): Promise<string> {
   try {
     const { DatabaseSync } = await import("node:sqlite");
-    const { readAutoState, reclaimDue } = await import("../control/orphanMeta.js");
-    const { orphanSettingsOf } = await import("../control/orphanGc.js");
+    const { readAutoState } = await import("../control/orphanMeta.js");
+    const { orphanSettingsOf, recordedRegistry, registryKeysOf } = await import("../control/orphanGc.js");
+    const { orphanOutlook } = await import("../control/orphanReclaim.js");
     const db = new DatabaseSync(join(stateDir, "control.sqlite"), { readOnly: true });
     try {
-      const ttl = orphanSettingsOf(db as never).ttlDays;
-      if (ttl === "off") return "; automatic reclaim is off";
-      const due = reclaimDue(readAutoState(db), ttl);
-      if (due.length === 0) return "";
+      const { ttlDays, hold: holds } = orphanSettingsOf(db);
+      if (ttlDays === "off") return "; automatic reclaim is off";
+      const { seen } = readAutoState(db), registry = recordedRegistry(db);
+      if (registry === null || Object.keys(seen).length === 0) return "";
+      const outlook = orphanOutlook(db, seen, ttlDays, registryKeysOf(registry.path).keys, holds);
+      const due = outlook.flatMap((entry) => ("notBefore" in entry ? [entry] : [])), held = outlook.flatMap((entry) => ("held" in entry ? [entry] : []));
+      const more = (count: number) => (count > 3 ? ` and ${count - 3} more` : "");
       const shown = due.slice(0, 3);
-      const listed = shown.map((entry) => `${storageIdentifier(entry.groupId)} from ${isoTime(entry.at).slice(0, 10)}`).join(", ");
+      const listed = shown.map((entry) => `${storageIdentifier(entry.groupId)} not before ${isoTime(entry.notBefore).slice(0, 10)}`).join(", ");
       // #727: the hold command names the groups listed, not a `<group>` placeholder.
       const hold = groupCommands("orca orchestration set --orphan-hold", shown.map((entry) => storageIdentifier(entry.groupId)));
-      return `; automatic reclaim may delete ${listed}${due.length > 3 ? ` and ${due.length - 3} more` : ""} (keep one: ${hold})`;
+      const kept = held.slice(0, 3).map((entry) => `${storageIdentifier(entry.groupId)} (${entry.held})`).join(", ");
+      return `${due.length === 0 ? "" : `; automatic reclaim may delete ${listed}${more(due.length)} (keep one: ${hold})`}${held.length === 0 ? "" : `; automatic reclaim keeps ${kept}${more(held.length)}`}`;
     } finally { db.close(); }
-  } catch { return ""; }
+  } catch (error) { return `; automatic reclaim dates unknown (${(error as { code?: unknown }).code ?? (error as Error).message})`; }
 }
 
 /**

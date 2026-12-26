@@ -19,7 +19,7 @@ orca status --json
 orca status --disk
 ```
 
-## `orca gc [--apply] [--if-plan <if-plan>] [--older-than <older-than>] [--keep-last <keep-last>] [--include-uncleaned] [--include-artifacts] [--include-records] [--group <group>] [--orphans]`
+## `orca gc [--apply] [--if-plan <if-plan>] [--older-than <older-than>] [--keep-last <keep-last>] [--include-artifacts] [--include-records] [--group <group>] [--orphans]`
 
 reclaim disk from settled runs in archived groups: <stateDir>.runs/<runId> and <stateDir>.workspaces/<runId>, and with --include-artifacts the stored artifacts only they name; dry run by default
 
@@ -29,7 +29,6 @@ reclaim disk from settled runs in archived groups: <stateDir>.runs/<runId> and <
 - `--if-plan <if-plan>`: with --orphans --apply only: require the exact plan shown by a previous preview with the same options and control store
 - `--older-than <n>`: keep runs, and groups whose last run ended, within this many days (default 30; 0 = no age floor)
 - `--keep-last <n>`: keep the newest N runs regardless of age
-- `--include-uncleaned`: also reclaim runs whose driver never finished its cleanup (marked in the plan; every other guard still holds). Run trees only: it does not touch artifacts
 - `--include-artifacts`: also plan the stored artifacts (<stateDir>/artifacts) that only retired runs and archived groups name, and say what holds the rest, by reason and bytes. With --apply the panel deletes them (it must be running)
 - `--include-records`: also show what the panel's daily record prune would drop: the prompt text of single calls that ended over 30 days ago (their digest and size are kept), what keeps the rest by reason, every control-database record kind by rows and bytes, the last pass, and every control-database table with its rows, bytes and retention class (kept, capped, pruned-field, owner-deletes, state, orphan-reclaim) plus the page facts (free pages, auto_vacuum mode). Read-only even with --apply; `orca orchestration set --record-prune off` stops the pass
 - `--group <group>`: limit to one group's runs (with --orphans: that group and the groups it must be deleted with)
@@ -40,7 +39,6 @@ reclaim disk from settled runs in archived groups: <stateDir>.runs/<runId> and <
 orca gc
 orca gc --older-than 7 --keep-last 3
 orca gc --apply --group my-group
-orca gc --apply --include-uncleaned --older-than 30
 orca gc --include-artifacts
 orca gc --include-records
 orca gc --include-artifacts --apply

@@ -59,13 +59,16 @@ export async function directorySize(root: string, limit = 500_000, { reclaim = f
 
 export interface RunDirectory { name: string; path: string; mtimeMs: number }
 
-/** The direct children of `root` named after a run; a missing root has none. Symbolic links are never followed. */
-export async function runDirectories(root: string): Promise<RunDirectory[]> {
+/**
+ * The direct children of `root` named after a run (`owner` says whose; a null name is left out); a missing root has none.
+ * Symbolic links are never followed.
+ */
+export async function runDirectories(root: string, owner: (name: string) => string | null = (name) => (isRunDirectoryName(name) ? name : null)): Promise<RunDirectory[]> {
   let entries;
   try { entries = await readdir(root, { withFileTypes: true }); } catch { return []; }
   const found: RunDirectory[] = [];
   for (const entry of entries) {
-    if (!entry.isDirectory() || !isRunDirectoryName(entry.name)) continue;
+    if (!entry.isDirectory() || owner(entry.name) === null) continue;
     const path = join(root, entry.name);
     try {
       const stat = await lstat(path);

@@ -1,7 +1,8 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { existsSync, mkdirSync } from "node:fs";
-import { rm } from "node:fs/promises";
+import { rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { readArtifact } from "../../src/control/archive.js";
@@ -101,6 +102,39 @@ describe("a settled-failed run with no saved report (#360)", { timeout: loadScal
       expect(archiveOf(t, id)?.missing).toContain("stop-unconfirmed");
       // Cleaned once: a second visit has nothing left to do.
       expect(await stepCleanupFailed(t.deps, id)).toBe(false);
+    } finally { await t.h.dispose(); }
+  });
+
+  // Spec 2026-12-26-gc-driver-scope-design.md R4: `unregistered` is what an orphan group's runs meet every round.
+  it("a project no longer registered: cleaned from the repository the run recorded, or the one its workspace names", async () => {
+    for (const recorded of [true, false]) {
+      const { t, id, workspace } = await failedWithoutReport("never-accepted");
+      try {
+        const repo = t.body(id).drive.targetRepo as string;
+        if (!recorded) saveDriverRun(t.h.store, { ...t.body(id), drive: { ...t.body(id).drive, targetRepo: null } });
+        await rm(join(t.body(id).drive.sourceDir, "repo"), { recursive: true, force: true });
+        const deps = { ...t.deps, resolveRepository: () => { throw new Error("control-target-not-allowed"); } };
+        // mutation: ask only the registry -> throws every round, red.
+        expect(await stepCleanupFailed(deps, id)).toBe(true);
+        expect(t.body(id).drive.cleanedUp).toBe(true);
+        expect(existsSync(workspace)).toBe(false);
+        expect(execFileSync("git", ["-C", repo, "worktree", "list", "--porcelain"], { encoding: "utf8" })).not.toContain(id);
+      } finally { await t.h.dispose(); }
+    }
+  });
+
+  it("the repository is gone: its workspace is a plain directory; one that only cannot be read is kept and retried", async () => {
+    const { t, id, workspace } = await failedWithoutReport("never-accepted");
+    try {
+      const repo = t.body(id).drive.targetRepo as string;
+      await rm(join(t.body(id).drive.sourceDir, "repo"), { recursive: true, force: true });
+      await rename(join(repo, ".git"), join(repo, "git-aside"));
+      // mutation: treat any git failure as absence -> the workspace is deleted, red.
+      await expect(stepCleanupFailed(t.deps, id)).rejects.toThrow();
+      expect(existsSync(workspace)).toBe(true);
+      await rm(repo, { recursive: true });
+      expect(await stepCleanupFailed(t.deps, id)).toBe(true);
+      expect(existsSync(workspace)).toBe(false);
     } finally { await t.h.dispose(); }
   });
 
