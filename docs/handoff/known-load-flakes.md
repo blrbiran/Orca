@@ -16,7 +16,7 @@
    ⚠️ 例外（人 2026-10-17 授权，会话 `4de777f4`）：根 `vitest.config.ts` 的默认 `testTimeout` 由 5 s 提到 20 s——下表的 5 s 超时形状因此应当消失；之后再见到同名超时，按回归查，不再按负载豁免。`taskResultPaired`×2 的环境红同一会话已改写（任何当前 ccloop build 都按「配对」跑），不再是固定红。
 5. 新见到一条没登记的超时：完整输出、观测提交、`uptime`、单跑结果写进下表，再引用。
 6. 机械判定：缝 B 那一轮的判定器（全套 json ⇒ smoke 全过、失败 ⊆ 已知名单、0 pending）代码全文在
-   `docs/superpowers/plans/2026-09-24-g1-seam-b-target-version.md` 的 Task 4 Step 1，可直接抄；ccloop 有 `scripts/check-known-reds.mjs`。**名单本身会过期，引用前确认是哪一轮测的。**
+   `docs/superpowers/plans/2026-09-24-g1-seam-b-target-version.md` 的 Task 4 Step 1，可直接抄；ccloop 的 `scripts/check-known-reds.mjs` 已于 2026-12-26 退役，那边没有允许红的名单。**名单本身会过期，引用前确认是哪一轮测的。**
 
 ## Orca 侧
 
@@ -106,7 +106,11 @@ web 测试默认超时现为 15 s（`web/vite.config.ts`），上表 web 两条�
 - `TMPDIR` 太长（tsx socket 超 104 字节、`EADDRINUSE`）或是软链（git 报真实路径）⇒ 各约 7 条假红；用短真目录。
 - `check-tmp-leak.mjs` 每次留 1 个只含空 `orca-ccmem-*`／`orca-test-control-*` 的 `orca-tmp-*`：`agentUpdatePaired` 用 `describe.skipIf` 在收集期整文件跳过（没设 `ORCA_TASK9_*` 时）⇒ 由提交 `test(control): skip the paired update criterion at run time …` 修（2026-10-14 `b39a5527`，在 repin 分支上，随它合进 main）。再见就找别的收集期整文件跳过。
 
-## ccloop 侧（供 Orca 跑 ccloop 全量时对照；**权威名单在 ccloop 仓自己的 handoff 与 `scripts/check-known-reds.mjs`**）
+> **2026-12-26（会话 `1eec4433`）**：`driverSettleLane`「the dependent starts while…」（写死 5 秒）和 `taskResultCollector`「core usage and terminal settle…」（写死 1.5 秒）的时限改成随负载放大；上文对这两条的登记到此为止。真面板写 `artifacts-size.json.tmp` 时，`relocateUserData` 的守卫会偶然报 `~/.orca` 变了，单跑即过。
+
+## ccloop 侧（历史观测，供对照）
+
+> **2026-12-26（会话 `1eec4433`）**：红名单 `check-known-reds` 退役，下文凡说「名单内／名单外」都是当时的事。查清并修了 5 处测试时限：`codexAdapter`「outer watchdog kills…」和它的 `beforeAll` 构建、`claudePhaseRunner`「waits for close before interrupting…」、`runLoop`「persists phase usage evidence…」、`runCodexPhase`「kills a TERM-ignoring process…」。改完在负载 43–61 下 18 份、每份 131 条全绿。
 
 - **会话 `9ec98639`（2026-10-21，负载 10–80）**：ccloop 全量在高负载下当门不可靠——`savedResultRecovery.native`（`ENOTEMPTY`、marker 未出现）、`runCodexPhase`「`expected 'timeout' to be 'output-limit'`」、`ompPhase` 超时、`phasesCompleted` 5 s 超时，在**未改动的 main** 上交错对比同样红（如负载 42 时 `savedResultRecovery.native` 10/28）。`verifySavedResult`「r1 command interruption」不是负载，是真缺陷，已修（ccloop 主题行 `fix(recovery): a saved-result check's group answering kill() with EPERM is gone, not a failed check`）。
 

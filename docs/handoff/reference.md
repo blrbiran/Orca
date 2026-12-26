@@ -245,7 +245,7 @@ spec `2026-12-25-correct-commands-on-exit-design.md`（会话 `1ada9bbd`，#805�
 - **Codex single call 残余**（spec `2026-10-15-every-agent-requirement-chain-design.md` **§11 优先于正文**）：refresh token 经软链轮换未验；keyring 存凭据时 fail closed；worker 的 `ccloop-agent-catalog:` 日志无生产 sink；一行提示的框架开销工具报 **10109–11590 token**（OMP 约 2047）；`notify=[]` 是否真挡住人的 notify 程序未量。
 - **OMP**：omp 18.10.1 对 `127.0.0.1` 也走 `HTTP_PROXY`、启动时探测本地 ollama（fake 上游要吃掉意外请求）；**不把任何本机选择器设为默认**；一次验收是 pilot 不是可靠性。
 - **Codex 隔离的付费教训**（P1／P1b，会话 `a852f96a`）：MCP 名单必须在同一套隔离下列；codex 的 `error` item 当诊断、不当失败；按已装 codex 的 `features list` 过滤要关的 flag。
-- known-reds 名单只加了 `codexAdapter` outer watchdog；`verifySavedResult`「r1 command interruption…」已在 ccloop 修掉（macOS 对已退出未回收的进程组 `kill()` 回 EPERM）。
+- ccloop 的 known-reds 名单 2026-12-26 退役，红就是红；`verifySavedResult`「r1 command interruption…」已在 ccloop 修掉（macOS 对已退出未回收的进程组 `kill()` 回 EPERM）。
 - 本机：`/opt/homebrew/bin/node` 坏（缺 libsimdjson）；nvm default 22.23.4（有 fts5；旧终端里 22.13.1 可能仍在 PATH 首位）；`/usr/local/bin/node` 曾是 24.x（正式服务用它，版本引用前现测）。每次付费先问人（本轮人另有授权时按授权）。
 - `run`／`resume` 退出码 `succeeded ? 0 : 2`，四个非成功终态压成 2 ⇒ 读 `loop-state.json` 的 `status`；`blocked_waiting_human` 是终态且不可 resume。
 - `scripted` adapter 不产 `diffPatch`；`readDiffPatch` 有三条静默空补丁路；`evaluatePathPolicy` 是纯事后检测器，`denylistPaths`／`maxFilesTouched` 只查 agent 自报。
@@ -417,7 +417,7 @@ spec `2026-12-25-correct-commands-on-exit-design.md`（会话 `1ada9bbd`，#805�
 - 宣称一条链路「能跑」前，逐个函数数 `src/` 里的调用方（只有测试调用的函数会让冒烟绿、生产到不了）。同名不同义是一类根因（`targetVersion`）。
 - `capabilitiesSchema` 住在 `src/control/webProtocol.ts`，不是 `schema.ts`——反过来 import 会成运行期 ESM 环（typecheck 看不出）。
 - 写验收判据前先问：这条判据的红因在本轮范围内吗（会从描述改动前状态的基线继承到达不成的目标）。核守卫先核终点走的是哪个守卫。「1:1」假设去数两边的字段。
-- 「已知红名单」本身会过期 ⇒ 名单机械判（ccloop `scripts/check-known-reds.mjs`），引用前确认是哪一轮测的。
+- 「已知红名单」本身会过期 ⇒ ccloop 的名单因此在 2026-12-26 退役；引用别处的红名单前确认是哪一轮测的。
 - 在「关闭某类缺陷」的那一波里顺手多修一处，正是新引入该类缺陷的地方 ⇒ 派发写明「看见了就报，不要顺手修」，收货问「有没有修清单之外的东西」。
 - 「BASE 红、HEAD 绿」也会把设计上有意去掉的交叉核对判成放宽；改夹具转绿的既有判据没有机械检查 ⇒ 夹具 diff 单列给人。
 - 并行写计划 ⇒ 后面 Task 的 before 锚点是前面 Task 落地前的代码 ⇒ 写「树是真相：增量改、不重建」。两席并行起草要先写共享接口契约。
