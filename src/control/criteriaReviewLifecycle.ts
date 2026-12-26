@@ -1,7 +1,7 @@
 import { recordActivity } from "./activity.js";
 import { terminalKindOf } from "./archivedMark.js";
 import { updateRevision } from "./commandLedger.js";
-import { clearPendingDispatchWakes } from "./archiveGroup.js";
+import { clearPendingWakes } from "./archiveGroup.js";
 import { writeGroupBodyInTransaction } from "./groupWrites.js";
 import { ORCHESTRATION_ACTOR } from "./orchestration.js";
 import { readSystemDebugMark } from "./systemDebugMark.js";
@@ -25,7 +25,7 @@ export function retireCriteriaJudges(store: ControlStore): string[] {
     // The archive mark is strict: the reason lives beside it, in the passthrough body.
     const note = { parentGroupId: mark.source.groupId, reason: JUDGE_RETIRED };
     writeGroupBodyInTransaction(store, groupId, JSON.stringify({ ...body, archived: { at: store.now(), actor: ORCHESTRATION_ACTOR }, derivedArchive: note }));
-    clearPendingDispatchWakes(store, groupId);
+    clearPendingWakes(store, groupId);
     recordActivity(store, { groupId, kind: "archived", body: note });
     updateRevision(store, groupId, Number(row.revision) + 1);
     retired.push(groupId);

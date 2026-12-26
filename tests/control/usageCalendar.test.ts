@@ -31,4 +31,19 @@ describe("calendar periods (spec §5.2)", () => {
     const day = periodBounds("day", Date.parse("2026-10-04T05:00:00Z"), sydney);
     expect([iso(day.from), iso(day.to)]).toEqual(["2026-10-03T14:00:00.000Z", "2026-10-04T13:00:00.000Z"]);
   });
+
+  // Tester #818: a zone whose clocks skip midnight. The day starts at the end of the gap, not at 23:00 of the day before.
+  it("starts a day whose midnight does not exist at its first instant", () => {
+    const bounds = (period: "day" | "week" | "month", at: string, timeZone: string, weekStart = 1) => {
+      const { from, to } = periodBounds(period, Date.parse(at), { timeZone, weekStart });
+      return [iso(from), iso(to)];
+    };
+    // mutation: startOfDay answers midnight's estimate without checking it -> 03:00Z, red
+    expect(bounds("day", "2026-09-06T15:00:00Z", "America/Santiago")).toEqual(["2026-09-06T04:00:00.000Z", "2026-09-07T03:00:00.000Z"]);
+    expect(bounds("day", "2026-09-05T15:00:00Z", "America/Santiago")).toEqual(["2026-09-05T04:00:00.000Z", "2026-09-06T04:00:00.000Z"]);
+    expect(bounds("week", "2026-09-08T15:00:00Z", "America/Santiago", 7)).toEqual(["2026-09-06T04:00:00.000Z", "2026-09-13T03:00:00.000Z"]);
+    expect(bounds("day", "2018-11-04T15:00:00Z", "America/Sao_Paulo")).toEqual(["2018-11-04T03:00:00.000Z", "2018-11-05T02:00:00.000Z"]);
+    // Samoa had no 2011-12-30: the 29th ends where the 31st starts.
+    expect(bounds("day", "2011-12-30T05:00:00Z", "Pacific/Apia")).toEqual(["2011-12-29T10:00:00.000Z", "2011-12-30T10:00:00.000Z"]);
+  });
 });

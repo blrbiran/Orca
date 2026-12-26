@@ -12,6 +12,8 @@ export interface TaskResultObservation {
     manifest: TaskResultManifestV1;
     verification: TaskResultVerification;
     failingCommand?: string;
+    /** A setup command failed before this attempt's checks ran. */
+    setupFailed?: true;
 }
 export interface TaskResultState {
     schema: 'orca-task-result-store-v1';
@@ -30,7 +32,7 @@ export function readTaskResultState(store: ControlStore, runId: string): TaskRes
     return row ? JSON.parse(String(row.body)) as TaskResultState : null;
 }
 /** Read only the freshest admitted verification of the terminal attempt. Older rows omit the summary. */
-export function readFinalRequiredCheck(store: ControlStore, identity: TaskResultIdentityV1, attempt: number): string | undefined {
+export function readFinalRequiredCheck(store: ControlStore, identity: TaskResultIdentityV1, attempt: number): { command: string; setupFailed: boolean } | undefined {
     try {
         const state = readTaskResultState(store, identity.runId);
         const hash = sha256Canonical(identity);
@@ -43,7 +45,8 @@ export function readFinalRequiredCheck(store: ControlStore, identity: TaskResult
         }
         if (latest?.verification !== 'failed' || latest.manifest.revision > state.revision || latest.manifest.verificationRef === null
             || sha256Canonical(latest.manifest.identity) !== hash || typeof latest.failingCommand !== 'string') return undefined;
-        return requiredCheckDisplay(latest.failingCommand);
+        const command = requiredCheckDisplay(latest.failingCommand);
+        return command === undefined ? undefined : { command, setupFailed: latest.setupFailed === true };
     } catch { return undefined; }
 }
 /** Caller holds owner/run/admission fences; only admitted pages, never partial staging, own evidence. */

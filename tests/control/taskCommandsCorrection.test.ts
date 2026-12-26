@@ -14,6 +14,8 @@ import { effectivePlanTaskOf, readWork } from "../../src/control/queries.js";
 import { readCanonicalRecord, writeCanonicalRecord } from "../../src/control/snapshot.js";
 import { currentSavedResultSource } from "../../src/control/savedResultRecovery.js";
 import { applyScheduleCommand } from "../../src/control/schedules/commands.js";
+import { taskResultVerificationFacts } from "../../src/control/taskResultProtocol.js";
+import { saveTaskResultState } from "../../src/control/taskResultStore.js";
 import { terminallyFailedRun } from "../../src/control/systemDebug.js";
 import { validTerminalClosure } from "../../src/control/terminalRunClosure.js";
 import { readControlGroup, readGroupSummary } from "../../src/panel/controlViews.js";
@@ -88,6 +90,14 @@ describe("accept-attempt corrects the checks and judges the saved attempt", { ti
       expect(readRunActivity(t.h.store, runId, 50).find((row) => row.kind === "task-commands-corrected")?.body).toMatchObject({ actor: "user:owner", checks: { from: [WRONG], to: [RIGHT] } });
       // mutation: keep the base recipe in the chain -> the view shows the wrong check, red
       expect(readControlGroup(t.h.store, "epoch", "g").workItems[0]!.loopPlan!.inputs.checks).toEqual([RIGHT]);
+      // Tester #808: the task is the group's last, and nothing but the acceptance ended it.
+      // mutation: a `ready` group needs a verdict to end (groupDone.ts) -> ready for good, red
+      await wait(driver, () => readGroupSummary(t.h.store, "g").state === "done");
+      // A stored status that has not caught up asks for nothing either: the accepted run's failure is history.
+      const body = JSON.parse(String(t.h.store.db.prepare("SELECT body FROM groups WHERE id='g'").get()!.body));
+      t.h.store.db.prepare("UPDATE groups SET body=? WHERE id='g'").run(JSON.stringify({ ...body, status: "review" }));
+      // mutation: read a done task's last run in cardFacts -> required-check-failed with two refused commands, red
+      expect(readGroupSummary(t.h.store, "g").card!.firstFailure).toBeNull();
     } finally { await t.h.dispose(); }
   });
 
@@ -302,6 +312,26 @@ describe("the card names the correction (C9)", { timeout: loadScaledMs(60_000) }
       expect(failure.alternatives?.[0]).toContain(`orca task accept-attempt g a --run ${runId}`);
       expect(await accept(t, runId, { checks: [RIGHT] })).toMatchObject({ result: { kind: "attempt-accept-requested" } });
       expect(readGroupSummary(t.h.store, "g").card!.firstFailure).not.toHaveProperty("next");
+    } finally { await t.h.dispose(); }
+  });
+
+  // Tester #809: the run goes on after a failed setup (spec 2026-12-24 S4), so its cause is the red check's.
+  it.each([true, false])("a red check offers the setup to edit only when a setup command failed before it (%s)", async (setupFailed) => {
+    const { t, runId } = await blockedWorld({ task: { setup: ["npm ci --bad"] }, failure: () => ({ ...FAILED, currentAttempt: 1 }) });
+    try {
+      const run = t.body(runId), ref = { artifactId: "verify", hash: "a".repeat(64) }, attempt = 1;
+      const identity = { groupId: "g", taskId: "a", runId, workItemId: run.workItemId, generation: run.generation, graphVersion: run.graphVersion,
+        targetVersion: run.targetVersion, executionId: run.executionId, envelopeHash: run.drive.envelopeHash };
+      const manifest = { stage: "verification", attempt, revision: 1, identity, verificationRef: ref } as never;
+      const verdict = Buffer.from(JSON.stringify({ approved: false, rejectCategory: "required-check-failed", primaryTargetPaths: [], failingCommand: WRONG, safeToRetry: true,
+        evidence: ["exit=1", ...(setupFailed ? ["setup command failed: npm ci --bad exit=1"] : [])], pauseSignals: [], stopSignals: [] }));
+      t.h.store.transaction(() => saveTaskResultState(t.h.store, runId, "g", { schema: "orca-task-result-store-v1", identity, revision: 1, sourceRevision: 1, currentAttempt: attempt,
+        observations: [{ manifestRef: ref, manifest, ...taskResultVerificationFacts(manifest, verdict) }], status: "available", reason: null }));
+      const failure = readGroupSummary(t.h.store, "g").card!.firstFailure!;
+      expect(failure).toMatchObject({ next: "orca task retry g a", failingCommand: WRONG });
+      // mutation: offer it for cause setup-failed only -> absent, red; offer it for every red check -> red in the other case
+      expect(failure.alternatives!.filter((line) => line.includes("--setup"))).toEqual(setupFailed ? ["orca task retry g a --setup 'npm ci --bad'"] : []);
+      expect(failure.alternatives!.at(-1)).toContain("--check ");
     } finally { await t.h.dispose(); }
   });
 

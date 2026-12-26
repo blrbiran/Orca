@@ -45,6 +45,8 @@ export const taskResultCollectionSchema = z.object({
     schema: z.literal(TASK_RESULT_COLLECTION_SCHEMA), identity: taskResultIdentitySchema, currentAttempt: safe, revision: safe, manifests: z.array(observationSchema).max(64), nextRevision: safe
 }).strict().refine(c => c.nextRevision <= c.revision && c.manifests.every((m, i) => m.revision <= c.nextRevision && (i === 0 || c.manifests[i - 1]!.revision < m.revision)));
 export type TaskResultCollectionV1 = z.infer<typeof taskResultCollectionSchema>;
+/** ccloop's evidence entry for a setup command that failed before the checks ran (its setupCommands.ts SETUP_EVIDENCE_PREFIX). */
+export const SETUP_FAILED_ENTRY = 'setup command failed: ';
 /** Only actual controller verifier evidence establishes these facts. Executor text is never consulted. */
 const completedVerificationSchema = z.object({ approved: z.boolean(), rejectCategory: z.string(), primaryTargetPaths: z.array(z.string()), failingCommand: z.string().nullable(), safeToRetry: z.boolean(), evidence: z.array(z.string()), pauseSignals: z.array(z.string()), stopSignals: z.array(z.string()) }).passthrough();
 export type TaskResultVerification = 'not-run' | 'in-progress' | 'passed' | 'failed' | 'unavailable';
@@ -60,7 +62,7 @@ export function requiredCheckDisplay(text: string): string | undefined {
 export function taskResultVerification(manifest: TaskResultManifestV1, bytes: Buffer | null): TaskResultVerification {
     return taskResultVerificationFacts(manifest, bytes).verification;
 }
-export function taskResultVerificationFacts(manifest: TaskResultManifestV1, bytes: Buffer | null): { verification: TaskResultVerification; failingCommand?: string } {
+export function taskResultVerificationFacts(manifest: TaskResultManifestV1, bytes: Buffer | null): { verification: TaskResultVerification; failingCommand?: string; setupFailed?: true } {
     if (manifest.stage !== 'verification' || bytes === null)
         return { verification: 'unavailable' };
     try {
@@ -75,10 +77,11 @@ export function taskResultVerificationFacts(manifest: TaskResultManifestV1, byte
             return { verification: started.success && started.data.attempt === manifest.attempt ? 'in-progress' : 'unavailable' };
         const completed = completedVerificationSchema.safeParse(value);
         if (!completed.success) return { verification: 'unavailable' };
-        const { approved, rejectCategory, failingCommand } = completed.data;
+        const { approved, rejectCategory, failingCommand, evidence } = completed.data;
         if (approved) return { verification: 'passed' };
         const display = rejectCategory === 'required-check-failed' && failingCommand !== null ? requiredCheckDisplay(failingCommand) : undefined;
-        return { verification: 'failed', ...(display === undefined ? {} : { failingCommand: display }) };
+        return { verification: 'failed', ...(display === undefined ? {} : { failingCommand: display }),
+            ...(evidence.some((entry) => entry.startsWith(SETUP_FAILED_ENTRY)) ? { setupFailed: true as const } : {}) };
     }
     catch {
         return { verification: 'unavailable' };

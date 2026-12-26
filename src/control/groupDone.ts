@@ -11,7 +11,7 @@ import type { ControlStore } from "./store.js";
 /**
  * Review-exit spec 2026-11-05 §3.1 (D1, human ruling 「组里所有任务都完成并落地后，组自动变成 `done`，不再占槽位」): a pass by
  * code (Rule 5), run every driver round after the integration, landing and placement passes. A non-archived Web group (it
- * has a plan) in `review` or `running`, with no active run of any phase and no stop intent, becomes `done` when
+ * has a plan) in `ready`, `running` or `review`, with no active run of any phase and no stop intent, becomes `done` when
  * - its work is delivered: `prerequisiteDone` (groupEdges.ts) -- every task done, plus by delivery: local integrated with
  *   nothing pending, a dir group's placement caught up, a multi group's landing `landed`; or
  * - it is a system verdict group (controller decision, spec §3.1): a criteria-review judge, a model review or a ladder group whose verdict is
@@ -20,7 +20,8 @@ import type { ControlStore } from "./store.js";
  * Tester follow-up E §5 (#241) overrides D1: `delivered` also needs the group accepted on its final tip (prerequisiteDone
  * reads groupAcceptance.ts's record: passed, not-needed, not-run or waived); a failed or not-yet-run acceptance keeps it
  * out of done.
- * A `ready` group is moved only by a recorded verdict (tester #476: groups settled before the #467 settle-time move).
+ * What decides is the work, not which of the open statuses the group had: a `ready` group ends the same way (a verdict
+ * settled before #467, tester #476; a group whose only task ended by accept-attempt, which writes no group status, #808).
  * A `blocked` group is never touched (Final review I1: the block is its brake). The status change and its activity row are
  * one savepoint per group, so one group's failure is its own. Answers the groups it moved.
  */
@@ -34,10 +35,7 @@ export function markGroupsDone(store: ControlStore): string[] {
     let body: Record<string, unknown>;
     try { body = JSON.parse(String(row.body)) as Record<string, unknown>; } catch { continue; } // its own reads name it
     if (body.planHash === undefined) continue;
-    // Tester #476: a ladder or judge settled before #467 (bae697fa) kept `ready`, and a settle never replays; a recorded
-    // verdict closes it from `ready` too. A `ready` group without one is work not yet started and is not touched.
     const settled = systemCompletion(body);
-    if (body.status !== "review" && body.status !== "running" && !(body.status === "ready" && settled !== null)) continue;
     let open = true;
     store.db.exec("SAVEPOINT group_done");
     try {

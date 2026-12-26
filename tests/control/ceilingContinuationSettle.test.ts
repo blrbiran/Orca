@@ -788,6 +788,13 @@ describe("a waiting ceiling stop's exits (#478 §5.3, §5.4)", { timeout: loadSc
       const command = t.h.command("retry-task", { taskId: "a", runId: first });
       const retried = withCommandContext(command.commandId, { client: "web", principal: "user:owner", personAuthority: true }, () => t.service.retryTask(command)) as { error: { message: string } };
       expect(ceilingStopNext(retried.error.message.slice("task-not-retryable:".length))).toBe(raise);
+      // Tester #811: the same task in a group that ended is history, on the card and in the recovery list.
+      expect(readGroupSummary(t.h.store, "g").card!.budgetAlerts).toBeDefined();
+      t.h.store.db.prepare("UPDATE groups SET body=json_set(body,'$.status','done') WHERE id='g'").run();
+      // mutation: read every unarchived group in ceilingStopRows -> the row again, red
+      expect(readControlRecovery(t.h.store, "epoch").ceilingStops).toBeUndefined();
+      // mutation: count a finished group's alerts -> groupCapReached 1, red
+      expect(readGroupSummary(t.h.store, "g").card).not.toHaveProperty("budgetAlerts");
       await driver.stop();
     } finally { await t.h.dispose(); }
   });

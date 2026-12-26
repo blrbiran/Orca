@@ -447,6 +447,18 @@ describe("no claim and no wake for an archived group (spec §6.3)", () => {
     } finally { await h.dispose(); }
   });
 
+  // Tester #812: the archive names the one kind it keeps, so a requirement call's wake is retired with the rest.
+  it("retires every wake at archive but a requirement's export, which waits for the unarchive", async () => {
+    const h = await webFixture(profileSnapshot());
+    try {
+      const kinds = ["start", "no-start", "resume", "requirement-call", "requirement-export"];
+      for (const kind of kinds) h.store.db.prepare("INSERT INTO scheduler_wakes(id,group_id,kind,body,delivered) VALUES (?,'g',?,'{}',0)").run(`w:${kind}`, kind);
+      new WebControlService(h.deps).archiveGroup(h.command("archive-group", {}));
+      // mutation: list the kinds to retire, as before -> requirement-call is left, red; retire all -> the export is lost, red
+      expect(h.store.db.prepare("SELECT kind FROM scheduler_wakes WHERE delivered=0").all().map((row) => row.kind)).toEqual(["requirement-export"]);
+    } finally { await h.dispose(); }
+  });
+
   it("offers no claimable task, so the driver arms no new start wake, until it is unarchived", async () => {
     const { h, service } = await confirmed();
     try {

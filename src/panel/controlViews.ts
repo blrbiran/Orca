@@ -903,7 +903,7 @@ function overGrantUnblocked(status: unknown, snapshot: GroupReadSnapshot): boole
 }
 
 /** A failure command belongs to the run's terminal verify attempt, never to its retry history. */
-function finalCheckForCard(store: ControlStore, groupId: string, taskId: string, runId: string, raw: unknown): string | undefined {
+function finalCheckForCard(store: ControlStore, groupId: string, taskId: string, runId: string, raw: unknown): ReturnType<typeof readFinalRequiredCheck> {
   const run = raw as { groupId?: unknown; workItemId?: unknown; taskId?: unknown; runId?: unknown; generation?: unknown;
     graphVersion?: unknown; targetVersion?: unknown; executionId?: unknown;
     drive?: { blockedAt?: unknown; finalAttempt?: number; failureCause?: { cause?: unknown; phase?: unknown }; envelopeHash?: unknown } };
@@ -936,7 +936,8 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
       runId = work?.currentRunId;
       run = typeof runId === "string" ? decodedValue(snapshot.decodeRun(runId)) as typeof run : undefined;
     } catch { continue; }
-    if (finished) {
+    // A done task's last run is history too: its attempt was accepted, or a later write finished the task (tester #808).
+    if (finished || completedTask(work)) {
       if (typeof runId === "string" && run != null && repairableCeilingBlock(run, Number(snapshot.runById.get(runId)?.active))) {
         firstFailure = { taskId, cause: "checkpoint-id-conflict", next: recoveryRetryCommand(runId) };
         break;
@@ -992,10 +993,11 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
     // Spec 2026-12-25 C9: accept-attempt closes a blocked failure itself, so it is offered for one too; while an acceptance is
     // carried out neither exit is taken.
     const acceptance = operatorAcceptanceOf(run ?? {}), accepting = acceptance?.state === "pending";
-    const checkExit = cause === "required-check-failed" && !accepting && typeof runId === "string" && run !== undefined && run !== null
+    const checkExit: { next: string; alternatives?: string[] } | null = cause === "required-check-failed" && !accepting && typeof runId === "string" && run !== undefined && run !== null
       ? { next: `orca task retry ${groupId} ${taskId}`, ...(acceptAttemptEligible(store, body, run, runId) ? { alternatives: [acceptAttemptCommand(groupId, taskId, runId)] } : {}) } : null;
     // A refused acceptance judged the attempt last, perhaps by a corrected list: the check it found red is the one to name.
-    const failingCommand = checkExit !== null && typeof runId === "string" ? acceptance?.failure?.command ?? finalCheckForCard(store, groupId, taskId, runId, run) : undefined;
+    const finalCheck = checkExit !== null && typeof runId === "string" ? finalCheckForCard(store, groupId, taskId, runId, run) : undefined;
+    const failingCommand = checkExit === null ? undefined : acceptance?.failure?.command ?? finalCheck?.command;
     // #539 Revision 4: beside accept-attempt, its --accept-red form for the check the final verify failed on.
     if (checkExit?.alternatives !== undefined && failingCommand !== undefined) {
       let required: readonly string[] = [];
@@ -1005,7 +1007,9 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
       const corrected = correctChecksAlternative(store, groupId, taskId, runId as string, failingCommand);
       if (corrected !== undefined) checkExit.alternatives.push(corrected);
     }
-    const setupExit = cause === "setup-failed" && !accepting ? correctSetupCommand(store, groupId, taskId) : null;
+    // The run goes on after a failed setup (spec 2026-12-24 S4), so the check that was red then names the cause (tester #809).
+    const setupExit = !accepting && (cause === "setup-failed" || finalCheck?.setupFailed === true) ? correctSetupCommand(store, groupId, taskId) : null;
+    if (checkExit !== null && setupExit !== null) checkExit.alternatives = [setupExit, ...(checkExit.alternatives ?? [])];
     if (cause !== null) { firstFailure = { taskId, cause: cause.slice(0, 200), ...(failingCommand === undefined ? {} : { failingCommand }), ...(resumable ? { next: recoveryRetryCommand(runId as string), ...(installationChangedBlock(cause) ? { note: INSTALLATION_CHANGED_NOTE } : {}) } : checkExit ?? (sibling !== null ? { next: retryAfterCommand(groupId, taskId, sibling) } : pathPolicy ? { next: allowObservedPathsCommand(groupId, taskId) } : modelUnavailable ? { next: modelUnavailableCommand(groupId, taskId) } : setupExit !== null ? { next: setupExit } : {})) }; break; }
   }
   const findings = listFlagsInvolving(store, groupId).filter((row) => row.state === "flagged");
@@ -1017,7 +1021,7 @@ function cardFacts(store: ControlStore, groupId: string, body: Record<string, un
   const uses = model ? taskUses(snapshot, taskIds) : null;
   const expectation = uses !== null && expectationModelApplies(body) ? modelCardExpectation(store, groupId, taskIds, snapshot, uses, storedExpectationBase(body, () => proposal.state)) : null;
   // Tester follow-up G spec §2.4/§2.5: how many tasks are over their expectation, wait for a decision, or wait at the cap.
-  const alerts = model ? budgetAlerts(snapshot, taskIds) : null;
+  const alerts = model && !finished ? budgetAlerts(snapshot, taskIds) : null;
   const headroomTokens = groupHeadroom(body as unknown as Parameters<typeof groupHeadroom>[0]);
   // Tester #479: with no headroom, the ready tasks whose dependencies are met and that no run holds wait for budget.
   const waitingForBudget = headroomTokens !== null && headroomTokens <= 0 ? readyUnclaimedTasks(store, groupId) : 0;
@@ -2693,12 +2697,20 @@ function undeliveredHandoffRows(store: ControlStore): Array<{ outboxId: string; 
  */
 /** #644 §9.5 A0: the groups that may carry no terminal mark, read once per recovery request (flow groups included; every
  *  helper still applies its own body test, so the set only has to be a superset of what each would have kept). */
-interface UnmarkedGroups { ids: string; rows(order: "rowid" | "id"): Array<{ id: string; body: string }> }
+interface UnmarkedGroups {
+  ids: string;
+  /** Those still open: what a blocked or held task of a finished group says is history (groupStatus.ts, tester #811). */
+  openIds: string;
+  rows(order: "rowid" | "id"): Array<{ id: string; body: string }>;
+}
 function unmarkedGroups(store: ControlStore, mode?: MembershipRead): UnmarkedGroups {
   const ids = JSON.stringify(membershipIds(store, "unmarked", mode));
   let rows: Array<{ rowid: number; id: string; body: string }> | undefined;
+  // finishedGroup, as one query: done, and every active run it has is blocked.
+  const openIds = JSON.stringify(store.db.prepare("SELECT g.id FROM json_each(?) ids JOIN groups g ON g.id=ids.value WHERE CASE WHEN json_valid(g.body) THEN COALESCE(json_extract(g.body,'$.status'),'') ELSE '' END<>'done'"
+    + " OR EXISTS (SELECT 1 FROM runs r WHERE r.group_id=g.id AND r.active=1 AND CASE WHEN json_valid(r.body) THEN COALESCE(json_extract(r.body,'$.state'),'') ELSE '' END<>'blocked')").all(ids).map(row => String(row.id)));
   return {
-    ids,
+    ids, openIds,
     rows(order) {
       rows ??= store.db.prepare("SELECT g.rowid AS rowid, g.id AS id, g.body AS body FROM json_each(?) ids JOIN groups g ON g.id=ids.value")
         .all(ids).map(row => ({ rowid: Number(row.rowid), id: String(row.id), body: String(row.body) }));
@@ -2739,29 +2751,18 @@ function readControlRecoveryScoped(store: ControlStore, epoch: string, options: 
 
 /**
  * Tester #171: the start-family wakes `deliverSchedulerWakes` keeps deferring, with the same precedence it applies --
- * global dispatch block, then a group blocker, then a start wake of an archived group. A wake with no handler in this
- * caller's table is the one condition this read cannot see; it is not guessed at. `scheduler_wakes` has no timestamp, so
- * there is no age here: adding one is a migration, not a read.
+ * global dispatch block, then a group blocker. An archived group's wake is not one: archiving retires it, and the pump one
+ * from before that (dispatch.ts). A wake with no handler in this caller's table is the one condition this read cannot see;
+ * it is not guessed at. `scheduler_wakes` has no timestamp, so there is no age here: adding one is a migration, not a read.
  */
-function deferredWakeRows(store: ControlStore): Array<{ groupId: string; kind: string; reason: "dispatch-blocked" | "group-blocker" | "group-archived"; waitsOn?: "unarchive-then-resume" | "unclose-then-resume" }> {
-  const out: Array<{ groupId: string; kind: string; reason: "dispatch-blocked" | "group-blocker" | "group-archived"; waitsOn?: "unarchive-then-resume" | "unclose-then-resume" }> = [];
-  const rows = store.db.prepare("SELECT group_id,kind FROM scheduler_wakes WHERE delivered=0 ORDER BY rowid").all();
-  for (const row of rows) {
+function deferredWakeRows(store: ControlStore): NonNullable<RecoveryViewV1["deferredWakes"]> {
+  const out: NonNullable<RecoveryViewV1["deferredWakes"]> = [];
+  for (const row of store.db.prepare("SELECT group_id,kind FROM scheduler_wakes WHERE delivered=0 AND kind IN ('start','no-start','resume','continuation') ORDER BY rowid").all()) {
     const groupId = String(row.group_id), kind = String(row.kind);
-    if (!["start", "no-start", "resume", "continuation"].includes(kind)) continue;
     const group = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
-    const mark = group === undefined ? null : terminalKindOf(JSON.parse(String(group.body)));
-    const archived = mark !== null;
-    // Tester #370 (correction 2026-11-18): an archived group's queued start (a start, or its no-start re-arm) does not
-    // start it on unarchive -- the unarchive pauses the group -- so it is not a start waiting on the archive here.
-    if (archived && (kind === "start" || kind === "no-start")) continue;
-    // #370 review 2: its resume wake is delivered only once the group is unarchived and then resumed (the unarchive pauses
-    // a group with a queued resume wake), whichever condition defers it now.
-    // #355 review (minor 6): a closed group's waits on its unclose instead.
-    const waitsOn = archived && kind === "resume" ? { waitsOn: mark === "closed" ? "unclose-then-resume" as const : "unarchive-then-resume" as const } : {};
-    if (store.dispatchBlocked) out.push({ groupId, kind, reason: "dispatch-blocked", ...waitsOn });
-    else if (store.db.prepare("SELECT id FROM recovery_blockers WHERE group_id=? AND scope='group'").get(groupId) !== undefined) out.push({ groupId, kind, reason: "group-blocker", ...waitsOn });
-    else if (archived) out.push({ groupId, kind, reason: "group-archived", ...waitsOn });
+    if (group !== undefined && terminalKindOf(JSON.parse(String(group.body))) !== null) continue;
+    if (store.dispatchBlocked) out.push({ groupId, kind, reason: "dispatch-blocked" });
+    else if (store.db.prepare("SELECT id FROM recovery_blockers WHERE group_id=? AND scope='group'").get(groupId) !== undefined) out.push({ groupId, kind, reason: "group-blocker" });
   }
   return out;
 }
@@ -2935,7 +2936,7 @@ function stoppedTaskRows(store: ControlStore, unmarked: UnmarkedGroups): NonNull
   const out: NonNullable<RecoveryViewV1["stoppedTasks"]> = [];
   const rows = store.db.prepare("SELECT w.group_id,w.id,w.body,r.id AS run_id,r.body AS run_body,r.active FROM work_items w JOIN runs r ON r.id=json_extract(w.body,'$.currentRunId')"
     + " WHERE w.group_id IN (SELECT value FROM json_each(?)) AND json_valid(w.body) AND json_extract(w.body,'$.status')='blocked' AND r.active=0 AND json_valid(r.body)"
-    + " AND json_extract(r.body,'$.state')='settled-unrecoverable' AND NOT EXISTS (SELECT 1 FROM stop_intents s WHERE s.group_id=w.group_id) ORDER BY w.group_id,w.id").all(unmarked.ids);
+    + " AND json_extract(r.body,'$.state')='settled-unrecoverable' AND NOT EXISTS (SELECT 1 FROM stop_intents s WHERE s.group_id=w.group_id) ORDER BY w.group_id,w.id").all(unmarked.openIds);
   for (const row of rows) {
     const groupId = String(row.group_id), runId = String(row.run_id);
     const work = parseJson(row.body, `work-invalid:${String(row.id)}`) as { kind?: unknown; taskId?: unknown };
@@ -2956,7 +2957,7 @@ function ceilingStopRows(store: ControlStore, unmarked: UnmarkedGroups): NonNull
   const out: NonNullable<RecoveryViewV1["ceilingStops"]> = [];
   const rows = store.db.prepare("SELECT group_id,id,body FROM work_items WHERE group_id IN (SELECT value FROM json_each(?)) AND json_valid(body) AND ("
     + "(json_extract(body,'$.status')='blocked' AND (json_extract(body,'$.groupCapStop') IS NOT NULL OR json_extract(body,'$.usagePause') IS NOT NULL))"
-    + " OR (json_extract(body,'$.status')='ready' AND json_extract(body,'$.allowancePredecessorRunId') IS NOT NULL)) ORDER BY group_id,id").all(unmarked.ids);
+    + " OR (json_extract(body,'$.status')='ready' AND json_extract(body,'$.allowancePredecessorRunId') IS NOT NULL)) ORDER BY group_id,id").all(unmarked.openIds);
   for (const row of rows) {
     const groupId = String(row.group_id);
     const group = store.db.prepare("SELECT body FROM groups WHERE id=?").get(groupId);
@@ -2974,7 +2975,7 @@ function ceilingStopRows(store: ControlStore, unmarked: UnmarkedGroups): NonNull
 
 function heldTaskRows(store: ControlStore, unmarked: UnmarkedGroups): Array<{ groupId: string; taskId: string; runId: string; continuable: boolean; next: string[] }> {
   const out: Array<{ groupId: string; taskId: string; runId: string; continuable: boolean; next: string[] }> = [];
-  const rows = store.db.prepare("SELECT group_id,id,body FROM work_items WHERE group_id IN (SELECT value FROM json_each(?)) AND json_valid(body) AND json_extract(body,'$.status')='held' ORDER BY group_id,id").all(unmarked.ids);
+  const rows = store.db.prepare("SELECT group_id,id,body FROM work_items WHERE group_id IN (SELECT value FROM json_each(?)) AND json_valid(body) AND json_extract(body,'$.status')='held' ORDER BY group_id,id").all(unmarked.openIds);
   for (const row of rows) {
     const groupId = String(row.group_id);
     const work = parseJson(row.body, `work-invalid:${String(row.id)}`) as { kind?: unknown; taskId?: unknown; currentRunId?: unknown };

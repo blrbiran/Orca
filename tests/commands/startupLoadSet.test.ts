@@ -62,7 +62,8 @@ describe("a CLI start loads only what its command needs (#644 round seven)", () 
     // 165 (2026-12-23, CLI output spec): help prints through the one printer every command uses, `src/commands/output.ts`, and
     // its table of next steps, `src/commands/errorNext.ts`; both are leaves.
     // 166 (2026-12-25): `src/control/taskCommands.ts`, what a corrected command list changes, split out of observedPathAmendment.ts.
-    expect(files.length).toBeLessThanOrEqual(166);
+    // 167 (2026-12-26): `src/control/wallClock.ts`, a leaf: the one time-zone conversion usageCalendar.ts and checks/cron.ts share (#818).
+    expect(files.length).toBeLessThanOrEqual(167);
   }, loadScaledMs(60_000));
 
   it("the service command module that orca status loads does not load the panel server", () => {

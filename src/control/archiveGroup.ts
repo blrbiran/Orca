@@ -113,14 +113,14 @@ function interruptParkedCall(store: ControlStore, groupId: string, target: Requi
 
 /**
  * Tester #370 (human ruling 2026-11-20: the read side plus clearing pending wakes this round; DB `status` convergence is
- * a later design): a group archived or closed takes no new work, so its queued start-family wakes are marked delivered in
- * the same transaction -- the rows stay for audit. The family is every kind the pump claims as a start, the historical
- * `continuation` kind included, so `recovery list` reports no `group-archived` deferred wake for a group archived from now
- * on. The unarchive re-arms a continuation batch from its durable registration (rearmContinuingContinuations); nothing else
+ * a later design): a group archived or closed takes no new work, so its queued wakes are marked delivered in the same
+ * transaction -- the rows stay for audit. Every kind but one: a requirement's export is owed whatever becomes of the group
+ * and waits for the unarchive (requirementExport.ts). Named by the exception, so a new kind is retired too (tester #812:
+ * a requirement call's wake was left out, and stayed pending for good). The unarchive re-arms a continuation batch from its durable registration (rearmContinuingContinuations); nothing else
  * is resurrected.
  */
-export function clearPendingDispatchWakes(store: ControlStore, groupId: string): void {
-  store.db.prepare("UPDATE scheduler_wakes SET delivered=1 WHERE group_id=? AND delivered=0 AND kind IN ('start','no-start','resume','continuation')").run(groupId);
+export function clearPendingWakes(store: ControlStore, groupId: string): void {
+  store.db.prepare("UPDATE scheduler_wakes SET delivered=1 WHERE group_id=? AND delivered=0 AND kind<>'requirement-export'").run(groupId);
 }
 
 /**
@@ -140,7 +140,7 @@ export function applyArchiveGroup(deps: { store: ControlStore }, command: Archiv
       const at = deps.store.now();
       group.archived = { at, actor: context.rawCommand.actorId };
       writeGroupBodyInTransaction(deps.store, groupId, JSON.stringify(group), { dependentGroups: dependentsOf(deps.store, groupId) });
-      clearPendingDispatchWakes(deps.store, groupId);
+      clearPendingWakes(deps.store, groupId);
       recordActivity(deps.store, { groupId, kind: "archived", body: {} });
       return success(context, { kind: "archived", groupId, at });
     },
@@ -196,7 +196,7 @@ export function applyCloseGroup(deps: { store: ControlStore }, command: CloseGro
       const at = deps.store.now();
       group.archived = { at, actor: context.rawCommand.actorId, kind: "closed" };
       writeGroupBodyInTransaction(deps.store, groupId, JSON.stringify(group));
-      clearPendingDispatchWakes(deps.store, groupId);
+      clearPendingWakes(deps.store, groupId);
       recordActivity(deps.store, { groupId, kind: "closed", body: {} });
       return success(context, { kind: "closed", groupId, at });
     },

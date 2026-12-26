@@ -157,23 +157,35 @@ describe("a system verdict group settled before it reached review (#467)", () =>
 // not yet started and stays; an archived one is not touched (human ruling #419: no auto-archive, no rewrite of history).
 describe("a system verdict group settled before the #467 settle-time move (#476)", () => {
   const ladderMark = (settled: unknown) => ({ systemDebug: { source: { kind: "ladder", groupId: "o", taskId: "t0", runId: "run-o" }, stackOn: null, inputHash: "a".repeat(64), settled } });
-  it("a ready ladder with debug-failed recorded is done after one pass; ready groups without a verdict stay ready", async () => {
+  it("a ready ladder with debug-failed recorded is done after one pass; a ready group with open work stays ready", async () => {
     const h = await openTestStore(); try {
       group(h.store, "old-ladder", { ...ladderMark({ state: "debug-failed", at: 1, detail: null }), status: "ready" }, ["blocked"]);
       group(h.store, "unsettled", { ...ladderMark(null), status: "ready" }, ["ready"]);
-      group(h.store, "plain", { status: "ready" }, ["done"]);
+      group(h.store, "unfinished", { status: "ready" }, ["done", "ready"]);
       group(h.store, "archived-ladder", { ...ladderMark({ state: "debug-failed", at: 1, detail: null }), status: "ready", archived: { at: 1, actor: "person" } }, ["blocked"]);
-      // mutation: keep the pass to review/running only -> [] and old-ladder stays ready, red
       expect(pass(h.store)).toEqual(["old-ladder"]);
       expect(status(h.store, "old-ladder")).toBe("done");
       expect(doneRows(h.store, "old-ladder")).toEqual([{ from: "ready", cause: "verdict" }]);
-      // mutation: admit every ready group -> plain (all tasks done) is moved too, red at the first assertion
       expect(status(h.store, "unsettled")).toBe("ready");
-      expect(status(h.store, "plain")).toBe("ready");
+      // mutation: settle a ready group without asking its work -> done, red
+      expect(status(h.store, "unfinished")).toBe("ready");
       expect(status(h.store, "archived-ladder")).toBe("ready");
       // Idempotent: a second pass moves nothing and writes no second activity row.
       expect(pass(h.store)).toEqual([]);
       expect(doneRows(h.store, "old-ladder")).toHaveLength(1);
+    } finally { await h.dispose(); }
+  });
+});
+
+// Tester #808, rewritten with the person's approval of 2026-12-26 (「这一轮批准改写所有必要的判据」): this said a `ready` group
+// needs a verdict. A one-task group whose attempt a person accepted is never moved out of `ready` by a claim or a commit.
+describe("a group's end is decided by its work, not by which open status it had", () => {
+  it.each(["ready", "running", "review"])("a %s group whose every task is done and delivered ends done", async (from) => {
+    const h = await openTestStore(); try {
+      group(h.store, "g", { status: from }, ["done", "done"]);
+      // mutation: leave out `ready` -> [] for it, red
+      expect(pass(h.store)).toEqual(["g"]);
+      expect(doneRows(h.store, "g")).toEqual([{ from, cause: "delivered" }]);
     } finally { await h.dispose(); }
   });
 });

@@ -2683,9 +2683,7 @@ export const recoveryViewSchema = z
     // #531/#547: keep a terminally exhausted review fix visible before and after close-run, until the person resolves it.
     reviewFixStops: z.array(z.object({ groupId: idSchema, taskId: idSchema, runId: idSchema, reason: nonemptyString, next: z.array(nonemptyString).min(1) }).strict()).optional(),
     // Tester #171: a start-family wake the drainer keeps deferring, with the condition that defers it. Absent when none does.
-    // #370 review 2: `waitsOn` on an archived group's resume wake -- delivered only after the unarchive and a person's resume.
-    deferredWakes: z.array(z.object({ groupId: idSchema, kind: nonemptyString, reason: z.enum(["dispatch-blocked", "group-blocker", "group-archived"]),
-      waitsOn: z.enum(["unarchive-then-resume", "unclose-then-resume"]).optional() }).strict()).optional(),
+    deferredWakes: z.array(z.object({ groupId: idSchema, kind: nonemptyString, reason: z.enum(["dispatch-blocked", "group-blocker"]) }).strict()).optional(),
     // Tester follow-up I (seat L): a current work run blocked where recovery retry resumes it, with that command. Absent when none.
     // Group dead ends spec 2026-12-23 D8: `note` is what has to be done before `next` can work, here and in blockedCalls.
     blockedRuns: z.array(z.object({ groupId: idSchema, taskId: idSchema, runId: idSchema, blockedAt: nonemptyString, reason: z.string().nullable(), next: nonemptyString, note: nonemptyString.optional() }).strict()).optional(),

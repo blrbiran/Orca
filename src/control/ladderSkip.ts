@@ -1,6 +1,7 @@
 import type { DriveRecord } from "./driveRecord.js";
 import { endedOnVerificationRejection, finalRejectionOf, readStoredRejection } from "./priorFailures.js";
 import type { ControlStore } from "./store.js";
+import { SETUP_FAILED_ENTRY } from "./taskResultProtocol.js";
 import { readTaskResultState, type TaskResultState } from "./taskResultStore.js";
 
 /**
@@ -17,8 +18,6 @@ export type LadderSkip = "setup-failed" | "could-not-run" | "authored-budget-exh
 export type LadderRun = { run: { runId: string; drive?: DriveRecord }; exempt: boolean };
 
 const SEPARATOR = " | ";
-/** ccloop's evidence entry for a setup command that failed before the check that was red (setupCommands.ts SETUP_EVIDENCE_PREFIX). */
-const SETUP_FAILED_ENTRY = "setup command failed: ";
 const NOT_RUNNABLE_EXIT = new Set(["exit=127", "exit=126"]);
 const NOT_RUNNABLE_STDERR = ["command not found", "Missing script:"];
 /**

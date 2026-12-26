@@ -23,9 +23,8 @@ interface ResultAuthority {
 }
 const savedResultStateSchema = z.object({
     schema: z.literal('orca-task-result-store-v1'), currentAttemptFact: z.unknown().optional(), identity: taskResultIdentitySchema.nullable(), revision: safeInteger, sourceRevision: safeInteger, currentAttempt: safeInteger, observations: z.array(z.object({
-        // Tester #539: the collector also keeps a failed required check's display command (taskResultVerificationFacts);
-        // without it here, every run whose check failed read as a damaged source with no attempts.
-        manifestRef: artifactSchema, manifest: taskResultManifestSchema, verification: resultVerificationSchema, failingCommand: z.string().optional()
+        // Tester #539: the collector also keeps what taskResultVerificationFacts read of a failed verification; without it here, every run whose check failed read as a damaged source with no attempts.
+        manifestRef: artifactSchema, manifest: taskResultManifestSchema, verification: resultVerificationSchema, failingCommand: z.string().optional(), setupFailed: z.literal(true).optional()
     }).strict()), status: z.enum(['available', 'missing', 'unsupported', 'stale', 'unavailable']), reason: z.string().max(256).nullable()
 }).strict();
 const refuse = () => new ControlError('recovery-blocked', 'task-result-identity-invalid');

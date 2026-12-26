@@ -1,4 +1,5 @@
 import { ControlError } from "../errors.js";
+import { instantOf, shiftDay, startOfDay, wall, weekdayOf, zoneFormatter, type CivilDay } from "../wallClock.js";
 
 /**
  * Checks spec 2026-10-22 §2.2 / §2.4 / §10 ("a small 5-field parser with tests" — no cron package is in the tree): the
@@ -48,56 +49,27 @@ export function parseCron(expr: string): CronSpec {
 /** More than one minute value can fire twice inside one hour; one minute value fires at most once an hour. */
 export const cronTooFrequent = (spec: CronSpec): boolean => spec.minutes.length > 1;
 
-const formatters = new Map<string, Intl.DateTimeFormat>();
-/** A zone the host cannot read is a named refusal, never Intl's RangeError (checks review finding 7). */
-function formatterOf(tz: string): Intl.DateTimeFormat {
-  let format = formatters.get(tz);
-  if (format === undefined) {
-    try {
-      format = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
-    } catch { throw new ControlError("check-time-zone-invalid", tz); }
-    formatters.set(tz, format);
-  }
-  return format;
-}
 /** The write-time check of a schedule: the cron parses, fires at most hourly, and the zone it is read in exists. */
 export function validateSchedule(cron: string, tz: string): CronSpec {
   const spec = parseCron(cron);
   if (cronTooFrequent(spec)) throw new ControlError("check-schedule-too-frequent", cron);
-  formatterOf(tz);
+  zoneFormatter(tz);
   return spec;
 }
-function wall(t: number, tz: string): { y: number; m: number; d: number; h: number; mi: number } {
-  const format = formatterOf(tz);
-  const p = Object.fromEntries(format.formatToParts(new Date(t)).map((part) => [part.type, part.value]));
-  return { y: Number(p.year), m: Number(p.month), d: Number(p.day), h: Number(p.hour), mi: Number(p.minute) };
-}
-/** The zone's offset at instant t (wall clock read as UTC, minus t), to the minute. */
-const offsetAt = (t: number, tz: string): number => { const w = wall(t, tz); return Date.UTC(w.y, w.m - 1, w.d, w.h, w.mi) - (t - (t % 60_000)); };
-/** The instant of a wall time in `tz`, or null when that wall time does not exist there (a DST gap). */
-function instantOf(y: number, m: number, d: number, h: number, mi: number, tz: string): number | null {
-  const asUtc = Date.UTC(y, m - 1, d, h, mi);
-  const t = asUtc - offsetAt(asUtc - offsetAt(asUtc, tz), tz);
-  const w = wall(t, tz);
-  return w.y === y && w.m === m && w.d === d && w.h === h && w.mi === mi ? t : null;
-}
-
 const DAY_CAP = 3000; // ~8 years of days: enough for a "29 Feb on a Monday" cron to be found or given up on.
-type Day = { y: number; m: number; d: number };
-const shift = (day: Day, by: number): Day => { const t = new Date(Date.UTC(day.y, day.m - 1, day.d + by)); return { y: t.getUTCFullYear(), m: t.getUTCMonth() + 1, d: t.getUTCDate() }; };
 
-function dayMatches(spec: CronSpec, day: Day): boolean {
+function dayMatches(spec: CronSpec, day: CivilDay): boolean {
   if (!spec.months.has(day.m)) return false;
   const dom = spec.doms.has(day.d);
-  const dow = spec.dows.has(new Date(Date.UTC(day.y, day.m - 1, day.d)).getUTCDay());
+  const dow = spec.dows.has(weekdayOf(day));
   return spec.domRestricted && spec.dowRestricted ? dom || dow : dom && dow;
 }
 /** The day's slots, ascending. */
-function slotsOn(spec: CronSpec, day: Day, tz: string): number[] {
+function slotsOn(spec: CronSpec, day: CivilDay, tz: string): number[] {
   if (!dayMatches(spec, day)) return [];
   const out: number[] = [];
   for (const h of spec.hours) for (const mi of spec.minutes) {
-    const t = instantOf(day.y, day.m, day.d, h, mi, tz);
+    const t = instantOf(day, h, mi, tz);
     if (t !== null) out.push(t);
   }
   return out.sort((a, b) => a - b);
@@ -114,7 +86,7 @@ export function cronSlotsBetween(spec: CronSpec, tz: string, afterExclusive: num
   if (toInclusive <= afterExclusive) return out;
   const last = wall(toInclusive, tz);
   // A day starts one wall day before the bound's local date: an instant's local date can trail its UTC date.
-  for (let day = shift(wall(afterExclusive, tz), -1); ; day = shift(day, 1)) {
+  for (let day = shiftDay(wall(afterExclusive, tz), -1); ; day = shiftDay(day, 1)) {
     for (const s of slotsOn(spec, day, tz)) {
       if (s > afterExclusive && s <= toInclusive) { out.push(s); if (out.length === CRON_SLOT_LIMIT) return out; }
     }
@@ -125,10 +97,10 @@ export function cronSlotsBetween(spec: CronSpec, tz: string, afterExclusive: num
 
 /** The newest slot s with afterExclusive < s <= now, or null (missed slots collapse to this one). */
 export function latestSlot(spec: CronSpec, tz: string, afterExclusive: number, now: number): number | null {
-  for (let day = shift(wall(now, tz), 1), n = 0; n < DAY_CAP; day = shift(day, -1), n += 1) {
+  for (let day = shiftDay(wall(now, tz), 1), n = 0; n < DAY_CAP; day = shiftDay(day, -1), n += 1) {
     const slots = slotsOn(spec, day, tz).filter((s) => s > afterExclusive && s <= now);
     if (slots.length > 0) return slots[slots.length - 1]!;
-    const dayStart = instantOf(day.y, day.m, day.d, 0, 0, tz) ?? Date.UTC(day.y, day.m - 1, day.d);
+    const dayStart = startOfDay(day, tz);
     if (dayStart <= afterExclusive - 36 * 3_600_000) return null;
   }
   return null;
@@ -137,7 +109,7 @@ export function latestSlot(spec: CronSpec, tz: string, afterExclusive: number, n
 /** The next n slots after `from` (exclusive), ascending. */
 export function nextSlots(spec: CronSpec, tz: string, from: number, n: number): number[] {
   const out: number[] = [];
-  for (let day = shift(wall(from, tz), -1), k = 0; k < DAY_CAP && out.length < n; day = shift(day, 1), k += 1) {
+  for (let day = shiftDay(wall(from, tz), -1), k = 0; k < DAY_CAP && out.length < n; day = shiftDay(day, 1), k += 1) {
     for (const s of slotsOn(spec, day, tz)) if (s > from && out.length < n) out.push(s);
   }
   return out;
