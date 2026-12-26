@@ -46,8 +46,8 @@ The opt-in stayed off from 2026-12-11 because nobody decided to turn it on, not 
 What changes, replacing disposition items 3 and 4 where they differ:
 
 - An ordinary collect of two or more members always opens the reader. `ORCA_EVIDENCE_READER` is gone.
-- The capability probe, the registered release commit, the check of the executable's file identity and the release verification at assembly are gone. They guarded a peer that might not speak the protocol, or that changed between the probe and the read. The first frame already carries the protocol number, Orca checks every member's bytes against the hash the report named, and one process per member never had such a check.
+- The registered release commit, the check of the executable's file identity and the release verification at assembly are gone. They guarded a peer that changed between the probe and the read. The first frame carries the protocol number, Orca checks every member's bytes against the hash the report named, and one process per member never had such a check.
 - The local limit of four readers is gone. A caller holds one process at a time either way, so it bounded nothing that the unary path did not already allow.
-- A peer without the reader is refused by its own `control-command-invalid`. Orca ships with the ccloop it is pinned to, so there is no older peer to fall back for.
+- The capability question stays, once per executable, and reduced to yes or no. A first version of this change dropped it; an independent review showed two ccloops that would then block every finished run: an older one named by `ORCA_CCLOOP_BIN`, which waits for the end of a session's stdin and answers nothing, and a build made outside git, which names no commit and refuses every session. Both read one process per member, as before.
 
 What stays: the frames, bounds and deadlines; no retry; children owned from spawn and ended at drain; step H and saved-result recovery read one process per member, because they may read while the panel drains; the unary path for a single member, for a caller that leaves the order, for an envelope too large for the first frame, and after the isolation directory changes.

@@ -67,7 +67,7 @@ const invalidResponse = (detail?: string): ControlError => new ControlError("con
 const refusalPrefix = Buffer.from('{"type":"refused",');
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
-/** `control-peer-exit`'s `<exit>[:<stderr>]` detail, matching ccloopPort's unary `execFile` mapping byte for byte. */
+/** `control-peer-exit`'s `<exit>[:<stderr>]` detail. A peer that exited reads as from ccloopPort's one-shot calls; one that never started says why. */
 function peerExitDetail(exit: Exit, stderr: string): string {
   const suffix = stderr.trim();
   if (exit.error !== undefined) return `${exit.signal ?? "null"}: ${exit.error.message}`;
@@ -316,12 +316,12 @@ class Session implements EvidenceReaderSession {
  */
 export function startEvidenceReaderSession(options: OpenEvidenceReaderOptions): StartedEvidenceReader {
   const firstDeadline = performance.now() + options.timeoutMs;
-  let child: ChildProcessWithoutNullStreams;
+  let session: Session;
   try {
-    child = spawn(options.binary, ["control", "evidence-reader", "--agents", options.agentsTablePath], { env: options.env, stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(options.binary, ["control", "evidence-reader", "--agents", options.agentsTablePath], { env: options.env, stdio: ["pipe", "pipe", "pipe"] });
+    session = new Session(options, child, firstDeadline);
   } catch (error) {
     throw new ControlError("control-peer-exit", `spawn:${error instanceof Error ? error.message : String(error)}`);
   }
-  const session = new Session(options, child, firstDeadline);
   return { session, ready: () => session.handshake() };
 }

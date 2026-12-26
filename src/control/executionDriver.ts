@@ -1142,7 +1142,7 @@ export async function stepC(deps: ExecutionDriverDeps, runId: string, context?: 
   // Debug task plan Task 8 (fix round 1, R1): a run whose reproduce-first check started is never collected or committed
   // again; the check owns its workspace until its verdict is applied.
   if (drive.debugRepro?.state === "checking") return stepDebugCheck(deps, run, context);
-  // Spec §9 / defect 9: only an ordinary accepted run opts into report-scoped reads. `mode` and `recoveryOf` name the
+  // Spec §9 / defect 9: only an ordinary accepted run uses report-scoped reads. `mode` and `recoveryOf` name the
   // saved-result and recovery branches, which keep Task 1's envelope binding on the unary reader.
   const allowScoped = run.mode === undefined && run.recoveryOf === undefined && openRequestOf(store, run) === null;
   let report = await collectInto(deps, run, allowScoped, early);

@@ -237,7 +237,7 @@ spec `2026-12-25-correct-commands-on-exit-design.md`（会话 `1ada9bbd`，#805�
 
 - repin 之后主检出要跑 `npm ci`；`npm install` 说「up to date」却不换 ccloop 的文件，`orca status` 的 `ccloop` 一项会报 fail。
 - **当前 pin 以 `package.json` 为准**。repin 做法与 npm 10 要求见本章「repin 的做法」与 R17 第 4 条；本机代理下 npm 对 `github:` 走 ssh 会挂 ⇒ 只对该命令设 `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.https://github.com/.insteadOf GIT_CONFIG_VALUE_0=ssh://git@github.com/`；repin 用 `rev-parse` 取 sha，不手拼；新建 ccloop worktree 先 `npm run build`。
-- **有界会话 evidence reader** 只在 `ORCA_EVIDENCE_READER=1` 时启用（`src/panel/controlAssembly.ts`），默认逐项 unary；service 环境不捕获该变量，激活是另一项决定。普通 `collectInto` 绑定原完整 envelope。
+- **一次收集只开一个 ccloop 进程读证据**（evidence reader，`src/control/ccloopPort.ts`），没有开关。每个 ccloop 可执行文件只问一次 `evidence-reader-capability`；旧版 ccloop 或没记下提交号的构建答不会，就逐项读。只有普通收集用它；交接、恢复、存档重收仍逐项读。
 - **ccloop 侧**：每次调用写 context-usage 文件（`ccloop/src/runtime/contextUsage.ts`），只有 envelope `work.contextUsage:"v1"` 时 collect 才返回；worker 源目录被删／换后停止并 exit 1；状态字节不变不重写；存活探针遇 EPERM 用 ps 确认组内无活成员才判死（`fileStore.ts` 锁探针不改，人裁）；Orca 在 ccloop 报 worker lost 后再 collect 一次仍 lost 才 settle（#273）；`CCLOOP_WORKER_RECEIPT_TIMEOUT_MS=10000`（#439）；`#235` 命令检查失败后 `safeToRetry` 从第 2 次 attempt 起机械为 false，不当「判不可重试」。
 - **去掉复制**：ccloop 宣告 `attemptRef` 时 Orca 在目标仓建只增的 `refs/orca/runs/<runId>`、check worktree 检查、update-ref 落地、step E 写 snapshot v2；不宣告时逐字节不变。
 - **ccloop 判据规则**：改 ccloop 既有判据必须人逐条点名，转述的一揽子授权不算（ccloop 人裁 88）。

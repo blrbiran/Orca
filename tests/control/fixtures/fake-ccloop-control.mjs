@@ -106,8 +106,8 @@ async function runReaderSession() {
   invalid("control-evidence-reader-unexpected-eof");
 }
 if (method === "evidence-reader") {
-  // An older peer: its unknown method exits 1.
-  if (config.readerUnsupported === true) { process.stderr.write("control-command-invalid\n"); process.exit(1); }
+  // An older peer reads its request to the end of stdin before it answers anything: a session gets no answer at all.
+  if (config.readerUnsupported !== undefined) { for await (const _ of process.stdin); process.exit(1); }
   await runReaderSession();
   process.exit(0);
 }
@@ -134,6 +134,11 @@ let value;
 if (method === "features") {
  if (config.featuresUnsupported || !config.features) refuse("control-command-invalid");
  value = config.features;
+}
+// Whether this build can read a report in one process; `readerUnsupported` is the code it refuses with.
+else if (method === "evidence-reader-capability") {
+  if (config.readerUnsupported !== undefined) { process.stderr.write(`${config.readerUnsupported}\n`); process.exit(1); }
+  value = { protocol: 1, commit: COMMIT };
 }
 else if (method === "capabilities") {
   // Capabilities v3 requires the `agent` key (null for the table view); `{}` is refused as real ccloop refuses it.

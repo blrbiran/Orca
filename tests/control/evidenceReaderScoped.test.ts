@@ -96,14 +96,14 @@ describe("which reads stay one process each", () => {
 });
 
 describe("an ordinary collect reads one ordered report in one process", () => {
-  it("opens one session, reads in order and closes, with nothing asked first", async () => {
+  it("asks once whether the build can, opens one session, reads in order and closes", async () => {
     const h = await fixture({ collectRefs: collectRefs(0, 1), recordAll: true });
     const scope = await collectWith(h.port, h.envelope);
     expect((await scope.readEvidence(refOf(0))).toString()).toBe(EVIDENCE);
     expect((await scope.readEvidence(refOf(1))).toString()).toBe(EVIDENCE);
     await scope.close?.();
     const observed = await recorded(h.record);
-    expect(observed.map((entry) => entry.argv[1])).toEqual(["collect", "evidence-reader", "evidence-reader", "evidence-reader", "evidence-reader"]);
+    expect(observed.map((entry) => entry.argv[1])).toEqual(["collect", "evidence-reader-capability", "evidence-reader", "evidence-reader", "evidence-reader", "evidence-reader"]);
     expect(frames(observed)).toEqual([
       { type: "open", protocol: 1, input: h.envelope, refs: [refOf(0), refOf(1)] },
       { type: "read", ordinal: 0 },
@@ -111,6 +111,36 @@ describe("an ordinary collect reads one ordered report in one process", () => {
       { type: "close" },
     ]);
     expect(observed.some((entry) => entry.argv[1] === "read-evidence")).toBe(false);
+  });
+
+  it("asks a build once, whatever the number of reports", async () => {
+    const h = await fixture({ collectRefs: collectRefs(0, 1), recordAll: true });
+    const scopes = await Promise.all([collectWith(h.port, h.envelope), collectWith(h.port, h.envelope)]);
+    await Promise.all(scopes.map((scope) => scope.readEvidence(refOf(0))));
+    await Promise.all(scopes.map((scope) => scope.close?.()));
+    const observed = await recorded(h.record);
+    expect(observed.filter(({ argv }) => argv[1] === "evidence-reader-capability")).toHaveLength(1);
+    expect(frames(observed).filter(({ type }) => type === "open")).toHaveLength(2);
+  });
+
+  // ORCA_CCLOOP_BIN may name an older ccloop, and a ccloop built outside git names no commit, which the reader requires.
+  it.each(["control-command-invalid", "control-evidence-reader-build-invalid"])("reads one process per member from a build that answers %s", async (readerUnsupported) => {
+    const h = await fixture({ collectRefs: collectRefs(0, 1), recordAll: true, readerUnsupported });
+    for (let round = 0; round < 2; round += 1) {
+      const scope = await collectWith(h.port, h.envelope);
+      for (const ref of collectRefs(0, 1)) expect((await scope.readEvidence(ref)).toString()).toBe(EVIDENCE);
+      await scope.close?.();
+    }
+    expect((await recorded(h.record)).map(({ argv }) => argv[1])).toEqual(["collect", "evidence-reader-capability", "read-evidence", "read-evidence", "collect", "read-evidence", "read-evidence"]);
+  });
+
+  it("asks again after a question that got no usable answer", async () => {
+    const h = await fixture({ collectRefs: collectRefs(0, 1), recordAll: true, readerUnsupported: "something-else" });
+    for (let round = 0; round < 2; round += 1) {
+      const scope = await collectWith(h.port, h.envelope);
+      await expect(scope.readEvidence(refOf(0))).rejects.toMatchObject({ code: "control-peer-exit", detail: "1:something-else" });
+    }
+    expect((await recorded(h.record)).map(({ argv }) => argv[1])).toEqual(["collect", "evidence-reader-capability", "collect", "evidence-reader-capability"]);
   });
 
   it("reports each ordinal once and never asks past a refusal", async () => {
@@ -160,15 +190,6 @@ describe("an ordinary collect reads one ordered report in one process", () => {
 });
 
 describe("the scoped reader fails closed on frames and time", () => {
-  it("says a peer without the reader is one, and never reads another way", async () => {
-    const h = await fixture({ collectRefs: collectRefs(0, 1), recordAll: true, readerUnsupported: true });
-    const scope = await collectWith(h.port, h.envelope);
-    const refused = await scope.readEvidence(refOf(0)).then(() => null, (error: unknown) => error);
-    expect(peerErrorCode(refused)).toBe("control-command-invalid");
-    await scope.close?.();
-    expect((await recorded(h.record)).some(({ argv }) => argv[1] === "read-evidence")).toBe(false);
-  });
-
   it("releases the admission permit when the handshake fails", async () => {
     const gate = createAdmissionGate();
     const h = await fixture({ collectRefs: collectRefs(0, 1), readerReadyExtra: { extra: 1 } }, { admissionGate: gate });
@@ -204,7 +225,7 @@ describe("the scoped reader fails closed on frames and time", () => {
   });
 
   it("rejects an over-bound refusal before its LF arrives", async () => {
-    const h = await fixture({ collectRefs: collectRefs(0, 1), readerRefuseAt: 0, readerStallRefusalAt: 0, readerRefuseStderr: `${"x".repeat(128 * 1024)}\n` }, { timeoutMs: 1_800 });
+    const h = await fixture({ collectRefs: collectRefs(0, 1), readerRefuseAt: 0, readerStallRefusalAt: 0, readerRefuseStderr: `${"x".repeat(128 * 1024)}\n` }, { timeoutMs: 3_000 });
     const scope = await collectWith(h.port, h.envelope);
     await expect(scope.readEvidence(refOf(0))).rejects.toMatchObject({ code: "control-response-too-large" });
     await expect(scope.close?.()).rejects.toMatchObject({ code: "control-response-too-large" });
@@ -230,14 +251,14 @@ describe("the scoped reader fails closed on frames and time", () => {
   });
 
   it("gives the first item the launch-and-handshake budget", async () => {
-    const h = await fixture({ collectRefs: collectRefs(0, 1), readerOpenDelayMs: 4_000 }, { timeoutMs: 1_200 });
+    const h = await fixture({ collectRefs: collectRefs(0, 1), readerOpenDelayMs: 9_000 }, { timeoutMs: 3_000 });
     const scope = await collectWith(h.port, h.envelope);
     await expect(scope.readEvidence(refOf(0))).rejects.toMatchObject({ code: "control-peer-timeout" });
     await scope.close?.();
   });
 
   it("gives later items their own request budget", async () => {
-    const h = await fixture({ collectRefs: collectRefs(0, 1), readerSlowAt: 1, readerSlowMs: 4_000 }, { timeoutMs: 1_200 });
+    const h = await fixture({ collectRefs: collectRefs(0, 1), readerSlowAt: 1, readerSlowMs: 9_000 }, { timeoutMs: 3_000 });
     const scope = await collectWith(h.port, h.envelope);
     expect((await scope.readEvidence(refOf(0))).toString()).toBe(EVIDENCE);
     await expect(scope.readEvidence(refOf(1))).rejects.toMatchObject({ code: "control-peer-timeout" });
@@ -317,8 +338,9 @@ describe("the scoped reader fails closed on frames and time", () => {
   });
 
   it("shares one absolute deadline between the handshake and ordinal 0", async () => {
-    // 600 ms open + 600 ms item under a 900 ms first budget: two full budgets would pass, one shared budget cannot.
-    const h = await fixture({ collectRefs: collectRefs(0, 1), readerOpenDelayMs: 600, readerSlowAt: 0, readerSlowMs: 600 }, { timeoutMs: 900 });
+    // 2 s open + 2 s item under a 3 s first budget: two full budgets would pass, one shared budget cannot. The collect and
+    // the question before it have the same 3 s each, for one process start on a loaded machine.
+    const h = await fixture({ collectRefs: collectRefs(0, 1), readerOpenDelayMs: 2_000, readerSlowAt: 0, readerSlowMs: 2_000 }, { timeoutMs: 3_000 });
     const scope = await collectWith(h.port, h.envelope);
     await expect(scope.readEvidence(refOf(0))).rejects.toMatchObject({ code: "control-peer-timeout" });
     await expect(scope.close?.()).rejects.toMatchObject({ code: "control-peer-timeout" });
@@ -418,6 +440,6 @@ it("the assembled panel reads this way with no setting", async () => {
     const scope = await collectWith(runtime.port, h.envelope);
     for (const ref of collectRefs(0, 1)) await expect(scope.readEvidence(ref)).resolves.toEqual(Buffer.from(EVIDENCE));
     await scope.close?.();
-    expect((await recorded(h.record)).map(({ argv }) => argv[1])).toEqual(["collect", "evidence-reader", "evidence-reader", "evidence-reader", "evidence-reader"]);
+    expect((await recorded(h.record)).map(({ argv }) => argv[1])).toEqual(["collect", "evidence-reader-capability", "evidence-reader", "evidence-reader", "evidence-reader", "evidence-reader"]);
   } finally { await runtime.close(); }
 });

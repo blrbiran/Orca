@@ -276,6 +276,24 @@ export function createCcloopExecutionPort(options:{binary:string;agentsTablePath
   try{return await raw(method,payload,Math.min(options.timeoutMs,TASK_RESULT_RPC_TIMEOUT_MS));}
   catch(error){if(peerErrorCode(error)==='control-command-invalid'&&optionalIdentity()===identity){unsupportedIdentity=identity;throw new TaskResultUnsupportedError();}throw error;}
  };
+ let readerSupport: { identity: string; answer: Promise<boolean> } | null = null;
+ /**
+  * Whether this ccloop reads a report's evidence in one process, asked once per executable. It must be asked: an older one
+  * (ORCA_CCLOOP_BIN may name any) would wait for the end of a session's stdin and answer nothing, and a build that names no
+  * commit refuses every session. Both read one process per member. A question that failed otherwise is asked again.
+  */
+ const readsInOneProcess = (): Promise<boolean> => {
+  const identity = optionalIdentity();
+  if (readerSupport?.identity !== identity) {
+   const answer = peer("evidence-reader-capability", {}).then(() => true, (error: unknown) => {
+    if (["control-command-invalid", "control-evidence-reader-build-invalid"].includes(peerErrorCode(error) ?? "")) return false;
+    readerSupport = null;
+    throw error;
+   });
+   readerSupport = { identity, answer };
+  }
+  return readerSupport!.answer;
+ };
  const activeReaders = new Set<EvidenceReaderSession>();
  let readersClosing = false;
  /** Drains the port's owned reader children; safe with none. Closing admission is synchronous, so no later session opens. */
@@ -423,6 +441,8 @@ export function createCcloopExecutionPort(options:{binary:string;agentsTablePath
      sessionsDisabled = true;
      return;
     }
+    if (!(await readsInOneProcess())) { sessionsDisabled = true; return; }
+    if (readersClosing || options.admissionGate?.draining) throw new ControlError("panel-draining");
     const release = options.admissionGate?.enter();
     const env = callEnv(run, dispatchedDir());
     let started: StartedEvidenceReader;
