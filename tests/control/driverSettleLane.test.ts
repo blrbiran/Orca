@@ -24,7 +24,7 @@ function holdSettle(t: Harness, runId: string) {
   let markEntered!: () => void;
   hold.enteredOnce = new Promise<void>((resolve) => { markEntered = resolve; });
   const held = new Promise<void>((resolve) => { hold.release = resolve; });
-  const timer = setTimeout(() => { hold.releasedByTimeout = true; hold.release(); }, 5000);
+  const timer = setTimeout(() => { hold.releasedByTimeout = true; hold.release(); }, loadScaledMs(5000));
   t.deps.beforeSettle = async (id: string) => {
     if (id !== runId) return;
     hold.entered += 1; markEntered();

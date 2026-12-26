@@ -254,7 +254,7 @@ describe('independent result retention', { timeout: loadScaledMs(30000) }, () =>
             await entered.promise;
             driver = createExecutionDriver({ ...f.t.deps, taskResults: f.collector });
             collecting = driver.round();
-            expect(await Promise.race([collecting.then(() => 'core-progress'), realDelay(1500).then(() => 'metadata-gated')])).toBe('core-progress');
+            expect(await Promise.race([collecting.then(() => 'core-progress'), realDelay(loadScaledMs(1500)).then(() => 'metadata-gated')])).toBe('core-progress');
             expect(f.t.body(f.runId)).toMatchObject({ state: 'collected', highWater: 2, cumulative: { work: { tokens: 10 } } });
             held.release();
             await collecting;
