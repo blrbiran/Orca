@@ -23,3 +23,12 @@ export function driverWork(run: object): DriverWork | null {
   if (state === "settled") return publishError !== null ? "publish" : null;
   return operatorAcceptance?.state === "pending" ? "acceptance" : null;
 }
+
+/**
+ * §5.6 / §5.7 (P2): `repos/<key>` is the only copy of an extra's result until that result is pinned in its own target, so a
+ * settle that did not land may drop it only when the run is v2 and every extra is pinned. A v1 run keeps it, as P0 left it.
+ */
+export function extrasPinned(drive: { snapshotVersion?: unknown; dirs?: ReadonlyArray<{ runRef?: unknown }> } | undefined): boolean {
+  const extras = drive?.dirs?.slice(1) ?? [];
+  return drive?.snapshotVersion === 2 && extras.length > 0 && extras.every((dir) => dir.runRef != null);
+}

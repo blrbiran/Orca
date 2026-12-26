@@ -305,7 +305,7 @@ describe("orca gc (#366)", () => {
       // mutation (treat every child as a run) -> these appear in the plan, red.
       expect(result.planned).toEqual([]);
       // A leaf that names a run the store does not have is reported, as a run directory is; nothing else is listed.
-      expect(result.skipped.map((entry) => [entry.runId, entry.reason])).toEqual([["run-y", "run-not-found"]]);
+      expect(result.skipped.map((entry) => [entry.runId, entry.reason])).toEqual([["run-x", "run-not-found"], ["run-y", "run-not-found"]]);
       expect(existsSync(join(workspacesRoot, "skills-run-y"))).toBe(true);
       expect(existsSync(join(workspacesRoot, "landing-run-x"))).toBe(true);
       expect(existsSync(join(workspacesRoot, "not-a-run"))).toBe(true);
@@ -363,13 +363,21 @@ describe("orca gc (#366)", () => {
         await makeRunDir(join(runsRoot, id, "repo"), 64, OLD);
         await utimes(join(runsRoot, id), OLD / 1000, OLD / 1000);
       }
+      // A multi-directory run's archive holds its primary result only; an extra is safe once pinned in its own target.
+      for (const [id, version] of [["run-extras", 1], ["run-pinned", 2]] as const) {
+        const drive = { snapshotVersion: version, dirs: [{ key: "api" }, { key: "web", runRef: version === 2 ? "refs/x" : null }] };
+        h.store.db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES (?,?,?,?,?,?)").run(id, "g-archived", id, 1, 0, JSON.stringify({ ...JSON.parse(work), drive }));
+        await makeRunDir(join(runsRoot, id, "repos", "web"), 64, OLD);
+        await utimes(join(runsRoot, id), OLD / 1000, OLD / 1000);
+      }
       const archive = h.store.db.prepare("INSERT INTO outbox(id,kind,body,delivered) VALUES (?,'archive',?,0)");
       archive.run("a1", JSON.stringify({ runId: "run-kept", missing: ["x"], snapshot: null }));
       archive.run("a2", JSON.stringify({ runId: "run-kept", missing: [], snapshot: { artifactId: "s" } }));
       archive.run("a3", JSON.stringify({ runId: "run-partial", missing: ["x"], snapshot: { artifactId: "s" } }));
+      for (const id of ["run-extras", "run-pinned"]) archive.run(id, JSON.stringify({ runId: id, missing: [], snapshot: { artifactId: "s" } }));
       const result = await gcControl({ stateDir, now: NOW });
-      // mutation: read any archive row instead of the newest, or ignore `missing` -> red.
-      expect(result.planned.map((entry) => [entry.runId, entry.unarchived ?? false])).toEqual([["run-kept", false], ["run-partial", true]]);
+      // mutation: ask the archive alone -> run-extras unmarked, red. mutation: read any archive row instead of the newest, or ignore `missing` -> red.
+      expect(result.planned.map((entry) => [entry.runId, entry.unarchived ?? false])).toEqual([["run-extras", true], ["run-kept", false], ["run-partial", true], ["run-pinned", false]]);
       expect(formatGc(result)).toContain("not fully archived: the only copy");
     } finally { await h.dispose(); }
   });
@@ -419,15 +427,32 @@ describe("orca gc (#366)", () => {
     } finally { await c.h.dispose(); }
   });
 
-  it("a locked handle is reported, and stays a registration a later pass finds", async () => {
+  it("a handle git refuses to unregister is put back, for it may be all that names its repository", async () => {
     const c = await handles(["run-a"]);
     try {
-      git(c.repo, "worktree", "lock", join(c.workspacesRoot, "run-a"));
+      const path = join(c.workspacesRoot, "run-a"), dotGit = await readFile(join(path, ".git"), "utf8");
+      c.h.store.db.prepare("UPDATE runs SET body=json_set(body,'$.drive.targetRepo',NULL) WHERE id='run-a'").run();
+      git(c.repo, "worktree", "lock", path);
+      for (let pass = 0; pass < 2; pass += 1) {
+        // mutation: do not put it back -> the second pass plans and reports nothing, and the registration stays for ever, red.
+        expect(reasonOf(await gcControl({ stateDir: c.stateDir, now: LATER, olderThanDays: 0, apply: true }), "run-a")).toBe("worktree-remove-failed");
+        expect(await readFile(join(path, ".git"), "utf8")).toBe(dotGit);
+      }
+      git(c.repo, "worktree", "unlock", path);
+      expect((await gcControl({ stateDir: c.stateDir, now: LATER, olderThanDays: 0, apply: true })).removed).toHaveLength(1);
+      expect(c.listed()).toBe(0);
+    } finally { await c.h.dispose(); }
+  });
+
+  it("a locked scratch tree is reported, and stays a registration a later pass finds", async () => {
+    const c = await handles(["check-run-a"]);
+    try {
+      git(c.repo, "worktree", "lock", join(c.workspacesRoot, "check-run-a"));
       const first = await gcControl({ stateDir: c.stateDir, now: LATER, olderThanDays: 0, apply: true });
       expect(reasonOf(first, "run-a")).toBe("worktree-remove-failed");
       const again = await gcControl({ stateDir: c.stateDir, now: LATER, olderThanDays: 0, apply: true });
       expect(again.skipped.map((entry) => [entry.runId, entry.groupId, entry.reason])).toEqual([["run-a", "g-archived", "worktree-unregister-failed"]]);
-      git(c.repo, "worktree", "unlock", join(c.workspacesRoot, "run-a"));
+      git(c.repo, "worktree", "unlock", join(c.workspacesRoot, "check-run-a"));
       expect((await gcControl({ stateDir: c.stateDir, now: LATER, olderThanDays: 0, apply: true })).unregistered).toHaveLength(1);
       expect(c.listed()).toBe(0);
     } finally { await c.h.dispose(); }
@@ -441,12 +466,16 @@ describe("orca gc (#366)", () => {
       mkdirSync(skill, { recursive: true });
       writeFileSync(join(skill, "SKILL.md"), "x", { mode: 0o400 });
       chmodSync(skill, 0o500);
-      mkdirSync(join(c.workspacesRoot, "landing-watch-g-archived.check-1"));
+      git(c.root, "clone", "-q", c.repo, join(c.workspacesRoot, "conflict-run-a"));
+      const made = ["reconcile", "landing", "post-merge", "accept", "accept-check", "ledger"];
+      for (const step of made) mkdirSync(join(c.workspacesRoot, `${step}-run-a`));
+      const others = ["group-acceptance-run-a.check-1", "integration-conflict-run-a-1", "landing-watch-g-archived.check-1"];
+      for (const name of others) mkdirSync(join(c.workspacesRoot, name));
       const result = await gcControl({ stateDir: c.stateDir, now: LATER, olderThanDays: 0, apply: true, groupIds: new Set(["g-archived"]) });
-      // mutation: list only names that are a run's id -> three leaves stay, red.
+      // mutation: drop a prefix -> that leaf stays, red.
       expect(result.skipped).toEqual([]);
-      expect(result.removed).toHaveLength(4);
-      expect(readdirSync(c.workspacesRoot)).toEqual(["landing-watch-g-archived.check-1"]);
+      expect(result.removed).toHaveLength(5 + made.length);
+      expect(readdirSync(c.workspacesRoot).sort()).toEqual(others);
       expect(c.listed()).toBe(0);
     } finally { await c.h.dispose(); }
   });

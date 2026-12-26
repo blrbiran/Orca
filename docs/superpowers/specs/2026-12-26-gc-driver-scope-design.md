@@ -65,7 +65,8 @@ younger group and the files are judged when the pass runs. A seen group it holds
 the plan cannot be made, `doctor` says so by code instead of printing nothing.
 
 **R7. A run's leaves go with the run.** A run may own more under `<stateDir>.workspaces` than `<run>`: `<run>.dir-<key>`,
-`skills-<run>` (read-only), `check-<run>`, and the landing, conflict and reconcile scratch trees. Holding on `cleanedUp` was
+`skills-<run>` (read-only), and `<step>-<run>` for the check, landing, conflict, reconcile, post-merge, accept, accept-check
+and ledger trees. Holding on `cleanedUp` was
 also what kept their owner's row. gc now lists every leaf that names a run and treats each as it treats the workspace, so no
 row goes while a leaf it owns stays. `group-acceptance-*` and `landing-watch-*` name a group and are not touched here.
 
@@ -111,3 +112,13 @@ By reading only. Taken as proposed: B1 (sweep both roots, R3), S3, S5, S6, S8, N
 leaves are removed with the run instead of holding it, R7), S2 (a mark, R8), S4 (the registry is asked first, which also
 keeps today's answer for every registered project), S7 (a lower bound worded as one, not an exact date). N4: the plan token
 keeps its version; a mismatch refuses safely. The review found no reader of a result copy after the driver is done.
+
+## 7. Independent code review (2026-12-26): no blocker; 3 should-fix, 3 nits
+
+Each should-fix was reproduced by a probe and is fixed. (1) The conflict, reconcile and other step trees of R7 were not
+listed: `conflict-<run>` and `reconcile-<run>` outlive every reconciled run. (2) R8 missed a v1 extra behind a complete
+archive, which holds the primary result only. (3) When git refuses to unregister a handle already taken apart (a locked
+worktree), and the run recorded no repository, nothing could find the registration again: the handle is now put back. A
+process that dies between the two steps still leaves that one case; R4's order also applies to a run that never started,
+so such a run is rare. Nits taken: a relative `.git` path is resolved against its workspace; an archive row without
+`missing` is not complete. Not taken: a settled run with a `drive` but no claim row is held for ever; no such row is known.

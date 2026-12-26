@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { readStartEnvelope, stepA1, stepA2 } from "../../src/control/executionDriver.js";
+import { settlePausedUnstarted } from "../../src/control/driverHandoff.js";
 import { runningGroupIds } from "../../src/control/orchestration.js";
 import { deliverScheduledStart } from "../../src/control/webDispatch.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
@@ -92,6 +93,21 @@ describe("a pause settles the runs that never reached the provider (#343, #344)"
       expect(delivered.runId).not.toBe(runId);
       await t.until(driver, () => work(t, "a").status === "done");
       expect(t.body(runId).state).toBe("settled-restartable");
+    } finally { await t.h.dispose(); }
+  });
+
+  // Spec 2026-12-26-gc-driver-scope-design.md R4: nothing cleans a restartable run again, so its workspace must go here.
+  it("removes the workspace of a run whose project is no longer registered", async () => {
+    const t = await driverHarness([{ taskId: "a", targetPaths: ["a"] }]);
+    try {
+      const runId = await prepared(t);
+      const workspace = t.body(runId).drive.workspacePath as string;
+      await pause(t);
+      const deps = { ...t.deps, resolveRepository: () => { throw new Error("control-target-not-allowed"); } };
+      // mutation: ask only the registry -> cleanupError, and the workspace stays, red.
+      expect(await settlePausedUnstarted(deps, runId)).toBe(true);
+      expect(t.body(runId).drive).toMatchObject({ cleanedUp: true, cleanupError: null });
+      expect(existsSync(workspace)).toBe(false);
     } finally { await t.h.dispose(); }
   });
 

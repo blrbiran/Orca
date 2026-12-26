@@ -20,7 +20,7 @@ import { singleCallPurposeOf, USAGE_UNKNOWN_REASONS } from "./singleCall.js";
 import { singleCallRecordSchema } from "./singleCallLedger.js";
 import { approximateUsageApplies, bookApproximateFloorInTransaction } from "./approximateUsage.js";
 import { readArtifact } from "./archive.js";
-import { cleanupExtraWorkspace, cleanupRunWorkspace, revParse, workBranchRef } from "./workspace.js";
+import { cleanupExtraWorkspace, cleanupRunWorkspace, repositoryToClean, revParse, workBranchRef } from "./workspace.js";
 import { isMultiGroup, multiPrimaryRepoId } from "./multiGroup.js";
 import { findLanding } from "./driverLanding.js";
 import { landedAnywhere } from "./driveRecord.js";
@@ -185,8 +185,9 @@ async function removeNeverStartedWorkspace(deps: ExecutionDriverDeps, run: Drive
   const { store } = deps;
   if (run.drive === undefined || run.drive.workspacePath === null) return null;
   try {
-    const repoId = isMultiGroup(store, run.groupId) ? multiPrimaryRepoId(store, run.groupId) : groupRepoId(store, run.groupId);
-    await cleanupRunWorkspace(deps.resolveRepository(repoId), deps.roots, run.runId, run.drive.workspacePath);
+    const registered = () => deps.resolveRepository(isMultiGroup(store, run.groupId) ? multiPrimaryRepoId(store, run.groupId) : groupRepoId(store, run.groupId));
+    const { workspacePath, targetRepo } = run.drive;
+    await cleanupRunWorkspace(repositoryToClean(registered, targetRepo, workspacePath), deps.roots, run.runId, workspacePath);
     for (const dir of run.drive.dirs?.slice(1) ?? []) await cleanupExtraWorkspace(dir.targetRepo, deps.roots, run.runId, dir.key);
     return null;
   }

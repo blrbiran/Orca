@@ -60,7 +60,7 @@ import { groupExecutionPendingInStore } from "./executionPending.js";
 import { integratePendingGroups, type IntegrationDeps } from "./integrationPass.js";
 import { landMultiDirGroups } from "./multiLanding.js";
 import { DISPATCHED_PERSON_DIRNAME } from "./commandClient.js";
-import { DRIVEN_STATES, driverWork } from "./driverScope.js";
+import { DRIVEN_STATES, driverWork, extrasPinned } from "./driverScope.js";
 import { isSingleCallRun, isWebWorkRun, nextClaimableTask, readFrozenSnapshot, readSingleCallClaimEnvelope, readWorkClaimEnvelope, reserveProviderAttemptInTransaction } from "./webDispatch.js";
 import { acceptContextObservationInTransaction, PROVIDER_REPORTED } from "./contextControl.js";
 import { singleCallPurposeOf } from "./singleCall.js";
@@ -68,7 +68,7 @@ import { approximateUsageApplies, bookApproximateFloorInTransaction } from "./ap
 import { noteTranscriptListing } from "../agentTranscript/listing.js";
 import { singleCallHandler } from "./singleCallPurposes.js";
 import { readWorkspaceSetting, type WorkspaceMode } from "./repositorySettingsRecord.js";
-import { checkPathOf, cleanupExtraWorkspace, cleanupRunWorkspace, commitAttempt, ensureWorkBranch, ensureWorkspace, extraWorkspacePathOf, makeReadOnly, removeOwnPath, removeSkillsSnapshot, repositoryNamedBy, revParse, skillsPathOf, workBranchRef, QUIET_GIT } from "./workspace.js";
+import { checkPathOf, cleanupExtraWorkspace, cleanupRunWorkspace, commitAttempt, ensureWorkBranch, ensureWorkspace, extraWorkspacePathOf, makeReadOnly, removeOwnPath, removeSkillsSnapshot, repositoryToClean, revParse, skillsPathOf, workBranchRef, QUIET_GIT } from "./workspace.js";
 import { git } from "../scheduler/gitExec.js";
 import { injectSkills, SyncskillError } from "../skills/syncskill.js";
 import { abortPostMergeChecks, recordEmptyResultDecisions, resolveFrozenAgent, stepD, stepR } from "./driverLanding.js";
@@ -394,15 +394,6 @@ function recordDirRunRefs(deps: ExecutionDriverDeps, runId: string, pins: Readon
     }) };
     saveDriverRun(deps.store, current);
   });
-}
-
-/**
- * §5.6 / §5.7 (P2): `repos/<key>` is the only copy of an extra's result until that result is pinned in its own target, so a
- * settle that did not land may drop it only when the run is v2 and every extra is pinned. A v1 run keeps it, as P0 left it.
- */
-export function extrasPinned(drive: DriveRecord | undefined): boolean {
-  const extras = drive?.dirs?.slice(1) ?? [];
-  return drive?.snapshotVersion === 2 && extras.length > 0 && extras.every((dir) => dir.runRef != null);
 }
 
 /**
@@ -1408,15 +1399,9 @@ function cleanupRepoIdOf(store: ControlStore, run: DriverRun): string {
   return dirTargetRepoId(store, run.groupId, first?.dir ?? multi.dirs[0]!.key);
 }
 
-/**
- * Spec 2026-12-26-gc-driver-scope-design.md R4: where a run's workspace was made. The registry answers first (a project may
- * have moved); a project no longer registered must not keep its runs from ever being cleaned, so the run's own record and
- * then the workspace itself are asked. Null: nothing names a repository, so what is left is a plain directory.
- */
-function cleanupRepoOf(deps: ExecutionDriverDeps, run: DriverRun): string | null {
-  try { return deps.resolveRepository(cleanupRepoIdOf(deps.store, run)); }
-  catch { return run.drive?.targetRepo ?? repositoryNamedBy(workspaceOf(run.drive!)); }
-}
+/** Spec 2026-12-26-gc-driver-scope-design.md R4: where a run's workspace was made, whether or not its project is still registered. */
+const cleanupRepoOf = (deps: ExecutionDriverDeps, run: DriverRun): string | null =>
+  repositoryToClean(() => deps.resolveRepository(cleanupRepoIdOf(deps.store, run)), run.drive!.targetRepo, workspaceOf(run.drive!));
 
 function debugChecksOf(context: DriverContext | undefined): Map<string, DebugCheck> {
   return context?.debugChecks ?? unownedDebugChecks;

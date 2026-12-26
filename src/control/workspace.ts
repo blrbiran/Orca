@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import { chmod, lstat, readdir, rm } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { ORCA_IDENTITY, git } from "../scheduler/gitExec.js";
 import { within } from "./archive.js";
 import { privateDirectory } from "./paths.js";
@@ -69,14 +69,17 @@ export const reconcileRunsDirOf = (roots: WorkspaceRoots, runId: string): string
 /** Syncskill integration spec §10.6: the run's skill snapshot, the plugin dir ccloop is handed (runIds are `run-<uuid>`, so no collision). */
 export const skillsPathOf = (roots: WorkspaceRoots, runId: string): string => join(roots.workspacesRoot, `skills-${runId}`);
 /**
- * The run a leaf of workspacesRoot belongs to and goes with: its workspace, an extra directory's, its check worktree or its
- * skill snapshot (what cleanupRunWorkspace and cleanupExtraWorkspace remove). Null for every other leaf.
+ * The run a leaf of workspacesRoot belongs to and goes with: its workspace, an extra directory's, its skill snapshot, or a
+ * scratch tree one of its steps made (the names above, driverLanding.ts and acceptAttemptDriver.ts). Null for any other leaf.
  */
+const SCRATCH = "(?:check|skills|landing|conflict|reconcile|post-merge|accept|accept-check|ledger)-";
+const RUN_LEAF = new RegExp(`^(?:${SCRATCH})?(run-[A-Za-z0-9][A-Za-z0-9_-]*)(?:\\.dir-.+)?$`);
+const RUN_SCRATCH = new RegExp(`^${SCRATCH}run-`);
 export function runOfWorkspaceLeaf(name: string): string | null {
-  return /^(?:check-|skills-)?(run-[A-Za-z0-9][A-Za-z0-9_-]*)(?:\.dir-.+)?$/.exec(name)?.[1] ?? null;
+  return RUN_LEAF.exec(name)?.[1] ?? null;
 }
 /** Whether such a leaf is Orca's own scratch, which nobody works in. */
-export const isRunScratchLeaf = (name: string): boolean => /^(?:check|skills)-run-/.test(name);
+export const isRunScratchLeaf = (name: string): boolean => RUN_SCRATCH.test(name);
 export const workBranchRef = (groupId: string): string => `refs/heads/orca/${groupId}`;
 export const incomingRefOf = (runId: string): string => `refs/orca/incoming/${runId}`;
 
@@ -145,7 +148,7 @@ export function repositoryAbsent(repo: string, workspace: string, stateDir: stri
   if (text !== null && text !== "") {
     const match = /^gitdir:\s*(.+)$/m.exec(text);
     if (match === null) return false;
-    gitdir = match[1]!.trim();
+    gitdir = resolve(workspace, match[1]!.trim()); // relative under worktree.useRelativePaths
   }
   if (gitdir !== null && !io.missing(gitdir)) return false;
   let ancestor = dirname(repo);
@@ -167,11 +170,20 @@ export function holdsOwnRepository(path: string): boolean {
 }
 
 /** The repository a worktree's `.git` file points into, by its text (the repository itself may be gone); null without one. */
-export function repositoryNamedBy(workspace: string): string | null {
+function repositoryNamedBy(workspace: string): string | null {
   let text: string;
   try { text = readFileSync(join(workspace, ".git"), "utf8"); } catch { return null; }
   const gitdir = /^gitdir:\s*(.+)$/m.exec(text)?.[1]?.trim();
-  return gitdir === undefined ? null : gitdir.replace(/\/worktrees\/[^/]+$/, "").replace(/\/\.git$/, "");
+  return gitdir === undefined ? null : resolve(workspace, gitdir).replace(/\/worktrees\/[^/]+$/, "").replace(/\/\.git$/, "");
+}
+
+/**
+ * The repository to clean `workspace` from. The registry is asked first (a project may have moved); one no longer registered
+ * must not keep its runs from being cleaned, so the run's own record and then the workspace itself are asked. Null: nothing
+ * names a repository, so what is left is a plain directory.
+ */
+export function repositoryToClean(registered: () => string, recorded: string | null | undefined, workspace: string): string | null {
+  try { return registered(); } catch { return recorded ?? repositoryNamedBy(workspace); }
 }
 
 async function registeredWorktree(targetRepo: string, path: string): Promise<boolean> {

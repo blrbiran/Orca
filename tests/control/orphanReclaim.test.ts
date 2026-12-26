@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { openControlStore, type ControlStore } from "../../src/control/store.js";
@@ -426,6 +426,10 @@ describe("#670 R3.4: an absent repository", () => {
     writeFileSync(join(ws, ".git"), `gitdir: ${join(root, "kept-gitdir")}\n`);
     expect(repositoryAbsent(join(root, "tmp-repo"), ws, root)).toBe(false);
     mkdirSync(join(root, "tmp-repo"));
+    expect(repositoryAbsent(join(root, "tmp-repo"), ws, root)).toBe(false);
+    // git's worktree.useRelativePaths writes the path relative to the workspace. mutation: read it as it is -> true, red.
+    mkdirSync(join(root, "elsewhere", "worktrees", "w"), { recursive: true });
+    writeFileSync(join(ws, ".git"), `gitdir: ${relative(ws, join(root, "elsewhere", "worktrees", "w"))}\n`);
     expect(repositoryAbsent(join(root, "tmp-repo"), ws, root)).toBe(false);
   });
 

@@ -1,11 +1,11 @@
 import { createRequire } from "node:module";
 import { existsSync, realpathSync } from "node:fs";
-import { lstat, readdir, realpath, rm, rmdir, unlink } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, realpath, rm, rmdir, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { isTerminalRunState } from "./budget.js";
 import { archivedMarkOf } from "./archivedMark.js";
 import { directorySize, runDirectories, type RunDirectory } from "./diskUsage.js";
-import { driverWork } from "./driverScope.js";
+import { driverWork, extrasPinned } from "./driverScope.js";
 import { holdsOwnRepository, isRunScratchLeaf, QUIET_GIT, repositoryAbsent, restoreOwnerWrite, runOfWorkspaceLeaf } from "./workspace.js";
 import { git } from "../scheduler/gitExec.js";
 
@@ -116,7 +116,7 @@ function readTables(dbPath: string): { runs: Map<string, RunRow>; groups: Map<st
     // As cleanup.ts `latestArchiveComplete`: the newest archive row decides.
     const archived = new Set<string>();
     for (const row of db.prepare("SELECT json_extract(body,'$.runId') AS run, json_array_length(body,'$.missing') AS missing, json_type(body,'$.snapshot') AS snapshot FROM outbox WHERE kind='archive' AND json_valid(body) ORDER BY rowid").all() as Array<{ run: string; missing: number | null; snapshot: string | null }>) {
-      if (Number(row.missing) === 0 && row.snapshot !== null && row.snapshot !== "null") archived.add(String(row.run)); else archived.delete(String(row.run));
+      if (row.missing === 0 && row.snapshot !== null && row.snapshot !== "null") archived.add(String(row.run)); else archived.delete(String(row.run));
     }
     return { runs, groups, archived };
   } catch (error) {
@@ -245,10 +245,17 @@ async function removePlanned({ item, worktreeRepo, scratch }: Plan): Promise<voi
   if (worktreeRepo === null) return rm(item.path, { recursive: true, force: true });
   // What Orca made and nobody works in goes first; git then unregisters a path that is gone. The handle is taken apart by
   // name, not recursively, so a file that appears meanwhile survives. A crash in between leaves an orphan registration.
+  const dotGit = join(item.path, ".git");
+  const handle = !scratch && await isEmptyHandle(item.path) ? await readFile(dotGit) : null;
   if (scratch) await rm(item.path, { recursive: true, force: true });
-  else if (await isEmptyHandle(item.path)) { await unlink(join(item.path, ".git")); await rmdir(item.path); }
+  else if (handle !== null) { await unlink(dotGit); await rmdir(item.path); }
   // No --force: a dirty worktree's refusal is git's own, and is the caller's skip (the workspace is kept).
-  await git(worktreeRepo, [...QUIET_GIT, "worktree", "remove", item.path]);
+  try { await git(worktreeRepo, [...QUIET_GIT, "worktree", "remove", item.path]); }
+  catch (error) {
+    // Refused (a locked worktree): the handle is put back, since it may be all that names its repository.
+    if (handle !== null) await mkdir(item.path).then(() => writeFile(dotGit, handle, { flag: "wx" })).catch(() => {});
+    throw error;
+  }
 }
 
 /** Only a direct child of a root is ever removed, in the same shape workspace.ts's assertOwnPath enforces for the driver. */
@@ -341,8 +348,10 @@ export async function gcControl(options: GcOptions): Promise<GcResult> {
     if (candidate.runsDir !== undefined) {
       assertDirectChild(runsRoot, candidate.runsDir.path);
       const size = await directorySize(candidate.runsDir.path, undefined, { reclaim: true });
-      const unarchived = candidate.run.body.phase === "work" && !archived.has(candidate.runId)
-        && ["repo", "repos"].some((copy) => existsSync(join(candidate.runsDir!.path, copy)));
+      // A complete archive holds the primary result; an extra's is held only by a pin in its own target.
+      const holds = (copy: string): boolean => existsSync(join(candidate.runsDir!.path, copy));
+      const unarchived = candidate.run.body.phase === "work"
+        && ((holds("repo") && !archived.has(candidate.runId)) || (holds("repos") && !extrasPinned(candidate.run.body.drive as Parameters<typeof extrasPinned>[0])));
       planned.push({ item: { runId: candidate.runId, kind: "runs", path: candidate.runsDir.path, bytes: size.bytes, worktree: false, ...(unarchived ? { unarchived } : {}) }, worktreeRepo: null, scratch: false });
     }
     for (const dir of candidate.workspaceDirs) {
