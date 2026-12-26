@@ -241,6 +241,7 @@ async function orphanReclaimDates(stateDir: string): Promise<string> {
     const { orphanOutlook } = await import("../control/orphanReclaim.js");
     const db = new DatabaseSync(join(stateDir, "control.sqlite"), { readOnly: true });
     try {
+      db.exec("PRAGMA busy_timeout=5000"); // the panel may be writing
       const { ttlDays, hold: holds } = orphanSettingsOf(db);
       if (ttlDays === "off") return "; automatic reclaim is off";
       const { seen } = readAutoState(db), registry = recordedRegistry(db);

@@ -1,6 +1,8 @@
 // #670 Slot A: `orca doctor --storage` runs only two read-only, panel-free checks. The default stays byte-identical.
 // (the pinned DOCTOR_CHECKS list test in status.test.ts is untouched); `control-references` fails only on a real SQLite
 // foreign-key violation and reports UNKNOWN -- never ok -- when the store cannot be read.
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -130,6 +132,30 @@ describe("#670 Slot A: orphan-groups check", () => {
     rmSync(w.projectsFile);
     writeFileSync(join(w.root, "other.json"), JSON.stringify({ version: 1, projects: [] }), { mode: 0o600 });
     expect((await orphanGroupsCheck(ctxFor(w.stateDir, join(w.root, "other.json")))).fact).toContain("automatic reclaim dates unknown (orphan-registry-unreadable)");
+  });
+
+  it("waits for a panel that is writing instead of calling the dates unknown", async () => {
+    const w = await world([orphan("g1", true)]);
+    const file = join(w.stateDir, "control.sqlite");
+    const { DatabaseSync } = await import("node:sqlite");
+    const { ORPHAN_REGISTRY_META_KEY } = await import("../../src/control/orphanGc.js");
+    const { emptyAutoState, writeAutoState } = await import("../../src/control/orphanMeta.js");
+    const db = new DatabaseSync(file);
+    writeAutoState(db, { ...emptyAutoState(), seen: { g1: { firstSeenAt: Date.UTC(2026, 11, 18), passes: 1 } } });
+    db.prepare("INSERT INTO meta(key,value) VALUES (?,?)").run(ORPHAN_REGISTRY_META_KEY, JSON.stringify({ mode: "file", path: w.projectsFile }));
+    db.close();
+    // Another process holds the store about half of the time, as a panel that has just started does.
+    const writer = spawn(process.execPath, ["--no-warnings", "-e", `
+      const db = new (require("node:sqlite").DatabaseSync)(${JSON.stringify(file)});
+      const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+      db.exec("PRAGMA busy_timeout=5000; PRAGMA locking_mode=NORMAL");
+      process.stdout.write("ready");
+      for (;;) { db.exec("BEGIN EXCLUSIVE"); nap(40); db.exec("COMMIT"); nap(40); }`], { stdio: ["ignore", "pipe", "inherit"] });
+    try {
+      await once(writer.stdout, "data");
+      // mutation: read without a busy timeout -> one of these lands on a held store and says "unknown", red.
+      for (let i = 0; i < 12; i += 1) expect((await orphanGroupsCheck(ctxFor(w.stateDir, w.projectsFile))).fact).toContain("may delete g1 not before 2027-01-17");
+    } finally { writer.kill("SIGKILL"); await once(writer, "exit"); }
   });
 
   it("is ok without orphans, but unknown without a store", async () => {
