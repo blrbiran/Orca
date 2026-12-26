@@ -3,7 +3,8 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { boot, overSocket, useSocketPanels, workspace } from "./fixtures/socketPanel.js";
-import { periodBounds, hostTimeZone } from "../../src/control/usageCalendar.js";
+import { periodBounds } from "../../src/control/usageCalendar.js";
+import { hostTimeZone } from "../../src/control/wallClock.js";
 import { sessionFor } from "./fixtures/auth.js";
 
 useSocketPanels();

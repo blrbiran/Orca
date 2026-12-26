@@ -3,7 +3,7 @@ import { applyWebCommand } from "./commandLedger.js";
 import { commandPrincipalFor } from "./commandClient.js";
 import { ControlError } from "./errors.js";
 import type { AdmissionGate } from "./admissionGate.js";
-import { canonicalTimeZone } from "./usageCalendar.js";
+import { canonicalTimeZone } from "./wallClock.js";
 import type { ControlStore } from "./store.js";
 import type { CommandErrorBodyV1, CommandSuccessV1, RawAuthorityCommandV1 } from "./webProtocol.js";
 

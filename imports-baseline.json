@@ -1,6 +1,6 @@
 {
-  "cycles": 18,
-  "filesInCycles": 80,
+  "cycles": 19,
+  "filesInCycles": 77,
   "largest": 16,
   "edges": [
     "src/agents/command.ts -> src/control/ccloopPort.ts",
@@ -18,8 +18,6 @@
     "src/control/budget.ts -> src/control/fundedAllowance.ts",
     "src/control/budget.ts -> src/control/queries.ts",
     "src/control/budget.ts -> src/control/requirementRecords.ts",
-    "src/control/budgetBalance.ts -> src/control/tokenPolicy.ts",
-    "src/control/budgetBalance.ts -> src/control/types.ts",
     "src/control/ccloopPort.ts -> src/agents/command.ts",
     "src/control/ccloopPort.ts -> src/control/executionPort.ts",
     "src/control/checkpoints.ts -> src/control/budget.ts",
@@ -48,9 +46,7 @@
     "src/control/integrationResolve.ts -> src/control/integrationPass.ts",
     "src/control/liveCeiling.ts -> src/control/budget.ts",
     "src/control/liveCeiling.ts -> src/control/queries.ts",
-    "src/control/migrations.ts -> src/control/budgetBalance.ts",
     "src/control/migrations.ts -> src/control/overGrantBlock.ts",
-    "src/control/migrations.ts -> src/control/proposalReopen.ts",
     "src/control/noChangeJudge.ts -> src/control/groupSingleCall.ts",
     "src/control/noChangeJudge.ts -> src/control/reopenTask.ts",
     "src/control/noChangeJudge.ts -> src/control/singleCallPurposes.ts",
@@ -59,9 +55,6 @@
     "src/control/planImport.ts -> src/control/planLibrary/codec.ts",
     "src/control/planLibrary/codec.ts -> src/control/planImport.ts",
     "src/control/projectionJournal.ts -> src/control/store.ts",
-    "src/control/proposalReopen.ts -> src/control/budgetBalance.ts",
-    "src/control/proposalReopen.ts -> src/control/tokenPolicy.ts",
-    "src/control/proposalReopen.ts -> src/control/types.ts",
     "src/control/queries.ts -> src/control/requirementRecords.ts",
     "src/control/quotaProbeCall.ts -> src/control/singleCallPurposes.ts",
     "src/control/reopenTask.ts -> src/control/retryFunding.ts",
@@ -105,14 +98,12 @@
     "src/control/types.ts -> src/control/agentSelection.ts",
     "src/control/types.ts -> src/control/tokenPolicy.ts",
     "src/control/types.ts -> src/control/webProtocol.ts",
-    "src/control/usageCalendar.ts -> src/control/store.ts",
     "src/control/usagePause.ts -> src/control/retryFunding.ts",
     "src/control/usagePause.ts -> src/control/stopIntent.ts",
     "src/control/usageQuery.ts -> src/control/spendCaps.ts",
     "src/control/webDispatch.ts -> src/control/continuation.ts",
     "src/control/webDispatch.ts -> src/control/requirementCalls.ts",
     "src/control/webProtocol.ts -> src/control/requirementSchemas.ts",
-    "src/control/webProtocol.ts -> src/control/usageCalendar.ts",
     "src/corrections/record.ts -> src/corrections/store.ts",
     "src/corrections/store.ts -> src/corrections/target.ts",
     "src/corrections/store.ts -> src/corrections/withdrawals.ts",
@@ -147,7 +138,7 @@
     "src/service/command.ts -> src/commands/status.ts"
   ],
   "webTypeGraph": {
-    "srcFiles": 71
+    "srcFiles": 72
   },
   "boundaries": [
     "control-imports-panel src/control/webProtocol.ts -> src/panel/operations.ts"

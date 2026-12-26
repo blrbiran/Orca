@@ -12,7 +12,8 @@ import { asFlowControlError } from "../../flow/flowCommands.js";
 import { loadBuiltin } from "../../flow/template/load.js";
 import { cronTooFrequent, latestSlot, parseCron, validateSchedule } from "../checks/cron.js";
 import type { ControlStore } from "../store.js";
-import { canonicalTimeZone, readUsageCalendar } from "../usageCalendar.js";
+import { readUsageCalendar } from "../usageCalendar.js";
+import { canonicalTimeZone } from "../wallClock.js";
 import { readEntry, readVersion } from "../planLibrary/store.js";
 import type { IntegrationScheme } from "../integrationScheme.js";
 

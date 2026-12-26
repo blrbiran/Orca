@@ -9,7 +9,7 @@ import { agentSelectionSchema, amountSchema, canonicalTimestampSchema, commandEn
 import { nonEmptyStoredLabelsSchema, storedLabelsSchema } from "./labels.js";
 import { CLARITIES, DRAFT_STATES, IDEA_MAX_BYTES, REQUIREMENT_WAITING, ROUND_STATES, SCOPES, classPairSchema, classificationSchema, draftBodySchema, questionIdSchema, requirementExportSchema, roundBodySchema } from "./requirementSchemas.js";
 import { LOOP_PLAN_IDS, loopInputsSchema, loopRecipeSchema, loopSkillsSchema, SETUP_BOUNDS, setupCommandSchema, setupCommandsSchema } from "./loopPlans.js";
-import { isTimeZone } from "./usageCalendar.js";
+import { isTimeZone } from "./wallClock.js";
 import { CHECK_KINDS, LOCKABLE_PATHS, globalChecksLayerSchema, integrationCheckLayerSchema, modelReviewLayerSchema, scheduledCheckSchema } from "./checks/settingsSchema.js";
 import { FLOW_LOCKABLE_PATHS, FLOW_SETTING_FIELDS, flowsLayerSchema, globalFlowsLayerSchema } from "../flow/settingsSchema.js";
 import { WORK_ITEM_CATEGORIES } from "./workItemCategory.js";

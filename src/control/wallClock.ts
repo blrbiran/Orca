@@ -4,6 +4,11 @@ import { ControlError } from "./errors.js";
  * A time zone's wall clock, the one place Orca converts between it and instants: calendar periods (usageCalendar.ts) and
  * scheduled checks (checks/cron.ts). Everything goes through Intl, never by adding 86,400,000.
  */
+export const hostTimeZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
+export function isTimeZone(name: string): boolean { try { new Intl.DateTimeFormat("en-US", { timeZone: name }); return true; } catch { return false; } }
+/** The zone's canonical name ("asia/tokyo" → "Asia/Tokyo"), so one zone is stored, compared and shown one way. */
+export const canonicalTimeZone = (name: string): string => new Intl.DateTimeFormat("en-US", { timeZone: name }).resolvedOptions().timeZone;
+
 const formatters = new Map<string, Intl.DateTimeFormat>();
 /** A zone the host cannot read is a named refusal, never Intl's RangeError (checks review finding 7). */
 export function zoneFormatter(tz: string): Intl.DateTimeFormat {
