@@ -108,11 +108,11 @@ describe("a restart whose workspace cannot be removed (spec §11 I9, §13.2 C-6)
       expect(await stepA2(t.deps, runId)).toBe(true);
       const workspace = t.body(runId).drive.workspacePath as string;
       const [requestId] = await stop(t);
-      // The repository cannot be resolved at H: the run never started (inspect answers absent), so it is restarted,
-      // and cleanupRunWorkspace never gets a repository to remove the workspace from.
-      const blind = createExecutionDriver({ ...t.deps, resolveRepository: () => { throw new Error("repository gone"); } });
+      // The repository cannot be read at H: the run never started (inspect answers absent), so it is restarted, and
+      // cleanupRunWorkspace cannot ask it for the registration. (An unregistered project is cleaned: blockedSlotResume.)
+      const blind = createExecutionDriver({ ...t.deps, resolveRepository: (repoId) => `${t.deps.resolveRepository(repoId)}-unreachable` });
       await t.until(blind, () => requestState(t, requestId!) === "settled-restartable");
-      expect(t.body(runId).drive).toMatchObject({ cleanedUp: false, cleanupError: "repository gone" });
+      expect(t.body(runId).drive).toMatchObject({ cleanedUp: false, cleanupError: expect.stringContaining("ENOENT") });
       expect(existsSync(workspace)).toBe(true);
       expect(work(t, "a").status).toBe("ready");
     } finally { await t.h.dispose(); }

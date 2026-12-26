@@ -163,8 +163,10 @@ describe("P7 (controller ruling 2026-09-25): a cleanup failure never blocks a se
       const faultyDeps = {
         ...t.deps,
         resolveRepository: (repoId: string) => {
-          if (fail && t.body(runId).state === "settled") throw new Error("workspace-unreachable");
-          return t.deps.resolveRepository(repoId);
+          // A path git cannot read, while the workspace's own repository is there: not gone, so cleanup must fail and retry.
+          // (A throw is a project no longer registered, which cleanup now survives: spec 2026-12-26-gc-driver-scope R4.)
+          const repo = t.deps.resolveRepository(repoId);
+          return fail && t.body(runId).state === "settled" ? `${repo}-unreachable` : repo;
         },
       };
       const driver = createExecutionDriver(faultyDeps);
@@ -173,7 +175,7 @@ describe("P7 (controller ruling 2026-09-25): a cleanup failure never blocks a se
       // and cleanup can both land within the same round once publication succeeds on its own first try.
       await t.until(driver, () => {
         const drive = t.body(runId).drive;
-        return t.body(runId).state === "settled" && typeof drive?.cleanupError === "string" && drive.cleanupError.includes("workspace-unreachable");
+        return t.body(runId).state === "settled" && typeof drive?.cleanupError === "string" && drive.cleanupError.includes("ENOENT");
       });
       const failed = t.body(runId);
       expect(failed.state).toBe("settled");
