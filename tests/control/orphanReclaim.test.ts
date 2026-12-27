@@ -17,6 +17,8 @@ import { dryRunArtifactReclaim } from "../../src/control/artifactReclaim.js";
 import { readProjectionChanges, readProjectionState } from "../../src/control/projectionJournal.js";
 import { repositoryAbsent } from "../../src/control/workspace.js";
 import { controlRepoKey } from "../../src/control/repoKey.js";
+import { canonicalBytes } from "../../src/control/canonicalJson.js";
+import { saveStopIntent, writeHandoffRequest, type StopIntentV1 } from "../../src/control/stopIntent.js";
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 11, 18);
@@ -62,6 +64,17 @@ async function world() {
 const plan = (w: Awaited<ReturnType<typeof world>>, extra: Partial<Parameters<typeof planOrphanReclaim>[1]> = {}) =>
   planOrphanReclaim(w.store.db, { registry: w.registry.keys, now: NOW, olderThanDays: 30, ...extra });
 const reasons = (p: ReturnType<typeof planOrphanReclaim>) => Object.fromEntries(p.skipped.map((s) => [s.groupId, s.reason]));
+const acceptedAt = new Date(OLD).toISOString(), deadlineAt = new Date(OLD + DAY).toISOString();
+const pause: StopIntentV1 = { mode: "pause", state: "paused", frozenRunIds: [], acceptedAt: null, deadlineAt: null };
+const handoff = (runId: string, mode: "handoff" | "shutdown" = "handoff", state: StopIntentV1["state"] = "handoff-complete"): StopIntentV1 =>
+  ({ mode, state, frozenRunIds: [runId], acceptedAt, deadlineAt });
+const putStop = (w: Awaited<ReturnType<typeof world>>, groupId: string, stop: StopIntentV1) =>
+  w.store.transaction(() => saveStopIntent(w.store, groupId, stop.mode, 1, stop));
+const addRequest = (w: Awaited<ReturnType<typeof world>>, groupId: string, runId: string, state: Parameters<typeof writeHandoffRequest>[1]["state"], sequence = 1) => {
+  const requestId = `request-${groupId}-${sequence}`;
+  writeHandoffRequest(w.store, { requestId, runId, state, deadlineAt, evidenceIds: [], phaseAttemptOrdinal: sequence, failureCode: state === "settled-unrecoverable" ? "fixture-lost" : null }, groupId);
+  return requestId;
+};
 
 describe("#670 planner guards (spec §3, R2.3)", () => {
   // Mutation for each row: drop that guard -> its group is planned -> red.
@@ -87,6 +100,64 @@ describe("#670 planner guards (spec §3, R2.3)", () => {
     });
     expect(p.skipped.find((s) => s.groupId === "unknown")!.detail).toContain("usage-unknown");
     expect(p.skipped.find((s) => s.groupId === "unapplied")!.detail).toContain("usage-unapplied");
+  });
+
+  it.each(["pause", "complete shutdown", "partial handoff"] as const)("reclaims a dormant %s without trusting the saved summary", async shape => {
+    const w = await world();
+    w.addGroup("gone", group(GONE));
+    if (shape === "pause") putStop(w, "gone", pause);
+    else {
+      const complete = shape === "complete shutdown";
+      const terminal = complete ? "settled-recoverable" : "settled-unrecoverable";
+      w.addRun("run-gone", "gone", run({ state: terminal }));
+      putStop(w, "gone", handoff("run-gone", complete ? "shutdown" : "handoff", "handoff-pending"));
+      addRequest(w, "gone", "run-gone", terminal);
+    }
+    const original = w.store.db.prepare("SELECT body FROM stop_intents WHERE group_id='gone'").get();
+    const p = plan(w);
+    expect(p.planned.map(g => g.groupId)).toEqual(["gone"]);
+    expect(p.rows.stop_intents).toBe(1);
+    expect(w.store.db.prepare("SELECT body FROM stop_intents WHERE group_id='gone'").get()).toEqual(original);
+  });
+
+  // Mutations: use cached complete, accept a missing/mismatched owner, or treat a manual failure as an ordinary receipt.
+  it.each(["missing run", "foreign run", "body names another run", "latest pending", "manual failed", "pause with frozen runs", "unknown outcome"] as const)("holds a stop with %s", async shape => {
+    const w = await world();
+    w.addGroup("gone", group(GONE));
+    w.addGroup("other", group(LIVE));
+    if (shape !== "missing run") w.addRun("run-gone", shape === "foreign run" ? "other" : "gone");
+    const mode = shape === "pause with frozen runs" ? { ...pause, frozenRunIds: ["run-gone"] } : handoff("run-gone");
+    putStop(w, "gone", mode);
+    if (shape === "body names another run") {
+      w.addRun("run-second", "gone");
+      const request = addRequest(w, "gone", "run-second", "settled-recoverable");
+      w.store.db.prepare("UPDATE handoff_requests SET run_id='run-gone' WHERE id=?").run(request);
+    } else addRequest(w, "gone", "run-gone", shape === "manual failed" ? "settled-failed" : shape === "unknown outcome" ? "outcome-unknown" : "settled-recoverable");
+    if (shape === "latest pending") addRequest(w, "gone", "run-gone", "request-pending", 2);
+    const p = plan(w);
+    expect(reasons(p)).toMatchObject({ gone: "live-state:stop_intents" });
+    expect(p.planned).toEqual([]);
+  });
+
+  it("holds an out-of-range SQLite stop revision without losing the rest of the preview", async () => {
+    const w = await world();
+    w.addGroup("clean", group(GONE));
+    w.addGroup("damaged", group(GONE));
+    putStop(w, "damaged", pause);
+    w.store.db.prepare("UPDATE stop_intents SET revision=9223372036854775807 WHERE group_id='damaged'").run();
+    recordRegistry(w.store, w.projectsFile);
+    const result = await dryRunOrphansAt(w.stateDir, { olderThanDays: 30, now: NOW });
+    expect(result.skipped.map(s => [s.groupId, s.reason, s.detail])).toEqual([["damaged", "live-state:stop_intents", "stop-or-owner-invalid"]]);
+    expect(result.groups.map(g => g.groupId)).toEqual(["clean"]);
+  });
+
+  it("still treats a retained stop row naming another group's run as an external holder", async () => {
+    const w = await world();
+    w.addGroup("retained", group(LIVE));
+    w.addGroup("gone", group(GONE));
+    w.addRun("run-gone", "gone");
+    putStop(w, "retained", handoff("run-gone"));
+    expect(reasons(plan(w))).toEqual({ gone: "named-by:stop_intents" });
   });
 
   // Mutation: skip the reference scan (or count snapshot hashes out of its index) -> the named group is planned -> red.
@@ -258,6 +329,48 @@ describe("#670 apply (spec §4, §6, R2.10, R2.13, R3.6)", () => {
     applyOrphanReclaim({ store: w.store, registry: () => w.registry, gate: (fn) => fn(), pinned: new Set(), ...extra }, { olderThanDays: 30, now: NOW }, [{ groupId: "gone", revision: 1 }]);
   const groupsLeft = (w: Awaited<ReturnType<typeof world>>) => (w.store.db.prepare("SELECT id FROM groups ORDER BY id").all() as Array<{ id: string }>).map((r) => r.id);
 
+  it("exports a dormant stop and request after an exclusive artifact is reclaimed", async () => {
+    const w = await seeded();
+    const id = artifact(w, "handoff sole artifact");
+    w.store.db.prepare("UPDATE runs SET body=? WHERE id='run-gone'").run(run({ state: "settled-recoverable", highWater: 1, artifacts: [id] }));
+    const stop = handoff("run-gone");
+    putStop(w, "gone", stop);
+    const requestId = addRequest(w, "gone", "run-gone", "settled-recoverable");
+    const options = { olderThanDays: 30, now: NOW };
+    const preview = await dryRunOrphansAt(w.stateDir, options);
+    expect(preview.groups.map(g => Object.keys(g).includes("stopIdentity"))).toEqual([false]);
+    expect(preview.artifacts.items.map(a => a.artifactId)).toEqual([id]);
+    const result = await applyOrphanReclaim({ store: w.store, registry: () => w.registry, gate: fn => fn(), pinned: new Set() }, options, preview.ifPlan!);
+    expect(result.groups.map(g => g.groupId)).toEqual(["gone"]);
+    expect(result.rows).toMatchObject({ stop_intents: 1, handoff_requests: 1 });
+    expect(existsSync(join(w.stateDir, "artifacts", id, "data"))).toBe(false);
+    expect(w.store.db.prepare("SELECT 1 FROM stop_intents WHERE group_id='gone'").get()).toBeUndefined();
+    expect(w.store.db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    const exported = new DatabaseSync(result.exportPath!, { readOnly: true });
+    try {
+      expect(exported.prepare("SELECT name FROM sqlite_master WHERE name='stop_intents'").get()?.name).toBe("stop_intents");
+      expect(exported.prepare("SELECT mode,revision,body FROM stop_intents WHERE group_id='gone'").get()).toEqual({ mode: "handoff", revision: 1, body: canonicalBytes(stop).toString("utf8") });
+      expect(exported.prepare("SELECT run_id,state FROM handoff_requests WHERE id=?").get(requestId)).toEqual({ run_id: "run-gone", state: "settled-recoverable" });
+    } finally { exported.close(); }
+  });
+
+  it.each(["added", "changed"] as const)("refuses the original preview when a dormant stop is %s at the same group revision", async change => {
+    const w = await seeded();
+    if (change === "changed") putStop(w, "gone", pause);
+    const options = { olderThanDays: 30, now: NOW };
+    const dry = await dryRunOrphansAt(w.stateDir, options);
+    expect(dry.groups.map(g => g.groupId)).toEqual(["gone"]);
+    putStop(w, "gone", change === "changed" ? { ...pause, acceptedAt } : pause);
+    const next = await dryRunOrphansAt(w.stateDir, options);
+    expect(next.groups.map(g => [g.groupId, g.revision])).toEqual([["gone", 1]]);
+    expect(next.files.items).toEqual(dry.files.items);
+    expect(next.artifacts.items).toEqual(dry.artifacts.items);
+    await expect(applyOrphanReclaim({ store: w.store, registry: () => w.registry, gate: fn => fn(), pinned: new Set() }, options, dry.ifPlan!))
+      .rejects.toMatchObject({ code: "orphan-plan-changed" });
+    expect(existsSync(join(`${w.stateDir}.runs`, "run-gone", "f"))).toBe(true);
+    expect(groupsLeft(w)).toEqual(["gone", "live"]);
+  });
+
   // Review S1 -- mutation: drop holdForKeptArtifacts -> the rows go and the pinned artifact is named by nothing, forever -> red.
   it("holds a group whose own rows name an artifact the plan keeps (published since the panel started)", async () => {
     const w = await seeded();
@@ -408,6 +521,77 @@ describe("#670 apply (spec §4, §6, R2.10, R2.13, R3.6)", () => {
     expect(result.files.items.map(item => item.runId)).toEqual(["run-gone"]);
     expect(result.groups).toEqual([]);
     expect(readFileSync(join(second, "new"), "utf8")).toBe("not approved");
+  });
+
+  it.each(["runs", "scratch"] as const)("keeps the group and artifacts if a %s leaf appears after file removal", async shape => {
+    const w = await seeded();
+    const id = artifact(w, "owned by a recreated tree");
+    w.store.db.prepare("UPDATE runs SET body=? WHERE id='run-gone'").run(run({ highWater: 1, artifacts: [id] }));
+    const tree = join(`${w.stateDir}.runs`, "run-gone");
+    const newLeaf = shape === "runs" ? tree : join(`${w.stateDir}.workspaces`, "check-run-gone");
+    let recreated = false;
+    const result = await applyWith(w, { gate: fn => {
+      if (!recreated && !existsSync(tree)) {
+        recreated = true;
+        mkdirSync(newLeaf, { recursive: true });
+        writeFileSync(join(newLeaf, "f"), "new data");
+      }
+      return fn();
+    } });
+    expect(recreated).toBe(true);
+    expect(readFileSync(join(newLeaf, "f"), "utf8")).toBe("new data");
+    expect(existsSync(join(w.stateDir, "artifacts", id, "data"))).toBe(true);
+    expect(result.groups).toEqual([]);
+    expect(groupsLeft(w)).toContain("gone");
+  });
+
+  it("keeps artifacts on a driver stop after file removal and before the artifact step", async () => {
+    const w = await seeded();
+    const id = artifact(w, "keep on stop");
+    w.store.db.prepare("UPDATE runs SET body=? WHERE id='run-gone'").run(run({ highWater: 1, artifacts: [id] }));
+    const tree = join(`${w.stateDir}.runs`, "run-gone");
+    await expect(applyWith(w, { stopped: () => !existsSync(tree) })).rejects.toMatchObject({ code: "orphan-reclaim-stopped" });
+    expect(existsSync(tree)).toBe(false);
+    expect(existsSync(join(w.stateDir, "artifacts", id, "data"))).toBe(true);
+    expect(groupsLeft(w)).toContain("gone");
+  });
+
+  it("re-checks stop after removing an empty handle before submitting Git unregistration", async () => {
+    const w = await seeded();
+    const repo = join(w.root, "repo");
+    const git = (...args: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd: repo, stdio: "pipe" }).toString();
+    mkdirSync(repo); git("init", "-q"); git("commit", "--allow-empty", "-qm", "init");
+    const workspace = join(`${w.stateDir}.workspaces`, "run-gone");
+    mkdirSync(`${w.stateDir}.workspaces`);
+    git("worktree", "add", "--no-checkout", "-q", workspace);
+    let stopped = false;
+    const result = applyWith(w, { repoResolver: () => repo, stopped: () => stopped ||= !existsSync(workspace) });
+    await expect(result).rejects.toMatchObject({ code: "orphan-reclaim-stopped" });
+    expect(git("worktree", "list", "--porcelain")).toContain(`worktree ${workspace}`);
+    expect(existsSync(join(workspace, ".git"))).toBe(true);
+    expect(groupsLeft(w)).toContain("gone");
+  });
+
+  it("keeps another orphan referenced by a retained artifact after the owner’s Git removal refuses", async () => {
+    const w = await seeded();
+    w.addGroup("second", group(GONE));
+    const ownerArtifact = artifact(w, JSON.stringify({ groupId: "second" }));
+    const secondArtifact = artifact(w, "owned by second");
+    w.store.db.prepare("UPDATE runs SET body=? WHERE id='run-gone'").run(run({ highWater: 1, artifacts: [ownerArtifact] }));
+    w.addRun("run-second", "second", run({ artifacts: [secondArtifact] }));
+    const repo = join(w.root, "repo");
+    const git = (...args: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd: repo, stdio: "pipe" });
+    mkdirSync(repo); git("init", "-q"); git("commit", "--allow-empty", "-qm", "init");
+    const workspace = join(`${w.stateDir}.workspaces`, "run-gone");
+    mkdirSync(`${w.stateDir}.workspaces`);
+    git("worktree", "add", "-q", workspace);
+    writeFileSync(join(workspace, "untracked"), "keep");
+    const result = await applyOrphanReclaim({ store: w.store, registry: () => w.registry, pinned: new Set(), gate: fn => fn(), repoResolver: () => repo },
+      { olderThanDays: 30, now: NOW, trigger: "auto" }, [{ groupId: "gone", revision: 1 }, { groupId: "second", revision: 1 }]);
+    expect(result.skipped.find(s => s.groupId === "gone")?.reason).toBe("file-held:worktree-dirty");
+    expect(existsSync(join(w.stateDir, "artifacts", ownerArtifact, "data"))).toBe(true);
+    expect(existsSync(join(w.stateDir, "artifacts", secondArtifact, "data"))).toBe(true);
+    expect(groupsLeft(w)).toEqual(["gone", "live", "second"]);
   });
 
   // Review S3 -- mutation: run the artifact step before the file step -> the held group's artifact is gone with its rows kept -> red.

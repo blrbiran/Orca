@@ -61,14 +61,20 @@ export function readRunBody(store: ControlStore, runId: string): RunBody {
   return JSON.parse(String(row.body)) as RunBody;
 }
 
-export function readHandoffRequest(store: ControlStore, groupId: string, requestId: string): { request: HandoffRequestBody; bodyJson: string } {
-  const row = store.db.prepare("SELECT state,body FROM handoff_requests WHERE group_id=? AND id=?").get(groupId, requestId);
-  if (!row) throw new ControlError("handoff-request-conflict");
+/** The durable row's identity, distinct from proofs a recovery command additionally needs. */
+export function decodeHandoffRequest(row: { id?: unknown; run_id?: unknown; state?: unknown; body?: unknown }): { request: HandoffRequestBody; bodyJson: string } {
   const bodyJson = String(row.body);
   const request = parseStored(handoffRequestBodySchema, bodyJson, "handoff-request-invalid");
-  if (request.requestId !== requestId || request.state !== String(row.state) || canonicalBytes(request).toString("utf8") !== bodyJson) {
+  if (request.requestId !== row.id || request.runId !== row.run_id || request.state !== row.state || canonicalBytes(request).toString("utf8") !== bodyJson) {
     return blocked("handoff-request-identity");
   }
+  return { request, bodyJson };
+}
+
+export function readHandoffRequest(store: ControlStore, groupId: string, requestId: string): { request: HandoffRequestBody; bodyJson: string } {
+  const row = store.db.prepare("SELECT id,run_id,state,body FROM handoff_requests WHERE group_id=? AND id=?").get(groupId, requestId);
+  if (!row) throw new ControlError("handoff-request-conflict");
+  const { request, bodyJson } = decodeHandoffRequest(row);
   if (request.state === "settled-failed") {
     const run = readRunBody(store, request.runId), marker = run.usageSettlement as UsageSettlement | undefined;
     if (marker?.reservationDisposition !== "released" || marker.handoffResolution?.requestId !== requestId || !hasValidUsageSettlement(store, run as never)) return blocked("handoff-manual-settlement-invalid");

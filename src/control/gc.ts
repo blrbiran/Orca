@@ -58,7 +58,7 @@ export interface GcOptions {
   repoResolver?: (repoId: string) => string | null;
   /** Explicit orphan reclaim binds the completed discovery before anything is removed. */
   authorize?: (items: readonly GcItem[], registrations: readonly GcWorktreeEntry[]) => void;
-  mayRemove?: (item: GcItem | GcWorktreeEntry) => boolean;
+  mayRemove?: (item: GcItem | GcWorktreeEntry, afterRemoval?: true) => boolean;
 }
 
 /** `unarchived`: a task's result copy that no complete archive holds, so this is the only copy (marked, never held). */
@@ -240,7 +240,7 @@ async function isEmptyHandle(path: string): Promise<boolean> {
 }
 
 /** Removes one planned directory; a refusal is thrown, and nothing is ever forced. */
-async function removePlanned({ item, worktreeRepo, scratch }: Plan, mayStart: () => boolean): Promise<boolean> {
+async function removePlanned({ item, worktreeRepo, scratch }: Plan, mayStart: (afterRemoval?: true) => boolean): Promise<boolean> {
   if (scratch) {
     if (!mayStart()) return false;
     await restoreOwnerWrite(item.path);
@@ -255,15 +255,17 @@ async function removePlanned({ item, worktreeRepo, scratch }: Plan, mayStart: ()
   const dotGit = join(item.path, ".git");
   const handle = !scratch && await isEmptyHandle(item.path) ? await readFile(dotGit) : null;
   if (!mayStart()) return false;
+  const restoreHandle = async () => {
+    // The handle may be all that names its repository. Never write into a path recreated by a different owner.
+    if (handle !== null) await mkdir(item.path).then(() => writeFile(dotGit, handle, { flag: "wx" })).catch(() => {});
+  };
   if (scratch) await rm(item.path, { recursive: true, force: true });
   else if (handle !== null) { await unlink(dotGit); await rmdir(item.path); }
+  // Unregistering is a new effect after the await. In particular, never submit an old registration's path if it came back.
+  if ((scratch || handle !== null) && !mayStart(true)) { await restoreHandle(); return false; }
   // No --force: a dirty worktree's refusal is git's own, and is the caller's skip (the workspace is kept).
   try { await git(worktreeRepo, [...QUIET_GIT, "worktree", "remove", item.path]); }
-  catch (error) {
-    // Refused (a locked worktree): the handle is put back, since it may be all that names its repository.
-    if (handle !== null) await mkdir(item.path).then(() => writeFile(dotGit, handle, { flag: "wx" })).catch(() => {});
-    throw error;
-  }
+  catch (error) { await restoreHandle(); throw error; }
   return true;
 }
 
@@ -427,14 +429,14 @@ export async function gcControl(options: GcOptions): Promise<GcResult> {
   const unregistered: GcWorktreeEntry[] = [];
   if (apply) {
     options.authorize?.(planned.map(({ item }) => item), unregisterPlanned);
-    const keptNow = (item: GcItem | GcWorktreeEntry): boolean => {
-      if (options.mayRemove?.(item) !== false) return false;
+    const keptNow = (item: GcItem | GcWorktreeEntry, afterRemoval?: true): boolean => {
+      if (!(afterRemoval && existsSync(item.path)) && options.mayRemove?.(item, afterRemoval) !== false) return false;
       skipped.push({ runId: item.runId, path: item.path, ...groupIdOf(item.runId), reason: "changed-since-plan" });
       return true;
     };
     for (const plan of planned) {
       try {
-        if (await removePlanned(plan, () => !keptNow(plan.item))) removed.push(plan.item);
+        if (await removePlanned(plan, afterRemoval => !keptNow(plan.item, afterRemoval))) removed.push(plan.item);
       } catch (error) {
         if (plan.worktreeRepo !== null) skipped.push({ runId: plan.item.runId, path: plan.item.path, ...groupIdOf(plan.item.runId), ...worktreeRefusal(error) });
         else skipped.push({ runId: plan.item.runId, path: plan.item.path, ...groupIdOf(plan.item.runId), reason: "remove-failed", detail: (error as Error).message });

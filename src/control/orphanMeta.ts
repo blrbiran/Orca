@@ -56,3 +56,10 @@ export function scanTextOf(table: string, column: string, value: unknown): unkno
     return JSON.stringify(body);
   } catch { return value; }
 }
+
+/** Both reference scans need the text, even when a held stop row has a revision outside JS's number range. */
+export function referenceRowsOf(db: Pick<DatabaseSync, "prepare">, table: string): Iterable<Record<string, unknown>> {
+  const statement = db.prepare(`SELECT * FROM main."${table.replaceAll('"', '""')}"`);
+  if (table === "stop_intents") statement.setReadBigInts(true);
+  return statement.iterate();
+}

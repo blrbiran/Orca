@@ -1,13 +1,16 @@
 import type { DatabaseSync } from "node:sqlite";
 import { archivedMarkOf } from "./archivedMark.js";
 import { keysIn } from "./artifactReclaim.js";
-import { ORPHAN_RECLAIM_META_PREFIX, scanTextOf } from "./orphanMeta.js";
+import { ORPHAN_RECLAIM_META_PREFIX, referenceRowsOf, scanTextOf } from "./orphanMeta.js";
 import { basicSkip, type RunRow } from "./gc.js";
 import { GroupMembershipExitRefusal, inspectGroupMembership } from "./groupMembershipSchema.js";
 import { flowProjectsOf, groupOwnerKey } from "./orphanOwner.js";
 import { bindFor, ORPHAN_DELETE_TABLES, ORPHAN_HOLD_IF_PRESENT_TABLES, params, type OrphanKeys } from "./orphanRows.js";
 import { OUTBOX_QUEUE_KINDS, OUTBOX_RECORD_KINDS } from "./outboxKinds.js";
 import { terminalCountNames } from "./terminalCountsSchema.js";
+import { sha256Canonical } from "./canonicalJson.js";
+import { decodeHandoffRequest } from "./handoffRequest.js";
+import { decodeStopIntent, reduceStopRequests, stopIsDormant, type StopIntentV1 } from "./stopState.js";
 
 /**
  * #670 orphan GC (spec docs/superpowers/specs/2026-12-18-orphan-gc-design.md §3, R2.3-R2.7): which groups `orca gc
@@ -41,6 +44,8 @@ export interface OrphanPlanOptions {
 export interface OrphanPlannedGroup {
   groupId: string; repoId: string; revision: number; archivedAt: number; lastActivityAt: number;
   runs: string[]; flows: string[]; handoffs: string[];
+  /** Internal plan identity; not returned by GC commands. */
+  stopIdentity?: string;
 }
 export interface OrphanSkip { groupId: string; repoId: string | null; reason: string; detail?: string }
 export interface OrphanFkRow { table: string; rowid: number; parent: string }
@@ -84,7 +89,6 @@ export function planOrphanReclaim(db: Db, options: OrphanPlanOptions): OrphanPla
   const flowGroup = new Map<string, string>();
   for (const row of db.prepare("SELECT id, group_id FROM flow_runs").all() as Array<{ id: unknown; group_id: unknown }>) flowGroup.set(String(row.id), String(row.group_id));
   const handoffGroup = new Map<string, string>();
-  for (const row of db.prepare("SELECT id, group_id FROM handoff_requests").all() as Array<{ id: unknown; group_id: unknown }>) handoffGroup.set(String(row.id), String(row.group_id));
 
   // --- §3 predicates 1-6, per group -------------------------------------------------------------------------------
   const candidates = new Map<string, Candidate>();
@@ -118,9 +122,8 @@ export function planOrphanReclaim(db: Db, options: OrphanPlanOptions): OrphanPla
     if (held !== null) { skip("live-run", held); continue; }
     const flows = [...flowGroup].filter(([, g]) => g === groupId).map(([id]) => id).sort();
     const runIds = runs.map((run) => run.id).sort();
-    const handoffs = [...handoffGroup].filter(([, g]) => g === groupId).map(([id]) => id).sort();
     const snapshots = (db.prepare("SELECT hash FROM execution_snapshots WHERE group_id=?").all(groupId) as Array<{ hash: unknown }>).map((r) => String(r.hash));
-    candidates.set(groupId, { groupId, repoId, revision: Number(row.revision), archivedAt: mark.at, lastActivityAt: last, runs: runIds, flows, handoffs, snapshots });
+    candidates.set(groupId, { groupId, repoId, revision: Number(row.revision), archivedAt: mark.at, lastActivityAt: last, runs: runIds, flows, handoffs: [], snapshots });
   }
   // Live state rows (FK children that are never deleted, and the no-FK recovery blockers).
   for (const table of [...ORPHAN_HOLD_IF_PRESENT_TABLES, "recovery_blockers"]) {
@@ -135,6 +138,46 @@ export function planOrphanReclaim(db: Db, options: OrphanPlanOptions): OrphanPla
     candidates.delete(groupId);
     skipped.push({ groupId, repoId: c.repoId, reason, ...(detail === undefined ? {} : { detail }) });
   }
+
+  // A dormant stop is group-owned history. Decode just candidate stops, then find their latest requests during the
+  // existing handoff ownership scan. Do not read request bodies for all historical requests or query a table per run.
+  const stops = new Map<string, { intent: StopIntentV1; identity: string; latest: Map<string, string | null> }>();
+  for (const row of referenceRowsOf(db, "stop_intents")) {
+    const groupId = String(row.group_id), candidate = candidates.get(groupId);
+    if (candidate === undefined) continue;
+    try {
+      const intent = decodeStopIntent(row, candidate.revision);
+      if (intent.mode === "pause" && intent.frozenRunIds.length !== 0) throw new Error("pause-with-frozen-runs");
+      if (intent.frozenRunIds.some(runId => runGroup.get(runId) !== groupId)) throw new Error("frozen-run-not-owned");
+      stops.set(groupId, { intent, identity: sha256Canonical([row.mode, Number(row.revision), row.body]), latest: new Map(intent.frozenRunIds.map(runId => [runId, null])) });
+    } catch { holdCandidate(groupId, "live-state:stop_intents", "stop-or-owner-invalid"); }
+  }
+  for (const row of db.prepare("SELECT id, group_id, run_id FROM handoff_requests ORDER BY rowid").iterate()) {
+    const id = String(row.id), groupId = String(row.group_id), runId = String(row.run_id);
+    handoffGroup.set(id, groupId);
+    candidates.get(groupId)?.handoffs.push(id);
+    const latest = stops.get(groupId)?.latest;
+    if (latest?.has(runId)) latest.set(runId, id);
+  }
+  const requestRow = db.prepare("SELECT id, run_id, state, body FROM handoff_requests WHERE id=? AND group_id=?");
+  for (const [groupId, stop] of stops) {
+    try {
+      const state = stop.intent.mode === "pause" ? "paused" : reduceStopRequests(stop.intent.frozenRunIds, runId => {
+        const id = stop.latest.get(runId);
+        const row = id == null ? undefined : requestRow.get(id, groupId);
+        if (row === undefined) return null;
+        const { request } = decodeHandoffRequest(row);
+        // The recovery reader verifies a manual failure's proof bytes. This planner also runs after the artifact step:
+        // it cannot use those bytes to authorize their own removal. Leave that case held rather than weakening the proof.
+        if (request.state === "settled-failed") return null;
+        // Every run of a candidate has already passed the inactive, terminal and accounting checks above.
+        return { state: request.state, failureCode: request.failureCode, active: false, blockedAndLanded: false };
+      });
+      if (stopIsDormant(state)) candidates.get(groupId)!.stopIdentity = stop.identity;
+      else holdCandidate(groupId, "live-state:stop_intents", state);
+    } catch { holdCandidate(groupId, "live-state:stop_intents", "request-invalid"); }
+  }
+  for (const candidate of candidates.values()) candidate.handoffs.sort();
 
   // --- §3 predicate 7: the reference scan and its closure ---------------------------------------------------------
   const scope = options.groupId;
@@ -263,7 +306,7 @@ function scanReferences(db: Db, candidates: ReadonlyMap<string, Candidate>, sele
   for (const table of tables) {
     if (skip.has(table)) continue;
     const spec = table === "groups" ? { owners: [{ kind: "group" as const, column: "id" }] } : deleteSpec.get(table);
-    for (const raw of db.prepare(`SELECT * FROM main."${table.replaceAll('"', '""')}"`).iterate() as Iterable<Record<string, unknown>>) {
+    for (const raw of referenceRowsOf(db, table)) {
       if (!liveHolder(table, raw)) continue;
       const named = new Set<string>();
       for (const [column, value] of Object.entries(raw)) { const text = scanTextOf(table, column, value); if (typeof text === "string") keysIn(text, index, named); }

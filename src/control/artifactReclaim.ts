@@ -11,7 +11,7 @@ import { GroupMembershipExitRefusal, inspectGroupMembership } from "./groupMembe
 import { terminalCountNames } from "./terminalCountsSchema.js";
 import { OUTBOX_QUEUE_KINDS, OUTBOX_RECORD_KINDS } from "./outboxKinds.js";
 import { idSchema } from "./schema.js";
-import { ORPHAN_RECLAIM_META_PREFIX, scanTextOf } from "./orphanMeta.js";
+import { ORPHAN_RECLAIM_META_PREFIX, referenceRowsOf, scanTextOf } from "./orphanMeta.js";
 import type { ControlStore } from "./store.js";
 
 /**
@@ -494,10 +494,8 @@ function planArtifactReclaim(input: ArtifactPlanInput, finishRead?: () => void):
     const spec = ARTIFACT_HOLDER_TABLES[table];
     if (spec?.kind === "artifact-index") continue;
     if (spec === undefined) unclassified.push(table);
-    const quoted = `"${table.replaceAll('"', '""')}"`;
-    const statement = db.prepare(`SELECT * FROM main.${quoted}`);
     let checkedColumns = false;
-    for (const raw of statement.iterate() as Iterable<Record<string, unknown>>) {
+    for (const raw of referenceRowsOf(db, table)) {
       // #670 spec R2.4 / R3.8: orphan GC's own bookkeeping names groups it reclaims; it holds nothing.
       if (table === "meta" && String(raw.key).startsWith(ORPHAN_RECLAIM_META_PREFIX)) continue;
       holderRows += 1;

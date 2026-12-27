@@ -37,8 +37,8 @@ import type { Amount, HandoffRequest } from "./types.js";
 import type { ExecutionProfileRouter } from "./profiles.js";
 import type { AdmissionGate } from "./admissionGate.js";
 import type { ControlStore } from "./store.js";
-
-export type StopMode = "pause" | "shutdown" | "handoff";
+import { decodeStopIntent, reduceStopRequests, STOP_OPEN_REQUEST_STATES as OPEN_STATES, stopIntentBodySchema, type FlowStopMarker, type GroupStopState, type StopIntentV1, type StopMode, type StopState } from "./stopState.js";
+export type { FlowStopMarker, GroupStopState, StopIntentV1, StopMode, StopState } from "./stopState.js";
 /**
  * The single-call settlement recovery-retry runs inside its transaction: singleCallSettlement.ts
  * settleSingleCallUsageInTransaction's signature, spelled out so this module does not import that one (#644).
@@ -46,24 +46,7 @@ export type StopMode = "pause" | "shutdown" | "handoff";
 export type SettleSingleCallUsage = (
   store: ControlStore, input: { groupId: string; runId: string; commandId: string; at: number; evaluation?: unknown; acknowledge?: "charge-remaining-grant" | "charge-observed-floor" },
 ) => void;
-export type StopState = "paused" | "handoff-pending" | "handoff-partial" | "handoff-unresolved" | "handoff-complete";
-export type GroupStopState = "none" | StopState;
 export type HandoffDisposition = "settled-recoverable" | "settled-restartable" | "settled-unrecoverable" | "outcome-unknown";
-/** Live transcript spec §10.5.1-§10.5.2: the flow pause or note that placed this stop. */
-export interface FlowStopMarker {
-  flowRunId: string;
-  stepKey: string;
-  seq: number;
-  reason: "pause" | "note";
-}
-export interface StopIntentV1 {
-  mode: StopMode;
-  state: StopState;
-  frozenRunIds: string[];
-  acceptedAt: string | null;
-  deadlineAt: string | null;
-  flowStop?: FlowStopMarker;
-}
 export interface StopDeps {
   store: ControlStore;
   profileRouter: ExecutionProfileRouter;
@@ -86,31 +69,8 @@ export type HandoffAttemptOutcome =
 
 const MAX_STOP_INSTANT = "9999-12-31T23:59:59.999Z";
 export const HANDOFF_DEADLINE_MS = 30 * 60_000;
-const OPEN_STATES = ["request-pending", "latched", "collecting"];
 /** An outcome-unknown request still owns its run, so a later stop joins it rather than opening a second one. */
 export const ADOPTABLE_STATES = [...OPEN_STATES, "outcome-unknown"];
-/** abandonRun.ts RUN_ABANDONED (not imported: abandonRun.ts imports this module): an abandoned run's and its request's code. */
-
-const flowStopMarkerSchema = z
-  .object({
-    flowRunId: idSchema,
-    stepKey: z.string().min(1),
-    seq: safeInteger,
-    reason: z.enum(["pause", "note"]),
-  })
-  .strict();
-
-const stopIntentBodySchema = z
-  .object({
-    mode: z.enum(["pause", "shutdown", "handoff"]),
-    state: z.enum(["paused", "handoff-pending", "handoff-partial", "handoff-unresolved", "handoff-complete"]),
-    frozenRunIds: z.array(idSchema),
-    acceptedAt: canonicalTimestampSchema.nullable(),
-    deadlineAt: canonicalTimestampSchema.nullable(),
-    // Optional and never defaulted: an intent saved before this field keeps its exact canonical bytes.
-    flowStop: flowStopMarkerSchema.optional(),
-  })
-  .strict();
 
 export function groupCommandTarget(command: RawAuthorityCommandV1): string {
   // Agent selection spec §12 I10 (plan-review P7): positively exclude the settings-scoped targets
@@ -165,15 +125,8 @@ export function saveHandoffRequest(store: ControlStore, groupId: string, request
 export function readStopIntent(store: ControlStore, groupId: string): StopIntentV1 | null {
   const row = store.db.prepare("SELECT mode,revision,body FROM stop_intents WHERE group_id=?").get(groupId);
   if (!row) return null;
-  const bodyJson = String(row.body);
-  const intent = parseStored(stopIntentBodySchema, bodyJson, "stop-intent-invalid");
-  const revision = Number(row.revision);
   const groupRevision = Number(store.db.prepare("SELECT revision FROM groups WHERE id=?").get(groupId)?.revision ?? 0);
-  const sorted = [...new Set(intent.frozenRunIds)].sort((left, right) => left.localeCompare(right));
-  if (canonicalBytes(intent).toString("utf8") !== bodyJson || String(row.mode) !== intent.mode
-    || !Number.isSafeInteger(revision) || revision <= 0 || revision > groupRevision
-    || sorted.join("\0") !== intent.frozenRunIds.join("\0")) return blocked("stop-intent-identity");
-  return intent;
+  return decodeStopIntent(row, groupRevision);
 }
 
 export function saveStopIntent(store: ControlStore, groupId: string, mode: StopMode, revision: number, intent: StopIntentV1): void {
@@ -205,24 +158,16 @@ export function deriveStopState(store: ControlStore, groupId: string, frozenRunI
 }
 
 function deriveFrozenStopState(store: ControlStore, groupId: string, frozenRunIds: readonly string[], closedRunId?: string): StopState {
-  let unresolved = false, pending = false, partial = false;
-  for (const runId of frozenRunIds) {
-    const latest = runId === closedRunId ? null : latestRequestForRun(store, groupId, runId);
-    const state = runId === closedRunId ? "settled-failed" : latest?.state ?? null;
-    if (state === null || state === "outcome-unknown") unresolved = true;
-    // Tester #289 path A (follow-up J): a blocked run whose change already landed is left to a person's recovery-retry
-    // (driverHandoff.ts closeBlocked); its open request is never moved by the driver, so the stop is not pending on it.
-    // The request itself stays open -- the retry settles it through E and C1.
-    else if (OPEN_STATES.includes(state) && blockedAndLanded(store, runId)) unresolved = true;
-    else if (OPEN_STATES.includes(state)) pending = true;
-    // Handoff delivery (controller ruling 2026-09-25 on Task 3's open question; Web spec §6.2): a run still active
-    // under a settled request is a contradiction and a recovery blocker, never a finished stop.
-    else if (Number(store.db.prepare("SELECT active FROM runs WHERE id=?").get(runId)?.active ?? 0) === 1) unresolved = true;
-    // Correction 3 (review 2026-11-18): a request closed because a person abandoned its run lost nothing the stop owed --
-    // the person chose to drop that attempt -- so it does not make the stop partial, which resume-from-handoff refuses.
-    else if (state === "settled-unrecoverable" && latest?.failureCode !== RUN_ABANDONED_CODE) partial = true;
-  }
-  return unresolved ? "handoff-unresolved" : pending ? "handoff-pending" : partial ? "handoff-partial" : "handoff-complete";
+  return reduceStopRequests(frozenRunIds, runId => {
+    const latest = runId === closedRunId ? { state: "settled-failed", failureCode: null } : latestRequestForRun(store, groupId, runId);
+    if (latest === null) return null;
+    const open = OPEN_STATES.includes(latest.state);
+    return {
+      state: latest.state, failureCode: latest.failureCode,
+      active: !open && latest.state !== "outcome-unknown" && Number(store.db.prepare("SELECT active FROM runs WHERE id=?").get(runId)?.active ?? 0) === 1,
+      blockedAndLanded: open && blockedAndLanded(store, runId),
+    };
+  });
 }
 
 function blockedAndLanded(store: ControlStore, runId: string): boolean {

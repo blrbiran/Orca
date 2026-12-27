@@ -330,16 +330,23 @@ describe("after retry-task: cleanup, a new run, success (spec §4.2(2), §4.4)",
     const { t, succeedNext } = await failingHarness(); try {
       const { runId, driver } = await failedRun(t);
       expect("error" in retry(t)).toBe(false);
-      let repositoryGone = true;
-      t.deps.resolveRepository = () => { if (repositoryGone) throw new Error("repository-unavailable"); return t.repo; };
-      await driver.round();
-      expect(t.body(runId)).toMatchObject({ state: "settled-failed", drive: { cleanedUp: false, cleanupError: "repository-unavailable" } });
-      repositoryGone = false;
-      succeedNext();
-      const second = await claimAgain(t, driver);
-      await t.until(driver, () => t.body(second).state === "settled" && t.body(second).drive?.cleanedUp === true && t.body(runId).drive.cleanedUp === true);
+      // #670: a registry miss now falls back to the recorded repository (2026-12-26 GC driver scope, R4).
+      // Git itself must refuse the removal; lock only the failed run's own handle, not the project for its retry.
+      const workspace = t.body(runId).drive.workspacePath as string;
+      git(t.repo, "worktree", "lock", workspace);
+      try {
+        await driver.round();
+        expect(t.body(runId)).toMatchObject({ state: "settled-failed", drive: { cleanedUp: false, cleanupError: expect.stringMatching(/locked/i) } });
+        expect(existsSync(workspace)).toBe(true);
+        succeedNext();
+        const second = await claimAgain(t, driver);
+        await t.until(driver, () => t.body(second).state === "settled" && t.body(second).drive?.cleanedUp === true);
+        expect(t.body(runId).drive.cleanedUp).toBe(false);
+        expect(work(t, "a").status).toBe("done");
+      } finally { git(t.repo, "worktree", "unlock", workspace); }
+      await t.until(driver, () => t.body(runId).drive.cleanedUp === true);
       expect(t.body(runId).drive.cleanupError).toBeNull();
-      expect(work(t, "a").status).toBe("done");
+      expect(existsSync(workspace)).toBe(false);
     } finally { await t.h.dispose(); }
   }, loadScaledMs(30000));
 

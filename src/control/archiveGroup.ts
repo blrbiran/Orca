@@ -13,6 +13,7 @@ import { readGroupIntegration } from "./integrationScheme.js";
 import { pendingRequirementCall, type RequirementTarget } from "./requirementCalls.js";
 import { readDraft, readRound, writeDraft, writeRound } from "./requirementRecords.js";
 import { deriveStopState, readStopIntent, saveStopIntent } from "./stopIntent.js";
+import { stopIsDormant } from "./stopState.js";
 import { flowBlockOf, refuseFlowChild } from "../flow/groups.js";
 import { readGroupOrchestration } from "./orchestration.js";
 import { readBudgetProposal } from "./queries.js";
@@ -66,7 +67,7 @@ export function refuseArchive(store: ControlStore, groupId: string, group: Recor
   const intent = readStopIntent(store, groupId);
   if (intent !== null && intent.mode !== "pause") {
     const state = deriveStopState(store, groupId, intent.frozenRunIds);
-    if (state !== "handoff-complete" && state !== "handoff-partial") throw new ControlError("archive-stop-pending", `${intent.mode}:${state}`);
+    if (!stopIsDormant(state)) throw new ControlError("archive-stop-pending", `${intent.mode}:${state}`);
   }
   if (readGroupIntegration(group)?.state === "resolving") throw new ControlError("archive-integration-resolving");
   const active = store.db.prepare("SELECT id,body FROM runs WHERE group_id=? AND active=1 ORDER BY rowid").all(groupId);

@@ -324,7 +324,7 @@ describe("each table's retention class is true of the code (#560, #591 criterion
     expect(classed.filter((table) => !listed.has(table))).toEqual([]);
     expect([...listed].filter((table) => ARTIFACT_HOLDER_TABLES[table]?.retention !== "orphan-reclaim")
       .map((table) => [table, ARTIFACT_HOLDER_TABLES[table]?.retention]).sort())
-      .toEqual([["activity", "capped"], ["execution_snapshots", "pruned-field"], ["group_edges", "state"], ["group_orchestration", "state"], ["projection_journal", "capped"], ["step_heads", "state"]]);
+      .toEqual([["activity", "capped"], ["execution_snapshots", "pruned-field"], ["group_edges", "state"], ["group_orchestration", "state"], ["projection_journal", "capped"], ["step_heads", "state"], ["stop_intents", "state"]]);
   });
 });
 

@@ -29,6 +29,7 @@ export const ORPHAN_DELETE_TABLES: readonly DeleteTable[] = [
   { table: "flow_messages", owners: [own("flow", "flow_run_id")], sql: "DELETE FROM flow_messages WHERE flow_run_id IN (SELECT value FROM json_each(:flows))" },
   { table: "flow_runs", owners: [own("group", "group_id")], sql: "DELETE FROM flow_runs WHERE group_id IN (SELECT value FROM json_each(:groups))" },
   { table: "handoff_request_joins", owners: [own("handoff", "request_id"), own("handoff", "joined_request_id")], sql: "DELETE FROM handoff_request_joins WHERE request_id IN (SELECT value FROM json_each(:handoffs)) OR joined_request_id IN (SELECT value FROM json_each(:handoffs))" },
+  { table: "stop_intents", owners: [own("group", "group_id")], sql: "DELETE FROM stop_intents WHERE group_id IN (SELECT value FROM json_each(:groups))" },
   { table: "handoff_requests", owners: [own("group", "group_id"), own("run", "run_id")], sql: "DELETE FROM handoff_requests WHERE group_id IN (SELECT value FROM json_each(:groups)) OR run_id IN (SELECT value FROM json_each(:runs))" },
   { table: "attempt_evidence", owners: [own("run", "run_id")], sql: "DELETE FROM attempt_evidence WHERE run_id IN (SELECT value FROM json_each(:runs))" },
   { table: "checkpoints", owners: [own("run", "run_id")], sql: "DELETE FROM checkpoints WHERE run_id IN (SELECT value FROM json_each(:runs))" },
@@ -53,7 +54,7 @@ export const ORPHAN_DELETE_TABLES: readonly DeleteTable[] = [
 ];
 
 /** FK children of a group that are live state: present means the group is held, never deleted (spec §6, predicate 6). */
-export const ORPHAN_HOLD_IF_PRESENT_TABLES = ["stop_intents", "spend_cap_blocks"] as const;
+export const ORPHAN_HOLD_IF_PRESENT_TABLES = ["spend_cap_blocks"] as const;
 
 /** Parent first, for the export (R3.6). The export DDL has no constraints, so the order is for a reader, not for SQLite. */
 const EXPORT_ORDER = ["groups", "runs", "flow_runs", "flow_messages", "handoff_requests"];
