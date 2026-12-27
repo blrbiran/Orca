@@ -270,6 +270,55 @@ describe("#670 apply (spec §4, §6, R2.10, R2.13, R3.6)", () => {
     expect(existsSync(join(w.stateDir, "artifacts", id))).toBe(true);
   });
 
+  // Mutation: omit the automatic file admission hooks -> gc removes a run tree from the old, archived selection.
+  it("automatic reclaim keeps the tree when its group is unarchived during file preparation", async () => {
+    const w = await seeded();
+    const id = artifact(w, "owned during automatic preparation");
+    w.store.db.prepare("UPDATE runs SET body=? WHERE id='run-gone'").run(run({ highWater: 1, artifacts: [id] }));
+    const tree = join(`${w.stateDir}.runs`, "run-gone", "f");
+    let applying = false, unarchived = false;
+    await applyWith(w, {
+      gate: fn => { applying = true; return fn(); },
+      repoResolver: () => {
+        if (applying && !unarchived) {
+          unarchived = true;
+          w.store.db.prepare("UPDATE groups SET revision=2, body=json_remove(body, '$.archived') WHERE id='gone'").run();
+        }
+        return null;
+      },
+    });
+    expect(unarchived).toBe(true);
+    expect(existsSync(tree)).toBe(true);
+    expect(existsSync(join(w.stateDir, "artifacts", id, "data"))).toBe(true);
+    expect(w.store.db.prepare("SELECT id FROM runs WHERE id='run-gone'").get()?.id).toBe("run-gone");
+    expect(w.store.db.prepare("SELECT revision FROM groups WHERE id='gone'").get()?.revision).toBe(2);
+  });
+
+  // Mutation: only authorize the batch, never check again -> the workspace goes after the user has unarchived it.
+  it("automatic reclaim stops later effects when its selection changes after the first file effect", async () => {
+    const w = await seeded();
+    const id = artifact(w, "owned after the first effect");
+    w.store.db.prepare("UPDATE runs SET body=? WHERE id='run-gone'").run(run({ highWater: 1, artifacts: [id] }));
+    const tree = join(`${w.stateDir}.runs`, "run-gone");
+    const workspace = join(`${w.stateDir}.workspaces`, "run-gone");
+    mkdirSync(workspace, { recursive: true });
+    writeFileSync(join(workspace, "f"), "keep");
+    let unarchived = false;
+    const result = await applyWith(w, { gate: fn => {
+      if (!unarchived && !existsSync(tree)) {
+        unarchived = true;
+        w.store.db.prepare("UPDATE groups SET revision=2, body=json_remove(body, '$.archived') WHERE id='gone'").run();
+      }
+      return fn();
+    } });
+    expect(unarchived).toBe(true);
+    expect(existsSync(tree)).toBe(false);
+    expect(existsSync(join(workspace, "f"))).toBe(true);
+    expect(existsSync(join(w.stateDir, "artifacts", id, "data"))).toBe(true);
+    expect(result.groups).toEqual([]);
+    expect(w.store.db.prepare("SELECT revision FROM groups WHERE id='gone'").get()?.revision).toBe(2);
+  });
+
   // Review S2 -- mutation: read the registry once before the steps -> the re-registered project's group is deleted -> red.
   it("re-reads the registry at every step: a project re-registered after the dry run keeps its group", async () => {
     const w = await seeded();

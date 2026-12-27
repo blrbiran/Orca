@@ -240,13 +240,21 @@ async function isEmptyHandle(path: string): Promise<boolean> {
 }
 
 /** Removes one planned directory; a refusal is thrown, and nothing is ever forced. */
-async function removePlanned({ item, worktreeRepo, scratch }: Plan): Promise<void> {
-  if (scratch) await restoreOwnerWrite(item.path);
-  if (worktreeRepo === null) return rm(item.path, { recursive: true, force: true });
+async function removePlanned({ item, worktreeRepo, scratch }: Plan, mayStart: () => boolean): Promise<boolean> {
+  if (scratch) {
+    if (!mayStart()) return false;
+    await restoreOwnerWrite(item.path);
+  }
+  if (worktreeRepo === null) {
+    if (!mayStart()) return false;
+    await rm(item.path, { recursive: true, force: true });
+    return true;
+  }
   // What Orca made and nobody works in goes first; git then unregisters a path that is gone. The handle is taken apart by
   // name, not recursively, so a file that appears meanwhile survives. A crash in between leaves an orphan registration.
   const dotGit = join(item.path, ".git");
   const handle = !scratch && await isEmptyHandle(item.path) ? await readFile(dotGit) : null;
+  if (!mayStart()) return false;
   if (scratch) await rm(item.path, { recursive: true, force: true });
   else if (handle !== null) { await unlink(dotGit); await rmdir(item.path); }
   // No --force: a dirty worktree's refusal is git's own, and is the caller's skip (the workspace is kept).
@@ -256,6 +264,7 @@ async function removePlanned({ item, worktreeRepo, scratch }: Plan): Promise<voi
     if (handle !== null) await mkdir(item.path).then(() => writeFile(dotGit, handle, { flag: "wx" })).catch(() => {});
     throw error;
   }
+  return true;
 }
 
 /** Only a direct child of a root is ever removed, in the same shape workspace.ts's assertOwnPath enforces for the driver. */
@@ -424,10 +433,8 @@ export async function gcControl(options: GcOptions): Promise<GcResult> {
       return true;
     };
     for (const plan of planned) {
-      if (keptNow(plan.item)) continue;
       try {
-        await removePlanned(plan);
-        removed.push(plan.item);
+        if (await removePlanned(plan, () => !keptNow(plan.item))) removed.push(plan.item);
       } catch (error) {
         if (plan.worktreeRepo !== null) skipped.push({ runId: plan.item.runId, path: plan.item.path, ...groupIdOf(plan.item.runId), ...worktreeRefusal(error) });
         else skipped.push({ runId: plan.item.runId, path: plan.item.path, ...groupIdOf(plan.item.runId), reason: "remove-failed", detail: (error as Error).message });
