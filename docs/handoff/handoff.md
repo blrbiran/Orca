@@ -233,6 +233,7 @@ Board 预算回退、#764 剩下的可信启动没有真实需要（普通检查
 - 更早：记忆直接进对话且 20 条 prompt 内不重复；置顶记忆在检索里不再优先；撤回的过期标记永久不再自动标；没有 embedding 时不设下限；停放的续跑优先于新任务；撤销命令由 Orca 写；ccmem 参数错误 exit 64；syncskill 的 `--json` 从不提问、要人决定时 exit 4；#766 判据放宽；水位 hook 用同系列模型的窗口估算。
 
 **要人动手或点头**
+- 自动模式拦 Orca／ccloop／ccmem 的推送，三仓只合本地；待人审外发内容。
 - 真面板上改组的合入方案（`orca group set-integration`）要人的令牌，agent 没有绕过；所以真跑都在隔离目录做。
 - **残留**：`~/.Trash/orca-*-20261225`（`Orca/.worktrees`、三个旧克隆、5 个草稿目录）、`~/.Trash/ccmem-backup-1796226062160`（可能有凭据，别打开）要不要清空；`branch-backups-20261224/`（四仓已删分支的 bundle）建议留一两周；ccmem 的 7 份 plist 备份、`~/.codex/worktrees/` 下多支没问过人，先放着。`/private/tmp/claude-501` 里约 21 GB 是别的项目的，没动。
 - **没合入的分支**：ccmem `work/2026-12-24-batch-extraction`（留；没过付费对照，不要合入）；syncskill `design/link-editor-grouping`、`prototype/link-editor-on-q1`（设计稿，留）、`fix/source-move-owner-relocate`（可删，备份里有；要人 `git branch -D`）。
