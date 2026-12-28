@@ -339,6 +339,15 @@ export interface ArtifactPlanInput extends ArtifactReclaimOptions {
    * to its group). Orphan GC holds a group that names an artifact the plan keeps for a reason of its own.
    */
   namedBy?: Map<string, Set<string>>;
+  /** Optional reference evidence for the orphan batch selector, captured by this same holder walk. */
+  orphanFacts?: OrphanArtifactFacts;
+}
+
+export interface OrphanArtifactFacts {
+  groupKeys: ReadonlyMap<string, string>;
+  roots: Map<string, { owners: Set<string>; receipts: Set<string> }>;
+  contents: Map<string, ContentScan>;
+  index: Map<string, string[]>;
 }
 
 export interface ArtifactPlan {
@@ -392,6 +401,11 @@ function planArtifactReclaim(input: ArtifactPlanInput, finishRead?: () => void):
   const cutoff = now - (input.olderThanDays ?? 30) * DAY_MS;
   const keepLast = Math.max(0, input.keepLast ?? 0);
   const { db, stateDir } = input;
+  // The orphan path never reports holder counts. With no artifact rows there are no roots or effects to inventory.
+  if (input.groupIds !== undefined && db.prepare("SELECT 1 FROM artifacts LIMIT 1").get() === undefined) {
+    finishRead?.();
+    return { planned: [], skipped: [], hashes: new Map(), scan: { artifacts: 0, holderRows: 0, contentsRead: 0, unclassified: [], incomplete: null } };
+  }
   const u = readUniverse(db);
 
   // --- who is retired -------------------------------------------------------------------------------------------
@@ -462,6 +476,7 @@ function planArtifactReclaim(input: ArtifactPlanInput, finishRead?: () => void):
     if (!u.groups.has(groupId)) return { reason: "holder-group-unknown", detail: groupId };
     return scoped(groupHold.get(groupId)!, groupId);
   };
+  const ownerGroup = (owner: Owner, value: string): string | undefined => owner.kind === "group" ? value : owner.kind === "run" ? u.runs.get(value)?.groupId : u.flowGroup.get(value);
   const ofOwner = (owner: Owner, value: string): Hold | null => {
     if (owner.kind === "run") return ofRun(value);
     if (owner.kind === "group") return ofGroup(value);
@@ -504,8 +519,9 @@ function planArtifactReclaim(input: ArtifactPlanInput, finishRead?: () => void):
         for (const column of Object.keys(raw)) if (!spec.columns.includes(column)) unclassified.push(`${table}.${column}`);
       }
       let by: Hold | null;
+      const receipt = spec?.kind === "outbox" ? outboxOwner(raw, u) : undefined;
       if (spec === undefined || spec.kind === "global") by = { reason: `held-by:${table}` };
-      else if (spec.kind === "outbox") by = outboxHold(raw, u, ofRun, ofGroup);
+      else if (spec.kind === "outbox") by = outboxHold(raw, receipt, ofRun, ofGroup);
       else if (table === "commands") {
         // A scoped orphan pass cannot start reclamation from a receipt with no live group owner.
         const owner = String(raw.group_id ?? "");
@@ -519,6 +535,18 @@ function planArtifactReclaim(input: ArtifactPlanInput, finishRead?: () => void):
         if (text !== null) keysIn(text, u.index, keys);
       }
       for (const key of keys) hold(key, by);
+      if (by === null && input.orphanFacts !== undefined && keys.size > 0) {
+        const facts = input.orphanFacts;
+        const receiptGroup = receipt === undefined ? undefined : ownerGroup(receipt.owner, receipt.value);
+        const owners = receipt === undefined && spec?.kind === "owned"
+          ? ownedBy(spec, raw).map(owner => ownerGroup(owner, String(raw[owner.column]))) : [receiptGroup];
+        for (const key of keys) for (const id of u.index.get(key) ?? []) {
+          const root = facts.roots.get(id) ?? { owners: new Set<string>(), receipts: new Set<string>() };
+          for (const groupId of owners) if (groupId !== undefined) root.owners.add(groupId);
+          if (receiptGroup !== undefined) root.receipts.add(receiptGroup);
+          facts.roots.set(id, root);
+        }
+      }
       if (input.namedBy !== undefined && spec?.kind === "owned" && keys.size > 0) {
         const owners = new Set<string>();
         for (const owner of spec.owners) {
@@ -542,13 +570,17 @@ function planArtifactReclaim(input: ArtifactPlanInput, finishRead?: () => void):
 
   // --- transitive, through contents --------------------------------------------------------------------------------
   let contentsRead = 0;
+  const facts = input.orphanFacts;
+  const contentIndex = facts === undefined ? u.index : { has: (key: string) => u.index.has(key) || facts.groupKeys.has(key) };
+  if (facts !== undefined) for (const [key, ids] of u.index) facts.index.set(key, ids);
   const contentOf = (id: string): ContentScan => {
-    // Only a read that found the bytes is reused, and only for the same row hash: a missing or unreadable one is read
-    // again (a publish since may have restored it), and so is anything this process published since (pinned).
-    const cached = input.contents?.get(id);
+    // The standalone cache does not index group keys. An orphan observation needs both sets from the same read.
+    const cached = facts === undefined ? input.contents?.get(id) : undefined;
     if (cached !== undefined && cached.hash === u.artifacts.get(id)?.hash && "keys" in cached.scan && !(input.pinned?.has(id) ?? false)) return cached.scan;
     contentsRead += 1;
-    return scanContentSync(stateDir, id, u.index);
+    const content = scanContentSync(stateDir, id, contentIndex);
+    facts?.contents.set(id, content);
+    return content;
   };
   let incomplete: string | null = null;
   for (let next = 0; next < queue.length; next += 1) {
@@ -608,11 +640,15 @@ function commandHold(row: Record<string, unknown>, u: Universe, ofGroup: (groupI
   return ofGroup(groupId);
 }
 
+function ownedBy(spec: Extract<HolderTable, { kind: "owned" }>, row: Record<string, unknown>): Owner[] {
+  const present = spec.owners.filter(owner => typeof row[owner.column] === "string" && row[owner.column] !== "");
+  return spec.all ? present : present.slice(0, 1);
+}
+
 function ownedHold(spec: Extract<HolderTable, { kind: "owned" }>, row: Record<string, unknown>, ofOwner: (owner: Owner, value: string) => Hold | null, table: string): Hold | null {
-  const present = spec.owners.filter((owner) => typeof row[owner.column] === "string" && row[owner.column] !== "");
-  if (present.length === 0) return { reason: `held-by:${table}` };
-  if (!spec.all) return ofOwner(present[0]!, String(row[present[0]!.column]));
-  for (const owner of present) {
+  const owners = ownedBy(spec, row);
+  if (owners.length === 0) return { reason: `held-by:${table}` };
+  for (const owner of owners) {
     const by = ofOwner(owner, String(row[owner.column]));
     if (by !== null) return by;
   }
@@ -627,21 +663,26 @@ function ownedHold(spec: Extract<HolderTable, { kind: "owned" }>, row: Record<st
  * itself a defect (classify it in outboxKinds.ts), but tester #509 showed that refusing the whole plan let one such
  * row block every reclaim: it now holds only what its own row names, reported as `outbox-kind-unclassified`.
  */
-function outboxHold(row: Record<string, unknown>, u: Universe, ofRun: (runId: string) => Hold | null, ofGroup: (groupId: string) => Hold | null): Hold | null {
+function outboxHold(row: Record<string, unknown>, root: ReturnType<typeof outboxOwner>, ofRun: (runId: string) => Hold | null, ofGroup: (groupId: string) => Hold | null): Hold | null {
   const kind = String(row.kind);
   if (OUTBOX_QUEUE_KINDS.includes(kind)) {
     if (Number(row.delivered) !== 1) return { reason: "outbox-undelivered" };
   } else if (!OUTBOX_RECORD_KINDS.includes(kind)) {
     return { reason: "outbox-kind-unclassified", detail: kind };
   }
+  if (root === undefined) return { reason: "held-by:outbox" };
+  return root.owner.kind === "run" ? ofRun(root.value) : ofGroup(root.value);
+}
+
+function outboxOwner(row: Record<string, unknown>, u: Universe): { owner: Owner; value: string } | undefined {
   const body = parseBody(row.body);
-  if (typeof body?.runId === "string") return ofRun(body.runId);
-  if (typeof body?.groupId === "string") return ofGroup(body.groupId);
-  for (const segment of String(row.id).split(":")) {
-    if (u.runs.has(segment)) return ofRun(segment);
-    if (u.groups.has(segment)) return ofGroup(segment);
+  if (typeof body?.runId === "string") return { owner: run("runId"), value: body.runId };
+  if (typeof body?.groupId === "string") return { owner: group("groupId"), value: body.groupId };
+  for (const value of String(row.id).split(":")) {
+    if (u.runs.has(value)) return { owner: run("id"), value };
+    if (u.groups.has(value)) return { owner: group("id"), value };
   }
-  return { reason: "held-by:outbox" };
+  return undefined;
 }
 
 export function summarizeArtifactSkips(skipped: readonly ArtifactSkip[]): ArtifactSkipReason[] {
@@ -703,13 +744,17 @@ export async function dryRunArtifactsAt(stateDirPath: string, options: ArtifactR
  * not go is a skip and keeps its row, so a row never outlives a directory it could still describe.
  */
 export function removeArtifacts(store: Pick<ControlStore, "db" | "stateDir" | "transaction">, items: ReadonlyArray<ArtifactItem & { hash: string }>,
-  options: { recursive: boolean; transact?: <T>(fn: () => T) => T }): { removed: ArtifactItem[]; failed: ArtifactSkip[] } {
+  options: { recursive: boolean; stopOnFailure?: boolean; transact?: <T>(fn: () => T) => T }): { removed: ArtifactItem[]; failed: ArtifactSkip[] } {
   const root = join(store.stateDir, "artifacts");
   const removed: Array<ArtifactItem & { hash: string }> = [];
   const failed: ArtifactSkip[] = [];
   for (const item of items) {
     const dir = join(root, item.artifactId);
-    if (dirname(dir) !== root) { failed.push({ artifactId: item.artifactId, bytes: item.bytes, reason: "artifact-path-unsafe", detail: "not a direct child of artifacts/" }); continue; }
+    if (dirname(dir) !== root) {
+      failed.push({ artifactId: item.artifactId, bytes: item.bytes, reason: "artifact-path-unsafe", detail: "not a direct child of artifacts/" });
+      if (options.stopOnFailure) break;
+      continue;
+    }
     try {
       if (options.recursive) rmSync(dir, { recursive: true, force: true });
       else {
@@ -717,7 +762,10 @@ export function removeArtifacts(store: Pick<ControlStore, "db" | "stateDir" | "t
         catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
       }
       removed.push(item);
-    } catch (error) { failed.push({ artifactId: item.artifactId, bytes: item.bytes, reason: "remove-failed", detail: (error as NodeJS.ErrnoException).code ?? (error as Error).message }); }
+    } catch (error) {
+      failed.push({ artifactId: item.artifactId, bytes: item.bytes, reason: "remove-failed", detail: (error as NodeJS.ErrnoException).code ?? (error as Error).message });
+      if (options.stopOnFailure) break;
+    }
   }
   if (removed.length > 0) {
     (options.transact ?? ((fn) => store.transaction(fn)))(() => {
@@ -732,12 +780,14 @@ export function removeArtifacts(store: Pick<ControlStore, "db" | "stateDir" | "t
  * The panel's half, called inside its admission gate: re-plan from the store as it is now (synchronously, so no write of
  * this process interleaves), then remove each planned directory and, after them, its row (removeArtifacts).
  */
-export function applyArtifactReclaim(store: ControlStore, input: Omit<ArtifactPlanInput, "db" | "stateDir">, authorize?: (hashes: ReadonlyMap<string, string>) => boolean): ArtifactReclaimResult {
+export function applyArtifactReclaim(store: ControlStore, input: Omit<ArtifactPlanInput, "db" | "stateDir">, authorize?: (plan: ArtifactPlan) => boolean,
+  ordered?: (items: ArtifactItem[]) => ArtifactItem[]): ArtifactReclaimResult {
   const plan = planArtifactReclaim({ ...input, db: store.db, stateDir: store.stateDir });
-  if (authorize !== undefined && !authorize(plan.hashes)) {
+  if (authorize !== undefined && !authorize(plan)) {
     return resultOf(plan, false, [], plan.planned.map(({ artifactId, bytes }) => ({ artifactId, bytes, reason: "changed-since-plan" })));
   }
-  const { removed, failed } = removeArtifacts(store, plan.planned.map((item) => ({ ...item, hash: plan.hashes.get(item.artifactId)! })), { recursive: true });
+  const items = ordered?.(plan.planned) ?? plan.planned;
+  const { removed, failed } = removeArtifacts(store, items.map((item) => ({ ...item, hash: plan.hashes.get(item.artifactId)! })), { recursive: true, stopOnFailure: ordered !== undefined });
   return resultOf(plan, false, removed, failed);
 }
 

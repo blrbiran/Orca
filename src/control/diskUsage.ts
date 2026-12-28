@@ -20,9 +20,9 @@ export interface DirectorySize { bytes: number; truncated: boolean }
  * `limit` bounds the entries visited so a runaway tree cannot make the command hang: a truncated answer undercounts,
  * which is a reporting fact only -- the caller never decides to delete from a size.
  */
-export async function directorySize(root: string, limit = 500_000, { reclaim = false, seen: shared }: { reclaim?: boolean; seen?: Set<string> } = {}): Promise<DirectorySize> {
+export async function directorySize(root: string, limit = 500_000, { reclaim = false, seen: shared, requireComplete = false }: { reclaim?: boolean; seen?: Set<string>; requireComplete?: boolean } = {}): Promise<DirectorySize> {
   let rootStat;
-  try { rootStat = await lstat(root); } catch { return { bytes: 0, truncated: false }; }
+  try { rootStat = await lstat(root); } catch { return { bytes: 0, truncated: requireComplete }; }
   if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) return { bytes: 0, truncated: false };
   let bytes = 0, seen = 0;
   // GC counts a shared inode only once it sees its last link within this removal candidate.
@@ -31,7 +31,8 @@ export async function directorySize(root: string, limit = 500_000, { reclaim = f
   while (stack.length > 0) {
     const dir = stack.pop()!;
     let entries;
-    try { entries = await readdir(dir, { withFileTypes: true }); } catch { continue; }
+    try { entries = await readdir(dir, { withFileTypes: true }); }
+    catch { if (requireComplete) return { bytes, truncated: true }; continue; }
     for (const entry of entries) {
       if (entry.isSymbolicLink()) continue;
       seen += 1;
@@ -51,7 +52,7 @@ export async function directorySize(root: string, limit = 500_000, { reclaim = f
         const count = (links.get(inode) ?? 0) + 1;
         links.set(inode, count);
         if (reclaim ? BigInt(count) === stat.nlink : count === 1) bytes += Number(stat.size);
-      } catch { /* vanished between readdir and lstat */ }
+      } catch { if (requireComplete) return { bytes, truncated: true }; /* vanished between readdir and lstat */ }
     }
   }
   return { bytes, truncated: false };

@@ -1,7 +1,11 @@
-import { applyOrphanReclaim, exportKeepMs, orphanSettingsOf, pruneExports, type OrphanGcResult, type OrphanRegistry } from "./orphanGc.js";
+import { applyOrphanReclaim, automaticHolds, exportKeepMs, orphanSettingsOf, planAutomaticBatch, pruneExports, summarizeOrphanSkips, type OrphanGcResult, type OrphanRegistry } from "./orphanGc.js";
 import { emptyAutoState, readAutoState, writeAutoState, type OrphanAutoState } from "./orphanMeta.js";
-import { DAY_MS, orphanGroupIds, planOrphanReclaim } from "./orphanReclaim.js";
+import { DAY_MS, orphanGroupIds } from "./orphanReclaim.js";
 import type { ControlStore } from "./store.js";
+import { ORPHAN_AUTO_PASS_LIMIT } from "./orphanBatch.js";
+import { GcRefusal } from "./gc.js";
+
+export { ORPHAN_AUTO_BATCH } from "./orphanBatch.js";
 
 /**
  * #670 orphan GC, Slice B (spec docs/superpowers/specs/2026-12-18-orphan-gc-design.md §5, R2.9, R2.11, R3.3, R3.5): the
@@ -19,9 +23,6 @@ import type { ControlStore } from "./store.js";
  *  - The deletion itself is Slice A's apply (`trigger: "auto"`): files, artifacts, an export of the rows, then the rows.
  */
 export const ORPHAN_AUTO_EVERY_MS = DAY_MS;
-export const ORPHAN_AUTO_BATCH = 10;
-export const ORPHAN_AUTO_PASS_LIMIT = 200;
-export const ORPHAN_SEEN_MIN_PASSES = 3;
 
 export interface OrphanAutoDeps {
   store: ControlStore;
@@ -130,36 +131,51 @@ export async function orphanAutoBatch(deps: OrphanAutoDeps): Promise<OrphanGcRes
   const state = readAutoState(deps.store.db);
   const open = state.open!;
   // Eligible: the plan at this TTL, minus the grace (§5.2) and the groups this pass already tried.
-  const held = new Map<string, { reason: string; detail?: string }>();
-  for (const id of settings.hold) held.set(id, { reason: "held" });
-  for (const id of open.tried ?? []) held.set(id, { reason: "tried-this-pass" });
+  const held = automaticHolds(deps.store.db, state.seen, ttl, now, settings.hold, open.tried);
   const registry = deps.registry();
-  for (const row of deps.store.db.prepare("SELECT id FROM groups").all() as Array<{ id: unknown }>) {
-    const id = String(row.id), seen = state.seen[id];
-    if (held.has(id)) continue;
-    if (seen === undefined || seen.passes < ORPHAN_SEEN_MIN_PASSES || now - seen.firstSeenAt < ttl * DAY_MS) held.set(id, { reason: "orphan-grace" });
-  }
-  const plan = planOrphanReclaim(deps.store.db, { registry: registry.keys, now, olderThanDays: ttl, held });
+  const options = { olderThanDays: ttl, trigger: "auto" as const, now };
   const room = Math.max(0, ORPHAN_AUTO_PASS_LIMIT - open.deleted);
-  const batch = plan.planned.slice(0, Math.min(ORPHAN_AUTO_BATCH, room));
-  // R3.5: stopping now leaves the pass open, untouched; the next panel resumes it.
-  if (deps.stopped()) return null;
+  const { batch, oversized, available } = room === 0 ? { batch: [], oversized: [], available: 0 }
+    : await planAutomaticBatch({ db: deps.store.db, stateDir: deps.store.stateDir, registry, options, now, held,
+      pinned: deps.pinned(), repoResolver: deps.repoResolver }, room);
+  // The async inventory grants no authority after the policy changes or the runner starts draining.
+  if (deps.stopped() || orphanSettingsOf(deps.store.db).ttlDays !== ttl) return null;
   let result: OrphanGcResult | null = null;
   if (batch.length > 0) {
     result = await applyOrphanReclaim({ store: deps.store, registry: deps.registry, gate: deps.gate, pinned: deps.pinned(), stopped: deps.stopped,
-      ...(deps.repoResolver === undefined ? {} : { repoResolver: deps.repoResolver }) },
-      { olderThanDays: ttl, trigger: "auto", now }, batch.map((group) => ({ groupId: group.groupId, revision: group.revision })));
+      ...(deps.repoResolver === undefined ? {} : { repoResolver: deps.repoResolver }),
+      recordDeleted: groups => {
+        const current = readAutoState(deps.store.db);
+        if (current.open?.startedAt !== open.startedAt || current.open.deleted + groups.length > ORPHAN_AUTO_PASS_LIMIT) {
+          throw new GcRefusal("orphan-pass-capacity-changed", "automatic orphan pass capacity changed before row commit");
+        }
+        current.open.deleted += groups.length;
+        for (const group of groups) delete current.seen[group.groupId];
+        writeAutoState(deps.store.db, current);
+      } }, options, batch.map((group) => ({ groupId: group.groupId, revision: group.revision })));
   }
   const deleted = result?.groups.length ?? 0;
-  const more = plan.planned.length > batch.length && open.deleted + deleted < ORPHAN_AUTO_PASS_LIMIT;
+  const selected = new Set(batch.map(group => group.groupId));
+  const selectedSkips = (result?.skipped ?? []).filter(skip => selected.has(skip.groupId));
+  const failed = selectedSkips.filter(skip => skip.reason.startsWith("file-held:") || skip.reason.startsWith("artifact-kept:") || skip.reason === "auto-unit-too-large");
+  const tried = failed.length > 0 && deleted === 0 ? failed.map(skip => skip.groupId) : [...selected];
+  const more = batch.length > 0 && available > tried.length && open.deleted + deleted < ORPHAN_AUTO_PASS_LIMIT;
+  if (result !== null) {
+    const reported = new Set(oversized.flatMap(unit => unit.groups.map(group => group.groupId)));
+    result.skipped = result.skipped.filter(skip => !reported.has(skip.groupId));
+    for (const { groups, detail } of oversized) for (const { groupId, repoId } of groups) result.skipped.push({ groupId, repoId, reason: "auto-unit-too-large", detail });
+    if (reported.size > 0) result.skippedByReason = summarizeOrphanSkips(result.skipped);
+  }
   saveState(deps, (current) => {
     if (current.open === null) return;
     current.open.batches += 1;
-    current.open.deleted += deleted;
-    current.open.tried = [...(current.open.tried ?? []), ...batch.map((group) => group.groupId)];
-    for (const group of result?.groups ?? []) delete current.seen[group.groupId];
+    current.open.tried = [...new Set([...(current.open.tried ?? []), ...tried])];
+    const refusal = failed[0] ?? selectedSkips.find(skip => skip.reason === "artifact-stage-partial" || skip.reason === "file-stage-partial");
+    if (refusal !== undefined) current.failure = { at: now, code: refusal.reason };
     if (!more) {
-      current.lastPass = { startedAt: current.open.startedAt, completedAt: deps.now(), deleted: current.open.deleted, note: null };
+      const limit = oversized[0];
+      current.lastPass = { startedAt: current.open.startedAt, completedAt: deps.now(), deleted: current.open.deleted,
+        note: limit === undefined ? current.failure?.code ?? null : `auto-unit-too-large: ${limit.groups[0]?.groupId} (${limit.detail})` };
       current.lastCompletedAt = deps.now();
       current.open = null;
     }

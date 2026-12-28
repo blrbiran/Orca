@@ -59,10 +59,14 @@ export interface GcOptions {
   /** Explicit orphan reclaim binds the completed discovery before anything is removed. */
   authorize?: (items: readonly GcItem[], registrations: readonly GcWorktreeEntry[]) => void;
   mayRemove?: (item: GcItem | GcWorktreeEntry, afterRemoval?: true) => boolean;
+  /** Preserve an incomplete size observation for the automatic work envelope. */
+  measureVolume?: boolean;
+  /** Do not issue another file effect after a known refusal in an automatic orphan batch. */
+  stopOnRefusal?: boolean;
 }
 
 /** `unarchived`: a task's result copy that no complete archive holds, so this is the only copy (marked, never held). */
-export interface GcItem { runId: string; kind: "runs" | "workspaces"; path: string; bytes: number; worktree: boolean; unarchived?: boolean }
+export interface GcItem { runId: string; kind: "runs" | "workspaces"; path: string; bytes: number; worktree: boolean; unarchived?: boolean; sizeTruncated?: boolean }
 /**
  * Tester #466 (narrowed, human-approved): a git worktree registration in a target repository whose path lies under
  * `<stateDir>.runs` -- ccloop's attempt worktrees (`run-*` / run / worktrees / attempt-*). `orphan`: its run directory was
@@ -358,17 +362,17 @@ export async function gcControl(options: GcOptions): Promise<GcResult> {
     }
     if (candidate.runsDir !== undefined) {
       assertDirectChild(runsRoot, candidate.runsDir.path);
-      const size = await directorySize(candidate.runsDir.path, undefined, { reclaim: true });
+      const size = await directorySize(candidate.runsDir.path, undefined, { reclaim: true, requireComplete: options.measureVolume });
       // A complete archive holds the primary result; an extra's is held only by a pin in its own target.
       const holds = (copy: string): boolean => existsSync(join(candidate.runsDir!.path, copy));
       const unarchived = candidate.run.body.phase === "work"
         && ((holds("repo") && !archived.has(candidate.runId)) || (holds("repos") && !extrasPinned(candidate.run.body.drive as Parameters<typeof extrasPinned>[0])));
-      planned.push({ item: { runId: candidate.runId, kind: "runs", path: candidate.runsDir.path, bytes: size.bytes, worktree: false, ...(unarchived ? { unarchived } : {}) }, worktreeRepo: null, scratch: false });
+      planned.push({ item: { runId: candidate.runId, kind: "runs", path: candidate.runsDir.path, bytes: size.bytes, worktree: false, ...(options.measureVolume && size.truncated ? { sizeTruncated: true } : {}), ...(unarchived ? { unarchived } : {}) }, worktreeRepo: null, scratch: false });
     }
     for (const dir of candidate.workspaceDirs) {
       assertDirectChild(workspacesRoot, dir.path);
-      const size = await directorySize(dir.path, undefined, { reclaim: true });
-      const item: GcItem = { runId: candidate.runId, kind: "workspaces", path: dir.path, bytes: size.bytes, worktree: false };
+      const size = await directorySize(dir.path, undefined, { reclaim: true, requireComplete: options.measureVolume });
+      const item: GcItem = { runId: candidate.runId, kind: "workspaces", path: dir.path, bytes: size.bytes, worktree: false, ...(options.measureVolume && size.truncated ? { sizeTruncated: true } : {}) };
       const scratch = isRunScratchLeaf(dir.name);
       // A clone answers for itself; no repository registers it.
       if (holdsOwnRepository(dir.path)) { planned.push({ item, worktreeRepo: null, scratch }); continue; }
@@ -435,6 +439,7 @@ export async function gcControl(options: GcOptions): Promise<GcResult> {
       return true;
     };
     for (const plan of planned) {
+      if (options.stopOnRefusal && skipped.length > 0) break;
       try {
         if (await removePlanned(plan, afterRemoval => !keptNow(plan.item, afterRemoval))) removed.push(plan.item);
       } catch (error) {
@@ -444,6 +449,7 @@ export async function gcControl(options: GcOptions): Promise<GcResult> {
     }
     const removedRuns = new Set(removed.filter((item) => item.kind === "runs").map((item) => item.runId));
     for (const entry of unregisterPlanned) {
+      if (options.stopOnRefusal && skipped.length > 0) break;
       // A runs directory that was not removed keeps its worktrees registered (they are still on disk).
       if (!entry.orphan && !removedRuns.has(entry.runId)) continue;
       if (keptNow(entry)) continue;

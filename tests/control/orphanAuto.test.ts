@@ -3,11 +3,14 @@
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { openControlStore, type ControlStore } from "../../src/control/store.js";
 import { orphanAutoBatch, orphanAutoInFlight, orphanAutoTick, ORPHAN_AUTO_BATCH, type OrphanAutoDeps } from "../../src/control/orphanAuto.js";
 import { ORPHAN_AUTO_META_KEY, readAutoState, writeAutoState } from "../../src/control/orphanMeta.js";
-import { registryKeysOf, type OrphanRegistry } from "../../src/control/orphanGc.js";
+import { dryRunOrphansAt, recordRegistry, registryKeysOf, type OrphanRegistry } from "../../src/control/orphanGc.js";
+import { writeArtifact } from "../../src/control/archive.js";
+import { controlRepoKey } from "../../src/control/repoKey.js";
 import { loadScaledMs } from "../helpers/loadScale.js";
 
 const DAY = 86_400_000;
@@ -49,6 +52,10 @@ async function world(groups: number) {
       store.transaction(() => writeAutoState(store.db, state));
     },
   };
+}
+
+function note(store: ControlStore, id: string, text: string): void {
+  store.db.prepare("UPDATE groups SET body=json_set(body,'$.note',?) WHERE id=?").run(text, id);
 }
 
 describe("#670 automatic orphan reclaim", () => {
@@ -119,6 +126,216 @@ describe("#670 automatic orphan reclaim", () => {
     expect(w.left()).toBe(0);
     const state = readAutoState(w.store.db);
     expect([state.open, state.lastPass?.deleted]).toEqual([null, 25]);
+  });
+
+  // Mutation: slice group IDs before computing shared ownership -> both batches refuse, leaving all 11 groups.
+  it("reclaims eleven linked orphans in one export without cutting a shared row", async () => {
+    const w = await world(11);
+    w.trusted();
+    const edge = w.store.db.prepare("INSERT INTO group_edges(from_group,to_group,body) VALUES (?,?,'{}')");
+    for (const [a, b] of [["00", "01"], ["01", "02"], ["02", "03"], ["03", "04"], ["04", "05"],
+      ["05", "06"], ["06", "07"], ["07", "08"], ["08", "09"], ["09", "10"]]) edge.run(`g-${a}`, `g-${b}`);
+    const result = await orphanAutoBatch(w.deps);
+    expect(w.left()).toBe(0);
+    expect(result?.rows).toMatchObject({ groups: 11, group_edges: 10 });
+    expect(w.store.db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    const db = new DatabaseSync(result!.exportPath!, { readOnly: true });
+    try {
+      expect(db.prepare("SELECT count(*) AS n FROM group_edges").get()).toEqual({ n: 10 });
+      expect(db.prepare("SELECT count(*) AS n FROM groups").get()).toEqual({ n: 11 });
+    } finally { db.close(); }
+  });
+
+  // Mutation: treat a directional dependency like a co-owner or sort before dependencies -> no singleton can lead this chain.
+  it("reclaims one-way references holder-first, across batches", async () => {
+    const w = await world(12);
+    w.trusted();
+    for (let i = 1; i < 12; i++) {
+      const id = `g-${String(i).padStart(2, "0")}`, target = `g-${String(i - 1).padStart(2, "0")}`;
+      w.store.db.prepare("UPDATE groups SET body=json_set(body,'$.note',?) WHERE id=?").run(`See ${target}`, id);
+    }
+    const batches: string[][] = [];
+    for (let i = 0; i < 12; i++) {
+      const result = await orphanAutoBatch(w.deps);
+      batches.push((result?.groups ?? []).map(g => g.groupId));
+    }
+    expect(batches).toEqual([["g-11"], ["g-10"], ["g-09"], ["g-08"], ["g-07"], ["g-06"],
+      ["g-05"], ["g-04"], ["g-03"], ["g-02"], ["g-01"], ["g-00"]]);
+    expect(w.left()).toBe(0);
+  });
+
+  // Mutation: stop on the first unit that cannot fit an empty pass -> the unrelated group never goes.
+  it("leaves an oversized shared unit intact without trying its members before unrelated work", async () => {
+    const w = await world(202);
+    w.trusted();
+    const ids = (w.store.db.prepare("SELECT id FROM groups ORDER BY id").all() as { id: string }[]).map(row => row.id);
+    const edge = w.store.db.prepare("INSERT INTO group_edges(from_group,to_group,body) VALUES (?,?,'{}')");
+    for (let i = 1; i < 201; i++) edge.run(ids[i - 1]!, ids[i]!);
+    const result = await orphanAutoBatch(w.deps);
+    expect(result?.groups.map(g => g.groupId)).toEqual(["g-99"]);
+    expect(w.left()).toBe(201);
+    expect(result?.skipped.some(skip => skip.reason === "auto-unit-too-large" && skip.detail === "groups 201 > 200")).toBe(true);
+  });
+
+  it("clears one-way artifact references holder-first, rather than packing the target with the holder", async () => {
+    const w = await world(2);
+    w.trusted();
+    note(w.store, "g-01", "fixture-holder-artifact");
+    await writeArtifact(w.store, "fixture-holder-artifact", Buffer.from("names g-00"));
+    expect((await orphanAutoBatch(w.deps))?.groups.map(g => g.groupId)).toEqual(["g-01"]);
+    expect((await orphanAutoBatch(w.deps))?.groups.map(g => g.groupId)).toEqual(["g-00"]);
+  });
+
+  // Mutation: schedule from rows alone -> a cycle in artifacts straddles the ten-group batch.
+  it("reclaims a transitive artifact cycle together and leaves unrelated work for the next batch", async () => {
+    const w = await world(12);
+    w.trusted();
+    note(w.store, "g-00", "fixture-left-artifact");
+    note(w.store, "g-11", "fixture-right-artifact");
+    await writeArtifact(w.store, "fixture-left-artifact", Buffer.from("links fixture-middle-artifact"));
+    await writeArtifact(w.store, "fixture-middle-artifact", Buffer.from("names g-11"));
+    await writeArtifact(w.store, "fixture-right-artifact", Buffer.from("names g-00"));
+    const first = await orphanAutoBatch(w.deps);
+    expect(first?.groups.map(g => g.groupId)).toEqual(["g-00", "g-01", "g-02", "g-03", "g-04", "g-05", "g-06", "g-07", "g-08", "g-11"]);
+    expect(first?.artifacts.items.map(item => item.artifactId).sort()).toEqual(["fixture-left-artifact", "fixture-middle-artifact", "fixture-right-artifact"]);
+    expect(w.left()).toBe(2);
+  });
+
+  it("keeps a target named by an externally retained artifact and still reclaims independent groups", async () => {
+    const w = await world(3);
+    w.trusted();
+    w.store.db.prepare("UPDATE groups SET body=json_set(body,'$.plan.repoId',?) WHERE id='g-02'").run(controlRepoKey("live.repo"));
+    note(w.store, "g-02", "fixture-live-artifact");
+    await writeArtifact(w.store, "fixture-live-artifact", Buffer.from("names g-00"));
+    expect((await orphanAutoBatch(w.deps))?.groups.map(g => g.groupId)).toEqual(["g-01"]);
+    expect(w.store.db.prepare("SELECT id FROM groups ORDER BY id").all()).toEqual([{ id: "g-00" }, { id: "g-02" }]);
+    expect(w.store.db.prepare("SELECT id FROM artifacts").all()).toEqual([{ id: "fixture-live-artifact" }]);
+  });
+
+  // Mutation: omit the surviving receipt's reverse dependency -> a now-unknown root leaves the other group held for good.
+  it("does not turn a retiring outbox root into an unknown holder of a shared artifact", async () => {
+    const w = await world(11);
+    w.trusted();
+    for (const id of ["g-00", "g-10"]) {
+      w.store.db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES (?,?,'T1',1,0,?)")
+        .run(`run-${id}`, id, JSON.stringify({ state: "settled", endedAt: OLD, drive: { cleanedUp: true, publishError: null }, artifacts: ["fixture-shared-artifact"] }));
+      w.store.db.prepare("INSERT INTO outbox(id,kind,body) VALUES (?,'report',?)").run(`report:${id}`, JSON.stringify({ groupId: id, artifact: "fixture-shared-artifact" }));
+    }
+    await writeArtifact(w.store, "fixture-shared-artifact", Buffer.from("no group references in these bytes"));
+    const result = await orphanAutoBatch(w.deps);
+    expect(result?.groups.map(g => g.groupId), JSON.stringify(result?.skipped)).toContain("g-10");
+    expect(w.store.db.prepare("SELECT id FROM artifacts").all()).toEqual([]);
+    expect(await orphanAutoBatch(w.deps)).not.toBeNull();
+    expect(w.left()).toBe(0);
+    expect(w.store.db.prepare("SELECT count(*) AS n FROM outbox").get()).toEqual({ n: 2 });
+  });
+
+  it("diagnoses row-heavy automatic deferral without removing the group from manual preview", async () => {
+    const w = await world(2);
+    w.trusted();
+    recordRegistry(w.store, w.projects);
+    w.store.db.prepare("WITH RECURSIVE nums(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM nums WHERE n<20000) INSERT INTO activity(group_id,at,kind,body) SELECT 'g-00',?,'fixture','{}' FROM nums").run(OLD);
+    const preview = await dryRunOrphansAt(w.store.stateDir, { now: START, olderThanDays: 30 });
+    expect(preview.groups.map(g => g.groupId)).toEqual(["g-00", "g-01"]);
+    expect(preview.auto?.outlook.find(item => item.groupId === "g-00")).toEqual({ groupId: "g-00", held: "auto-unit-too-large: rows 20001 > 20000" });
+    expect((await orphanAutoBatch(w.deps))?.groups.map(g => g.groupId)).toEqual(["g-01"]);
+    expect(w.left()).toBe(1);
+  });
+
+  it("does not use a stale TTL after an automatic file observation yields", async () => {
+    const w = await world(1);
+    w.trusted();
+    const run = "run-file-with-resolver";
+    w.store.db.prepare("INSERT INTO runs(id,group_id,work_item_id,generation,active,body) VALUES (?,'g-00','T1',1,0,?)")
+      .run(run, JSON.stringify({ state: "settled", endedAt: OLD, drive: { cleanedUp: true, publishError: null } }));
+    const { mkdirSync, existsSync } = await import("node:fs");
+    const dir = join(`${w.store.stateDir}.workspaces`, run);
+    mkdirSync(dir, { recursive: true });
+    let changed = false;
+    const result = await orphanAutoBatch({ ...w.deps, repoResolver: () => {
+      if (!changed) {
+        changed = true;
+        w.store.db.prepare("INSERT INTO orchestration_settings(singleton,revision,body) VALUES (1,1,?)")
+          .run(JSON.stringify({ maxRunningGroups: 3, orphanReclaim: { ttlDays: "off" } }));
+      }
+      return null;
+    } });
+    expect(changed).toBe(true);
+    expect(result?.groups ?? []).toEqual([]);
+    expect(w.left()).toBe(1);
+    expect(existsSync(dir)).toBe(true);
+  });
+
+  it("closes a long retained artifact and group chain without blocking independent reclaim", async () => {
+    const w = await world(12);
+    w.trusted();
+    w.store.db.prepare("INSERT INTO orchestration_settings(singleton,revision,body) VALUES (1,1,?)")
+      .run(JSON.stringify({ maxRunningGroups: 3, orphanReclaim: { hold: ["g-00"] } }));
+    for (let i = 0; i < 10; i++) {
+      const holder = `g-${String(i).padStart(2, "0")}`, target = `g-${String(i + 1).padStart(2, "0")}`;
+      const artifact = `fixture-chain-artifact-${i}`;
+      note(w.store, holder, artifact);
+      await writeArtifact(w.store, artifact, Buffer.from(`names ${target}`));
+    }
+    expect((await orphanAutoBatch(w.deps))?.groups.map(group => group.groupId)).toEqual(["g-11"]);
+    expect(w.left()).toBe(11);
+  });
+
+  it("waits for a younger co-holder before removing a group whose outbox will survive", async () => {
+    const w = await world(2);
+    w.trusted();
+    const state = readAutoState(w.store.db);
+    state.seen["g-01"] = { firstSeenAt: START - 2 * DAY, passes: 2 };
+    w.store.transaction(() => writeAutoState(w.store.db, state));
+    const artifact = "fixture-later-shared-artifact";
+    note(w.store, "g-01", artifact);
+    w.store.db.prepare("INSERT INTO outbox(id,kind,body) VALUES ('report:g-00','report',?)")
+      .run(JSON.stringify({ groupId: "g-00", artifact }));
+    await writeArtifact(w.store, artifact, Buffer.from("shared"));
+    const first = await orphanAutoBatch(w.deps);
+    expect(first?.groups ?? []).toEqual([]);
+    expect(w.left()).toBe(2);
+    w.setNow(START + 29 * DAY);
+    const second = await orphanAutoBatch(w.deps);
+    expect(second?.groups.map(group => group.groupId)).toEqual(["g-01"]);
+    expect((await orphanAutoBatch(w.deps))?.groups.map(group => group.groupId)).toEqual(["g-00"]);
+    expect(w.left()).toBe(0);
+  });
+
+  it("uses a nearly full pass for unrelated work and takes a deferred unit intact on the next day", async () => {
+    const w = await world(15);
+    w.trusted();
+    const state = readAutoState(w.store.db);
+    state.open = { startedAt: START, batches: 19, deleted: 194, tried: [] };
+    w.store.transaction(() => writeAutoState(w.store.db, state));
+    const edge = w.store.db.prepare("INSERT INTO group_edges(from_group,to_group,body) VALUES (?,?,'{}')");
+    for (let i = 0; i < 10; i++) edge.run(`g-${String(i).padStart(2, "0")}`, `g-${String(i + 1).padStart(2, "0")}`);
+    expect((await orphanAutoBatch(w.deps))?.groups.map(group => group.groupId)).toEqual(["g-11", "g-12", "g-13", "g-14"]);
+    expect(await orphanAutoBatch(w.deps)).toBeNull();
+    expect(readAutoState(w.store.db).lastPass?.deleted).toBe(198);
+    w.setNow(START + DAY);
+    expect((await orphanAutoBatch(w.deps))?.rows).toMatchObject({ groups: 11, group_edges: 10 });
+    expect(w.left()).toBe(0);
+  });
+
+  it("does not spend the same daily capacity again after interruption at the row commit", async () => {
+    const w = await world(12);
+    w.trusted();
+    const state = readAutoState(w.store.db);
+    state.open = { startedAt: START, batches: 19, deleted: 190, tried: [] };
+    w.store.transaction(() => writeAutoState(w.store.db, state));
+    const gate: typeof w.deps.gate = fn => {
+      const before = w.left();
+      const value = fn();
+      if (w.left() < before) throw new Error("interrupted after commit");
+      return value;
+    };
+    await expect(orphanAutoBatch({ ...w.deps, gate })).rejects.toThrow("interrupted after commit");
+    expect(w.left()).toBe(2);
+    expect(readAutoState(w.store.db).open?.deleted).toBe(200);
+    await orphanAutoBatch(w.deps);
+    expect(w.left()).toBe(2);
+    expect(readAutoState(w.store.db).lastPass?.deleted).toBe(200);
   });
 
   // T-R5.2 (R5 review S5). Mutation: carry `seen` entries over for groups no longer orphaned -> the group keeps its old

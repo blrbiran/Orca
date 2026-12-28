@@ -11,6 +11,7 @@ import { terminalCountNames } from "./terminalCountsSchema.js";
 import { sha256Canonical } from "./canonicalJson.js";
 import { decodeHandoffRequest } from "./handoffRequest.js";
 import { decodeStopIntent, reduceStopRequests, stopIsDormant, type StopIntentV1 } from "./stopState.js";
+import { groupNode, linkReclaim, type ReclaimEdges } from "./orphanBatch.js";
 
 /**
  * #670 orphan GC (spec docs/superpowers/specs/2026-12-18-orphan-gc-design.md §3, R2.3-R2.7): which groups `orca gc
@@ -39,7 +40,13 @@ export interface OrphanPlanOptions {
   groupId?: string;
   /** Groups held for a reason found outside the store (a file or artifact step), with that reason. */
   held?: ReadonlyMap<string, { reason: string; detail?: string }>;
+  /** Retain the scan's directed dependencies for automatic batch selection, not for the public plan. */
+  batchFacts?: boolean;
+  /** Membership-only reads do not compute the CLI's row summaries and FK report. */
+  details?: boolean;
 }
+
+export interface ReclaimRowWork { rows: number; bytes: number }
 
 export interface OrphanPlannedGroup {
   groupId: string; repoId: string; revision: number; archivedAt: number; lastActivityAt: number;
@@ -52,6 +59,7 @@ export interface OrphanFkRow { table: string; rowid: number; parent: string }
 export interface OrphanPlan {
   planned: OrphanPlannedGroup[];
   skipped: OrphanSkip[];
+  batchFacts?: { edges: ReclaimEdges; groupKeys: ReadonlyMap<string, string>; rowWork: ReadonlyMap<string, ReclaimRowWork> };
   /** Rows the planned groups delete, by table (`groups` included). */
   rows: Record<string, number>;
   /** Retained-history rows that keep naming a planned group (§2.1), by table. */
@@ -186,7 +194,7 @@ export function planOrphanReclaim(db: Db, options: OrphanPlanOptions): OrphanPla
     return emptyPlan(skipped.filter((entry) => entry.groupId === scope), reason === undefined ? [{ groupId: scope, repoId: null, reason: "not-an-orphan" }] : []);
   }
   let selected = new Set(candidates.keys());
-  let scan = scanReferences(db, candidates, selected, runGroup, flowGroup, handoffGroup);
+  let scan = scanReferences(db, candidates, selected, runGroup, flowGroup, handoffGroup, options.batchFacts);
   if (scope !== undefined) {
     // The group and every candidate it shares a row with (co-owners must go together).
     const closure = new Set([scope]);
@@ -200,13 +208,13 @@ export function planOrphanReclaim(db: Db, options: OrphanPlanOptions): OrphanPla
       selected = new Set();
     }
     for (const id of [...candidates.keys()]) if (!selected.has(id)) candidates.delete(id);
-    scan = scanReferences(db, candidates, selected, runGroup, flowGroup, handoffGroup);
+    scan = scanReferences(db, candidates, selected, runGroup, flowGroup, handoffGroup, options.batchFacts);
   }
   // Externally named: held. Then every group a held group's rows still tie to is held too, to a fixpoint.
   const queue: string[] = [];
   for (const [groupId, why] of [...(options.held ?? new Map()), ...scan.external]) if (candidates.has(groupId)) { holdCandidate(groupId, why.reason, why.detail); queue.push(groupId); }
-  while (queue.length > 0) {
-    const held = queue.shift()!;
+  for (let next = 0; next < queue.length; next++) {
+    const held = queue[next]!;
     for (const tied of scan.implies.get(held) ?? []) {
       if (candidates.has(tied)) { holdCandidate(tied, "tied-to-held-group", held); queue.push(tied); }
     }
@@ -215,7 +223,16 @@ export function planOrphanReclaim(db: Db, options: OrphanPlanOptions): OrphanPla
   const planned = [...candidates.values()].sort((a, b) => a.groupId.localeCompare(b.groupId))
     .map(({ snapshots: _snapshots, ...group }) => group);
   const keys = orphanKeysOf(planned);
-  return { planned, skipped: skipped.sort((a, b) => a.groupId.localeCompare(b.groupId)), rows: countRows(db, keys), retained: countRetained(db, keys), notRepaired: fkViolations(db) };
+  const edges = new Map<string, Set<string>>();
+  if (options.batchFacts) {
+    for (const [holder, targets] of scan.implies) {
+      if (!candidates.has(holder)) continue;
+      for (const target of targets) if (candidates.has(target)) linkReclaim(edges, groupNode(holder), groupNode(target));
+    }
+  }
+  const batchFacts = options.batchFacts ? { edges, groupKeys: new Map([...scan.index].filter(([, owner]) => candidates.has(owner.groupId)).map(([key, owner]) => [key, owner.groupId])), rowWork: scan.rowWork } : undefined;
+  return { planned, skipped: skipped.sort((a, b) => a.groupId.localeCompare(b.groupId)), batchFacts,
+    rows: options.details === false ? {} : countRows(db, keys), retained: options.details === false ? {} : countRetained(db, keys), notRepaired: options.details === false ? [] : fkViolations(db) };
 }
 
 /**
@@ -272,6 +289,8 @@ interface ReferenceScan {
   implies: Map<string, Set<string>>;
   /** Candidate -> candidates it shares a row with as an owner. */
   coOwners: Map<string, Set<string>>;
+  index: Map<string, { groupId: string; kind: string }>;
+  rowWork: Map<string, ReclaimRowWork>;
 }
 
 const deleteSpec = new Map(ORPHAN_DELETE_TABLES.map((entry) => [entry.table, entry]));
@@ -285,7 +304,7 @@ function skippedTables(db: Db): Set<string> {
 }
 
 function scanReferences(db: Db, candidates: ReadonlyMap<string, Candidate>, selected: ReadonlySet<string>, runGroup: ReadonlyMap<string, string>,
-  flowGroup: ReadonlyMap<string, string>, handoffGroup: ReadonlyMap<string, string>): ReferenceScan {
+  flowGroup: ReadonlyMap<string, string>, handoffGroup: ReadonlyMap<string, string>, countWork = false): ReferenceScan {
   const index = new Map<string, { groupId: string; kind: string }>();
   for (const c of candidates.values()) {
     if (!selected.has(c.groupId)) continue;
@@ -298,6 +317,7 @@ function scanReferences(db: Db, candidates: ReadonlyMap<string, Candidate>, sele
   const external = new Map<string, { reason: string; detail?: string }>();
   const implies = new Map<string, Set<string>>();
   const coOwners = new Map<string, Set<string>>();
+  const rowWork = new Map<string, ReclaimRowWork>();
   const add = (map: Map<string, Set<string>>, from: string, to: string) => { if (from === to) return; const set = map.get(from) ?? new Set(); set.add(to); map.set(from, set); };
   const groupOfOwner = (kind: string, value: string): string | undefined =>
     kind === "group" ? value : kind === "run" ? runGroup.get(value) : kind === "flow" ? flowGroup.get(value) : handoffGroup.get(value);
@@ -310,7 +330,7 @@ function scanReferences(db: Db, candidates: ReadonlyMap<string, Candidate>, sele
       if (!liveHolder(table, raw)) continue;
       const named = new Set<string>();
       for (const [column, value] of Object.entries(raw)) { const text = scanTextOf(table, column, value); if (typeof text === "string") keysIn(text, index, named); }
-      if (named.size === 0) continue;
+      if (named.size === 0 && (!countWork || spec === undefined)) continue;
       // Owners of a row of a deleted table: internal when every owner is a selected candidate.
       const owners = new Set<string>();
       let outside = spec === undefined;
@@ -324,6 +344,16 @@ function scanReferences(db: Db, candidates: ReadonlyMap<string, Candidate>, sele
         }
         if (owners.size === 0) outside = true;
       }
+      if (countWork && owners.size > 0) {
+        // Over-count a multiply owned row rather than allocating it to one owner that a later scope can omit.
+        const bytes = Object.values(raw).reduce<number>((n, value) => n + (typeof value === "string" ? Buffer.byteLength(value) : value instanceof Uint8Array ? value.byteLength : 8), 0);
+        for (const groupId of owners) {
+          const work = rowWork.get(groupId) ?? { rows: 0, bytes: 0 };
+          work.rows++; work.bytes += bytes;
+          rowWork.set(groupId, work);
+        }
+      }
+      if (named.size === 0) continue;
       const namedGroups = new Set([...named].map((key) => index.get(key)!.groupId));
       if (outside) {
         for (const key of named) {
@@ -340,7 +370,7 @@ function scanReferences(db: Db, candidates: ReadonlyMap<string, Candidate>, sele
       }
     }
   }
-  return { external, implies, coOwners };
+  return { external, implies, coOwners, index, rowWork };
 }
 
 /** Whether a row of this table is a live holder (true) or history that may keep naming a deleted group (false). */

@@ -3,7 +3,7 @@
 // directory (Rule 17); nothing reads ~/.orca.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -12,7 +12,7 @@ import { openControlStore, type ControlStore } from "../../src/control/store.js"
 import { orphanOutlook, planOrphanReclaim } from "../../src/control/orphanReclaim.js";
 import { applyOrphanReclaim, dryRunOrphansAt, recordRegistry, registryKeysOf } from "../../src/control/orphanGc.js";
 import { ORPHAN_DELETE_TABLES, ORPHAN_HOLD_IF_PRESENT_TABLES } from "../../src/control/orphanRows.js";
-import { ORPHAN_RECLAIM_META_PREFIX } from "../../src/control/orphanMeta.js";
+import { ORPHAN_RECLAIM_META_PREFIX, readAutoState, writeAutoState } from "../../src/control/orphanMeta.js";
 import { dryRunArtifactReclaim } from "../../src/control/artifactReclaim.js";
 import { readProjectionChanges, readProjectionState } from "../../src/control/projectionJournal.js";
 import { repositoryAbsent } from "../../src/control/workspace.js";
@@ -577,6 +577,7 @@ describe("#670 apply (spec §4, §6, R2.10, R2.13, R3.6)", () => {
     w.addGroup("second", group(GONE));
     const ownerArtifact = artifact(w, JSON.stringify({ groupId: "second" }));
     const secondArtifact = artifact(w, "owned by second");
+    const later = join(`${w.stateDir}.workspaces`, "run-second");
     w.store.db.prepare("UPDATE runs SET body=? WHERE id='run-gone'").run(run({ highWater: 1, artifacts: [ownerArtifact] }));
     w.addRun("run-second", "second", run({ artifacts: [secondArtifact] }));
     const repo = join(w.root, "repo");
@@ -586,12 +587,121 @@ describe("#670 apply (spec §4, §6, R2.10, R2.13, R3.6)", () => {
     mkdirSync(`${w.stateDir}.workspaces`);
     git("worktree", "add", "-q", workspace);
     writeFileSync(join(workspace, "untracked"), "keep");
+    mkdirSync(later);
+    writeFileSync(join(later, "still-owned"), "keep too");
     const result = await applyOrphanReclaim({ store: w.store, registry: () => w.registry, pinned: new Set(), gate: fn => fn(), repoResolver: () => repo },
       { olderThanDays: 30, now: NOW, trigger: "auto" }, [{ groupId: "gone", revision: 1 }, { groupId: "second", revision: 1 }]);
     expect(result.skipped.find(s => s.groupId === "gone")?.reason).toBe("file-held:worktree-dirty");
     expect(existsSync(join(w.stateDir, "artifacts", ownerArtifact, "data"))).toBe(true);
     expect(existsSync(join(w.stateDir, "artifacts", secondArtifact, "data"))).toBe(true);
+    expect(existsSync(join(later, "still-owned"))).toBe(true);
     expect(groupsLeft(w)).toEqual(["gone", "live", "second"]);
+  });
+
+  it("keeps a group when an already pinned artifact regains a reference in the file-stage gap", async () => {
+    const w = await seeded();
+    const bytes = JSON.stringify({ groupId: "gone" });
+    const restored = artifact(w, bytes);
+    const artifactPath = join(w.stateDir, "artifacts", restored, "data");
+    rmSync(artifactPath);
+    const tree = join(`${w.stateDir}.runs`, "run-gone");
+    let published = false;
+    const gate = <T>(fn: () => T): T => {
+      if (!published && !existsSync(tree)) { published = true; writeFileSync(artifactPath, bytes); }
+      return fn();
+    };
+    const result = await applyOrphanReclaim({ store: w.store, registry: () => w.registry, pinned: new Set([restored]), gate },
+      { olderThanDays: 30, now: NOW, trigger: "auto" }, [{ groupId: "gone", revision: 1 }]);
+    expect(published).toBe(true);
+    expect(result.groups).toEqual([]);
+    expect(result.skipped.find(skip => skip.groupId === "gone")?.reason).toBe("named-by-artifact");
+    expect(readFileSync(artifactPath, "utf8")).toBe(bytes);
+    expect(groupsLeft(w)).toContain("gone");
+  });
+
+  it("does not spend the sole run-age evidence in the automatic file stage", async () => {
+    const w = await seeded();
+    const id = artifact(w, "still needs its history");
+    w.store.db.prepare("UPDATE runs SET body=? WHERE id='run-gone'").run(run({ endedAt: undefined, highWater: 1, artifacts: [id] }));
+    const tree = join(`${w.stateDir}.runs`, "run-gone");
+    utimesSync(tree, new Date(OLD), new Date(OLD));
+    const state = readAutoState(w.store.db);
+    state.seen.gone = { firstSeenAt: OLD, passes: 30 };
+    w.store.transaction(() => writeAutoState(w.store.db, state));
+    recordRegistry(w.store, w.projectsFile);
+    const preview = await dryRunOrphansAt(w.stateDir, { olderThanDays: 30, now: NOW });
+    expect(preview.groups.map(group => group.groupId)).toContain("gone");
+    expect(preview.auto?.outlook.find(group => group.groupId === "gone")).toEqual({ groupId: "gone", held: `artifact-kept:run-age-unknown: ${id}` });
+    const deps = { store: w.store, registry: () => w.registry, pinned: new Set<string>(), gate: <T>(fn: () => T) => fn() };
+    for (let pass = 0; pass < 2; pass++) {
+      const result = await applyOrphanReclaim(deps, { olderThanDays: 30, now: NOW + pass * DAY, trigger: "auto" }, [{ groupId: "gone", revision: 1 }]);
+      expect(result.groups).toEqual([]);
+      expect(result.skipped.find(skip => skip.groupId === "gone")?.reason).toBe("artifact-kept:run-age-unknown");
+      expect(existsSync(tree)).toBe(true);
+    }
+  });
+
+  it("does not count an unreadable subtree as a complete automatic file inventory", async () => {
+    const w = await seeded();
+    const root = join(`${w.stateDir}.runs`, "run-gone");
+    const hidden = join(root, "not-readable");
+    mkdirSync(hidden);
+    writeFileSync(join(hidden, "data"), "keep");
+    chmodSync(hidden, 0o000);
+    try {
+      const result = await applyOrphanReclaim({ store: w.store, registry: () => w.registry, pinned: new Set(), gate: fn => fn() },
+        { olderThanDays: 30, now: NOW, trigger: "auto" }, [{ groupId: "gone", revision: 1 }]);
+      expect(result.files.items).toEqual([]);
+      expect(result.skipped.some(skip => skip.reason === "auto-unit-too-large" && skip.detail === "file inventory incomplete")).toBe(true);
+      expect(groupsLeft(w)).toContain("gone");
+    } finally { if (existsSync(hidden)) chmodSync(hidden, 0o700); }
+  });
+
+  it("keeps a referenced artifact and both group rows when its reader fails to be removed", async () => {
+    const w = await seeded();
+    w.addGroup("second", group(GONE));
+    const reader = artifact(w, "second fixture-artifact-target");
+    const target = "fixture-artifact-target";
+    insert(w.store.db, "artifacts", { id: target, hash: sha("target"), body: "{}" });
+    const targetDir = join(w.stateDir, "artifacts", target);
+    mkdirSync(targetDir);
+    writeFileSync(join(targetDir, "data"), "target");
+    w.store.db.prepare("UPDATE runs SET body=? WHERE id='run-gone'").run(run({ highWater: 1, artifacts: [reader] }));
+    w.addRun("run-second", "second", run({ artifacts: [target] }));
+    const readerDir = join(w.stateDir, "artifacts", reader);
+    chmodSync(readerDir, 0o500);
+    try {
+      const result = await applyOrphanReclaim({ store: w.store, registry: () => w.registry, pinned: new Set(), gate: fn => fn() },
+        { olderThanDays: 30, now: NOW, trigger: "auto" }, [{ groupId: "gone", revision: 1 }, { groupId: "second", revision: 1 }]);
+      expect(result.groups).toEqual([]);
+      expect(result.skipped.some(skip => skip.reason === "artifact-kept:remove-failed")).toBe(true);
+      expect(readFileSync(join(targetDir, "data"), "utf8")).toBe("target");
+      expect(groupsLeft(w)).toEqual(["gone", "live", "second"]);
+    } finally { chmodSync(readerDir, 0o700); }
+  });
+
+  it("reports a partial artifact stage if a child fails after its sole reader was removed", async () => {
+    const w = await seeded();
+    const child = "fixture-orphan-child";
+    const parent = artifact(w, child);
+    const dataDir = join(w.stateDir, "artifacts", child);
+    mkdirSync(dataDir);
+    writeFileSync(join(dataDir, "data"), "cannot remove yet");
+    insert(w.store.db, "artifacts", { id: child, hash: sha("cannot remove yet"), body: "{}" });
+    w.store.db.prepare("UPDATE runs SET body=? WHERE id='run-gone'").run(run({ highWater: 1, artifacts: [parent] }));
+    const deps = { store: w.store, registry: () => w.registry, pinned: new Set<string>(), gate: <T>(fn: () => T) => fn() };
+    const scope = [{ groupId: "gone", revision: 1 }];
+    chmodSync(dataDir, 0o500);
+    try {
+      const partial = await applyOrphanReclaim(deps, { olderThanDays: 30, now: NOW, trigger: "auto" }, scope);
+      expect(partial.artifacts.items.map(item => item.artifactId)).toEqual([parent]);
+      expect(partial.groups).toEqual([]);
+      expect(partial.skipped.find(skip => skip.groupId === "gone")?.reason).toBe("artifact-stage-partial");
+    } finally { chmodSync(dataDir, 0o700); }
+    const later = await applyOrphanReclaim(deps, { olderThanDays: 30, now: NOW + DAY, trigger: "auto" }, scope);
+    expect(later.groups.map(group => group.groupId)).toEqual(["gone"]);
+    // The bytes are no longer attributable to a selected holder. Do not guess the missing provenance.
+    expect(readFileSync(join(dataDir, "data"), "utf8")).toBe("cannot remove yet");
   });
 
   // Review S3 -- mutation: run the artifact step before the file step -> the held group's artifact is gone with its rows kept -> red.
