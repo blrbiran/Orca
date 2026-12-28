@@ -79,9 +79,14 @@ async function settle(t: World, purpose: string, output: unknown): Promise<strin
  * `unknown.work` and keeps the earlier cumulative, here 700, which is then not the run's spend).
  */
 function report(w: World["w"], runId: string, usage: number | "unknown"): void {
-  const body = JSON.parse(String(w.store.db.prepare("SELECT body FROM runs WHERE id=?").get(runId)!.body)) as { cumulative: { work: { tokens: number } }; unknown: { work: boolean } };
+  const body = JSON.parse(String(w.store.db.prepare("SELECT body FROM runs WHERE id=?").get(runId)!.body)) as {
+    grant: { work: { tokens: number } }; remaining: { work: { tokens: number } }; cumulative: { work: { tokens: number } }; unknown: { work: boolean };
+  };
   if (usage === "unknown") body.unknown = { ...body.unknown, work: true };
-  body.cumulative = { ...body.cumulative, work: { ...body.cumulative.work, tokens: usage === "unknown" ? 700 : usage } };
+  const booked = usage === "unknown" ? 700 : usage;
+  body.cumulative.work.tokens = booked;
+  // Match the persisted pair the usage writer leaves; changing only cumulative created a corrupt grant remainder.
+  body.remaining.work.tokens = Math.max(0, body.grant.work.tokens - booked);
   w.store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify(body), runId);
 }
 
@@ -185,7 +190,7 @@ describe("spend: only the tool's numbers (gaps §10, G9)", { timeout: loadScaled
       const outline = step(v, "outline").executions[0]!.spend;
       // Spec 2026-12-23 group dead ends D3: a closed call's unknown usage is settleable with or without a block reason, so
       // its charge is offered (this one was closed before any block, and was offered nothing).
-      const charge = { groupId: expect.any(String), revision: expect.any(Number), tokens: expect.any(Number), usageLowerBound: null };
+      const charge = { groupId: t.groupId, revision: expect.any(Number), tokens: 999_300, usageLowerBound: null };
       expect(outline).toEqual({ tokens: 1_300, unknownReason: "partial: 1 runs unknown", ...NONE, runs: [{ runId: invalid, purpose: "flow-draft", tokens: null, charge }, { runId: valid, purpose: "flow-draft", tokens: 1_300 }] });
       expect(step(v, "write").spend).toMatchObject({ tokens: 42_000, unknownReason: "partial: 1 runs unknown" });
       expect(v.spend).toMatchObject({ tokens: 1_300 + 42_000, unknownReason: "partial: 2 runs unknown", ...NONE });

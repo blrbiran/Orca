@@ -50,6 +50,12 @@ export type SettlementDisposition = UsageSettlement["reservationDisposition"];
  * (In a group with no token limit a floor is booked: spec 2026-11-03 soft mode, and for loop runs spec 2026-11-06.)
  */
 export const singleCallUsageLowerBoundSchema = z.object({ tokens: safeInteger.positive() }).strict();
+
+export function decodeSingleCallUsageLowerBound(raw: unknown) {
+  if (raw == null) return { evidence: null, invalid: false } as const;
+  const parsed = singleCallUsageLowerBoundSchema.safeParse(raw);
+  return parsed.success ? { evidence: parsed.data, invalid: false } as const : { evidence: null, invalid: true } as const;
+}
 /**
  * Same spec §9 R1, R4: the marker a single call's settlement leaves on its run (`singleCallSettlement`), the remaining-grant
  * method of spec 2026-10-13 §A without the task-shaped fields. `disposition`: the call was completed as failed by its

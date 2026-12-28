@@ -7,7 +7,7 @@ import { REQUIREMENT_LIMIT_DEFAULT } from "../../src/control/requirementSchemas.
 import { groupStopState } from "../../src/control/stopIntent.js";
 import type { Amount } from "../../src/control/types.js";
 import { readWebGroup } from "../../src/control/webService.js";
-import { readControlRecovery, requirementSummaryOf } from "../../src/panel/controlViews.js";
+import { readControlRecovery, readOverviewGroupSource, readRequirementView, readRunEntry, readRunEvidence, requirementSummaryOf } from "../../src/panel/controlViews.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { quotaProbeWorld } from "./fixtures/quotaProbeWorld.js";
 import { requirementHarness } from "./fixtures/requirementHarness.js";
@@ -83,19 +83,35 @@ describe("a group's own call blocked on unknown usage in a token-limited group",
     } finally { await t.h.dispose(); }
   }, loadScaledMs(240000));
 
-  it("offers no charge when the persisted observed-floor evidence is malformed", async () => {
+  it("refuses a malformed floor but lets the owner book the valid remaining grant (#822)", async () => {
     const w = await reviewWorld({ tasks: [{ taskId: "a" }], answer: () => FAILED });
     const { t } = w;
     try {
       await w.runAll();
       await t.until(w.driver, () => callRun(t, "requirement-review")?.state === "blocked", 120);
       const { runId } = callRun(t, "requirement-review")!;
+      const malformed = { tokens: 500, extra: true };
       t.h.store.db.prepare("UPDATE runs SET body=json_set(body, '$.singleCallUsageLowerBound', json(?)) WHERE id=?")
-        .run(JSON.stringify({ tokens: 500, extra: true }), runId);
+        .run(JSON.stringify(malformed), runId);
       const before = groupOf(t);
-      expect(listed(t, runId)).toMatchObject({ next: `orca run show ${runId}`, note: expect.stringContaining("invalid") });
+      expect.soft(listed(t, runId)).toMatchObject({ next: `orca recovery retry --run ${runId} --acknowledge charge-remaining-grant --as-person`, note: expect.stringMatching(/600000.*owner.*invalid/) });
+      expect.soft(readRunEntry(t.h.store, "epoch", runId)).toMatchObject({ run: { runId } });
+      expect.soft(() => readOverviewGroupSource(t.h.store, "g")).not.toThrow();
+      await expect.soft(readRunEvidence(t.h.store, runId)).resolves.toMatchObject({ runId });
       expect(await settle(t, runId, "charge-observed-floor")).toMatchObject({ error: { message: expect.stringContaining("observed-floor-invalid") } });
+      expect.soft(await settle(t, runId, "charge-remaining-grant", AGENT)).toMatchObject({ error: { message: expect.stringContaining("large-charge-needs-person:600000") } });
       expect(groupOf(t)).toEqual(before);
+      expect(await settle(t, runId, "charge-remaining-grant")).toMatchObject({ result: { resolved: true } });
+      expect(groupOf(t).used.tokens - before.used.tokens).toBe(600_000);
+      expect(before.reserved.tokens - groupOf(t).reserved.tokens).toBe(600_000);
+      expect(groupOf(t).ledger.usageUnknown).toBe(false);
+      expect(callRun(t, "requirement-review")).toMatchObject({ active: 0, singleCallUsageLowerBound: malformed,
+        singleCallSettlement: { method: "remaining-grant", usageLowerBound: null, charged: { tokens: 600_000 } } });
+      const entry = readRunEntry(t.h.store, "epoch", runId);
+      expect(entry).toMatchObject({ run: { runId } });
+      expect(entry.run).not.toHaveProperty("usageLowerBound");
+      expect(await settle(t, runId, "charge-remaining-grant")).toMatchObject({ error: { code: "run-usage-not-settleable" } });
+      expect(groupOf(t).used.tokens - before.used.tokens).toBe(600_000);
     } finally { await t.h.dispose(); }
   }, loadScaledMs(240000));
 
@@ -120,11 +136,12 @@ describe("a group's own call blocked on unknown usage in a token-limited group",
     } finally { await t.h.dispose(); }
   }, loadScaledMs(240000));
 
-  it("a goal judge: settled by an agent (its grant is under C-1), the task waits for a person by name", async () => {
+  it.each([false, true])("a goal judge: an agent can charge a small grant even with malformed floor=%s", async (malformed) => {
     const { t, first, driver } = await judged(() => FAILED);
     try {
       await t.until(driver, () => callRun(t, "no-change-judge")?.state === "blocked");
       const run = callRun(t, "no-change-judge")!;
+      if (malformed) t.h.store.db.prepare("UPDATE runs SET body=json_set(body, '$.singleCallUsageLowerBound', json('{\"tokens\":0}')) WHERE id=?").run(run.runId);
       expect(listed(t, run.runId)?.next).toContain("--acknowledge charge-remaining-grant");
       expect(await settle(t, run.runId, "charge-remaining-grant", AGENT)).toMatchObject({ result: { resolved: true } });
       expect(groupOf(t).ledger.usageUnknown).toBe(false);
@@ -188,6 +205,20 @@ describe("a call a stop closed while it was in flight", () => {
       expect(await charge(acknowledge)).toMatchObject({ error: { code: "run-usage-not-settleable" } });
       expect(readControlRecovery(x.store, "epoch").blockedCalls).toBeUndefined();
       await x.until(() => x.fake.calls.accept.length === 2);
+    } finally { await x.dispose(); }
+  });
+
+  it("refuses to charge a stopped call's inconsistent grant remainder, with or without a floor", async () => {
+    const { x, charge } = await stopped();
+    try {
+      const { runId } = x.runs()[0]!;
+      const change = x.store.db.prepare("UPDATE runs SET body=json_set(body,'$.remaining.work.tokens',1100000,'$.singleCallUsageLowerBound',json(?)) WHERE id=?");
+      change.run('{"tokens":777}', runId);
+      expect.soft(readRequirementView(x.store, "epoch", "r").blockedCallSettlement).toEqual({ grantTokens: null, floor: null });
+      change.run('{"tokens":777,"extra":true}', runId);
+      const before = { run: x.runs()[0], group: x.group() };
+      expect(await charge("charge-remaining-grant")).toMatchObject({ error: { message: "run-usage-not-settleable:remaining-grant-invalid" } });
+      expect({ run: x.runs()[0], group: x.group() }).toEqual(before);
     } finally { await x.dispose(); }
   });
 

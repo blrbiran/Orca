@@ -1,6 +1,10 @@
 import { recoveryRetryCommand } from "./driveRecord.js";
 import { ControlError } from "./errors.js";
-import { singleCallUsageLowerBoundSchema } from "./usageSettlementSchema.js";
+import { amountSchema, budgetAmountSchema } from "./schema.js";
+import { remainingBudget } from "./tokenPolicy.js";
+import { dimensions } from "./budgetBalance.js";
+import { decodeSingleCallUsageLowerBound } from "./usageSettlementSchema.js";
+import type { Amount } from "./types.js";
 import type { OutboxKind } from "./outboxKinds.js";
 
 /**
@@ -82,7 +86,7 @@ export const USAGE_UNKNOWN_REASONS: Readonly<Record<SingleCallPurpose, string>> 
 export const SINGLE_CALL_SETTLE_ACKNOWLEDGE = "charge-remaining-grant";
 
 type SettleableRun = { phase?: unknown; purpose?: unknown; state?: unknown; flowCall?: unknown; unknown?: { work?: boolean; handoff?: boolean }; drive?: { blockedAt?: string | null; blockedReason?: string | null };
-  remaining?: { work?: { tokens?: number | null } }; cumulative?: { work?: { tokens?: number } }; singleCallUsageLowerBound?: { tokens: number } };
+  grant?: { work?: unknown }; remaining?: { work?: unknown; handoff?: unknown }; cumulative?: { work?: unknown }; singleCallUsageLowerBound?: unknown };
 
 // C-1 (2026-11-21): do not charge a large unknown remainder to a non-flow call without its owner's consent.
 export const LARGE_SETTLEMENT_TOKENS = 250_000;
@@ -109,22 +113,38 @@ export function settleableSingleCallBlock(run: SettleableRun): { purpose: Single
   return { purpose, failure: reason === prefix ? bare : reason.slice(prefix.length + 1), closed: false, reason };
 }
 
-const tokenCount = (value: number | null | undefined): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+type Option<T> = { charge: T; refusal: null } | { charge: null; refusal: string };
+const available = <T>(charge: T) => ({ charge, refusal: null });
+const unavailable = (refusal: string) => ({ charge: null, refusal });
+
+type GrantCharge = { work: Amount; handoff: Amount; requiresOwner: boolean };
+type FloorCharge = { total: number; additional: number };
 
 /** Quote from the loaded run only. The command transaction still checks stop, ownership, and usage watermarks. */
 export function singleCallSettlementQuote(run: SettleableRun) {
   const block = settleableSingleCallBlock(run);
   if (block === null) return null;
-  const rawGrant = run.remaining?.work?.tokens;
-  const evidence = run.singleCallUsageLowerBound == null ? null : singleCallUsageLowerBoundSchema.safeParse(run.singleCallUsageLowerBound);
-  const invalidEvidence = evidence?.success === false;
-  const grantTokens = !invalidEvidence && tokenCount(rawGrant) ? rawGrant : null;
-  const total = evidence?.data?.tokens, booked = run.cumulative?.work?.tokens;
+  const { evidence, invalid } = decodeSingleCallUsageLowerBound(run.singleCallUsageLowerBound);
+  const work = budgetAmountSchema.safeParse(run.remaining?.work);
+  const handoff = amountSchema.safeParse(run.remaining?.handoff);
+  const original = budgetAmountSchema.safeParse(run.grant?.work);
+  const booked = amountSchema.safeParse(run.cumulative?.work);
+  const remaining = work.success && work.data.tokens !== null ? { ...work.data, tokens: work.data.tokens } : null;
+  const expected = original.success && booked.success ? remainingBudget(original.data, booked.data) : null;
+  const validRemainder = remaining !== null && expected !== null && dimensions.every(dimension => expected[dimension] === remaining[dimension]);
+  const workOnly = handoff.success && dimensions.every(dimension => handoff.data[dimension] === 0);
+  const remainderRefusal = work.success && work.data.tokens === null && original.success && original.data.tokens === null && workOnly
+    ? "unlimited-remainder" : "remaining-grant-invalid";
   const flow = run.flowCall !== undefined;
-  const floorRefusal = invalidEvidence ? "observed-floor-invalid" : flow ? "flow-call" : grantTokens === null ? "unlimited-remainder"
-    : total === undefined || !tokenCount(booked) ? "observed-floor-unknown" : null;
-  const floor = floorRefusal === null ? { total: total!, additional: incrementalFloorCharge(total!, booked!) } : null;
-  return { block, invalidEvidence, grantTokens, grantRequiresOwner: !flow && grantTokens !== null && grantTokens > LARGE_SETTLEMENT_TOKENS, floor, floorRefusal };
+  const grant: Option<GrantCharge> = validRemainder && workOnly
+    ? available({ work: remaining, handoff: handoff.data, requiresOwner: !flow && remaining.tokens > LARGE_SETTLEMENT_TOKENS })
+    : unavailable(remainderRefusal);
+  const floor: Option<FloorCharge> = invalid ? unavailable("observed-floor-invalid")
+    : flow ? unavailable("flow-call")
+    : !validRemainder || !workOnly ? unavailable(remainderRefusal)
+    : evidence === null || !booked.success ? unavailable("observed-floor-unknown")
+    : available({ total: evidence.tokens, additional: incrementalFloorCharge(evidence.tokens, booked.data.tokens) });
+  return { block, evidence, grant, floor };
 }
 
 export function settlementRetryCommand(runId: string, acknowledge: typeof SINGLE_CALL_SETTLE_ACKNOWLEDGE | "charge-observed-floor", owner = false): string {
@@ -132,19 +152,23 @@ export function settlementRetryCommand(runId: string, acknowledge: typeof SINGLE
 }
 
 /** The command that moves a blocked or closed run on: never present a plain retry for a known accounting block. */
-export function runRetryCommand(run: SettleableRun, runId: string): string {
+export function singleCallRetryAdvice(run: SettleableRun, runId: string): { next: string; note?: string } {
   const quote = singleCallSettlementQuote(run);
-  if (quote === null) return recoveryRetryCommand(runId);
-  if (quote.floor !== null) return settlementRetryCommand(runId, "charge-observed-floor");
-  if (quote.grantTokens !== null) return settlementRetryCommand(runId, SINGLE_CALL_SETTLE_ACKNOWLEDGE, quote.grantRequiresOwner);
-  return `orca run show ${runId}`;
+  if (quote === null) return { next: recoveryRetryCommand(runId) };
+  const floor = quote.floor.charge;
+  if (floor !== null) return {
+    next: settlementRetryCommand(runId, "charge-observed-floor"),
+    note: `book ${floor.additional} additional tokens at the observed floor (${floor.total} tokens total; approximate)`,
+  };
+  const invalid = quote.floor.refusal === "observed-floor-invalid" ? "; the persisted observed-floor evidence is invalid" : "";
+  const grant = quote.grant.charge;
+  if (grant !== null) return {
+    next: settlementRetryCommand(runId, SINGLE_CALL_SETTLE_ACKNOWLEDGE, grant.requiresOwner),
+    note: `book ${grant.work.tokens} tokens from the remaining grant${grant.requiresOwner ? "; an owner must confirm" : ""}${invalid}`,
+  };
+  return { next: `orca run show ${runId}`, note: `no finite charge could be quoted from this run${invalid}` };
 }
 
-export function singleCallSettlementNote(run: SettleableRun): string | undefined {
-  const quote = singleCallSettlementQuote(run);
-  if (quote === null) return undefined;
-  if (quote.floor !== null) return `book ${quote.floor.additional} additional tokens at the observed floor (${quote.floor.total} tokens total; approximate)`;
-  if (quote.invalidEvidence) return "the call's persisted observed-floor evidence is invalid; no settlement is offered";
-  if (quote.grantTokens === null) return "no finite charge could be quoted from this run";
-  return `book ${quote.grantTokens} tokens from the remaining grant${quote.grantRequiresOwner ? "; an owner must confirm" : ""}`;
+export function runRetryCommand(run: SettleableRun, runId: string): string {
+  return singleCallRetryAdvice(run, runId).next;
 }

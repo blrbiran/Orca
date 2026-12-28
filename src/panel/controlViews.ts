@@ -45,7 +45,7 @@ import { landingWatchOf, watchHasNothingLeft } from "../control/landingWatchReco
 import { allowancesOf } from "../control/groupAllowances.js";
 import type { ExecutionPort } from "../control/executionPort.js";
 import { z } from "zod";
-import { retiredEstimateIdentity, runRetryCommand, settleableSingleCallBlock, singleCallPurposeOf, singleCallSettlementNote, singleCallSettlementQuote } from "../control/singleCall.js";
+import { retiredEstimateIdentity, runRetryCommand, settleableSingleCallBlock, singleCallPurposeOf, singleCallRetryAdvice, singleCallSettlementQuote } from "../control/singleCall.js";
 import { approximateCommandId } from "../control/softLoopSince.js";
 import { hasValidUsageSettlement, runEvidenceMissing, settlementEvidence } from "../control/usageSettlement.js";
 import { usageSettlementSchema, singleCallSettlementSchema, singleCallUsageLowerBoundSchema } from "../control/usageSettlementSchema.js";
@@ -360,12 +360,30 @@ export type UnreadableRun = { runId: string; workItemId: string; taskId: string 
  * schema refuses is `unreadable` with the detail every read used to refuse the whole group with; the run's own task
  * names it and the group's other tasks read as before. A run id with no row is still an integrity refusal.
  */
+function parsedRun(body: unknown) {
+  let parsed = persistedRunSchema.safeParse(body);
+  // A malformed optional observation does not invalidate a single call's identity or its other accounting facts (#822).
+  if (!parsed.success && parsed.error.issues.some(issue => issue.path[0] === "singleCallUsageLowerBound")
+    && typeof body === "object" && body !== null && "phase" in body && body.phase === "single-call" && "singleCallUsageLowerBound" in body) {
+    const { singleCallUsageLowerBound: _ignored, ...projection } = body;
+    parsed = persistedRunSchema.safeParse(projection);
+  }
+  return parsed;
+}
+
 function runDecode(snapshot: GroupReadSnapshot, runId: string): { run: PersistedRun } | { unreadable: string } {
   const result = snapshot.decodeRun(runId);
   if (result === undefined) return blocked(`run-invalid:${runId}`);
   if (!result.ok) return { unreadable: `run-invalid:${runId}` };
-  const problem = persistedRunProblem(result.value);
-  return problem === null ? { run: persistedRunSchema.parse(result.value) } : { unreadable: `run-invalid:${runId}:${problem}` };
+  const parsed = parsedRun(result.value);
+  return parsed.success ? { run: parsed.data } : { unreadable: `run-invalid:${runId}:${parsed.error.issues[0]?.message ?? "invalid"}` };
+}
+
+function requireRunProjection(snapshot: GroupReadSnapshot, runId: string): PersistedRun {
+  const result = snapshot.decodeRun(runId);
+  if (result === undefined || !result.ok) return blocked(`run-invalid:${runId}`);
+  const parsed = parsedRun(result.value);
+  return parsed.success ? parsed.data : blocked(`run-invalid:${runId}:${parsed.error.issues[0]?.message ?? "invalid"}`);
 }
 
 /** One unreadable run: the work item it is on, its task when that item is one, and why. */
@@ -768,7 +786,7 @@ function blockedRequirementRun(store: ControlStore, groupId: string, clarifying:
   const rows = snapshot === undefined
     ? store.db.prepare("SELECT id,active,body FROM runs WHERE group_id=? ORDER BY rowid").all(groupId)
     : snapshot.runsByRowid;
-  type Row = { phase?: string; state?: string; unknown?: { work?: boolean; handoff?: boolean }; drive?: { blockedAt?: string | null; blockedReason?: string | null; failureCause?: { cause?: unknown } }; remaining?: { work?: { tokens?: number } }; singleCallUsageLowerBound?: { tokens: number } };
+  type Row = Parameters<typeof singleCallSettlementQuote>[0] & { drive?: { blockedAt?: string | null; blockedReason?: string | null; failureCause?: { cause?: unknown } } };
   const decode = (row: (typeof rows)[number]): { runId: string; run: Row } => ({ runId: String(row.id),
     run: (snapshot === undefined ? JSON.parse(String(row.body)) : decodedValue(snapshot.decodeRun(String(row.id)))) as Row });
   // Re-review m-a: an inactive run whose body does not decode is not this search's to refuse (the group view judges every
@@ -784,16 +802,16 @@ function blockedRequirementRun(store: ControlStore, groupId: string, clarifying:
   const { runId, run } = pick;
   // Spec 2026-10-27 single-call unknown usage §9 R1, R6: a call blocked on unknown usage is retried by charging its
   // remaining grant; the view names that amount and ccloop's lower bound before the person confirms.
-  const block = settleableSingleCallBlock(run as never);
-  const charge = block === null ? {}
-    : { blockedRunCharge: { tokens: run.remaining?.work?.tokens ?? 0, usageLowerBound: run.singleCallUsageLowerBound?.tokens ?? null } };
+  const quote = singleCallSettlementQuote(run);
+  const grant = quote?.grant.charge;
+  const charge = grant == null ? {} : { blockedRunCharge: { tokens: grant.work.tokens, usageLowerBound: quote?.evidence?.tokens ?? null } };
   // Plan follow-up B, T10: a call blocked on its agent names the verb that re-selects it (the brief, requirement show).
   // Tester follow-up J (#308): a call blocked at B' (a launch no worker claimed, an inspection that stayed unknown) is
   // resumed by recovery-retry, which the view names; other blocks keep what they said before.
   // Tester follow-up J (#299): so does a call whose model the provider does not serve.
   const next = run.state === "blocked" && (blockedOnRequirementAgent(run.drive?.blockedAt, run.drive?.blockedReason) || run.drive?.failureCause?.cause === MODEL_UNAVAILABLE_CAUSE) ? { next: requirementSetAgentCommand(groupId) }
     : run.state === "blocked" && run.drive?.blockedAt === "B'" ? { next: recoveryRetryCommand(runId) } : {};
-  return { blockedRun: { runId, reason: run.drive?.blockedReason ?? block?.reason ?? null, ...next }, ...charge };
+  return { blockedRun: { runId, reason: run.drive?.blockedReason ?? quote?.block.reason ?? null, ...next }, ...charge };
 }
 
 /** N1 spec §11.2: a requirement's state in one line (the summary); null round/draft fields before the first of each. */
@@ -1441,7 +1459,7 @@ export function readOverviewGroupSource(store: ControlStore, groupId: string, ca
     return work;
   });
   const runs = snapshot.runsByRowid.map(row => {
-    const run = parseSnapshot(persistedRunSchema, snapshot.decodeRun(row.id), `run-invalid:${row.id}`);
+    const run = requireRunProjection(snapshot, row.id);
     if (run.runId !== row.id || run.groupId !== groupId || run.workItemId !== row.work_item_id || run.generation !== row.generation) return blocked(`run-identity:${row.id}`);
     return { ...run, active: row.active === 1 };
   });
@@ -2607,12 +2625,11 @@ export function readRequirementView(store: ControlStore, epoch: string, groupId:
   const { chain } = activeChain(rounds);
   const summary = readGroupSummary(store, groupId);
   const blockedCall = summary.requirement?.blockedRun;
-  const blockedRow = summary.requirement?.blockedRunCharge !== undefined && blockedCall
-    ? store.db.prepare("SELECT body FROM runs WHERE id=? AND group_id=?").get(blockedCall.runId, groupId) : undefined;
+  const blockedRow = blockedCall ? store.db.prepare("SELECT body FROM runs WHERE id=? AND group_id=?").get(blockedCall.runId, groupId) : undefined;
   const quote = blockedRow === undefined ? null : singleCallSettlementQuote(JSON.parse(String(blockedRow.body)));
   const view = {
     schema: "orca-requirement-view-v1" as const, epoch, changeSeq: readProjectionState(store).changeSeq, summary,
-    ...(quote === null ? {} : { blockedCallSettlement: { grantTokens: quote.grantTokens, floor: quote.floor } }),
+    ...(quote === null ? {} : { blockedCallSettlement: { grantTokens: quote.grant.charge?.work.tokens ?? null, floor: quote.floor.charge } }),
     requirement: { requirementId: requirement.requirementId, repoId: requirement.repoId, slug: requirement.slug, contentLanguage: requirement.contentLanguage,
       createdOn: requirement.createdOn, idea: requirement.idea, consensus: requirement.consensus, acceptedDraftNo: requirement.acceptedDraftNo,
       document: requirement.document === null ? null : { sha256: requirement.document.sha256, frozenAt: requirement.document.frozenAt }, export: requirement.export,
@@ -2823,10 +2840,11 @@ function blockedCallRows(store: ControlStore, unreadable: ReadonlySet<string>, u
     let purpose: string, block: ReturnType<typeof settleableSingleCallBlock>;
     try { purpose = singleCallPurposeOf(run)!; block = settleableSingleCallBlock(run as never); } catch { continue; }
     if (!active && block === null) continue;
-    const note = singleCallSettlementNote(run as never) ?? (installationChangedBlock(run.drive?.blockedReason) ? INSTALLATION_CHANGED_NOTE : undefined);
+    const advice = singleCallRetryAdvice(run as never, run.runId);
+    const note = advice.note ?? (installationChangedBlock(run.drive?.blockedReason) ? INSTALLATION_CHANGED_NOTE : undefined);
     out.push({ groupId: run.groupId, runId: run.runId, purpose, blockedAt: typeof run.drive?.blockedAt === "string" ? run.drive.blockedAt : "stopped",
       reason: typeof run.drive?.blockedReason === "string" ? run.drive.blockedReason.slice(0, 200) : block?.reason ?? null,
-      next: runRetryCommand(run as never, run.runId), ...(note === undefined ? {} : { note }) });
+      next: advice.next, ...(note === undefined ? {} : { note }) });
   }
   return out;
 }
@@ -3172,7 +3190,7 @@ export async function readRunEvidence(store: ControlStore, runId: string): Promi
   // Read-degrade spec D2: only this run is checked; its own failed check still refuses its manifest, named by its reason.
   const [unreadable] = groupRunRead(store, groupId, snapshot, runId).unreadable;
   if (unreadable !== undefined) return blocked(unreadable.reason);
-  const run = parseSnapshot(persistedRunSchema, snapshot.decodeRun(runId), `run-invalid:${runId}`);
+  const run = requireRunProjection(snapshot, runId);
   const entries = await Promise.all(evidenceRefs(store, runId, groupId, run).map(async ref => {
     const downloadUrl = `/api/control/runs/${encodeURIComponent(runId)}/evidence/${encodeURIComponent(ref.evidenceId)}`;
     const resolved = await resolveEvidence(store, ref.evidenceId, ref.sha256);

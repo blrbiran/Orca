@@ -195,6 +195,37 @@ describe("charge-observed-floor on a single call (tester follow-up F §2)", { ti
     } finally { await x.dispose(); }
   });
 
+  it("shows the valid grant but no lower bound when the optional evidence is malformed", async () => {
+    const x = await requirementHarness({ answers: [{ purpose: "clarify", ...STALLED }] });
+    try {
+      await x.until(() => x.runs()[0]?.state === "blocked");
+      const id = x.runs()[0]!.runId;
+      for (const malformed of [{ tokens: -1 }, { tokens: 500, extra: true }]) {
+        x.store.db.prepare("UPDATE runs SET body=json_set(body,'$.singleCallUsageLowerBound',json(?)) WHERE id=?").run(JSON.stringify(malformed), id);
+        expect.soft(requirementSummaryOf(x.store, "r").blockedRunCharge).toEqual({ tokens: 1_000_000, usageLowerBound: null });
+      }
+      expect(readRequirementView(x.store, "epoch", "r")).toMatchObject({ blockedCallSettlement: { grantTokens: 1_000_000, floor: null } });
+    } finally { await x.dispose(); }
+  });
+
+  it("does not quote an invalid remaining amount or let a harmless floor authorize it", async () => {
+    const x = await requirementHarness({ answers: [{ purpose: "clarify", ...STALLED }] });
+    try {
+      await x.until(() => x.runs()[0]?.state === "blocked");
+      const id = x.runs()[0]!.runId;
+      x.store.db.prepare("UPDATE runs SET body=json_set(body,'$.remaining.work.activeMs',-1) WHERE id=?").run(id);
+      const before = x.group();
+      const view = readRequirementView(x.store, "epoch", "r");
+      expect.soft(view.summary.requirement?.blockedRunCharge).toBeUndefined();
+      expect.soft(view.blockedCallSettlement).toEqual({ grantTokens: null, floor: null });
+      expect((await retry(x, id, "charge-remaining-grant", OWNER)).error).toMatchObject({ code: "run-usage-not-settleable", message: "run-usage-not-settleable:remaining-grant-invalid" });
+      expect(x.group()).toEqual(before);
+      // A single call's grant is work-only; a handoff charge outside that contract is not a quotable option.
+      x.store.db.prepare("UPDATE runs SET body=json_set(body,'$.remaining.work.activeMs',1800000,'$.remaining.handoff.tokens',1) WHERE id=?").run(id);
+      expect(readRequirementView(x.store, "epoch", "r").blockedCallSettlement).toEqual({ grantTokens: null, floor: null });
+    } finally { await x.dispose(); }
+  });
+
   it("refused observed-floor-unknown without ccloop's floor; booked to a socket agent without a token when there is one", async () => {
     const x = await requirementHarness({ answers: [{ purpose: "clarify", outcome: "failed", output: null, tokens: null, errorCode: "omp-stalled" }] });
     try {

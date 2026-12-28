@@ -8,7 +8,7 @@ import { resumeBlockedDriverRun, type DriveRecord } from "./driveRecord.js";
 import { ControlError } from "./errors.js";
 import { readGroup, saveGroup } from "./queries.js";
 import { interruptRequirementCall, requirementCallTargetMoved } from "./requirementCalls.js";
-import { amountSchema } from "./schema.js";
+import type { Amount } from "./types.js";
 import { chargeRunRemainder } from "./settleUnknownUsage.js";
 import { bookCallFloor } from "./approximateUsage.js";
 import { singleCallSettlementQuote } from "./singleCall.js";
@@ -69,27 +69,26 @@ export function settleSingleCallUsageInTransaction(
   const { failure } = block, handler = singleCallHandler(block.purpose);
   // A requirement's own call: its round or draft may have moved on.
   const flow = isFlowCallRun(run), requirement = !flow && (block.purpose === "clarify" || block.purpose === "split");
-  if (quote.invalidEvidence) throw new ControlError("run-usage-not-settleable", "observed-floor-invalid");
-  if (observed && quote.floorRefusal !== null) throw new ControlError("run-usage-not-settleable", quote.floorRefusal);
+  const option = observed ? { method: "observed-floor" as const, ...quote.floor } : { method: "remaining-grant" as const, ...quote.grant };
+  if (option.charge === null) throw new ControlError("run-usage-not-settleable", option.refusal);
   if (!block.closed && handler.evaluate !== undefined && input.evaluation === undefined) throw new ControlError("run-usage-not-settleable", "evaluation-missing");
   const moved = !block.closed && requirement && requirementCallTargetMoved(store, run);
-  // A single call's grant is work-only (verifyStoppedSingleCall), so its whole remainder is the work bucket's.
-  let charged = amountSchema.parse(run.remaining.work);
-  // C-1: a call's charge is bounded; anything larger is a person's decision, and the refusal names
-  // the amount. Flow calls keep their own pool and the prior settlement rule (tester follow-up E §8).
-  if (!observed && quote.grantRequiresOwner && principal.startsWith("agent:")) {
-    throw new ControlError("run-usage-not-settleable", `large-charge-needs-person:${charged.tokens}`);
-  }
+  let charged: Amount;
   // A stop already gave the grant back (interruptRequirementCall / releaseCommitment): the charge books `used` only.
-  if (observed) {
-    // As the soft path books it (bookCallFloor): only what the floor adds to the call's booked usage, marked approximate.
-    const tokens = bookCallFloor(store, run, group, { floorTokens: run.singleCallUsageLowerBound!.tokens, reason: block.reason, at: input.at, releaseReserved: !block.closed });
+  if (option.method === "observed-floor") {
+    const tokens = bookCallFloor(store, run, group, { floorTokens: option.charge.total, reason: block.reason, at: input.at, releaseReserved: !block.closed });
     charged = { ...zero(), tokens };
-  } else chargeRunRemainder(store, run, group, { work: charged, handoff: amountSchema.parse(run.remaining.handoff) }, { unmetered: false, releaseReserved: !block.closed, at: input.at, basis: "remaining-grant" });
+  } else {
+    // C-1: a large non-flow charge is a person's decision and the refusal names the amount.
+    const { work, handoff, requiresOwner } = option.charge;
+    if (requiresOwner && principal.startsWith("agent:")) throw new ControlError("run-usage-not-settleable", `large-charge-needs-person:${work.tokens}`);
+    chargeRunRemainder(store, run, group, { work, handoff }, { unmetered: false, releaseReserved: !block.closed, at: input.at, basis: "remaining-grant" });
+    charged = work;
+  }
   const disposition = block.closed ? "stopped" : moved ? "interrupted" : "completed";
   const marker = singleCallSettlementSchema.parse({
-    method: observed ? "observed-floor" : "remaining-grant", commandId: input.commandId, principal, at: input.at, groupId: run.groupId, runId: run.runId, highWater: run.highWater,
-    charged, usageLowerBound: run.singleCallUsageLowerBound ?? null, blockedReason: run.drive?.blockedReason ?? null, disposition,
+    method: option.method, commandId: input.commandId, principal, at: input.at, groupId: run.groupId, runId: run.runId, highWater: run.highWater,
+    charged, usageLowerBound: quote.evidence, blockedReason: run.drive?.blockedReason ?? null, disposition,
   });
   run.singleCallSettlement = marker;
   saveRun(store, run);
@@ -124,5 +123,5 @@ export function settleSingleCallUsageInTransaction(
   // Flow call settlement spec §4, review (session 43913afc) I1: a flow call a stop closed had its draw returned to the pool
   // by interruptFlowCall before the charge; the pool does not count the charge (no take-back path, by design). Named here.
   const poolNotCharged = flow && block.closed ? { poolNotCharged: { tokens: charged.tokens } } : {};
-  recordActivity(store, { groupId: run.groupId, taskId: null, runId: run.runId, kind: "usage-settled", body: { method: marker.method, charged: { work: charged, handoff: zero() }, principal, at: input.at, disposition, ...poolNotCharged, ...(observed ? { floorTokens: run.singleCallUsageLowerBound!.tokens } : {}) } });
+  recordActivity(store, { groupId: run.groupId, taskId: null, runId: run.runId, kind: "usage-settled", body: { method: marker.method, charged: { work: charged, handoff: zero() }, principal, at: input.at, disposition, ...poolNotCharged, ...(option.method === "observed-floor" ? { floorTokens: option.charge.total } : {}) } });
 }

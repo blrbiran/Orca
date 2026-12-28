@@ -53,6 +53,34 @@ describe("a requirement call blocked on unknown usage (§9 R1, R6)", () => {
     expect(within(screen.getByRole("alert")).getByRole("note").textContent).toBe("Only an owner can charge the call's grant and retry it.");
   });
 
+  it("does not recommend retrying a current usage block that offers neither settlement method", () => {
+    const onCommand = mount({ ...blocked(undefined), blockedCallSettlement: { grantTokens: null, floor: null } });
+    expect(screen.getByRole("alert").textContent).toContain("No charge can be quoted for this call");
+    expect(screen.queryByRole("button", { name: "Retry this call" })).toBeNull();
+    expect(document.body.textContent).not.toContain("a step stopped or failed; retry it.");
+    expect(screen.getByRole("alert").textContent).not.toContain("charge the call's grant to settle it");
+    expect(screen.getByRole("alert").textContent).toContain("The model's stream went silent");
+    expect(onCommand).not.toHaveBeenCalled();
+  });
+
+  it("does not direct the owner to the full grant when a lower-cost current method exists", () => {
+    const onCommand = mount({ ...blocked({ tokens: 600_000, usageLowerBound: 500 }), blockedCallSettlement: { grantTokens: 600_000, floor: { total: 500, additional: 0 } } });
+    expect(document.body.textContent).not.toContain("charge its grant, then it retries");
+    fireEvent.click(screen.getByRole("button", { name: "Charge observed usage (0 tokens, approximate) and retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Charge 0 tokens (approximate) and retry" }));
+    expect(onCommand).toHaveBeenCalledExactlyOnceWith({ verb: "recovery-retry", groupId: "r", expectedRevision: 3, payload: { scope: "run", runId: "run-7", acknowledge: "charge-observed-floor" } });
+  });
+
+  it("uses the current quote rather than a legacy summary for available methods and numbers", () => {
+    const onCommand = mount({ ...blocked({ tokens: 700_000, usageLowerBound: 500 }), blockedCallSettlement: { grantTokens: 600_000, floor: null } });
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).not.toContain("At least 500 tokens");
+    expect(within(alert).queryByRole("button", { name: /Charge observed/ })).toBeNull();
+    fireEvent.click(within(alert).getByRole("button", { name: "Charge the call's grant (600,000 tokens) and retry" }));
+    fireEvent.click(within(alert).getByRole("button", { name: "Charge 600,000 tokens and retry" }));
+    expect(onCommand).toHaveBeenCalledExactlyOnceWith({ verb: "recovery-retry", groupId: "r", expectedRevision: 3, payload: { scope: "run", runId: "run-7", acknowledge: "charge-remaining-grant" } });
+  });
+
   it("keeps the plain run retry when the server offers no charge (another block)", () => {
     const onCommand = mount(blocked(undefined));
     fireEvent.click(screen.getByRole("button", { name: "Retry this call" }));

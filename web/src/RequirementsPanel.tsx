@@ -780,7 +780,7 @@ function Elapsed(props: { since: number }): JSX.Element {
 /** Tester #35: the share of a finite token limit from which the requirement's budget line warns. */
 const NEAR_LIMIT = 0.8;
 
-type NextStep = { key: "retry" | "settle" | "answer" | "consensus" | "review" | "prepare" | "waiting"; n?: number; region: "problem" | "answers" | "draft" | null };
+type NextStep = { key: "retry" | "settle" | "settleCurrent" | "settleUnavailable" | "answer" | "consensus" | "review" | "prepare" | "waiting"; n?: number; region: "problem" | "answers" | "draft" | null };
 
 /**
  * Tester #27, #33, #34: the one next step, said under the heading, from the facts the page already shows further down.
@@ -873,10 +873,13 @@ function Detail(props: { view: View; onCommand: OnCommand; onPrepare?: (groupId:
   const blockedCharge = view.summary.requirement?.blockedRunCharge ?? null;
   const settlement = view.blockedCallSettlement;
   const charge = settlement === undefined ? blockedCharge : { tokens: settlement.grantTokens,
-    usageLowerBound: settlement.floor?.total ?? blockedCharge?.usageLowerBound ?? null, floorAdditionalTokens: settlement.floor?.additional ?? null };
+    usageLowerBound: settlement.floor?.total ?? null, floorAdditionalTokens: settlement.floor?.additional ?? null };
   // ccloop error codes spec (2026-10-15) §4.6: only a blocked reason that carries a ccloop code after its prefix is explained;
   // a bare reason keeps its code alone (web/tests/requirements.test.tsx "names a blocked call's reason ...").
-  const blockedWords = blockedRun?.reason?.includes(":") ? explainRunReason(blockedRun.reason) : null;
+  const blockedReason = blockedRun?.reason ?? "";
+  const detailStart = blockedReason.indexOf(":");
+  // A current quote owns the action; the reason adds only the provider failure, not legacy settlement instructions.
+  const blockedWords = detailStart < 0 ? null : settlement === undefined ? explainRunReason(blockedReason) : explainBesideCode(blockedReason.slice(detailStart + 1));
   const exportState = view.requirement.export.state;
   const archived = view.summary.archived === true;
   const archiveAllowed = view.summary.state === "clarifying" && !drafting && blockedRun === null
@@ -884,8 +887,10 @@ function Detail(props: { view: View; onCommand: OnCommand; onPrepare?: (groupId:
       || view.summary.stopState === "handoff-complete" || view.summary.stopState === "handoff-partial");
   const lastEntry = chainOf(view).at(-1) ?? null;
   const nextStep: NextStep | null = archived ? null
-    // Spec 2026-10-27 single-call unknown usage §5 O4: a call blocked on unknown usage is settled (its grant charged), then retried.
-    : blockedCharge !== null ? { key: "settle", region: "problem" }
+    // A current quote owns the next step, including the case where neither method is executable.
+    : settlement !== undefined ? {
+      key: settlement.grantTokens === null && settlement.floor === null ? "settleUnavailable" : "settleCurrent", region: "problem" }
+    : charge !== null ? { key: "settle", region: "problem" }
     : blockedRun !== null || retryable || stopUnresolved ? { key: "retry", region: "problem" }
     : drafting ? { key: "waiting", region: null }
     : lastEntry !== null && lastEntry.round.state === "awaiting-answers" && lastEntry.round.result !== null && view.requirement.consensus === null
