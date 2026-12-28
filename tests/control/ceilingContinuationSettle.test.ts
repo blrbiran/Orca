@@ -545,6 +545,8 @@ describe("a resumable live-ceiling stop keeps its paid work (#478 §5.2)", { tim
     const now = Date.UTC(2026, 11, 22, 12);
     const knobs: Knobs = { exhausted: true, workTokens: 10_400_000, cause: "pause-line", nextPhase: "execute" };
     const t = await harness(100 * M, knobs, { storeNow: () => now });
+    // This case pins a weekly cap. Book the collected usage in that same week, not the host's current week.
+    t.deps.now = () => new Date(now);
     const { store } = t.h;
     try {
       setIntent(t, { tokens: M, hard: false, provenance: "human", estimateId: null });
