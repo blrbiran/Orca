@@ -3,8 +3,6 @@
  * sends its scope's revision read now (spec §6.1): repository, operator, spend, orchestration, corrections (0), group.
  */
 import { EntryRejection } from "../../entry/envelope.js";
-import { settlementRetryCommand, SINGLE_CALL_SETTLE_ACKNOWLEDGE } from "../../control/singleCall.js";
-import { shellQuote } from "../../shared/sessionCleanupCommand.js";
 import { readGroupIds, readRunGroup, resolveGroupId } from "../narrowReads.js";
 import type { CommandDef, WriteContext } from "../types.js";
 import { ceilingStopNext, file, group, invalid, list, str, verb } from "./verbs.js";
@@ -240,11 +238,13 @@ export const SETTINGS_ROWS: CommandDef[] = [
       return { ...target, acknowledge };
     },
     // Tester #478: a run a live ceiling stopped is moved on by a top-up or a decision, which the refusal names.
-    next: (error, c) => {
+    next: async (error, c) => {
       const runId = str(c, "run");
       if (runId !== undefined && error.code === "run-usage-not-settleable" && error.message.startsWith(`${error.code}:large-charge-needs-person:`)) {
+        const { settlementRetryCommand, SINGLE_CALL_SETTLE_ACKNOWLEDGE } = await import("../../control/singleCall.js");
         const scope = c.args.global.controlStateDir;
-        return [settlementRetryCommand(runId, SINGLE_CALL_SETTLE_ACKNOWLEDGE, true) + (scope === undefined ? "" : ` --control-state-dir ${shellQuote(scope)}`)];
+        const scoped = scope === undefined ? "" : ` --control-state-dir ${(await import("../../shared/sessionCleanupCommand.js")).shellQuote(scope)}`;
+        return [settlementRetryCommand(runId, SINGLE_CALL_SETTLE_ACKNOWLEDGE, true) + scoped];
       }
       const next = error.code === "recovery-blocked" && error.message.startsWith(`${error.code}:`) ? ceilingStopNext(error.message.slice(error.code.length + 1)) : undefined;
       return next === undefined ? undefined : [next];
