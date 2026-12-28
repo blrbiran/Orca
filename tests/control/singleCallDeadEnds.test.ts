@@ -60,8 +60,9 @@ describe("a group's own call blocked on unknown usage in a token-limited group",
       await t.until(w.driver, () => callRun(t, "requirement-review")?.state === "blocked", 120);
       const run = callRun(t, "requirement-review")!, before = groupOf(t);
       expect(before.ledger.usageUnknown).toBe(true);
-      const command = `orca recovery retry --run ${run.runId} --acknowledge charge-remaining-grant`;
-      expect(listed(t, run.runId)).toMatchObject({ purpose: "requirement-review", next: command });
+      // Mutation: recommend the agent form for a large grant -> the command offered here is refused below.
+      const command = `orca recovery retry --run ${run.runId} --acknowledge charge-remaining-grant --as-person`;
+      expect(listed(t, run.runId)).toMatchObject({ purpose: "requirement-review", next: command, note: expect.stringContaining("owner") });
       // Every place that names the way on names the same command: an archive refused for the active run too.
       const refused = await t.service.archiveGroup(t.h.command("archive-group" as never, {} as never) as never) as { error: { activeRuns: unknown } };
       expect(refused.error.activeRuns).toEqual([expect.objectContaining({ runId: run.runId, next: command })]);
@@ -79,6 +80,22 @@ describe("a group's own call blocked on unknown usage in a token-limited group",
       expect(w.review()).toMatchObject({ state: "not-passed", why: "failed", rounds: [{ runId: run.runId, result: "failed", summary: expect.stringContaining("codex-exit-error") }] });
       expect(callRun(t, "requirement-review")).toMatchObject({ active: 0, state: "settled-restartable", singleCallSettlement: { method: "remaining-grant", disposition: "completed" } });
       expect(listed(t, run.runId)).toBeUndefined();
+    } finally { await t.h.dispose(); }
+  }, loadScaledMs(240000));
+
+  it("offers no charge when the persisted observed-floor evidence is malformed", async () => {
+    const w = await reviewWorld({ tasks: [{ taskId: "a" }], answer: () => FAILED });
+    const { t } = w;
+    try {
+      await w.runAll();
+      await t.until(w.driver, () => callRun(t, "requirement-review")?.state === "blocked", 120);
+      const { runId } = callRun(t, "requirement-review")!;
+      t.h.store.db.prepare("UPDATE runs SET body=json_set(body, '$.singleCallUsageLowerBound', json(?)) WHERE id=?")
+        .run(JSON.stringify({ tokens: 500, extra: true }), runId);
+      const before = groupOf(t);
+      expect(listed(t, runId)).toMatchObject({ next: `orca run show ${runId}`, note: expect.stringContaining("invalid") });
+      expect(await settle(t, runId, "charge-observed-floor")).toMatchObject({ error: { message: expect.stringContaining("observed-floor-invalid") } });
+      expect(groupOf(t)).toEqual(before);
     } finally { await t.h.dispose(); }
   }, loadScaledMs(240000));
 
@@ -159,8 +176,8 @@ describe("a call a stop closed while it was in flight", () => {
       expect(closed).toMatchObject({ active: 0, state: "settled-restartable", unknown: { work: true }, singleCallUsageLowerBound: { tokens: 777 } });
       expect(x.group()).toMatchObject({ used: { tokens: 0 }, reserved: { tokens: 0 }, ledger: { usageUnknown: true } });
       expect(requirementSummaryOf(x.store, "r")).toMatchObject({ blockedRun: { runId: closed!.runId, reason: "requirement-usage-unknown" }, blockedRunCharge: { tokens: 1_000_000, usageLowerBound: 777 } });
-      expect(readControlRecovery(x.store, "epoch").blockedCalls).toEqual([{ groupId: "r", runId: closed!.runId, purpose: "clarify", blockedAt: "stopped", reason: "requirement-usage-unknown",
-        next: `orca recovery retry --run ${closed!.runId} --acknowledge charge-remaining-grant` }]);
+      expect(readControlRecovery(x.store, "epoch").blockedCalls).toMatchObject([{ groupId: "r", runId: closed!.runId, purpose: "clarify", blockedAt: "stopped", reason: "requirement-usage-unknown",
+        next: `orca recovery retry --run ${closed!.runId} --acknowledge charge-observed-floor`, note: expect.stringContaining("777") }]);
       expect(await lift()).toMatchObject({ result: { resolved: true } });
       await x.until(() => x.round(1).waiting === "requirement-usage-unknown");
       expect(await charge(acknowledge)).toMatchObject({ result: { resolved: true } });

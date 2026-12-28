@@ -30,7 +30,7 @@ async function nextOf(args: string[], answer: Record<string, unknown>, runTaskId
   const body = json.json().body as { error: { code: string }; next?: string[] };
   const lines = human.stderr.split("\n").filter((line) => line.startsWith("orca: next: ")).map((line) => line.slice("orca: next: ".length));
   expect(lines).toEqual(body.next ?? []);
-  return { body, next: body.next ?? null };
+  return { body, next: body.next ?? null, stateDir: p.dir };
 }
 
 const RETRY = ["task", "retry", "g-alpha", "t1"];
@@ -38,6 +38,14 @@ const CLOSE = ["group", "close-run", "g-alpha", "--run", "run-1"];
 const retry = (detail: string) => refused("retry-task", "task-not-retryable", `task-not-retryable:${detail}`);
 const close = (code: string, detail?: string) => refused("close-run", code, detail === undefined ? code : `${code}:${detail}`);
 const SETTLE = "orca task settle-usage g-alpha t1 --acknowledge <charge-remaining-grant|charge-observed-floor|release-known-zero>";
+
+it("gives an executable owner command after a large single-call settlement refusal", async () => {
+  const argv = ["recovery", "retry", "--run", "run-1", "--acknowledge", "charge-remaining-grant"];
+  const { next, stateDir } = await nextOf(argv, { "POST recovery/retry": { status: 409, body: { error: {
+    code: "run-usage-not-settleable", message: "run-usage-not-settleable:large-charge-needs-person:300000", commandRevision: 5, evidenceIds: [], retryable: false,
+  } } } });
+  expect(next).toEqual([`orca recovery retry --run run-1 --acknowledge charge-remaining-grant --as-person --control-state-dir ${stateDir}`]);
+});
 
 describe("task retry's refusals name the next command (#272)", () => {
   it("a run still in Orca's hands: watch it, and recovery list if it does not move", async () => {

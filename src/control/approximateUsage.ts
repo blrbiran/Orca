@@ -12,6 +12,7 @@ import { ControlError } from "./errors.js";
 import { readGroup, saveGroup, type GroupRecord } from "./queries.js";
 import type { ControlStore } from "./store.js";
 import { bookSettledUsage } from "./usageLedger.js";
+import { incrementalFloorCharge } from "./singleCall.js";
 import { isFlowCallRun } from "../flow/calls.js";
 
 export interface UsageApproximate { floorTokens: number | null; reason: string; at: number }
@@ -35,7 +36,7 @@ export function bookCallFloor(store: ControlStore, run: RunRecord & { usageAppro
   const work = run.cumulative.work, grant = run.grant.work;
   // Review (session 43913afc) m3: ccloop's floor is the call's observed total, so only what it adds to the usage already
   // booked for the run is booked now (never counted twice).
-  const tokens = Math.max(floor - work.tokens, 0);
+  const tokens = incrementalFloorCharge(floor, work.tokens);
   work.tokens += tokens;
   const held = run.remaining.work.tokens ?? 0;
   run.remaining.work = { ...run.remaining.work, tokens: grant.tokens === null ? null : Math.max(grant.tokens - work.tokens, 0) } as never;

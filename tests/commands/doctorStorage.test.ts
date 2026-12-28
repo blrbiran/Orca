@@ -19,13 +19,13 @@ const CHECKOUT = resolve(import.meta.dirname, "..", "..");
 const roots: string[] = [];
 afterAll(() => { for (const root of roots) rmSync(root, { recursive: true, force: true }); });
 
-const gone = `gone-${createHash("sha256").update("gone.away").digest("hex").slice(0, 8)}`;
+const gone = `gone.away-${createHash("sha256").update("gone.away").digest("hex").slice(0, 8)}`;
 
 /** A temp control state dir with a real store and a projects file registering only `example.repo`. */
-async function world(groups: Array<{ id: string; body: string }> = []) {
+async function world(groups: Array<{ id: string; body: string }> = [], stateName = "state") {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "ds-")));
   roots.push(root);
-  const stateDir = join(root, "state");
+  const stateDir = join(root, stateName);
   const store = await openControlStore({ stateDir });
   try {
     for (const group of groups) store.db.prepare("INSERT INTO groups(id,revision,graph_version,body) VALUES (?,?,?,?)").run(group.id, 1, 1, group.body);
@@ -110,7 +110,7 @@ describe("#670 Slot A: orphan-groups check", () => {
   // #670 (spec "not done" list): the automatic reclaim's first possible deletion date per seen orphan, so a person can
   // hold one in time. Mutation: drop the dates -> red.
   it("names when the automatic reclaim may first delete each orphan it has seen, and what holds the others", async () => {
-    const w = await world([orphan("g1", true), orphan("g2")]);
+    const w = await world([orphan("g1", true), orphan("g2")], "state with spaces");
     const { DatabaseSync } = await import("node:sqlite");
     const { ORPHAN_REGISTRY_META_KEY } = await import("../../src/control/orphanGc.js");
     const { emptyAutoState, writeAutoState } = await import("../../src/control/orphanMeta.js");
@@ -127,9 +127,16 @@ describe("#670 Slot A: orphan-groups check", () => {
     expect(check.fact).toContain("(keep one: orca orchestration set --orphan-hold g1)");
     // mutation: date every seen group -> g2, which the plan holds, gets a date, red.
     expect(check.fact).toContain("automatic reclaim keeps g2 (not-terminal)");
+    expect(check.fact).toContain("lower bound, not a deletion forecast");
+    expect(check.fact).toContain(`orca gc --orphans --control-state-dir '${w.stateDir}' --json`);
+    const configured = join(w.root, "configured.json");
+    writeFileSync(configured, JSON.stringify({ version: 1, projects: [{ id: "gone.away", name: "gone", path: "/repos/gone" }] }), { mode: 0o600 });
+    // The configured list accounts for both groups, but the panel's recorded registry does not.
+    expect(await orphanGroupsCheck(ctxFor(w.stateDir, configured))).toMatchObject({ level: "warn", fact: expect.stringContaining("recorded automatic reclaim") });
     expect(check.fact).not.toMatch(/<dir>|<group>|<groupId>/);
     // mutation: swallow the refusal -> the warning vanishes with no word, red.
     rmSync(w.projectsFile);
+    expect(await orphanGroupsCheck(ctxFor(w.stateDir, configured))).toMatchObject({ level: "warn", fact: expect.stringContaining("automatic reclaim dates unknown") });
     writeFileSync(join(w.root, "other.json"), JSON.stringify({ version: 1, projects: [] }), { mode: 0o600 });
     expect((await orphanGroupsCheck(ctxFor(w.stateDir, join(w.root, "other.json")))).fact).toContain("automatic reclaim dates unknown (orphan-registry-unreadable)");
   });

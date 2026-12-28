@@ -1895,6 +1895,7 @@ export type OverviewIssueV1 = z.infer<typeof overviewIssueSchema>;
 /** N1 spec §11.2: one requirement in full, for the Requirements section. Model content is passed as written. */
 export const requirementViewSchema = z.object({
   schema: z.literal("orca-requirement-view-v1"), epoch: nonemptyString, changeSeq: safeInteger, summary: groupSummarySchema,
+  blockedCallSettlement: z.object({ grantTokens: safeInteger.nullable(), floor: z.object({ total: positiveSafeInteger, additional: safeInteger }).strict().nullable() }).strict().optional(),
   requirement: z.object({
     requirementId: z.string().regex(/^[a-f0-9]{32}$/), repoId: idSchema, slug: nonemptyString.nullable(), contentLanguage: z.enum(["en", "zh"]),
     createdOn: nonemptyString, idea: nonemptyString,

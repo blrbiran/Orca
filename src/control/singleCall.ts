@@ -1,5 +1,6 @@
 import { recoveryRetryCommand } from "./driveRecord.js";
 import { ControlError } from "./errors.js";
+import { singleCallUsageLowerBoundSchema } from "./usageSettlementSchema.js";
 import type { OutboxKind } from "./outboxKinds.js";
 
 /**
@@ -80,7 +81,12 @@ export const USAGE_UNKNOWN_REASONS: Readonly<Record<SingleCallPurpose, string>> 
 });
 export const SINGLE_CALL_SETTLE_ACKNOWLEDGE = "charge-remaining-grant";
 
-type SettleableRun = { phase?: unknown; purpose?: unknown; state?: unknown; flowCall?: unknown; unknown?: { work?: boolean; handoff?: boolean }; drive?: { blockedAt?: string | null; blockedReason?: string | null } };
+type SettleableRun = { phase?: unknown; purpose?: unknown; state?: unknown; flowCall?: unknown; unknown?: { work?: boolean; handoff?: boolean }; drive?: { blockedAt?: string | null; blockedReason?: string | null };
+  remaining?: { work?: { tokens?: number | null } }; cumulative?: { work?: { tokens?: number } }; singleCallUsageLowerBound?: { tokens: number } };
+
+// C-1 (2026-11-21): do not charge a large unknown remainder to a non-flow call without its owner's consent.
+export const LARGE_SETTLEMENT_TOKENS = 250_000;
+export const incrementalFloorCharge = (total: number, booked: number): number => Math.max(total - booked, 0);
 
 /**
  * The one rule for which unknown usage a settlement may charge (spec 2026-12-23 group dead ends D3), from the run's facts:
@@ -103,7 +109,42 @@ export function settleableSingleCallBlock(run: SettleableRun): { purpose: Single
   return { purpose, failure: reason === prefix ? bare : reason.slice(prefix.length + 1), closed: false, reason };
 }
 
-/** The command that moves a blocked or closed run on: with the acknowledgement when only a settlement can. */
+const tokenCount = (value: number | null | undefined): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+
+/** Quote from the loaded run only. The command transaction still checks stop, ownership, and usage watermarks. */
+export function singleCallSettlementQuote(run: SettleableRun) {
+  const block = settleableSingleCallBlock(run);
+  if (block === null) return null;
+  const rawGrant = run.remaining?.work?.tokens;
+  const evidence = run.singleCallUsageLowerBound == null ? null : singleCallUsageLowerBoundSchema.safeParse(run.singleCallUsageLowerBound);
+  const invalidEvidence = evidence?.success === false;
+  const grantTokens = !invalidEvidence && tokenCount(rawGrant) ? rawGrant : null;
+  const total = evidence?.data?.tokens, booked = run.cumulative?.work?.tokens;
+  const flow = run.flowCall !== undefined;
+  const floorRefusal = invalidEvidence ? "observed-floor-invalid" : flow ? "flow-call" : grantTokens === null ? "unlimited-remainder"
+    : total === undefined || !tokenCount(booked) ? "observed-floor-unknown" : null;
+  const floor = floorRefusal === null ? { total: total!, additional: incrementalFloorCharge(total!, booked!) } : null;
+  return { block, invalidEvidence, grantTokens, grantRequiresOwner: !flow && grantTokens !== null && grantTokens > LARGE_SETTLEMENT_TOKENS, floor, floorRefusal };
+}
+
+export function settlementRetryCommand(runId: string, acknowledge: typeof SINGLE_CALL_SETTLE_ACKNOWLEDGE | "charge-observed-floor", owner = false): string {
+  return `${recoveryRetryCommand(runId)} --acknowledge ${acknowledge}${owner ? " --as-person" : ""}`;
+}
+
+/** The command that moves a blocked or closed run on: never present a plain retry for a known accounting block. */
 export function runRetryCommand(run: SettleableRun, runId: string): string {
-  return settleableSingleCallBlock(run) === null ? recoveryRetryCommand(runId) : `${recoveryRetryCommand(runId)} --acknowledge ${SINGLE_CALL_SETTLE_ACKNOWLEDGE}`;
+  const quote = singleCallSettlementQuote(run);
+  if (quote === null) return recoveryRetryCommand(runId);
+  if (quote.floor !== null) return settlementRetryCommand(runId, "charge-observed-floor");
+  if (quote.grantTokens !== null) return settlementRetryCommand(runId, SINGLE_CALL_SETTLE_ACKNOWLEDGE, quote.grantRequiresOwner);
+  return `orca run show ${runId}`;
+}
+
+export function singleCallSettlementNote(run: SettleableRun): string | undefined {
+  const quote = singleCallSettlementQuote(run);
+  if (quote === null) return undefined;
+  if (quote.floor !== null) return `book ${quote.floor.additional} additional tokens at the observed floor (${quote.floor.total} tokens total; approximate)`;
+  if (quote.invalidEvidence) return "the call's persisted observed-floor evidence is invalid; no settlement is offered";
+  if (quote.grantTokens === null) return "no finite charge could be quoted from this run";
+  return `book ${quote.grantTokens} tokens from the remaining grant${quote.grantRequiresOwner ? "; an owner must confirm" : ""}`;
 }

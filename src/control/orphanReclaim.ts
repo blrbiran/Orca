@@ -243,7 +243,7 @@ export function planOrphanReclaim(db: Db, options: OrphanPlanOptions): OrphanPla
 export type OrphanOutlook = { groupId: string } & ({ notBefore: number } | { held: string });
 export function orphanOutlook(db: Db, seen: Readonly<Record<string, { firstSeenAt: number }>>, ttlDays: number | "off", registry: ReadonlySet<string>, hold: ReadonlySet<string>): OrphanOutlook[] {
   if (ttlDays === "off" || Object.keys(seen).length === 0) return [];
-  const plan = planOrphanReclaim(db, { registry, now: Number.MAX_SAFE_INTEGER, olderThanDays: 0, held: new Map([...hold].map((id) => [id, { reason: "held" }])) });
+  const plan = planOrphanReclaim(db, { registry, now: Number.MAX_SAFE_INTEGER, olderThanDays: 0, details: false, held: new Map([...hold].map((id) => [id, { reason: "held" }])) });
   const dated = plan.planned.filter((group) => Object.hasOwn(seen, group.groupId))
     .map((group) => ({ groupId: group.groupId, notBefore: Math.max(seen[group.groupId]!.firstSeenAt, group.lastActivityAt) + ttlDays * DAY_MS }));
   const held = plan.skipped.filter((group) => Object.hasOwn(seen, group.groupId))

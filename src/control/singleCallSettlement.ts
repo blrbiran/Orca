@@ -11,7 +11,7 @@ import { interruptRequirementCall, requirementCallTargetMoved } from "./requirem
 import { amountSchema } from "./schema.js";
 import { chargeRunRemainder } from "./settleUnknownUsage.js";
 import { bookCallFloor } from "./approximateUsage.js";
-import { settleableSingleCallBlock } from "./singleCall.js";
+import { singleCallSettlementQuote } from "./singleCall.js";
 import { singleCallHandler, type SingleCallRunRow } from "./singleCallPurposes.js";
 import { readStopIntent } from "./stopIntent.js";
 import { isFlowCallRun } from "../flow/calls.js";
@@ -39,7 +39,6 @@ type SingleCallRun = RunRecord & SingleCallRunRow & { purpose?: string; drive?: 
  * output (the A3 dogfood run lost its whole 2M limit to two such charges). The person can still charge it, or charge the
  * observed floor when ccloop reported one.
  */
-export const LARGE_SETTLEMENT_TOKENS = 250_000;
 
 /**
  * The settlement, inside recovery-retry's transaction (stopIntent.ts retryRun). `evaluation` is what the purpose's
@@ -52,8 +51,9 @@ export function settleSingleCallUsageInTransaction(
   // Tester follow-up F §2 (#116, ledger C3): `charge-observed-floor` charges the call's observed floor instead of its grant.
   const observed = input.acknowledge === "charge-observed-floor";
   const run = readRun(store, input.runId) as SingleCallRun;
-  const block = settleableSingleCallBlock(run as never);
-  if (block === null || run.groupId !== input.groupId) throw new ControlError("run-usage-not-settleable", "not-single-call-usage-unknown");
+  const quote = singleCallSettlementQuote(run);
+  if (quote === null || run.groupId !== input.groupId) throw new ControlError("run-usage-not-settleable", "not-single-call-usage-unknown");
+  const { block } = quote;
   // As settle-unknown-usage: an authenticated owner on the Web (the route refuses anyone else first, humanOnly.ts), or --
   // tester #103, the recovery CLI -- an owner's person token on the socket. Tester follow-up E §8: charging the grant is
   // also a socket agent's without a token (`recovery-retry.acknowledge` is open-tier), booked to the agent; never a run
@@ -69,20 +69,15 @@ export function settleSingleCallUsageInTransaction(
   const { failure } = block, handler = singleCallHandler(block.purpose);
   // A requirement's own call: its round or draft may have moved on.
   const flow = isFlowCallRun(run), requirement = !flow && (block.purpose === "clarify" || block.purpose === "split");
-  if (observed) {
-    // Tester follow-up F §2: flow calls are unchanged (their pool is finite and the soft path never books them,
-    // approximateUsage.ts); a finite remainder only; and only with ccloop's floor on the blocked call (the soft path's source).
-    if (flow) throw new ControlError("run-usage-not-settleable", "flow-call");
-    if (run.remaining.work.tokens === null) throw new ControlError("run-usage-not-settleable", "unlimited-remainder");
-    if (run.singleCallUsageLowerBound === undefined) throw new ControlError("run-usage-not-settleable", "observed-floor-unknown");
-  }
+  if (quote.invalidEvidence) throw new ControlError("run-usage-not-settleable", "observed-floor-invalid");
+  if (observed && quote.floorRefusal !== null) throw new ControlError("run-usage-not-settleable", quote.floorRefusal);
   if (!block.closed && handler.evaluate !== undefined && input.evaluation === undefined) throw new ControlError("run-usage-not-settleable", "evaluation-missing");
   const moved = !block.closed && requirement && requirementCallTargetMoved(store, run);
   // A single call's grant is work-only (verifyStoppedSingleCall), so its whole remainder is the work bucket's.
   let charged = amountSchema.parse(run.remaining.work);
   // C-1: a call's charge is bounded; anything larger is a person's decision, and the refusal names
   // the amount. Flow calls keep their own pool and the prior settlement rule (tester follow-up E §8).
-  if (!observed && !flow && principal.startsWith("agent:") && charged.tokens > LARGE_SETTLEMENT_TOKENS) {
+  if (!observed && quote.grantRequiresOwner && principal.startsWith("agent:")) {
     throw new ControlError("run-usage-not-settleable", `large-charge-needs-person:${charged.tokens}`);
   }
   // A stop already gave the grant back (interruptRequirementCall / releaseCommitment): the charge books `used` only.

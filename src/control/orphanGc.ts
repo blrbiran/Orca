@@ -488,7 +488,9 @@ export async function dryRunOrphansAt(stateDirPath: string, options: OrphanGcOpt
         held: automaticHolds(db, state.seen, settings.ttlDays, now, settings.hold) }, ORPHAN_AUTO_PASS_LIMIT) : null;
     const automaticReasons = new Map<string, string>();
     for (const reason of observation?.skipped ?? []) {
-      if (reason.reason.startsWith("artifact-kept:") || reason.reason.startsWith("file-held:") || reason.reason === "named-by-artifact") {
+      if (reason.reason.startsWith("artifact-kept:") || reason.reason.startsWith("file-held:")
+        || reason.reason === "named-by-artifact" || reason.reason === "shared-snapshot"
+        || reason.reason === "artifact-scan-incomplete" || reason.reason === "tied-to-held-group") {
         automaticReasons.set(reason.groupId, `${reason.reason}${reason.detail === undefined ? "" : `: ${reason.detail}`}`);
       }
     }

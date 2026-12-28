@@ -1672,7 +1672,10 @@ export const en = {
     owner: "Only an owner can charge the call's grant and retry it.",
     // Tester follow-up F §2 (#116): charge the observed floor instead of the grant.
     floorOpen: "Charge observed usage ({{tokens}} tokens, approximate) and retry",
-    floorConfirmText: "This books only the {{tokens}} tokens observed before the call stopped, as approximate usage (what was not observed is not charged), then retries the call. The retry reserves another grant, so a finite limit or a spend cap may hold it.",
+    floorConfirmText: "This adds {{tokens}} tokens to the amount already booked, as approximate usage, then retries the call. The retry reserves another grant, so a finite limit or a spend cap may hold it.",
+    floorLegacyOpen: "Charge the observed floor and retry",
+    floorLegacyConfirmText: "The additional charge is unknown. This method does not charge unobserved usage. The retry reserves another grant, so a budget limit may hold it.",
+    noQuote: "No charge can be quoted for this call. Inspect the run in Recovery.",
     floorConfirm: "Charge {{tokens}} tokens (approximate) and retry",
   },
   requirements: {

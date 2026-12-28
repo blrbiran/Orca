@@ -45,7 +45,7 @@ import { landingWatchOf, watchHasNothingLeft } from "../control/landingWatchReco
 import { allowancesOf } from "../control/groupAllowances.js";
 import type { ExecutionPort } from "../control/executionPort.js";
 import { z } from "zod";
-import { retiredEstimateIdentity, runRetryCommand, settleableSingleCallBlock, singleCallPurposeOf } from "../control/singleCall.js";
+import { retiredEstimateIdentity, runRetryCommand, settleableSingleCallBlock, singleCallPurposeOf, singleCallSettlementNote, singleCallSettlementQuote } from "../control/singleCall.js";
 import { approximateCommandId } from "../control/softLoopSince.js";
 import { hasValidUsageSettlement, runEvidenceMissing, settlementEvidence } from "../control/usageSettlement.js";
 import { usageSettlementSchema, singleCallSettlementSchema, singleCallUsageLowerBoundSchema } from "../control/usageSettlementSchema.js";
@@ -2606,8 +2606,13 @@ export function readRequirementView(store: ControlStore, epoch: string, groupId:
   // Flow engine spec §10.3: the active chain (superseded rounds are the rest); the cap counts its positions.
   const { chain } = activeChain(rounds);
   const summary = readGroupSummary(store, groupId);
+  const blockedCall = summary.requirement?.blockedRun;
+  const blockedRow = summary.requirement?.blockedRunCharge !== undefined && blockedCall
+    ? store.db.prepare("SELECT body FROM runs WHERE id=? AND group_id=?").get(blockedCall.runId, groupId) : undefined;
+  const quote = blockedRow === undefined ? null : singleCallSettlementQuote(JSON.parse(String(blockedRow.body)));
   const view = {
     schema: "orca-requirement-view-v1" as const, epoch, changeSeq: readProjectionState(store).changeSeq, summary,
+    ...(quote === null ? {} : { blockedCallSettlement: { grantTokens: quote.grantTokens, floor: quote.floor } }),
     requirement: { requirementId: requirement.requirementId, repoId: requirement.repoId, slug: requirement.slug, contentLanguage: requirement.contentLanguage,
       createdOn: requirement.createdOn, idea: requirement.idea, consensus: requirement.consensus, acceptedDraftNo: requirement.acceptedDraftNo,
       document: requirement.document === null ? null : { sha256: requirement.document.sha256, frozenAt: requirement.document.frozenAt }, export: requirement.export,
@@ -2818,10 +2823,10 @@ function blockedCallRows(store: ControlStore, unreadable: ReadonlySet<string>, u
     let purpose: string, block: ReturnType<typeof settleableSingleCallBlock>;
     try { purpose = singleCallPurposeOf(run)!; block = settleableSingleCallBlock(run as never); } catch { continue; }
     if (!active && block === null) continue;
+    const note = singleCallSettlementNote(run as never) ?? (installationChangedBlock(run.drive?.blockedReason) ? INSTALLATION_CHANGED_NOTE : undefined);
     out.push({ groupId: run.groupId, runId: run.runId, purpose, blockedAt: typeof run.drive?.blockedAt === "string" ? run.drive.blockedAt : "stopped",
       reason: typeof run.drive?.blockedReason === "string" ? run.drive.blockedReason.slice(0, 200) : block?.reason ?? null,
-      next: runRetryCommand(run as never, run.runId),
-      ...(installationChangedBlock(run.drive?.blockedReason) ? { note: INSTALLATION_CHANGED_NOTE } : {}) });
+      next: runRetryCommand(run as never, run.runId), ...(note === undefined ? {} : { note }) });
   }
   return out;
 }

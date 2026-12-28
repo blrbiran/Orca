@@ -192,9 +192,13 @@ export function formatOrphanGc(result: OrphanGcResult, preview?: { stateDir: str
   if (result.lastPass !== null && result.dryRun) lines.push(`  last apply: ${isoTime(result.lastPass.at)}, ${result.lastPass.groups.length} groups`);
   if (result.auto !== undefined) {
     const auto = result.auto;
-    const earliest = auto.outlook.find((entry) => "notBefore" in entry), held = auto.outlook.filter((entry) => "held" in entry).length;
+    const earliest = auto.outlook.find((entry) => "notBefore" in entry), held = auto.outlook.filter((entry) => "held" in entry);
     const last = auto.lastPass === null ? "never" : `${isoTime(auto.lastPass.completedAt)}, ${auto.lastPass.deleted} deleted${auto.lastPass.note === null ? "" : ` (${auto.lastPass.note})`}`;
-    lines.push(`  automatic reclaim: ${auto.ttlDays === "off" ? "off (orca orchestration set --orphan-reclaim <days>)" : `on, ${auto.ttlDays} days`}${earliest === undefined ? "" : `; earliest: group ${earliest.groupId}, not before ${isoTime(earliest.notBefore).slice(0, 10)}`}${held === 0 ? "" : `; ${plural(held, "group", "groups")} held whatever the age (orca doctor --storage says why)`}; last pass: ${last}${auto.open ? "; a pass is open" : ""}${auto.failure === null ? "" : `; last failure: ${auto.failure.code}`}`);
+    lines.push(`  automatic reclaim: ${auto.ttlDays === "off" ? "off (orca orchestration set --orphan-reclaim <days>)" : `on, ${auto.ttlDays} days`}${earliest === undefined ? "" : `; earliest: group ${earliest.groupId}, not before ${isoTime(earliest.notBefore).slice(0, 10)}; age threshold only`}; last pass: ${last}${auto.open ? "; a pass is open" : ""}${auto.failure === null ? "" : `; last failure: ${auto.failure.code}`}`);
+    if (held.length > 0) {
+      lines.push(`  automatic holds observed offline: ${held.slice(0, 3).map((entry) => `${entry.groupId} (${entry.held})`).join(", ")}`
+        + (held.length > 3 ? ` and ${held.length - 3} more (--json lists the reported holds)` : ""));
+    }
   }
   // Tester #670: a dry run that plans nothing says what would, as the artifacts section does (artifactNext).
   if (result.dryRun && result.groups.length === 0 && result.skippedByReason.some((entry) => entry.reason === "too-recent")) {

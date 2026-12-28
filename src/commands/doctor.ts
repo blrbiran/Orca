@@ -5,6 +5,7 @@ import { contextOf, envOf, report, runChecks, STATUS_CHECKS, type Check, type Ch
 import type { LocalIo, LocalResult, ParsedArgs } from "./types.js";
 import { storageIdentifier, storageRefusalMessage } from "./storageIdentifier.js";
 import { groupCommands } from "./groupCommands.js";
+import { shellQuote } from "../shared/sessionCleanupCommand.js";
 import { isoTime } from "./domains/format.js";
 
 /**
@@ -218,11 +219,18 @@ export async function orphanGroupsCheck(ctx: CheckContext): Promise<StatusCheck>
   const { StorageInspectionRefusal } = await import("../control/storageInspection.js");
   try {
     const { orphans, unplaceable } = readOrphanSummary(stateDir, orphanProjectsFileFor(ctx.env));
-    if (orphans.length === 0 && unplaceable === 0) return { level: "ok", subject, fact: "no orphan or unplaceable groups" };
+    const dates = await orphanReclaimDates(stateDir);
+    const scope = shellQuote(stateDir);
+    const preview = `orca gc --orphans --control-state-dir ${scope} --json`;
+    if (orphans.length === 0 && unplaceable === 0) {
+      if (dates.unknown === true) return { level: "warn", subject, fact: `no orphan or unplaceable groups in the configured registry${dates.text}; see ${preview}` };
+      if (!dates.hasGroups) return { level: "ok", subject, fact: "no orphan or unplaceable groups" };
+      return { level: "warn", subject, fact: `no orphan or unplaceable groups in the configured registry; the recorded automatic reclaim registry has a different outlook${dates.text}; see ${preview}` };
+    }
     const archived = orphans.filter(group => group.archived).length;
     const ids = orphans.slice(0, 5).map(group => storageIdentifier(group.groupId)).join(", ");
     return { level: "warn", subject,
-      fact: `${orphans.length} orphan groups (${archived} archived), ${unplaceable} group diagnostics${ids === "" ? "" : `, e.g. ${ids}`}; see orca group orphans --details --control-state-dir ${stateDir}${await orphanReclaimDates(stateDir)}` };
+      fact: `${orphans.length} orphan groups (${archived} archived), ${unplaceable} group diagnostics${ids === "" ? "" : `, e.g. ${ids}`}; see orca group orphans --details --control-state-dir ${scope}${dates.text}; automatic preview: ${preview}` };
   } catch (error) {
     const detail = error instanceof StorageInspectionRefusal ? storageRefusalMessage(error) : scopedOrphanRefusal(error).message;
     return { level: "warn", subject, fact: `unknown: cannot classify orphans (${detail})` };
@@ -230,10 +238,10 @@ export async function orphanGroupsCheck(ctx: CheckContext): Promise<StatusCheck>
 }
 
 /**
- * #670 (spec 2026-12-26-gc-driver-scope-design.md R6): what the automatic reclaim will do with the orphans it has seen -- the
- * earliest day each may go, so a person can hold one before it does, or what holds it. Read-only; the plan the pass makes.
+ * #670: the earliest age threshold and row-based holds using the recorded registry. This is not the pass's
+ * filesystem, dependency-batch or live pin observation. The explicit automatic preview reports its own scope.
  */
-async function orphanReclaimDates(stateDir: string): Promise<string> {
+async function orphanReclaimDates(stateDir: string): Promise<{ text: string; hasGroups: boolean; unknown?: true }> {
   try {
     const { DatabaseSync } = await import("node:sqlite");
     const { readAutoState } = await import("../control/orphanMeta.js");
@@ -243,9 +251,9 @@ async function orphanReclaimDates(stateDir: string): Promise<string> {
     try {
       db.exec("PRAGMA busy_timeout=5000"); // the panel may be writing
       const { ttlDays, hold: holds } = orphanSettingsOf(db);
-      if (ttlDays === "off") return "; automatic reclaim is off";
+      if (ttlDays === "off") return { text: "; automatic reclaim is off", hasGroups: false };
       const { seen } = readAutoState(db), registry = recordedRegistry(db);
-      if (registry === null || Object.keys(seen).length === 0) return "";
+      if (registry === null || Object.keys(seen).length === 0) return { text: "", hasGroups: false };
       const outlook = orphanOutlook(db, seen, ttlDays, registryKeysOf(registry.path).keys, holds);
       const due = outlook.flatMap((entry) => ("notBefore" in entry ? [entry] : [])), held = outlook.flatMap((entry) => ("held" in entry ? [entry] : []));
       const more = (count: number) => (count > 3 ? ` and ${count - 3} more` : "");
@@ -254,9 +262,10 @@ async function orphanReclaimDates(stateDir: string): Promise<string> {
       // #727: the hold command names the groups listed, not a `<group>` placeholder.
       const hold = groupCommands("orca orchestration set --orphan-hold", shown.map((entry) => storageIdentifier(entry.groupId)));
       const kept = held.slice(0, 3).map((entry) => `${storageIdentifier(entry.groupId)} (${entry.held})`).join(", ");
-      return `${due.length === 0 ? "" : `; automatic reclaim may delete ${listed}${more(due.length)} (keep one: ${hold})`}${held.length === 0 ? "" : `; automatic reclaim keeps ${kept}${more(held.length)}`}`;
+      return { hasGroups: outlook.length > 0,
+        text: `${due.length === 0 ? "" : `; automatic reclaim may delete ${listed}${more(due.length)} (lower bound, not a deletion forecast) (keep one: ${hold})`}${held.length === 0 ? "" : `; automatic reclaim keeps ${kept}${more(held.length)}`}` };
     } finally { db.close(); }
-  } catch (error) { return `; automatic reclaim dates unknown (${(error as { code?: unknown }).code ?? (error as Error).message})`; }
+  } catch (error) { return { text: `; automatic reclaim dates unknown (${(error as { code?: unknown }).code ?? (error as Error).message})`, hasGroups: false, unknown: true }; }
 }
 
 /**

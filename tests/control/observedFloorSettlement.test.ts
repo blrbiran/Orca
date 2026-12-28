@@ -10,7 +10,7 @@ import { withCommandContext } from "../../src/control/commandClient.js";
 import { readBudgetProposal, readWork } from "../../src/control/queries.js";
 import { hasValidUsageSettlement, lineageWorkUsage } from "../../src/control/usageSettlement.js";
 import { routedCommandContext } from "../../src/panel/controlApi.js";
-import { readControlGroup, requirementSummaryOf } from "../../src/panel/controlViews.js";
+import { readControlGroup, readRequirementView, requirementSummaryOf } from "../../src/panel/controlViews.js";
 import { socketTier } from "../../src/panel/humanOnly.js";
 import { permissionRefusal, type Principal } from "../../src/panel/permissions.js";
 import { requirementHarness } from "./fixtures/requirementHarness.js";
@@ -181,6 +181,7 @@ describe("charge-observed-floor on a single call (tester follow-up F §2)", { ti
       await x.until(() => x.runs()[0]?.state === "blocked");
       const [blocked] = x.runs();
       expect(requirementSummaryOf(x.store, "r")).toMatchObject({ blockedRunCharge: { usageLowerBound: 1_234 } });
+      expect(readRequirementView(x.store, "epoch", "r")).toMatchObject({ blockedCallSettlement: { grantTokens: 1_000_000, floor: { total: 1_234, additional: 1_234 } } });
       // mutation: stopIntent retryRun keeps only charge-remaining-grant -> acknowledge-required, red
       expect(await retry(x, blocked.runId, FLOOR, OWNER)).toMatchObject({ result: { kind: "recovery-observed", resolved: true } });
       const [settled] = x.runs();

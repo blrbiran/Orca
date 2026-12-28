@@ -1,6 +1,7 @@
 // #670 orphan GC, Slice B (spec §5, R2.9, R2.11, R3.5, R5): the automatic pass's guards, driven directly with an
 // injected clock. Temp directories only (Rule 17).
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { formatOrphanGc } from "../../src/commands/local/gc.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -238,8 +239,41 @@ describe("#670 automatic orphan reclaim", () => {
     const preview = await dryRunOrphansAt(w.store.stateDir, { now: START, olderThanDays: 30 });
     expect(preview.groups.map(g => g.groupId)).toEqual(["g-00", "g-01"]);
     expect(preview.auto?.outlook.find(item => item.groupId === "g-00")).toEqual({ groupId: "g-00", held: "auto-unit-too-large: rows 20001 > 20000" });
+    const text = formatOrphanGc(preview, { stateDir: w.store.stateDir, options: { olderThanDays: 30 } });
+    // Mutation: hide the detailed planner's observed hold behind a link to doctor (which cannot know it).
+    expect(text).toContain("g-00 (auto-unit-too-large: rows 20001 > 20000)");
+    expect(text).not.toContain("held whatever the age");
     expect((await orphanAutoBatch(w.deps))?.groups.map(g => g.groupId)).toEqual(["g-01"]);
     expect(w.left()).toBe(1);
+  });
+
+  it("reports the shared snapshot found inside a retained artifact", async () => {
+    const w = await world(2);
+    w.trusted();
+    recordRegistry(w.store, w.projects);
+    w.store.db.prepare("UPDATE groups SET body=json_set(body,'$.plan.repoId',?) WHERE id='g-01'").run(controlRepoKey("live.repo"));
+    const hash = "a".repeat(64);
+    w.store.db.prepare("INSERT INTO execution_snapshots(hash,group_id,body) VALUES (?,'g-00','{}')").run(hash);
+    note(w.store, "g-01", "fixture-live-artifact");
+    await writeArtifact(w.store, "fixture-live-artifact", Buffer.from(`snapshot ${hash}`));
+    const preview = await dryRunOrphansAt(w.store.stateDir, { now: START, olderThanDays: 30 });
+    expect(preview.auto?.outlook.find(item => item.groupId === "g-00")).toEqual({ groupId: "g-00", held: "shared-snapshot: fixture-live-artifact" });
+  });
+
+  it("reports an incomplete automatic artifact observation instead of an age-only estimate", async () => {
+    const w = await world(2);
+    w.trusted();
+    recordRegistry(w.store, w.projects);
+    w.store.db.prepare("UPDATE groups SET body=json_set(body,'$.plan.repoId',?) WHERE id='g-01'").run(controlRepoKey("live.repo"));
+    note(w.store, "g-01", "fixture-live-artifact");
+    await writeArtifact(w.store, "fixture-live-artifact", Buffer.from("names a group"));
+    const artifact = join(w.store.stateDir, "artifacts", "fixture-live-artifact", "data");
+    const replacement = join(w.store.stateDir, "other");
+    writeFileSync(replacement, "not admissible as the published artifact", { mode: 0o600 });
+    rmSync(artifact);
+    symlinkSync(replacement, artifact);
+    const preview = await dryRunOrphansAt(w.store.stateDir, { now: START, olderThanDays: 30 });
+    expect(preview.auto?.outlook.find(item => item.groupId === "g-00")).toEqual({ groupId: "g-00", held: "artifact-scan-incomplete: fixture-live-artifact (data-symlink)" });
   });
 
   it("does not use a stale TTL after an automatic file observation yields", async () => {

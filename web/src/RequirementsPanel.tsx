@@ -871,6 +871,9 @@ function Detail(props: { view: View; onCommand: OnCommand; onPrepare?: (groupId:
   const blockedRun = view.summary.requirement?.blockedRun ?? null;
   // Spec 2026-10-27 single-call unknown usage §9 R1: such a call's retry charges its grant (ChargeRetry), never a plain retry.
   const blockedCharge = view.summary.requirement?.blockedRunCharge ?? null;
+  const settlement = view.blockedCallSettlement;
+  const charge = settlement === undefined ? blockedCharge : { tokens: settlement.grantTokens,
+    usageLowerBound: settlement.floor?.total ?? blockedCharge?.usageLowerBound ?? null, floorAdditionalTokens: settlement.floor?.additional ?? null };
   // ccloop error codes spec (2026-10-15) §4.6: only a blocked reason that carries a ccloop code after its prefix is explained;
   // a bare reason keeps its code alone (web/tests/requirements.test.tsx "names a blocked call's reason ...").
   const blockedWords = blockedRun?.reason?.includes(":") ? explainRunReason(blockedRun.reason) : null;
@@ -962,7 +965,7 @@ function Detail(props: { view: View; onCommand: OnCommand; onPrepare?: (groupId:
       {!archived && failedCall?.reason != null && <p role="status">{failedCall.reason}{explainBesideCode(failedCall.reason) !== null ? ` · ${explainBesideCode(failedCall.reason)}` : ""}{failedCall.detail !== undefined ? ` · ${failedCall.detail}` : ""}</p>}
       {!archived && blockedRun !== null && (
         <p role="alert">{blockedRun.reason !== null && <>{blockedRun.reason}{blockedWords !== null ? ` · ${blockedWords}` : ""} · </>}
-          {blockedCharge !== null ? <ChargeRetry charge={blockedCharge}
+          {charge !== null ? <ChargeRetry key={blockedRun.runId} charge={charge}
             onCharge={() => props.onCommand({ verb: "recovery-retry", groupId, expectedRevision: revisionOf(view), payload: { scope: "run", runId: blockedRun.runId, acknowledge: "charge-remaining-grant" } })}
             onChargeFloor={() => props.onCommand({ verb: "recovery-retry", groupId, expectedRevision: revisionOf(view), payload: { scope: "run", runId: blockedRun.runId, acknowledge: "charge-observed-floor" } })} /> : <>{t("requirements.blockedRun")}{" "}
           <button type="button" onClick={() => props.onCommand({ verb: "recovery-retry", groupId, expectedRevision: revisionOf(view), payload: { scope: "run", runId: blockedRun.runId } })}>{t("requirements.retryRun")}</button></>}

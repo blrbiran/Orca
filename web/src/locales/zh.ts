@@ -1493,7 +1493,10 @@ export const zh: Translation<typeof en> = {
     cancel: "取消",
     owner: "只有所有者能按这次调用的额度记账并重试。",
     floorOpen: "按观测用量（{{tokens}} tokens，近似）记账并重试",
-    floorConfirmText: "这只把调用停下前观测到的 {{tokens}} tokens 记为近似用量（没观测到的部分不记），然后重试这次调用。重试会再预留一份额度，所以有限的上限或花费上限可能会让它等待。",
+    floorConfirmText: "这会在已记用量之外再补记 {{tokens}} tokens（近似），然后重试。重试会再预留一份额度，遇到预算上限时可能需要等待。",
+    floorLegacyOpen: "按观测下界记账并重试",
+    floorLegacyConfirmText: "本次补记金额未知。此方式不补记未观测到的用量。重试会再预留一份额度，遇到预算上限时可能需要等待。",
+    noQuote: "暂时无法确定这次调用的结账金额。请在恢复页面查看该运行。",
     floorConfirm: "近似记账 {{tokens}} tokens 并重试",
   },
   requirements: {
