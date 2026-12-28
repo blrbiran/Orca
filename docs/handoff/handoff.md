@@ -114,7 +114,7 @@ node_modules/.bin/tsx src/cli.ts dev resume       # 从最近的检查点接手
 **当前入口（2026-12-29）**：先读 §三 3.最新 和 §八，核四仓远端与面板制品。
 1. #670/#813：2027-01-19 起核原两个孤儿的真实删除、导出和 FK；三轮每日观察，日期是下限。
 2. #822 已本地合，等相符制品复测；#777 等 15 条验收项脱敏事件；#761 等严格旧库周综合；#806 等具名消费者。
-3. 12-31 后看 #698 替换、撤回、同会话近似条目及 `ccmem admin diagnose --injections`；攒批不合。SyncSkill #758 跟 `2026-12-29-guarded-sync-effects.md`，选边、受保护传输和确认基线一起交付。
+3. 12-31 后看 #698 替换、撤回、同会话近似条目及 `ccmem admin diagnose --injections`；攒批不合。SyncSkill #758 留在 `work/confirmed-sync-758`，见 `2026-12-29-guarded-sync-effects.md` 与同名 SDD。接着补锁／恢复、接入基线与发布后整体验收；未启用、未合入。
 
 Board 预算回退、#764 剩下的可信启动没有真实需要（普通检查的取消已由 ccloop 做掉），先别开工（设计在 R13）。
 
@@ -232,7 +232,7 @@ Board 预算回退、#764 剩下的可信启动没有真实需要（普通检查
 - 更早：记忆直接进对话且 20 条 prompt 内不重复；置顶记忆在检索里不再优先；撤回的过期标记永久不再自动标；没有 embedding 时不设下限；停放的续跑优先于新任务；撤销命令由 Orca 写；ccmem 参数错误 exit 64；syncskill 的 `--json` 从不提问、要人决定时 exit 4；#766 判据放宽；水位 hook 用同系列模型的窗口估算。
 
 **要人动手或点头**
-- #822 合后干净副本影响门 2,878 条，补跑与变异见 `.superpowers/sdd/2026-12-29-independent-single-call-settlement/progress.md`。未切面板；远端状态现核。
+- #822 合后干净副本影响门 2,878 条，补跑与变异见 `.superpowers/sdd/2026-12-29-independent-single-call-settlement/progress.md`。未切面板；#758 未达到整体验收，本轮未推；远端开收尾均现核。
 - 真面板上改组的合入方案（`orca group set-integration`）要人的令牌，agent 没有绕过；所以真跑都在隔离目录做。
 - **残留**：`~/.Trash/orca-*-20261225`（`Orca/.worktrees`、三个旧克隆、5 个草稿目录）、`~/.Trash/ccmem-backup-1796226062160`（可能有凭据，别打开）要不要清空；`branch-backups-20261224/`（四仓已删分支的 bundle）建议留一两周；ccmem 的 7 份 plist 备份、`~/.codex/worktrees/` 下多支没问过人，先放着。`/private/tmp/claude-501` 里约 21 GB 是别的项目的，没动。
 - **没合入的分支**：ccmem `work/2026-12-24-batch-extraction`（留；没过付费对照，不要合入）；syncskill `design/link-editor-grouping`、`prototype/link-editor-on-q1`（设计稿，留）、`fix/source-move-owner-relocate`（可删，备份里有；要人 `git branch -D`）。
