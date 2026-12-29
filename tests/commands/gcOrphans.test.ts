@@ -4,6 +4,7 @@
  * runs). Rule 17: the store, the projects file, HOME and the socket are this criterion's temp root, never ~/.orca.
  */
 import { spawn, type ChildProcess } from "node:child_process";
+import { createHash } from "node:crypto";
 import { constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -222,6 +223,17 @@ describe("orca gc --orphans (#670)", { timeout: loadScaledMs(180_000) }, () => {
   // Mutations: delete in the CLI (no panel needed) / skip the export -> red on their own lines.
   it("applies the preview through the panel, exports it, and will not replay the consumed plan", async () => {
     const w = await world(false);
+    const text = "exclusive panel fixture bytes";
+    const hash = createHash("sha256").update(text).digest("hex");
+    const id = `sha256-${hash}`;
+    const artifactDir = join(w.state, "artifacts", id);
+    mkdirSync(artifactDir, { recursive: true, mode: 0o700 });
+    writeFileSync(join(artifactDir, "data"), text, { mode: 0o600 });
+    const db = new DatabaseSync(join(w.state, "control.sqlite"));
+    try {
+      db.prepare("INSERT INTO artifacts(id,hash,body) VALUES (?,?,?)").run(id, hash, "{}");
+      db.prepare("UPDATE runs SET body=json_set(body, '$.artifacts', json_array(?)) WHERE id='run-gone'").run(id);
+    } finally { db.close(); }
     await spawnPanel(w); // R3.1: the panel's boot records its projects file
     const dry = await run(w, ["gc", "--orphans", "--json"]);
     expect(dry.code, dry.stderr + dry.stdout).toBe(0);
@@ -231,8 +243,15 @@ describe("orca gc --orphans (#670)", { timeout: loadScaledMs(180_000) }, () => {
     const body = out.json().body;
     expect(body.dryRun).toBe(false);
     expect(body.groups.map((g: { groupId: string }) => g.groupId)).toEqual(dry.json().body.groups.map((g: { groupId: string }) => g.groupId));
+    const plannedArtifacts = { items: [{ artifactId: id, bytes: Buffer.byteLength(text) }], bytes: Buffer.byteLength(text) };
+    expect(dry.json().body.artifacts).toEqual(plannedArtifacts);
+    expect(body.artifacts).toEqual(plannedArtifacts);
     expect(w.groups()).toEqual([]);
     expect(existsSync(w.runDir)).toBe(false);
+    expect(existsSync(artifactDir)).toBe(false);
+    const applied = new DatabaseSync(join(w.state, "control.sqlite"), { readOnly: true });
+    try { expect(applied.prepare("SELECT id FROM artifacts WHERE id=?").get(id)).toBeUndefined(); }
+    finally { applied.close(); }
     expect(readdirSync(join(w.state, "orphan-reclaim")).filter((name) => name.endsWith(".sqlite"))).toHaveLength(1);
     const again = await run(w, apply);
     expect(again.json().body.error.code).toBe("orphan-plan-changed");

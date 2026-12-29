@@ -12,7 +12,11 @@ import { terminalCountNames } from "./terminalCountsSchema.js";
 import { OUTBOX_QUEUE_KINDS, OUTBOX_RECORD_KINDS } from "./outboxKinds.js";
 import { idSchema } from "./schema.js";
 import { ORPHAN_RECLAIM_META_PREFIX, referenceRowsOf, scanTextOf } from "./orphanMeta.js";
+import { boundedPieces, contentKeys, keysIn, type ContentScan, type OrphanContentObserver, type OrphanContentRound } from "./artifactContentScan.js";
 import type { ControlStore } from "./store.js";
+
+export { keysIn } from "./artifactContentScan.js";
+export type { ContentScan } from "./artifactContentScan.js";
 
 /**
  * Tester #468 (spec 2026-11-24-artifact-reclamation-design.md, approach A; integrity spec's "Review and revisions"; human
@@ -43,7 +47,6 @@ import type { ControlStore } from "./store.js";
  */
 
 const DAY_MS = 86_400_000;
-const MAX_ID = 200;
 const HEX64 = /^[a-f0-9]{64}$/;
 
 /** Who owns a holder row: the first non-null owner column decides; with `all`, every non-null one must be retired. */
@@ -179,42 +182,10 @@ export interface ArtifactReclaimResult {
   };
 }
 
-/** What one artifact's contents name: the matched index keys, or why they could not be read. */
-export type ContentScan = { keys: readonly string[] } | { missing: true } | { unreadable: string };
-
 export interface CachedContent { hash: string; scan: ContentScan }
 
 /** Why a holder keeps what it names (null: retired, so what it names may go). */
 interface Hold { reason: string; groupId?: string; detail?: string }
-
-const SEP = new Set([45, 46, 95]); // - . _
-const alnum = (c: number) => (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
-const TOKEN = /[A-Za-z0-9_.-]+/g;
-
-/** Every substring of `token` that starts on a letter or digit and is bounded by the token's edges or a separator. */
-function boundedPieces(token: string, visit: (piece: string) => void): void {
-  const starts: number[] = [];
-  const ends = new Set<number>([token.length]);
-  if (alnum(token.charCodeAt(0))) starts.push(0);
-  for (let i = 0; i < token.length; i += 1) {
-    if (!SEP.has(token.charCodeAt(i))) continue;
-    ends.add(i); ends.add(i + 1);
-    if (i + 1 < token.length && alnum(token.charCodeAt(i + 1))) starts.push(i + 1);
-  }
-  const sortedEnds = [...ends].sort((a, b) => a - b);
-  for (const start of starts) {
-    for (const end of sortedEnds) {
-      if (end <= start) continue;
-      if (end - start > MAX_ID + 64) break;
-      visit(token.slice(start, end));
-    }
-  }
-}
-
-/** The index keys `text` names (see the header: separator-bounded tokens only). */
-export function keysIn(text: string, index: { has(key: string): boolean }, out: Set<string>): void {
-  for (const match of text.matchAll(TOKEN)) boundedPieces(match[0], (piece) => { if (index.has(piece)) out.add(piece); });
-}
 
 function textOf(value: unknown): string | null {
   if (typeof value === "string") return value;
@@ -294,9 +265,7 @@ export function scanContentSync(stateDir: string, id: string, index: { has(key: 
     let bytes: Buffer;
     try { if (!fstatSync(fd).isFile()) return { unreadable: "data-not-regular" }; bytes = readFileSync(fd); }
     finally { closeSync(fd); }
-    const keys = new Set<string>();
-    keysIn(bytes.toString("latin1"), index, keys);
-    return { keys: [...keys] };
+    return contentKeys(bytes, index);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return { missing: true };
     return { unreadable: (error as NodeJS.ErrnoException).code ?? (error as Error).message };
@@ -316,9 +285,7 @@ export async function scanContent(stateDir: string, id: string, index: { has(key
     let bytes: Buffer;
     try { if (!(await handle.stat()).isFile()) return { unreadable: "data-not-regular" }; bytes = await handle.readFile(); }
     finally { await handle.close(); }
-    const keys = new Set<string>();
-    keysIn(bytes.toString("latin1"), index, keys);
-    return { keys: [...keys] };
+    return contentKeys(bytes, index);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return { missing: true };
     return { unreadable: (error as NodeJS.ErrnoException).code ?? (error as Error).message };
@@ -339,8 +306,12 @@ export interface ArtifactPlanInput extends ArtifactReclaimOptions {
    * to its group). Orphan GC holds a group that names an artifact the plan keeps for a reason of its own.
    */
   namedBy?: Map<string, Set<string>>;
-  /** Optional reference evidence for the orphan batch selector, captured by this same holder walk. */
-  orphanFacts?: OrphanArtifactFacts;
+  orphanContent?: {
+    observer: OrphanContentObserver;
+    groupKeys: ReadonlyMap<string, string>;
+    /** Optional evidence for the automatic orphan batch selector. */
+    batchFacts?: OrphanArtifactFacts;
+  };
 }
 
 export interface OrphanArtifactFacts {
@@ -355,6 +326,7 @@ export interface ArtifactPlan {
   skipped: ArtifactSkip[];
   hashes: Map<string, string>;
   scan: ArtifactReclaimResult["scan"];
+  orphanContent?: OrphanContentRound;
 }
 
 function dataBytes(stateDir: string, id: string): { bytes: number; missing: boolean; unsafe: string | null } {
@@ -396,7 +368,7 @@ export function rowWithoutBytes(stateDir: string, id: string, pinned: ReadonlySe
  * The plan, synchronously, from the store as it is now. Pure reads: the CLI's dry run calls it on a read-only connection,
  * the panel inside its admission gate right before it deletes.
  */
-function planArtifactReclaim(input: ArtifactPlanInput, finishRead?: () => void): ArtifactPlan {
+export function planArtifactReclaim(input: ArtifactPlanInput, finishRead?: () => void): ArtifactPlan {
   const now = input.now ?? Date.now();
   const cutoff = now - (input.olderThanDays ?? 30) * DAY_MS;
   const keepLast = Math.max(0, input.keepLast ?? 0);
@@ -504,6 +476,7 @@ function planArtifactReclaim(input: ArtifactPlanInput, finishRead?: () => void):
   derived = [...derived, ...terminalCountNames(db)];
   const unclassified: string[] = [];
   let holderRows = 0;
+  const facts = input.orphanContent?.batchFacts;
   for (const table of tableNames(db)) {
     if (derived.includes(table)) continue;
     const spec = ARTIFACT_HOLDER_TABLES[table];
@@ -535,8 +508,7 @@ function planArtifactReclaim(input: ArtifactPlanInput, finishRead?: () => void):
         if (text !== null) keysIn(text, u.index, keys);
       }
       for (const key of keys) hold(key, by);
-      if (by === null && input.orphanFacts !== undefined && keys.size > 0) {
-        const facts = input.orphanFacts;
+      if (by === null && facts !== undefined && keys.size > 0) {
         const receiptGroup = receipt === undefined ? undefined : ownerGroup(receipt.owner, receipt.value);
         const owners = receipt === undefined && spec?.kind === "owned"
           ? ownedBy(spec, raw).map(owner => ownerGroup(owner, String(raw[owner.column]))) : [receiptGroup];
@@ -570,17 +542,19 @@ function planArtifactReclaim(input: ArtifactPlanInput, finishRead?: () => void):
 
   // --- transitive, through contents --------------------------------------------------------------------------------
   let contentsRead = 0;
-  const facts = input.orphanFacts;
-  const contentIndex = facts === undefined ? u.index : { has: (key: string) => u.index.has(key) || facts.groupKeys.has(key) };
+  const orphan = input.orphanContent;
+  const orphanContent = orphan?.observer.round(u.artifacts, u.index, orphan.groupKeys);
   if (facts !== undefined) for (const [key, ids] of u.index) facts.index.set(key, ids);
   const contentOf = (id: string): ContentScan => {
-    // The standalone cache does not index group keys. An orphan observation needs both sets from the same read.
-    const cached = facts === undefined ? input.contents?.get(id) : undefined;
+    if (orphanContent !== undefined) {
+      const content = orphanContent.contentOf(id);
+      facts?.contents.set(id, content);
+      return content;
+    }
+    const cached = input.contents?.get(id);
     if (cached !== undefined && cached.hash === u.artifacts.get(id)?.hash && "keys" in cached.scan && !(input.pinned?.has(id) ?? false)) return cached.scan;
     contentsRead += 1;
-    const content = scanContentSync(stateDir, id, contentIndex);
-    facts?.contents.set(id, content);
-    return content;
+    return scanContentSync(stateDir, id, u.index);
   };
   let incomplete: string | null = null;
   for (let next = 0; next < queue.length; next += 1) {
@@ -600,7 +574,8 @@ function planArtifactReclaim(input: ArtifactPlanInput, finishRead?: () => void):
   for (let next = 0; next < retiredQueue.length; next += 1) {
     const id = retiredQueue[next]!;
     const content = contentOf(id);
-    if (!("keys" in content)) continue; // its children stay unreached: kept as unreferenced, never deleted on a guess
+    if ("unreadable" in content && orphanContent !== undefined) incomplete ??= `${id} (${content.unreadable})`;
+    if (!("keys" in content)) continue; // its children may have other roots, so an unreadable orphan reader blocks reclaim
     for (const key of content.keys) for (const child of u.index.get(key) ?? []) {
       if (live.has(child) || reached.has(child)) continue;
       reached.add(child); retiredQueue.push(child);
@@ -625,7 +600,8 @@ function planArtifactReclaim(input: ArtifactPlanInput, finishRead?: () => void):
     planned.push({ artifactId: id, bytes: size.bytes, ...(size.missing ? { dataMissing: true as const } : {}) });
     hashes.set(id, hash);
   }
-  return { planned, skipped, hashes, scan: { artifacts: u.artifacts.size, holderRows, contentsRead, unclassified, incomplete } };
+  return { planned, skipped, hashes, orphanContent,
+    scan: { artifacts: u.artifacts.size, holderRows, contentsRead: orphanContent?.scans ?? contentsRead, unclassified, incomplete } };
 }
 
 /**
@@ -783,7 +759,17 @@ export function removeArtifacts(store: Pick<ControlStore, "db" | "stateDir" | "t
 export function applyArtifactReclaim(store: ControlStore, input: Omit<ArtifactPlanInput, "db" | "stateDir">, authorize?: (plan: ArtifactPlan) => boolean,
   ordered?: (items: ArtifactItem[]) => ArtifactItem[]): ArtifactReclaimResult {
   const plan = planArtifactReclaim({ ...input, db: store.db, stateDir: store.stateDir });
-  if (authorize !== undefined && !authorize(plan)) {
+  const orphanContent = plan.orphanContent;
+  if (orphanContent !== undefined && plan.scan.incomplete === null) {
+    // A reader that became unsafe during size classification may now survive alongside targets planned for removal.
+    const unsafe = plan.skipped.find(skip => skip.reason === "artifact-path-unsafe");
+    if (unsafe !== undefined) plan.scan.incomplete = `${unsafe.artifactId} (${unsafe.detail})`;
+  }
+  const complete = orphanContent === undefined || plan.scan.incomplete === null;
+  const authorized = complete && (authorize?.(plan) ?? true);
+  // The admission callback can observe more paths. Validate the complete round before removing anything.
+  if (orphanContent !== undefined) plan.scan.incomplete ??= orphanContent.invalidObservation();
+  if (!authorized || (orphanContent !== undefined && plan.scan.incomplete !== null)) {
     return resultOf(plan, false, [], plan.planned.map(({ artifactId, bytes }) => ({ artifactId, bytes, reason: "changed-since-plan" })));
   }
   const items = ordered?.(plan.planned) ?? plan.planned;

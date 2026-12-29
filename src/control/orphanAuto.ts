@@ -170,7 +170,8 @@ export async function orphanAutoBatch(deps: OrphanAutoDeps): Promise<OrphanGcRes
     if (current.open === null) return;
     current.open.batches += 1;
     current.open.tried = [...new Set([...(current.open.tried ?? []), ...tried])];
-    const refusal = failed[0] ?? selectedSkips.find(skip => skip.reason === "artifact-stage-partial" || skip.reason === "file-stage-partial");
+    const refusal = failed[0] ?? selectedSkips.find(skip => skip.reason === "artifact-stage-partial" || skip.reason === "file-stage-partial"
+      || skip.reason === "artifact-scan-incomplete");
     if (refusal !== undefined) current.failure = { at: now, code: refusal.reason };
     if (!more) {
       const limit = oversized[0];

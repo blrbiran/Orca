@@ -3,7 +3,8 @@ import { lstatSync, readdirSync, realpathSync, unlinkSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { applyArtifactReclaim, dryRunArtifactReclaim, scanContentSync, type ArtifactItem, type ArtifactReclaimResult, type OrphanArtifactFacts } from "./artifactReclaim.js";
+import { applyArtifactReclaim, planArtifactReclaim, type ArtifactItem, type ArtifactPlan, type OrphanArtifactFacts } from "./artifactReclaim.js";
+import { createOrphanContentObserver, type OrphanContentObserver, type OrphanContentRound } from "./artifactContentScan.js";
 import { artifactNode, groupNode, linkReclaim, ORPHAN_AUTO_PASS_LIMIT, propagateReclaimHolds, referenceOrder, selectOrphanBatch } from "./orphanBatch.js";
 import { gcControl, GcRefusal, type GcItem, type GcResult, type GcSkip, type GcWorktreeEntry } from "./gc.js";
 import { runDirectories } from "./diskUsage.js";
@@ -138,8 +139,9 @@ interface Planner {
 }
 
 interface FullPlan {
-  plan: OrphanPlan; artifacts: ArtifactReclaimResult | null; files: GcResult | null;
+  plan: OrphanPlan; artifacts: ArtifactItem[]; files: GcResult | null;
   artifactFacts?: OrphanArtifactFacts;
+  orphanContent?: OrphanContentRound;
 }
 
 export const ORPHAN_PLAN_TOKEN = /^orphan-v1-[0-9a-f]{64}$/;
@@ -213,7 +215,7 @@ export async function runTouchedAt(stateDir: string): Promise<Map<string, number
  * unsafe path, a failed removal...) and that a selected group's rows name would be named by nothing once the rows go, and
  * would never be reclaimed. Such a group is held. An artifact a live group or a global row keeps is shared: no hold.
  */
-function holdForKeptArtifacts(held: Map<string, { reason: string; detail?: string }>, selected: ReadonlySet<string>, skipped: ArtifactReclaimResult["skipped"], namedBy: ReadonlyMap<string, ReadonlySet<string>>): void {
+function holdForKeptArtifacts(held: Map<string, { reason: string; detail?: string }>, selected: ReadonlySet<string>, skipped: ArtifactPlan["skipped"], namedBy: ReadonlyMap<string, ReadonlySet<string>>): void {
   for (const skip of skipped) {
     if (skip.reason === "unreferenced") continue;
     const groups = skip.groupId !== undefined
@@ -224,19 +226,19 @@ function holdForKeptArtifacts(held: Map<string, { reason: string; detail?: strin
 }
 
 /** Rows, then artifacts and files for that set; a hold found in either re-plans, to a fixpoint (each pass only shrinks). */
-async function planFully(p: Planner): Promise<FullPlan> {
+async function planFully(p: Planner, observer = createOrphanContentObserver(p.stateDir)): Promise<FullPlan> {
   for (let round = 0; ; round += 1) {
     const plan = replan(p.db, p.registry, p.options, p.now, p.held, p.batchFacts === true, p.options.trigger !== "auto");
-    if (plan.planned.length === 0) return { plan, artifacts: null, files: null };
+    if (plan.planned.length === 0) return { plan, artifacts: [], files: null };
     const selected = new Set(plan.planned.map((group) => group.groupId));
     const before = p.held.size;
     const groupKeys = plan.batchFacts?.groupKeys;
     const artifactFacts = groupKeys === undefined ? undefined : freshArtifactFacts(groupKeys);
-    const artifacts = planArtifacts(p, plan, selected, artifactFacts);
+    const { planned: artifacts, orphanContent } = planArtifacts(p, plan, selected, observer, artifactFacts);
     const files = await gcControl({ stateDir: p.stateDir, apply: false, olderThanDays: 0, keepLast: 0, now: p.now, groupIds: selected, noAgeFloor: true, measureVolume: p.batchFacts,
       ...(p.repoResolver === undefined ? {} : { repoResolver: p.repoResolver }) });
     for (const skip of files.skipped) holdForFile(p.held, skip, selected);
-    const full = { plan, artifacts, files, artifactFacts };
+    const full = { plan, artifacts, files, artifactFacts, orphanContent };
     if (p.held.size === before) return full;
     if (artifactFacts !== undefined) {
       // One queue walk closes paths like group -> artifact -> group, before recomputing which artifacts stay.
@@ -251,16 +253,18 @@ async function planFully(p: Planner): Promise<FullPlan> {
   }
 }
 
-function planArtifacts(p: Planner, plan: OrphanPlan, groups: ReadonlySet<string>, orphanFacts?: OrphanArtifactFacts): ArtifactReclaimResult {
+function planArtifacts(p: Planner, plan: OrphanPlan, groups: ReadonlySet<string>, observer: OrphanContentObserver, batchFacts?: OrphanArtifactFacts): ArtifactPlan {
   const namedBy = new Map<string, Set<string>>();
-  const artifacts = dryRunArtifactReclaim({ db: p.db as DatabaseSync, stateDir: p.stateDir, groupIds: groups, olderThanDays: 0, keepLast: 0, now: p.now, namedBy, orphanFacts,
+  const groupKeys = batchFacts?.groupKeys ?? groupReferenceKeys(p.db, plan.planned);
+  const artifacts = planArtifactReclaim({ db: p.db as DatabaseSync, stateDir: p.stateDir, groupIds: groups, olderThanDays: 0, keepLast: 0, now: p.now, namedBy,
+    orphanContent: { observer, groupKeys, batchFacts },
     ...(p.pinned === undefined ? {} : { pinned: p.pinned }), ...(p.options.trigger === "auto" || p.runTouched === undefined ? {} : { runTouched: p.runTouched }) });
   if (artifacts.scan.incomplete !== null) {
     for (const id of groups) if (!p.held.has(id)) p.held.set(id, { reason: "artifact-scan-incomplete", detail: artifacts.scan.incomplete });
   } else {
     holdForKeptArtifacts(p.held, groups, artifacts.skipped, namedBy);
-    heldByArtifactContents(p, plan, artifacts, orphanFacts);
-    if (p.options.trigger === "auto" && orphanFacts !== undefined) holdRetiringReceipts(p.held, groups, artifacts.skipped, orphanFacts);
+    heldByArtifactContents(p.held, plan, artifacts, groupKeys);
+    if (p.options.trigger === "auto" && batchFacts !== undefined) holdRetiringReceipts(p.held, groups, artifacts.skipped, batchFacts);
   }
   return artifacts;
 }
@@ -298,7 +302,7 @@ function holdForFile(held: Map<string, { reason: string; detail?: string }>, ski
  * Spec §2.3: an artifact that stays (held by something live) and whose contents name a selected group's key holds that
  * group. An artifact nothing names (`unreferenced`) is not a reader and does not hold.
  */
-function holdRetiringReceipts(held: Planner["held"], selected: ReadonlySet<string>, skipped: ArtifactReclaimResult["skipped"], facts: OrphanArtifactFacts): void {
+function holdRetiringReceipts(held: Planner["held"], selected: ReadonlySet<string>, skipped: ArtifactPlan["skipped"], facts: OrphanArtifactFacts): void {
   for (const skip of skipped) {
     for (const owner of facts.roots.get(skip.artifactId)?.receipts ?? []) {
       if (selected.has(owner) && !held.has(owner)) held.set(owner, { reason: "artifact-kept:surviving-outbox", detail: skip.artifactId });
@@ -306,20 +310,20 @@ function holdRetiringReceipts(held: Planner["held"], selected: ReadonlySet<strin
   }
 }
 
-function heldByArtifactContents(p: Planner, plan: OrphanPlan, artifacts: Pick<ArtifactReclaimResult, "skipped">, facts?: OrphanArtifactFacts): void {
-  const index = facts?.groupKeys ?? groupReferenceKeys(p.db, plan.planned);
-  if (index.size === 0) return;
+function heldByArtifactContents(held: Planner["held"], plan: OrphanPlan, artifacts: ArtifactPlan, index: ReadonlyMap<string, string>): void {
+  const round = artifacts.orphanContent;
+  if (round === undefined || index.size === 0) return;
   for (const skip of artifacts.skipped) {
     if (skip.reason === "unreferenced") continue;
-    const content = facts?.contents.get(skip.artifactId) ?? scanContentSync(p.stateDir, skip.artifactId, index);
+    const content = round.contentOf(skip.artifactId);
     if ("missing" in content) continue;
     if ("unreadable" in content) {
-      for (const group of plan.planned) if (!p.held.has(group.groupId)) p.held.set(group.groupId, { reason: "artifact-scan-incomplete", detail: skip.artifactId });
+      for (const group of plan.planned) if (!held.has(group.groupId)) held.set(group.groupId, { reason: "artifact-scan-incomplete", detail: skip.artifactId });
       return;
     }
     for (const key of content.keys) {
       const groupId = index.get(key);
-      if (groupId !== undefined && !p.held.has(groupId)) p.held.set(groupId, { reason: key.length === 64 ? "shared-snapshot" : "named-by-artifact", detail: skip.artifactId });
+      if (groupId !== undefined && !held.has(groupId)) held.set(groupId, { reason: key.length === 64 ? "shared-snapshot" : "named-by-artifact", detail: skip.artifactId });
     }
   }
 }
@@ -368,7 +372,7 @@ function batchEdges(full: FullPlan) {
   const row = full.plan.batchFacts;
   const edges = new Map<string, Set<string>>([...row?.edges ?? []].map(([holder, targets]) => [holder, new Set(targets)]));
   const facts = full.artifactFacts;
-  const artifactItems = new Map((full.artifacts?.planned ?? []).map(item => [artifactNode(item.artifactId), item]));
+  const artifactItems = new Map(full.artifacts.map(item => [artifactNode(item.artifactId), item]));
   if (facts !== undefined) {
     for (const [node, { artifactId }] of artifactItems) {
       const root = facts.roots.get(artifactId);
@@ -430,8 +434,8 @@ function boundedBatch(full: FullPlan, room: number) {
   return selectOrphanBatch(full.plan.planned, edges, room, workRefusal);
 }
 
-export async function planAutomaticBatch(p: Omit<Planner, "batchFacts" | "runTouched">, room: number) {
-  const full = await planFully({ ...p, batchFacts: true, runTouched: await runTouchedAt(p.stateDir) });
+export async function planAutomaticBatch(p: Omit<Planner, "batchFacts" | "runTouched">, room: number, observer?: OrphanContentObserver) {
+  const full = await planFully({ ...p, batchFacts: true, runTouched: await runTouchedAt(p.stateDir) }, observer);
   return { ...boundedBatch(full, room), available: full.plan.planned.length, skipped: full.plan.skipped };
 }
 
@@ -444,7 +448,7 @@ export function summarizeOrphanSkips(skipped: readonly OrphanSkip[]): Array<{ re
 function resultOf(dryRun: boolean, registry: OrphanRegistry, full: FullPlan, lastPass: OrphanGcLogEntry | null, applied?: { groups: OrphanPlannedGroup[]; files: GcItem[]; registrations: GcWorktreeEntry[]; artifacts: ArtifactItem[]; exportPath: string | null; rows: Record<string, number>; skipped: OrphanSkip[] }): OrphanGcResult {
   const files = (applied?.files ?? full.files?.planned ?? []).map(({ sizeTruncated: _observed, ...item }) => item);
   const registrations = applied?.registrations ?? full.files?.unregisterPlanned ?? [];
-  const artifacts = applied?.artifacts ?? full.artifacts?.planned ?? [];
+  const artifacts = applied?.artifacts ?? full.artifacts;
   const skipped = applied?.skipped ?? full.plan.skipped;
   return {
     dryRun, registry: { mode: registry.mode, path: registry.path, keys: registry.keys.size },
@@ -478,14 +482,15 @@ export async function dryRunOrphansAt(stateDirPath: string, options: OrphanGcOpt
     const held = new Map<string, { reason: string; detail?: string }>();
     seedHolds(held, settings.hold);
     const planner = { db, stateDir, registry, options, now, held, runTouched: await runTouchedAt(stateDir), ...(repoResolver === undefined ? {} : { repoResolver }) };
-    const full = await planFully(planner);
+    const observer = createOrphanContentObserver(stateDir);
+    const full = await planFully(planner, observer);
     if (databaseIdentity(dbPath) !== database) throw changedPlan();
     const ifPlan = planToken(planner, database, groupSelection(full.plan.planned), fileSelection(full.files?.planned ?? [], full.files?.unregisterPlanned ?? []),
-      artifactSelection(db, full.artifacts?.planned ?? []));
+      artifactSelection(db, full.artifacts));
     const state = readAutoState(db);
     const observation = options.groupId === undefined && settings.ttlDays !== "off" && Object.keys(state.seen).length > 0
       ? await planAutomaticBatch({ ...planner, options: { now, olderThanDays: settings.ttlDays, trigger: "auto" },
-        held: automaticHolds(db, state.seen, settings.ttlDays, now, settings.hold) }, ORPHAN_AUTO_PASS_LIMIT) : null;
+        held: automaticHolds(db, state.seen, settings.ttlDays, now, settings.hold) }, ORPHAN_AUTO_PASS_LIMIT, observer) : null;
     const automaticReasons = new Map<string, string>();
     for (const reason of observation?.skipped ?? []) {
       if (reason.reason.startsWith("artifact-kept:") || reason.reason.startsWith("file-held:")
@@ -566,11 +571,17 @@ export async function applyOrphanReclaim(deps: OrphanApplyDeps, options: OrphanG
   const first = await planFully(planner);
   const firstGroups = token === null ? [] : groupSelection(first.plan.planned);
   const firstFiles = fileSelection(first.files?.planned ?? [], first.files?.unregisterPlanned ?? []);
-  const firstArtifacts = token === null ? new Map<string, string>() : artifactSelection(store.db, first.artifacts?.planned ?? []);
+  const firstArtifacts = token === null ? new Map<string, string>() : artifactSelection(store.db, first.artifacts);
   const allowedFiles = new Set(firstFiles);
   const stoppedByChange = new Set<string>();
   let fileBatchChanged = false;
   let budgetRefusal: string | null = null;
+  let fileObservationFailure: string | null = null;
+  const artifactPathsUnchanged = () => {
+    // An awaited file step can outlast the artifact evidence even when the database and pins stay unchanged.
+    fileObservationFailure ??= first.orphanContent?.invalidObservation() ?? null;
+    return fileObservationFailure === null;
+  };
   const stop = () => { if (deps.stopped?.() === true) throw new GcRefusal("orphan-reclaim-stopped", "the panel is stopping; the next pass resumes"); };
   const authorizeFiles = (items: readonly GcItem[], registrations: readonly GcWorktreeEntry[]) => deps.gate(() => {
     stop();
@@ -579,12 +590,13 @@ export async function applyOrphanReclaim(deps: OrphanApplyDeps, options: OrphanG
       const registry = deps.registry();
       const current = replan(store.db, registry, options, now, held);
       const prepared = fileSelection(items, registrations);
-      budgetRefusal = automatic ? scopedWorkRefusal(first.plan, items, registrations, first.artifacts?.planned ?? []) : null;
+      budgetRefusal = automatic ? scopedWorkRefusal(first.plan, items, registrations, first.artifacts) : null;
       fileBatchChanged = token === null
         ? current.planned.length !== selected.size || current.planned.some(group => !selected.has(group.groupId))
           || prepared.length !== allowedFiles.size || prepared.some(key => !allowedFiles.has(key)) || budgetRefusal !== null
         : planToken({ ...planner, registry }, database, groupSelection(current.planned), prepared, firstArtifacts) !== token;
     }
+    fileBatchChanged ||= !artifactPathsUnchanged();
     if (fileBatchChanged && token !== null) throw changedPlan();
   });
   if (token !== null) {
@@ -594,12 +606,13 @@ export async function applyOrphanReclaim(deps: OrphanApplyDeps, options: OrphanG
   let selected = new Set(first.plan.planned.map((group) => group.groupId));
   const ownerOfRun = new Map(first.plan.planned.flatMap(group => group.runs.map(id => [id, group.groupId] as const)));
   const closeArtifactReferences = (kept: Set<string>, touched: ReadonlyMap<string, number>): Set<string> => {
+    const observer = createOrphanContentObserver(store.stateDir);
     for (let round = 0; kept.size > 0; round++) {
       const plan = replan(store.db, deps.registry(), options, now, held);
       plan.planned = plan.planned.filter(group => kept.has(group.groupId));
       const groups = new Set(plan.planned.map(group => group.groupId)), before = held.size;
       if (groups.size === 0) return groups;
-      planArtifacts({ ...planner, runTouched: touched }, plan, groups);
+      planArtifacts({ ...planner, runTouched: touched }, plan, groups, observer);
       if (held.size === before) return groups;
       if (round >= 8) throw new GcRefusal("orphan-plan-unsettled", "orphan reclaim did not settle its artifact holds");
       kept = groups;
@@ -615,9 +628,9 @@ export async function applyOrphanReclaim(deps: OrphanApplyDeps, options: OrphanG
     selected = deps.gate(() => recheck(selected));
     const mayRemove = (item: GcItem | GcWorktreeEntry, afterRemoval?: true): boolean => {
       const owner = ownerOfRun.get(item.runId);
-      if (owner === undefined || !selected.has(owner) || fileBatchChanged || stoppedByChange.has(owner)) return false;
+      if (owner === undefined || !selected.has(owner) || fileBatchChanged || fileObservationFailure !== null || stoppedByChange.has(owner)) return false;
       try {
-        if (deps.gate(() => deps.stopped?.() !== true && unchanged() && (afterRemoval || allowedFiles.has(fileKey(item))))) return true;
+        if (deps.gate(() => deps.stopped?.() !== true && unchanged() && (afterRemoval || allowedFiles.has(fileKey(item))) && artifactPathsUnchanged())) return true;
       } catch { /* a draining service cannot authorize more file effects */ }
       stoppedByChange.add(owner);
       return false;
@@ -633,6 +646,10 @@ export async function applyOrphanReclaim(deps: OrphanApplyDeps, options: OrphanG
     for (const [runId, at] of runTouched) if (!touchedNow.has(runId)) touchedNow.set(runId, at);
     selected = deps.gate(() => {
       stop();
+      if (fileObservationFailure !== null) {
+        for (const id of selected) held.set(id, { reason: "artifact-scan-incomplete", detail: fileObservationFailure });
+        return new Set<string>();
+      }
       // A skipped file can make its owner's artifact a new retained reader of another planned group.
       // Never proceed with the earlier content closure after this kind of partial file stage.
       const partialFiles = (token !== null || automatic) && (removed.skipped.length > 0 || stoppedByChange.size > 0);
@@ -651,14 +668,17 @@ export async function applyOrphanReclaim(deps: OrphanApplyDeps, options: OrphanG
       if (ok.size === 0) return ok;
       const namedBy = new Map<string, Set<string>>();
       const scoped = { ...first.plan, planned: first.plan.planned.filter(group => ok.has(group.groupId)) };
-      const orphanFacts = automatic ? freshArtifactFacts(groupReferenceKeys(store.db, scoped.planned)) : undefined;
+      const groupKeys = groupReferenceKeys(store.db, scoped.planned);
+      const orphanFacts = automatic ? freshArtifactFacts(groupKeys) : undefined;
+      // Admission observes the bytes as they are after the file stage.
+      const observer = createOrphanContentObserver(store.stateDir);
       let effectsChanged = false;
       let lateHold = false;
       const reclaimed = applyArtifactReclaim(store, { groupIds: ok, olderThanDays: 0, keepLast: 0, now, pinned: deps.pinned,
-        runTouched: automatic ? undefined : touchedNow, namedBy, orphanFacts }, artifactPlan => {
+        runTouched: automatic ? undefined : touchedNow, namedBy, orphanContent: { observer, groupKeys, batchFacts: orphanFacts } }, artifactPlan => {
         if (automatic) budgetRefusal = scopedWorkRefusal(scoped, files, registrations, artifactPlan.planned);
         const before = held.size;
-        heldByArtifactContents(planner, scoped, artifactPlan, orphanFacts);
+        heldByArtifactContents(held, scoped, artifactPlan, groupKeys);
         if (orphanFacts !== undefined) holdRetiringReceipts(held, ok, artifactPlan.skipped, orphanFacts);
         lateHold = held.size !== before;
         effectsChanged = token !== null && [...artifactPlan.hashes].some(([id, hash]) => firstArtifacts.get(id) !== hash);
@@ -713,7 +733,7 @@ export async function applyOrphanReclaim(deps: OrphanApplyDeps, options: OrphanG
       groups: groups.map((group) => [group.groupId, group.repoId, group.archivedAt]), held: Object.fromEntries(summarizeOrphanSkips(skipped).map((s) => [s.reason, s.count])),
       workspaceBytes, runBytes, artifactBytes: artifacts.reduce((sum, item) => sum + item.bytes, 0) };
     if (groups.length === 0) {
-      return { ...resultOf(false, registry, { plan, artifacts: null, files: null }, readOrphanLog(store.db).at(-1) ?? null, { groups: [], files, registrations, artifacts, exportPath: null, rows: {}, skipped }), holdMissing: holdMissingOf(store.db, settings.hold) };
+      return { ...resultOf(false, registry, { plan, artifacts: [], files: null }, readOrphanLog(store.db).at(-1) ?? null, { groups: [], files, registrations, artifacts, exportPath: null, rows: {}, skipped }), holdMissing: holdMissingOf(store.db, settings.hold) };
     }
     const keys = orphanKeysOf(groups);
     const deletion = exportAndDeleteOrphanRows(store, keys, now, (exportPath) => {
@@ -722,7 +742,7 @@ export async function applyOrphanReclaim(deps: OrphanApplyDeps, options: OrphanG
       deps.recordDeleted?.(groups);
     });
     if (token === null) pruneExports(store.stateDir, now, exportKeepMs(settings.ttlDays));
-    return { ...resultOf(false, registry, { plan, artifacts: null, files: null }, entry,
+    return { ...resultOf(false, registry, { plan, artifacts: [], files: null }, entry,
       { groups, files, registrations, artifacts, exportPath: deletion.exportPath, rows: deletion.rows, skipped }), holdMissing: holdMissingOf(store.db, settings.hold) };
   });
 }

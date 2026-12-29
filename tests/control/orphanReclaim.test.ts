@@ -3,15 +3,16 @@
 // directory (Rule 17); nothing reads ~/.orca.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { openControlStore, type ControlStore } from "../../src/control/store.js";
 import { orphanOutlook, planOrphanReclaim } from "../../src/control/orphanReclaim.js";
 import { applyOrphanReclaim, dryRunOrphansAt, recordRegistry, registryKeysOf } from "../../src/control/orphanGc.js";
 import { ORPHAN_DELETE_TABLES, ORPHAN_HOLD_IF_PRESENT_TABLES } from "../../src/control/orphanRows.js";
+import { orphanAutoBatch } from "../../src/control/orphanAuto.js";
 import { ORPHAN_RECLAIM_META_PREFIX, readAutoState, writeAutoState } from "../../src/control/orphanMeta.js";
 import { dryRunArtifactReclaim } from "../../src/control/artifactReclaim.js";
 import { readProjectionChanges, readProjectionState } from "../../src/control/projectionJournal.js";
@@ -19,6 +20,8 @@ import { repositoryAbsent } from "../../src/control/workspace.js";
 import { controlRepoKey } from "../../src/control/repoKey.js";
 import { canonicalBytes } from "../../src/control/canonicalJson.js";
 import { saveStopIntent, writeHandoffRequest, type StopIntentV1 } from "../../src/control/stopIntent.js";
+
+vi.mock("node:fs", { spy: true });
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 11, 18);
@@ -329,6 +332,40 @@ describe("#670 apply (spec §4, §6, R2.10, R2.13, R3.6)", () => {
     applyOrphanReclaim({ store: w.store, registry: () => w.registry, gate: (fn) => fn(), pinned: new Set(), ...extra }, { olderThanDays: 30, now: NOW }, [{ groupId: "gone", revision: 1 }]);
   const groupsLeft = (w: Awaited<ReturnType<typeof world>>) => (w.store.db.prepare("SELECT id FROM groups ORDER BY id").all() as Array<{ id: string }>).map((r) => r.id);
 
+  // Splitting the artifact and group scans, or discarding the observation between rounds, repeats real reads.
+  it("observes each reachable artifact once across the manual closure and compatible automatic outlook", async () => {
+    const w = await world();
+    w.addGroup("active", group(LIVE));
+    for (const id of ["orphan-alpha", "orphan-beta", "orphan-clean"]) w.addGroup(id, group(GONE));
+    const texts = ["keeps orphan-alpha", "then keeps orphan-beta", "independent bytes"];
+    const [root, retained, clean] = texts.map(text => artifact(w, text));
+    w.addRun("active-run", "active", run({ artifacts: [root] }));
+    w.addRun("alpha-run", "orphan-alpha", run({ artifacts: [retained] }));
+    w.addRun("clean-run", "orphan-clean", run({ artifacts: [clean] }));
+    const state = readAutoState(w.store.db);
+    for (const id of ["orphan-alpha", "orphan-beta", "orphan-clean"]) state.seen[id] = { firstSeenAt: OLD, passes: 3 };
+    w.store.transaction(() => writeAutoState(w.store.db, state));
+    recordRegistry(w.store, w.projectsFile);
+
+    const read = vi.mocked(readFileSync).mockClear();
+    const options = { olderThanDays: 30, now: NOW };
+    const preview = await dryRunOrphansAt(w.stateDir, options);
+    const readTexts = read.mock.results.flatMap(result => result.type === "return" && Buffer.isBuffer(result.value) ? [result.value.toString("latin1")] : []);
+    expect(preview.groups.map(g => g.groupId)).toEqual(["orphan-clean"]);
+    expect(preview.skipped.map(s => [s.groupId, s.reason, s.detail])).toEqual([
+      ["orphan-alpha", "named-by-artifact", root], ["orphan-beta", "named-by-artifact", retained],
+    ]);
+    expect(preview.artifacts.items.map(item => item.artifactId)).toEqual([clean]);
+    expect(preview.auto?.outlook).toEqual([
+      { groupId: "orphan-alpha", held: `named-by-artifact: ${root}` },
+      { groupId: "orphan-beta", held: `tied-to-held-group: ${retained}` },
+      { groupId: "orphan-clean", notBefore: OLD + 30 * DAY },
+    ]);
+    expect(preview.ifPlan).toMatch(/^orphan-v1-[0-9a-f]{64}$/);
+    expect(JSON.stringify(await dryRunOrphansAt(w.stateDir, options))).toBe(JSON.stringify(preview));
+    expect(texts.map(text => readTexts.filter(value => value === text).length)).toEqual([1, 1, 1]);
+  });
+
   it("exports a dormant stop and request after an exclusive artifact is reclaimed", async () => {
     const w = await seeded();
     const id = artifact(w, "handoff sole artifact");
@@ -497,6 +534,173 @@ describe("#670 apply (spec §4, §6, R2.10, R2.13, R3.6)", () => {
     expect(existsSync(join(w.stateDir, "artifacts", id, "data"))).toBe(true);
   });
 
+  it("records why automatic reclaim stopped after one file effect when a pinned reader reappears", async () => {
+    const w = await seeded();
+    const reader = artifact(w, "missing pinned reader");
+    const readerData = join(w.stateDir, "artifacts", reader, "data");
+    unlinkSync(readerData);
+    const tree = join(`${w.stateDir}.runs`, "run-gone");
+    const workspace = join(`${w.stateDir}.workspaces`, "run-gone");
+    mkdirSync(workspace, { recursive: true });
+    writeFileSync(join(workspace, "f"), "keep");
+    const auto = readAutoState(w.store.db);
+    auto.seen.gone = { firstSeenAt: OLD, passes: 3 };
+    w.store.transaction(() => writeAutoState(w.store.db, auto));
+    let injected = false;
+    const result = await orphanAutoBatch({ store: w.store, registry: () => w.registry, pinned: () => new Set([reader]),
+      stopped: () => false, now: () => NOW, serialize: fn => fn(), gate: fn => {
+        if (!injected && !existsSync(tree)) {
+          injected = true;
+          writeFileSync(readerData, "now names run-gone", { mode: 0o600 });
+        }
+        return fn();
+      } });
+    expect(injected).toBe(true);
+    expect(result?.groups).toEqual([]);
+    expect(existsSync(workspace)).toBe(true);
+    expect(groupsLeft(w)).toContain("gone");
+    expect(readAutoState(w.store.db)).toMatchObject({ failure: { code: "artifact-scan-incomplete" }, lastPass: { deleted: 0, note: "artifact-scan-incomplete" } });
+  });
+
+  it.each(["initial artifact scan", "first file effect"] as const)("keeps run files when a pinned reader regains bytes during %s", async phase => {
+    const w = await seeded();
+    const root = join(w.stateDir, "artifacts");
+    const reader = artifact(w, "missing pinned reader");
+    const readerData = join(root, reader, "data");
+    unlinkSync(readerData);
+    const targetText = "artifact owned by the candidate group";
+    const target = artifact(w, targetText);
+    w.store.db.prepare("UPDATE runs SET body=? WHERE id='run-gone'").run(run({ highWater: 1, artifacts: [target] }));
+    const options = { olderThanDays: 30, now: NOW };
+    const preview = await dryRunOrphansAt(w.stateDir, options);
+    const runFile = join(`${w.stateDir}.runs`, "run-gone", "f");
+    expect(preview.files.items.map(item => item.runId)).toEqual(["run-gone"]);
+    expect(preview.artifacts.items.map(item => item.artifactId)).toEqual([target]);
+
+    const original = await vi.importActual<typeof import("node:fs")>("node:fs");
+    let injected = false;
+    const restoreReader = () => {
+      injected = true;
+      writeFileSync(readerData, "now names run-gone", { mode: 0o600 });
+    };
+    const read = vi.mocked(readFileSync).mockImplementation((...args) => {
+      const bytes = original.readFileSync(...args);
+      if (phase === "initial artifact scan" && !injected && Buffer.isBuffer(bytes) && bytes.toString() === targetText) restoreReader();
+      return bytes;
+    });
+    let gates = 0;
+    const outcome = await applyOrphanReclaim({ store: w.store, registry: () => w.registry, pinned: new Set([reader]), gate: fn => {
+      // Recheck the selection, authorize the file batch, then enter the first removal's gate.
+      if (phase === "first file effect" && ++gates === 3) restoreReader();
+      return fn();
+    } }, options, preview.ifPlan!).catch((error: unknown) => error).finally(() => read.mockReset());
+
+    expect(injected).toBe(true);
+    expect(existsSync(runFile)).toBe(true);
+    expect(existsSync(join(root, target, "data"))).toBe(true);
+    expect(w.store.db.prepare("SELECT id FROM artifacts ORDER BY id").all().map(row => row.id)).toEqual([reader, target].sort());
+    expect(groupsLeft(w)).toEqual(["gone", "live"]);
+    if (phase === "initial artifact scan") expect(outcome).toMatchObject({ code: "orphan-plan-changed" });
+    else expect(outcome).toMatchObject({ groups: [], files: { items: [] }, artifacts: { items: [] }, skipped: expect.arrayContaining([
+      { groupId: "gone", repoId: GONE, reason: "artifact-scan-incomplete", detail: `${reader} (data-changed)` },
+    ]) });
+  });
+
+  // The live reader gains an artifact edge after it was visited. Refreshing only group keys would miss the edge.
+  it.each(["rewritten bytes", "restored missing bytes"] as const)("refuses final artifact removal on %s after observing a live reader", async change => {
+    const w = await seeded();
+    const root = join(w.stateDir, "artifacts");
+    const live = artifact(w, "initial live reader");
+    const liveData = join(root, live, "data");
+    if (change === "restored missing bytes") unlinkSync(liveData);
+    const targetText = "planned artifact payload";
+    const target = artifact(w, targetText);
+    w.store.db.prepare("UPDATE runs SET body=? WHERE id='run-live'").run(run({ artifacts: [live] }));
+    w.store.db.prepare("UPDATE runs SET body=? WHERE id='run-gone'").run(run({ highWater: 1, artifacts: [target] }));
+    const options = { olderThanDays: 30, now: NOW };
+    const preview = await dryRunOrphansAt(w.stateDir, options);
+    expect(preview.artifacts.items.map(item => item.artifactId)).toEqual([target]);
+    const original = await vi.importActual<typeof import("node:fs")>("node:fs");
+    const runTree = join(`${w.stateDir}.runs`, "run-gone");
+    let injected = false;
+    const read = vi.mocked(readFileSync).mockImplementation((...args) => {
+      const bytes = original.readFileSync(...args);
+      if (!injected && !existsSync(runTree) && Buffer.isBuffer(bytes) && bytes.toString() === targetText) {
+        injected = true;
+        writeFileSync(liveData, `now names ${target}`, { mode: 0o600 });
+      }
+      return bytes;
+    });
+    const result = await applyOrphanReclaim({ store: w.store, registry: () => w.registry, gate: fn => fn(), pinned: new Set() }, options, preview.ifPlan!)
+      .finally(() => read.mockReset());
+
+    expect(injected).toBe(true);
+    expect(existsSync(join(root, target, "data"))).toBe(true);
+    expect(w.store.db.prepare("SELECT id FROM artifacts WHERE id=?").get(target)?.id).toBe(target);
+    expect(result.artifacts.items).toEqual([]);
+    expect(result.groups).toEqual([]);
+    expect(groupsLeft(w)).toEqual(["gone", "live"]);
+    expect(result.skipped).toContainEqual({ groupId: "gone", repoId: GONE, reason: "artifact-scan-incomplete", detail: `${live} (data-changed)` });
+  });
+
+  it.each(["data-changed", "root-symlink", "directory-symlink"] as const)("keeps a retired reader and its target when the final scan reports %s", async reason => {
+    const w = await seeded();
+    const root = join(w.stateDir, "artifacts");
+    const target = artifact(w, "target of retired reader");
+    const readerText = `edge to ${target}`;
+    const reader = artifact(w, readerText);
+    w.store.db.prepare("UPDATE runs SET body=? WHERE id='run-gone'").run(run({ highWater: 1, artifacts: [reader, target] }));
+    const options = { olderThanDays: 30, now: NOW };
+    const preview = await dryRunOrphansAt(w.stateDir, options);
+    expect(preview.artifacts.items.map(item => item.artifactId).sort()).toEqual([reader, target].sort());
+    const original = await vi.importActual<typeof import("node:fs")>("node:fs");
+    const runTree = join(`${w.stateDir}.runs`, "run-gone");
+    let injected = false;
+    const read = vi.mocked(readFileSync).mockImplementation((...args) => {
+      const bytes = original.readFileSync(...args);
+      if (reason === "data-changed" && !injected && !existsSync(runTree) && Buffer.isBuffer(bytes) && bytes.toString() === readerText) {
+        injected = true;
+        writeFileSync(join(root, reader, "data"), `${readerText} updated`, { mode: 0o600 });
+      }
+      return bytes;
+    });
+    const readerDir = join(root, reader);
+    const stat = vi.mocked(lstatSync).mockImplementation((...args) => {
+      // Only the size/classification pass sees the link. The content pass and final metadata check see the real directory.
+      if (reason !== "directory-symlink" || injected || existsSync(runTree) || args[0] !== readerDir || args[1]?.bigint) {
+        return original.lstatSync(...args);
+      }
+      injected = true;
+      const moved = join(w.stateDir, "moved-reader");
+      renameSync(readerDir, moved);
+      symlinkSync(moved, readerDir);
+      try { return original.lstatSync(...args); }
+      finally {
+        unlinkSync(readerDir);
+        renameSync(moved, readerDir);
+      }
+    });
+    const result = await applyOrphanReclaim({ store: w.store, registry: () => w.registry, pinned: new Set(), gate: fn => {
+      if (reason === "root-symlink" && !injected && !existsSync(runTree)) {
+        injected = true;
+        const moved = join(w.stateDir, "moved-artifacts");
+        renameSync(root, moved);
+        symlinkSync(moved, root);
+      }
+      return fn();
+    } }, options, preview.ifPlan!).finally(() => { read.mockReset(); stat.mockReset(); });
+
+    expect(injected).toBe(true);
+    expect(existsSync(join(root, target, "data"))).toBe(true);
+    expect(existsSync(join(root, reader, "data"))).toBe(true);
+    expect(w.store.db.prepare("SELECT id FROM artifacts ORDER BY id").all().map(row => row.id)).toEqual([reader, target].sort());
+    expect(result.artifacts.items).toEqual([]);
+    expect(result.groups).toEqual([]);
+    expect(groupsLeft(w)).toEqual(["gone", "live"]);
+    const detail = reason === "data-changed" ? `${reader} (${reason})` : expect.stringContaining(`(${reason})`);
+    expect(result.skipped).toContainEqual({ groupId: "gone", repoId: GONE, reason: "artifact-scan-incomplete", detail });
+  });
+
   it("does not remove a replacement run directory after an earlier approved removal", async () => {
     const w = await seeded();
     w.addGroup("second", group(GONE));
@@ -598,21 +802,31 @@ describe("#670 apply (spec §4, §6, R2.10, R2.13, R3.6)", () => {
     expect(groupsLeft(w)).toEqual(["gone", "live", "second"]);
   });
 
-  it("keeps a group when an already pinned artifact regains a reference in the file-stage gap", async () => {
+  it.each(["auto restore", "manual restore", "manual rewrite"] as const)("honors a late reference from an already pinned artifact after %s", async change => {
     const w = await seeded();
+    const rewritten = change === "manual rewrite";
+    const automatic = change === "auto restore";
     const bytes = JSON.stringify({ groupId: "gone" });
-    const restored = artifact(w, bytes);
-    const artifactPath = join(w.stateDir, "artifacts", restored, "data");
-    rmSync(artifactPath);
+    const id = artifact(w, rewritten ? JSON.stringify({ groupId: "lost" }) : bytes);
+    const artifactPath = join(w.stateDir, "artifacts", id, "data");
+    if (!rewritten) rmSync(artifactPath);
+    const options = { olderThanDays: 30, now: NOW };
+    const preview = await dryRunOrphansAt(w.stateDir, options);
+    expect(preview.groups.map(group => group.groupId)).toEqual(["gone"]);
     const tree = join(`${w.stateDir}.runs`, "run-gone");
     let published = false;
     const gate = <T>(fn: () => T): T => {
-      if (!published && !existsSync(tree)) { published = true; writeFileSync(artifactPath, bytes); }
+      if (!published && !existsSync(tree)) {
+        published = true;
+        writeFileSync(artifactPath, bytes, { mode: 0o600 });
+      }
       return fn();
     };
-    const result = await applyOrphanReclaim({ store: w.store, registry: () => w.registry, pinned: new Set([restored]), gate },
-      { olderThanDays: 30, now: NOW, trigger: "auto" }, [{ groupId: "gone", revision: 1 }]);
+    const approval = automatic ? [{ groupId: "gone", revision: 1 }] : preview.ifPlan!;
+    const result = await applyOrphanReclaim({ store: w.store, registry: () => w.registry, pinned: new Set([id]), gate },
+      { ...options, trigger: automatic ? "auto" : "explicit" }, approval);
     expect(published).toBe(true);
+    expect(result.files.items.map(item => item.runId)).toEqual(["run-gone"]);
     expect(result.groups).toEqual([]);
     expect(result.skipped.find(skip => skip.groupId === "gone")?.reason).toBe("named-by-artifact");
     expect(readFileSync(artifactPath, "utf8")).toBe(bytes);
