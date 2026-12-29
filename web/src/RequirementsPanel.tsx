@@ -15,7 +15,7 @@ import { AccountContext, mayHumanOnly } from "./AuthGate.js";
 import { formatRoute } from "./sections.js";
 import { useTranslation } from "react-i18next";
 import { GroupActionsMenu } from "./GroupActionsMenu.js";
-import { ChargeRetry } from "./ChargeRetry.js";
+import { SingleCallRecovery } from "./ChargeRetry.js";
 import i18n, { LANGUAGE_NAMES, PANEL_LANGUAGES, enumText, splitReasonText } from "./i18n.js";
 import { explainBesideCode, explainEstimatorCheck, explainEstimatorRejection } from "./ccloopCodes.js";
 import { explainRefusal, explainRunReason } from "./refusalExplain.js";
@@ -780,7 +780,7 @@ function Elapsed(props: { since: number }): JSX.Element {
 /** Tester #35: the share of a finite token limit from which the requirement's budget line warns. */
 const NEAR_LIMIT = 0.8;
 
-type NextStep = { key: "retry" | "settle" | "settleCurrent" | "settleUnavailable" | "answer" | "consensus" | "review" | "prepare" | "waiting"; n?: number; region: "problem" | "answers" | "draft" | null };
+type NextStep = { key: "retry" | "settleCurrent" | "settleUnavailable" | "answer" | "consensus" | "review" | "prepare" | "waiting"; n?: number; region: "problem" | "answers" | "draft" | null };
 
 /**
  * Tester #27, #33, #34: the one next step, said under the heading, from the facts the page already shows further down.
@@ -869,17 +869,12 @@ function Detail(props: { view: View; onCommand: OnCommand; onPrepare?: (groupId:
   const retryable = (reason !== null && RETRYABLE.includes(reason)) || stalled || stopped || (stopUnresolved && view.summary.requirement?.stopRetryable === true);
   // Final review finding 4: the step's call blocked by the driver, retried on its run.
   const blockedRun = view.summary.requirement?.blockedRun ?? null;
-  // Spec 2026-10-27 single-call unknown usage §9 R1: such a call's retry charges its grant (ChargeRetry), never a plain retry.
-  const blockedCharge = view.summary.requirement?.blockedRunCharge ?? null;
-  const settlement = view.blockedCallSettlement;
-  const charge = settlement === undefined ? blockedCharge : { tokens: settlement.grantTokens,
-    usageLowerBound: settlement.floor?.total ?? null, floorAdditionalTokens: settlement.floor?.additional ?? null };
+  const recovery = blockedRun !== null && view.blockedCallRecovery?.runId === blockedRun.runId ? view.blockedCallRecovery : undefined;
   // ccloop error codes spec (2026-10-15) §4.6: only a blocked reason that carries a ccloop code after its prefix is explained;
   // a bare reason keeps its code alone (web/tests/requirements.test.tsx "names a blocked call's reason ...").
   const blockedReason = blockedRun?.reason ?? "";
   const detailStart = blockedReason.indexOf(":");
-  // A current quote owns the action; the reason adds only the provider failure, not legacy settlement instructions.
-  const blockedWords = detailStart < 0 ? null : settlement === undefined ? explainRunReason(blockedReason) : explainBesideCode(blockedReason.slice(detailStart + 1));
+  const blockedWords = detailStart < 0 ? null : recovery?.kind === "retry" ? explainRunReason(blockedReason) : explainBesideCode(blockedReason.slice(detailStart + 1));
   const exportState = view.requirement.export.state;
   const archived = view.summary.archived === true;
   const archiveAllowed = view.summary.state === "clarifying" && !drafting && blockedRun === null
@@ -887,10 +882,8 @@ function Detail(props: { view: View; onCommand: OnCommand; onPrepare?: (groupId:
       || view.summary.stopState === "handoff-complete" || view.summary.stopState === "handoff-partial");
   const lastEntry = chainOf(view).at(-1) ?? null;
   const nextStep: NextStep | null = archived ? null
-    // A current quote owns the next step, including the case where neither method is executable.
-    : settlement !== undefined ? {
-      key: settlement.grantTokens === null && settlement.floor === null ? "settleUnavailable" : "settleCurrent", region: "problem" }
-    : charge !== null ? { key: "settle", region: "problem" }
+    : blockedRun !== null && recovery?.kind !== "retry" ? {
+      key: recovery?.kind === "accounting" ? "settleCurrent" : "settleUnavailable", region: "problem" }
     : blockedRun !== null || retryable || stopUnresolved ? { key: "retry", region: "problem" }
     : drafting ? { key: "waiting", region: null }
     : lastEntry !== null && lastEntry.round.state === "awaiting-answers" && lastEntry.round.result !== null && view.requirement.consensus === null
@@ -970,10 +963,9 @@ function Detail(props: { view: View; onCommand: OnCommand; onPrepare?: (groupId:
       {!archived && failedCall?.reason != null && <p role="status">{failedCall.reason}{explainBesideCode(failedCall.reason) !== null ? ` · ${explainBesideCode(failedCall.reason)}` : ""}{failedCall.detail !== undefined ? ` · ${failedCall.detail}` : ""}</p>}
       {!archived && blockedRun !== null && (
         <p role="alert">{blockedRun.reason !== null && <>{blockedRun.reason}{blockedWords !== null ? ` · ${blockedWords}` : ""} · </>}
-          {charge !== null ? <ChargeRetry key={blockedRun.runId} charge={charge}
-            onCharge={() => props.onCommand({ verb: "recovery-retry", groupId, expectedRevision: revisionOf(view), payload: { scope: "run", runId: blockedRun.runId, acknowledge: "charge-remaining-grant" } })}
-            onChargeFloor={() => props.onCommand({ verb: "recovery-retry", groupId, expectedRevision: revisionOf(view), payload: { scope: "run", runId: blockedRun.runId, acknowledge: "charge-observed-floor" } })} /> : <>{t("requirements.blockedRun")}{" "}
-          <button type="button" onClick={() => props.onCommand({ verb: "recovery-retry", groupId, expectedRevision: revisionOf(view), payload: { scope: "run", runId: blockedRun.runId } })}>{t("requirements.retryRun")}</button></>}
+          {recovery?.kind === "retry" && <>{t("requirements.blockedRun")}{" "}</>}
+          <SingleCallRecovery decision={recovery} groupId={groupId} revision={revisionOf(view)} runId={blockedRun.runId}
+            retryLabel={t("requirements.retryRun")} onCommand={props.onCommand} />
         </p>
       )}
       {!archived && blockedRun?.reason != null && AGENT_BLOCK.test(blockedRun.reason) && <SetAgent view={view} agents={props.agents} onCommand={props.onCommand} preferences={props.preferences ?? null}

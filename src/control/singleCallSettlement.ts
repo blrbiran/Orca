@@ -1,6 +1,6 @@
 import { readRun, saveRun, syncWebBudget, type RunRecord } from "./budget.js";
 import { recordActivity } from "./activity.js";
-import { settlingPrincipalFor } from "./commandClient.js";
+import { commandClientFor, settlingPrincipalFor } from "./commandClient.js";
 import { zero } from "./commands.js";
 import { queueRequirementCall } from "./requirementRecords.js";
 import { singleCallCommitTerminal } from "./driverHandoff.js";
@@ -11,9 +11,9 @@ import { interruptRequirementCall, requirementCallTargetMoved } from "./requirem
 import type { Amount } from "./types.js";
 import { chargeRunRemainder } from "./settleUnknownUsage.js";
 import { bookCallFloor } from "./approximateUsage.js";
-import { singleCallSettlementQuote } from "./singleCall.js";
+import { singleCallQuoteWitness, singleCallSettlementQuote } from "./singleCall.js";
 import { singleCallHandler, type SingleCallRunRow } from "./singleCallPurposes.js";
-import { readStopIntent } from "./stopIntent.js";
+import { readStopIntent, type SettleSingleCallUsage } from "./stopIntent.js";
 import { isFlowCallRun } from "../flow/calls.js";
 import { singleCallSettlementSchema, type SingleCallSettlement } from "./usageSettlementSchema.js";
 import type { ControlStore } from "./store.js";
@@ -31,7 +31,7 @@ import type { ControlStore } from "./store.js";
  * target no longer waits on, so a flow call is never "moved" here; one a stop closed is charged only, with no wake.
  */
 
-type SingleCallRun = RunRecord & SingleCallRunRow & { purpose?: string; drive?: DriveRecord; singleCallUsageLowerBound?: { tokens: number }; singleCallSettlement?: SingleCallSettlement };
+type SingleCallRun = RunRecord & SingleCallRunRow & { providerAttemptOrdinal: number; purpose?: string; drive?: DriveRecord; singleCallUsageLowerBound?: { tokens: number }; singleCallSettlement?: SingleCallSettlement };
 
 /**
  * C-1 (human ruling 2026-11-21): a socket agent may settle a small unknown remainder, but charging a whole requirement
@@ -46,13 +46,13 @@ type SingleCallRun = RunRecord & SingleCallRunRow & { purpose?: string; drive?: 
  * S2); a purpose without `evaluate` gets null. A refusal throws, and the command's transaction rolls everything back.
  */
 export function settleSingleCallUsageInTransaction(
-  store: ControlStore, input: { groupId: string; runId: string; commandId: string; at: number; evaluation?: unknown; acknowledge?: "charge-remaining-grant" | "charge-observed-floor" },
+  store: ControlStore, input: Parameters<SettleSingleCallUsage>[1],
 ): void {
   // Tester follow-up F §2 (#116, ledger C3): `charge-observed-floor` charges the call's observed floor instead of its grant.
   const observed = input.acknowledge === "charge-observed-floor";
   const run = readRun(store, input.runId) as SingleCallRun;
   const quote = singleCallSettlementQuote(run);
-  if (quote === null || run.groupId !== input.groupId) throw new ControlError("run-usage-not-settleable", "not-single-call-usage-unknown");
+  if (quote === null || run.groupId !== input.groupId || run.runId !== input.runId) throw new ControlError("run-usage-not-settleable", "not-single-call-usage-unknown");
   const { block } = quote;
   // As settle-unknown-usage: an authenticated owner on the Web (the route refuses anyone else first, humanOnly.ts), or --
   // tester #103, the recovery CLI -- an owner's person token on the socket. Tester follow-up E §8: charging the grant is
@@ -69,8 +69,23 @@ export function settleSingleCallUsageInTransaction(
   const { failure } = block, handler = singleCallHandler(block.purpose);
   // A requirement's own call: its round or draft may have moved on.
   const flow = isFlowCallRun(run), requirement = !flow && (block.purpose === "clarify" || block.purpose === "split");
+  if (flow && commandClientFor(input.commandId) === "web") {
+    const identity = (run as { flowCall?: { flowRunId?: unknown; stepKey?: unknown; seq?: unknown } | null }).flowCall;
+    const owner = typeof identity?.flowRunId === "string" && typeof identity.stepKey === "string" && Number.isSafeInteger(identity.seq)
+      ? store.db.prepare("SELECT group_id FROM flow_runs WHERE id=?").get(identity.flowRunId) : undefined;
+    if (owner?.group_id !== run.groupId) throw new ControlError("run-usage-not-settleable", "flow-call-identity-invalid");
+  }
   const option = observed ? { method: "observed-floor" as const, ...quote.floor } : { method: "remaining-grant" as const, ...quote.grant };
-  if (option.charge === null) throw new ControlError("run-usage-not-settleable", option.refusal);
+  const { quoteWitness } = input;
+  if (option.charge === null) throw new ControlError("run-usage-not-settleable", quoteWitness === undefined ? option.refusal : "quote-stale");
+  if (option.method === "remaining-grant" && option.charge.requiresOwner && principal.startsWith("agent:")) {
+    throw new ControlError("run-usage-not-settleable", `large-charge-needs-person:${option.charge.work.tokens}`);
+  }
+  if (quoteWitness === undefined) {
+    if (!flow && commandClientFor(input.commandId) === "web") throw new ControlError("run-usage-not-settleable", "quote-required");
+  } else if (quoteWitness !== singleCallQuoteWitness(run, quote, option.method, option.charge)) {
+    throw new ControlError("run-usage-not-settleable", "quote-stale");
+  }
   if (!block.closed && handler.evaluate !== undefined && input.evaluation === undefined) throw new ControlError("run-usage-not-settleable", "evaluation-missing");
   const moved = !block.closed && requirement && requirementCallTargetMoved(store, run);
   let charged: Amount;
@@ -80,8 +95,7 @@ export function settleSingleCallUsageInTransaction(
     charged = { ...zero(), tokens };
   } else {
     // C-1: a large non-flow charge is a person's decision and the refusal names the amount.
-    const { work, handoff, requiresOwner } = option.charge;
-    if (requiresOwner && principal.startsWith("agent:")) throw new ControlError("run-usage-not-settleable", `large-charge-needs-person:${work.tokens}`);
+    const { work, handoff } = option.charge;
     chargeRunRemainder(store, run, group, { work, handoff }, { unmetered: false, releaseReserved: !block.closed, at: input.at, basis: "remaining-grant" });
     charged = work;
   }

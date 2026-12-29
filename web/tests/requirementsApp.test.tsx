@@ -5,7 +5,7 @@
  * requirement; an open that was refused made no group, so nothing is read for it and its refusal stays on screen.
  */
 import { isOpenRead, openReadAnswer } from "./fixtures/openRead.js";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UNCERTAIN_COMMANDS_KEY } from "../src/controlApi.js";
 import { App } from "../src/App.js";
@@ -42,7 +42,8 @@ beforeEach(() => {
     if (url === "/api/control/agents") return json({ schema: "orca-agents-view-v1", installations: [] });
     if (url === "/api/control/operator/agent-preferences") return json({ schema: "orca-agent-preferences-v1", operatorId: "op", revision: 0, preferences: { perAgent: {} } });
     if (url === "/api/control/repositories/repo/workspace") return json({ schema: "orca-repository-workspace-v1", repoId: "repo", workspaceMode: "worktree", revision: 0 });
-    if (/^\/api\/control\/groups\/[^/]+\/requirement$/.test(url)) return json(shownView);
+    const requirementPath = /^\/api\/control\/groups\/([^/]+)\/requirement$/.exec(url);
+    if (requirementPath) return json({ ...shownView, summary: { ...shownView.summary, groupId: decodeURIComponent(requirementPath[1]!) } });
     if (method === "POST" && url === "/api/control/requirements") return json(openAnswer.body, openAnswer.status);
     if (method === "POST" && /^\/api\/control\/groups\/r\/requirement\/(answer|accept)$/.test(url)) return json({ schema: "orca-command-success-v1", commandRevision: 4 });
     return json({ error: { code: "group-not-found", message: url } }, 404);
@@ -112,6 +113,88 @@ describe("App and the Requirements section (N1 spec §11.2, DR25)", () => {
     const before = requests.filter((request) => request === "GET /api/control/groups/r/requirement").length;
     // The next 2 s poll answers a summary that lists r again.
     await waitFor(() => expect(requests.filter((request) => request === "GET /api/control/groups/r/requirement").length).toBeGreaterThan(before), { timeout: 4_000 });
+  });
+
+  it("cannot use a quote that arrives after the confirmation was closed", async () => {
+    shownView = { ...shownView, summary: { ...shownView.summary, requirement: { ...shownView.summary.requirement!,
+      blockedRun: { runId: "run-7", reason: "requirement-usage-unknown:omp-stalled" } } },
+      blockedCallRecovery: { kind: "accounting", runId: "run-7" } };
+    const original = globalThis.fetch;
+    let finish: ((res: Response) => void) | undefined;
+    globalThis.fetch = async (input, init) => String(input) === "/api/control/groups/r/runs/run-7/recovery-quote"
+      ? new Promise<Response>(resolve => { finish = resolve; }) : original(input, init);
+    window.location.hash = "#requirements"; render(<App />);
+    fireEvent.click(await (await requirementList()).findByRole("button", { name: /^r · clarifying/ }));
+    const open = await screen.findByRole("button", { name: "View settlement options" });
+    expect(finish).toBeUndefined();
+    fireEvent.click(open);
+    await waitFor(() => expect(finish).toBeTypeOf("function"));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await act(async () => { finish!(json({ groupId: "r", runId: "run-7", commandRevision: 3,
+      decision: { kind: "accounting", runId: "run-7", closed: false, grant: { tokens: 600_000, witness: "a".repeat(64) }, floor: null, observedTotal: null, refusal: null } })); });
+    expect(screen.queryByRole("button", { name: "Charge 600,000 tokens" })).toBeNull();
+    expect(requests.filter(value => value.startsWith("POST "))).toEqual([]);
+  });
+
+  it("returns a converted requirement's refused charge to the Requirements detail without adding origin to the wire", async () => {
+    const witness = "a".repeat(64);
+    shownView = { ...shownView, summary: { ...shownView.summary, state: "running", storedState: "running",
+      requirement: { ...shownView.summary.requirement!, blockedRun: { runId: "run-7", reason: "requirement-review-usage-unknown" } } },
+      blockedCallRecovery: { kind: "accounting", runId: "run-7" } };
+    let tokens = 600_000;
+    const original = globalThis.fetch;
+    let submitted: unknown;
+    globalThis.fetch = async (input, init) => {
+      const url = String(input);
+      if (isOpenRead(url)) return json(openReadAnswer(url, summaryWith(shownView)));
+      if (url === "/api/control/groups/r/runs/run-7/recovery-quote") return json({ groupId: "r", runId: "run-7", commandRevision: 3,
+        decision: { kind: "accounting", runId: "run-7", closed: false, grant: { tokens, witness: tokens === 600_000 ? witness : "b".repeat(64) }, floor: null, observedTotal: null, refusal: null } });
+      if (init?.method === "POST" && url === "/api/control/recovery/retry") {
+        requests.push(`POST ${url}`);
+        submitted = JSON.parse(String(init.body));
+        tokens = 599_000;
+        return json({ error: { code: "run-usage-not-settleable", message: "run-usage-not-settleable:quote-stale", commandRevision: 3, evidenceIds: [], retryable: false } }, 409);
+      }
+      return original(input, init);
+    };
+    window.location.hash = "#requirements"; render(<App />);
+    fireEvent.click(await (await requirementList()).findByRole("button", { name: /^Finished/ }));
+    fireEvent.click(await (await requirementList()).findByRole("button", { name: /^r · running/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "View settlement options" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Charge 600,000 tokens" }));
+    expect(await screen.findByText(/quote changed before it was booked/)).toBeDefined();
+    fireEvent.click(await screen.findByRole("button", { name: "View settlement options" }));
+    expect(await screen.findByRole("button", { name: "Charge 599,000 tokens" })).toBeDefined();
+    expect(submitted).toEqual({ commandId: expect.any(String), expectedRevision: 3,
+      payload: { scope: "run", runId: "run-7", acknowledge: "charge-remaining-grant", quoteWitness: witness } });
+    expect(requests.slice(requests.indexOf("POST /api/control/recovery/retry") + 1)).toContain("GET /api/control/groups/r/requirement");
+  });
+
+  it("does not restore an older settlement refusal after a later command succeeds in the same requirement", async () => {
+    shownView = { ...shownView, summary: { ...shownView.summary, requirement: { ...shownView.summary.requirement!,
+      blockedRun: { runId: "run-7", reason: "requirement-usage-unknown:omp-stalled" } } },
+      blockedCallRecovery: { kind: "accounting", runId: "run-7" } };
+    const original = globalThis.fetch;
+    let finish: ((res: Response) => void) | undefined;
+    globalThis.fetch = async (input, init) => {
+      if (String(input) === "/api/control/groups/r/runs/run-7/recovery-quote") return json({ groupId: "r", runId: "run-7", commandRevision: 3,
+        decision: { kind: "accounting", runId: "run-7", closed: false, grant: { tokens: 600_000, witness: "a".repeat(64) }, floor: null, observedTotal: null, refusal: null } });
+      if (String(input) === "/api/control/recovery/retry" && init?.method === "POST") return new Promise<Response>(resolve => { finish = resolve; });
+      return original(input, init);
+    };
+    window.location.hash = "#requirements"; render(<App />);
+    fireEvent.click(await (await requirementList()).findByRole("button", { name: /^r · clarifying/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "View settlement options" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Charge 600,000 tokens" }));
+    await waitFor(() => expect(finish).toBeTypeOf("function"));
+    fireEvent.click(screen.getByRole("button", { name: "Accept all recommended" }));
+    const answer = "POST /api/control/groups/r/requirement/answer";
+    await waitFor(() => expect(requests.slice(requests.indexOf(answer) + 1)).toContain("GET /api/control/groups/r/requirement"));
+    expect(requests).toContain(answer);
+    await act(async () => { finish!(json({ error: { code: "run-usage-not-settleable", message: "run-usage-not-settleable:quote-stale", commandRevision: 4,
+      evidenceIds: [], retryable: false } }, 409)); });
+    expect(await screen.findByRole("button", { name: "View settlement options" })).toBeDefined();
+    expect(screen.queryByText(/quote changed before it was booked/)).toBeNull();
   });
 
   it("shows the refusal of a requirement command whose outcome is unknown in Requirements", async () => {

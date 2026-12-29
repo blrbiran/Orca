@@ -22,12 +22,22 @@ import type { Amount, ArtifactRef, Candidate } from "../../../src/control/types.
 import { createWebWakeHandlers } from "../../../src/control/webDispatch.js";
 import { WebControlService, readWebGroup } from "../../../src/control/webService.js";
 import { controlWorkspaceRoots } from "../../../src/control/workspace.js";
+import { readSingleCallRecovery } from "../../../src/panel/controlViews.js";
 import { FIXTURE_AGENT_ID, fixtureResolveAgent, seedPanelOperator, seedPreferences } from "./agents.js";
 import { clarifyingInput } from "./requirement.js";
 import { CLASSIFICATION, ROUND_TWO } from "./requirementOutputs.js";
 import { openTestStore } from "./store.js";
 import { fixtureGit, seedBaseRepo } from "./gitTemplate.js";
 import { profileSnapshot } from "./web.js";
+
+/** A Web fixture uses the selected method witness from the detail, not a fabricated acknowledgement. */
+export function requirementQuote(store: Awaited<ReturnType<typeof requirementHarness>>["store"], runId: string, acknowledge?: string): { quoteWitness?: string } {
+  if (acknowledge === undefined) return {};
+  const recovery = readSingleCallRecovery(store, "r", runId).decision;
+  if (recovery?.kind !== "accounting" || recovery.runId !== runId) return {};
+  const option = acknowledge === "charge-observed-floor" ? recovery.floor : recovery.grant;
+  return option === null ? {} : { quoteWitness: option.witness };
+}
 
 /** N1 plan Task 6: one queued model answer per single call, in order; `purpose` is checked against the prompt's first line. */
 /** `output` may be a function of the prompt. */

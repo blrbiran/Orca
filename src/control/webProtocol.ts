@@ -695,10 +695,27 @@ export const continueTaskPayloadSchema = z.object({ predecessorRunId: idSchema, 
 export const addLiveNotePayloadSchema = z.object({ text: z.string().min(1).refine((text) => Buffer.byteLength(text, "utf8") <= 2048, { message: "over-2048-utf8-bytes" }) }).strict();
 /** Tester follow-up G spec §2.5: a person's or an orchestrating agent's decision on a task waiting at its pause line. */
 export const usagePauseDecidePayloadSchema = z.object({ decision: z.enum(["continue", "stop"]), note: operatorNoteSchema.optional() }).strict();
+// Detail-only decision. A missing contract in an older view does not authorize a run command.
+export const singleCallRecoverySchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("retry"), runId: idSchema }).strict(),
+  z.object({ kind: z.literal("unavailable"), runId: idSchema, refusal: nonemptyString }).strict(),
+  z.object({ kind: z.literal("accounting"), runId: idSchema, closed: z.boolean(), observedTotal: positiveSafeInteger.nullable(),
+    grant: z.object({ tokens: safeInteger, witness: hashSchema }).strict().nullable(),
+    floor: z.object({ total: positiveSafeInteger, additional: safeInteger, witness: hashSchema }).strict().nullable(),
+    floorInvalid: z.literal(true).optional(), refusal: nonemptyString.nullable(),
+  }).strict(),
+]);
+export type SingleCallRecoveryV1 = z.infer<typeof singleCallRecoverySchema>;
+const singleCallRecoveryHintSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("retry"), runId: idSchema }).strict(),
+  z.object({ kind: z.literal("unavailable"), runId: idSchema, refusal: nonemptyString }).strict(),
+  z.object({ kind: z.literal("accounting"), runId: idSchema }).strict(),
+]);
+export type SingleCallRecoveryHintV1 = z.infer<typeof singleCallRecoveryHintSchema>;
+export type SingleCallRecoveryQuoteV1 = { groupId: string; runId: string; commandRevision: number; decision: SingleCallRecoveryV1 };
+
 export const recoveryRetryPayloadSchema = z.discriminatedUnion("scope", [
-  // Spec 2026-10-27 single-call unknown usage §9 R1: a single call blocked on unknown usage is retried only with its grant's charge acknowledged.
-  // Tester follow-up F §2 (#116, ledger C3): or with the call's observed floor charged instead (singleCallSettlement.ts).
-  z.object({ scope: z.literal("run"), runId: idSchema, acknowledge: z.enum(["charge-remaining-grant", "charge-observed-floor"]).optional() }).strict(),
+  z.object({ scope: z.literal("run"), runId: idSchema, acknowledge: z.enum(["charge-remaining-grant", "charge-observed-floor"]).optional(), quoteWitness: hashSchema.optional() }).strict(),
   z.object({ scope: z.literal("group"), groupId: idSchema }).strict(),
 ]);
 // Issue fixes spec §4.2(2): start a task again whose current run ccloop ended failed. Group target; the task is named here.
@@ -1441,6 +1458,9 @@ function refineCommandIdentity(
   }
   if (value.verb === "recovery-retry") {
     if (value.payload.scope === "run") {
+      if (value.payload.quoteWitness !== undefined && value.payload.acknowledge === undefined) {
+        issue(ctx, ["payload", "quoteWitness"], "quote-witness-requires-acknowledgement");
+      }
       if (value.target.kind !== "run" || value.target.runId !== value.payload.runId) {
         issue(ctx, ["target"], "command-target-payload-mismatch");
       }
@@ -1896,6 +1916,7 @@ export type OverviewIssueV1 = z.infer<typeof overviewIssueSchema>;
 export const requirementViewSchema = z.object({
   schema: z.literal("orca-requirement-view-v1"), epoch: nonemptyString, changeSeq: safeInteger, summary: groupSummarySchema,
   blockedCallSettlement: z.object({ grantTokens: safeInteger.nullable(), floor: z.object({ total: positiveSafeInteger, additional: safeInteger }).strict().nullable() }).strict().optional(),
+  blockedCallRecovery: singleCallRecoveryHintSchema.optional(),
   requirement: z.object({
     requirementId: z.string().regex(/^[a-f0-9]{32}$/), repoId: idSchema, slug: nonemptyString.nullable(), contentLanguage: z.enum(["en", "zh"]),
     createdOn: nonemptyString, idea: nonemptyString,
@@ -2592,6 +2613,7 @@ export const groupViewSchema = z
     // snapshot; null until confirmation.
     agents: z.object({ reconcile: frozenSlotSchema.nullable() }).strict(),
     runs: z.array(runViewSchema),
+    singleCallRecoveries: z.record(idSchema, singleCallRecoveryHintSchema).optional(),
     checkpoints: z.array(checkpointViewSchema),
     handoffRequests: z.array(handoffRequestViewSchema),
     stop: z

@@ -16,6 +16,7 @@ import { csrfHeader, failureFrom, noteAnswer } from "./api.js";
 import { CONTROL_COMMAND_PATHS } from "../../src/shared/controlCommandPaths.js";
 import { readTaskHistoryResponse, TASK_HISTORY_PAGE_LIMIT, type TaskHistoryRead, type TaskHistoryV1 } from "../../src/contracts/taskHistoryProtocol.js";
 import i18n from "./i18n.js";
+import { isRecoveryReceipt, readRecoveryQuote } from "./singleCallRecoveryWire.js";
 import type {
   AgentPreferencesViewV1,
   AgentInstallationStateV1,
@@ -221,6 +222,11 @@ export function fetchControlGroup(groupId: string, active?: () => boolean): Prom
 export const fetchConfirmKnownRed = (groupId: string): Promise<ConfirmKnownRedV1> =>
   controlGet<ConfirmKnownRedV1>(`/api/control/groups/${segment(groupId)}/confirm-known-red`);
 /** GET /api/control/groups/:groupId/requirement -- one requirement in full (N1 spec §11.2). */
+export async function fetchSingleCallRecovery(groupId: string, runId: string, signal: AbortSignal, current: () => boolean, accountId?: string) {
+  const body = await controlGet<unknown>(`/api/control/groups/${segment(groupId)}/runs/${segment(runId)}/recovery-quote`, signal, current);
+  return body === STALE_CONTROL_READ ? body : readRecoveryQuote(body, groupId, runId, accountId);
+}
+
 export function fetchRequirement(groupId: string): Promise<RequirementViewV1>;
 export function fetchRequirement(groupId: string, active: () => boolean): Promise<RequirementViewV1 | typeof STALE_CONTROL_READ>;
 export function fetchRequirement(groupId: string, active?: () => boolean): Promise<RequirementViewV1 | typeof STALE_CONTROL_READ> {
@@ -457,12 +463,12 @@ export type ControlAnswer = { kind: "answered"; status: number; body: CommandSuc
  * back as `answered`; anything that leaves the outcome unknown comes back
  * `uncertain` rather than as a swallowed error.
  */
-export async function sendControlCommand(path: string, envelope: CommandEnvelopeV1, active?: () => boolean): Promise<ControlAnswer> {
+export async function sendControlCommand(path: string, envelope: CommandEnvelopeV1, active?: () => boolean, quoted?: { groupId: string; runId: string; accountId?: string }): Promise<ControlAnswer> {
   let res: Response;
   try {
     res = await fetch(path, {
       method: "POST",
-      headers: { "content-type": "application/json", ...csrfHeader() },
+      headers: { "content-type": "application/json", ...csrfHeader(), ...(quoted?.accountId === undefined ? {} : { "x-orca-recovery-account": quoted.accountId }) },
       body: JSON.stringify(envelope),
     });
   } catch (err) {
@@ -470,7 +476,10 @@ export async function sendControlCommand(path: string, envelope: CommandEnvelope
   }
   const body: unknown = await res.json().catch(() => undefined);
   if (active?.() !== false) noteAnswer(res.status, body);
-  if (res.status >= 500) return { kind: "uncertain", refusal: refusalOf(`POST ${path}`, res.status, body, i18n.t("panelErrors.mayNotHaveCommitted")) };
+  const malformedQuoteReceipt = quoted !== undefined && !isRecoveryReceipt(res.status, body, envelope.commandId, quoted.runId, quoted.groupId);
+  if (res.status >= 500 || malformedQuoteReceipt) {
+    return { kind: "uncertain", refusal: refusalOf(`POST ${path}`, res.status, res.status >= 500 ? body : undefined, i18n.t("panelErrors.mayNotHaveCommitted")) };
+  }
   return { kind: "answered", status: res.status, body: body as CommandSuccessV1 | { error: CommandErrorV1 } };
 }
 
@@ -499,12 +508,16 @@ export type CommandRecovery =
  * `unresolved`, because dropping the id there would turn a re-issue into a
  * second execution rather than a retry of this one.
  */
-export async function recoverUncertainCommand(groupId: string, commandId: string, active?: () => boolean): Promise<CommandRecovery> {
+export async function recoverUncertainCommand(groupId: string, commandId: string, active?: () => boolean, quotedRunId?: string): Promise<CommandRecovery> {
   const path = `/api/control/groups/${segment(groupId)}/commands/${segment(commandId)}`;
   try {
     const lookup = await (active === undefined ? controlGet<CommandLookupV1>(path) : controlGet<CommandLookupV1>(path, undefined, active));
     if (lookup === STALE_CONTROL_READ) return { kind: "unresolved", refusal: { status: null, code: "login-required",
       message: i18n.t("auth.sessionEnded"), commandRevision: null } };
+    if (quotedRunId !== undefined && (lookup?.schema !== "orca-command-lookup-v1" || !Number.isSafeInteger(lookup.originalStatus)
+      || !isRecoveryReceipt(lookup.originalStatus, lookup.body, commandId, quotedRunId, groupId))) {
+      return { kind: "unresolved", refusal: { status: null, code: "command-result-invalid", message: i18n.t("panelErrors.noOutcome"), commandRevision: null } };
+    }
     return { kind: "found", lookup };
   } catch (err) {
     const refusal = controlFailureFrom(err);

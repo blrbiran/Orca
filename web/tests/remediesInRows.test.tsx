@@ -37,6 +37,22 @@ const runsTableCommand = (v: GroupViewV1, name: string): ControlAction => {
 };
 
 describe("Retry where the problem is shown (feedback #56/#57)", () => {
+  it.each(["problem", "runs"] as const)("only sends the acknowledged quote for an accounting run in %s", async region => {
+    const group = view([], [run({ taskId: null, phase: "single-call", purpose: "requirement-review", state: "blocked", blockedReason: "requirement-review-usage-unknown:codex-exit-error" })]);
+    const witness = "a".repeat(64);
+    vi.stubGlobal("fetch", vi.fn(async (url) => new Response(JSON.stringify({ groupId: "g", runId: "run-a", commandRevision: 6,
+      decision: { kind: "accounting", runId: "run-a", closed: false, observedTotal: null, grant: { tokens: 600_000, witness }, floor: null, refusal: null } }),
+      { status: url === "/api/control/groups/g/runs/run-a/recovery-quote" ? 200 : 404 })));
+    const onCommand = show({ ...group, singleCallRecoveries: { "run-a": { kind: "accounting", runId: "run-a" } } }, region);
+    const row = region === "problem" ? problemRow() : screen.getByRole("tabpanel");
+    expect(within(row).queryByRole("button", { name: /Retry run/ })).toBeNull();
+    fireEvent.click(within(row).getByRole("button", { name: "View settlement options" }));
+    expect(onCommand).not.toHaveBeenCalled();
+    fireEvent.click(await within(row).findByRole("button", { name: "Charge 600,000 tokens" }));
+    expect(onCommand).toHaveBeenCalledExactlyOnceWith({ verb: "recovery-retry", groupId: "g", expectedRevision: 6,
+      payload: { scope: "run", runId: "run-a", acknowledge: "charge-remaining-grant", quoteWitness: witness } });
+  });
+
   it("offers the Runs table's Retry task in the Problems row, sending the same retry-task", () => {
     const reference = runsTableCommand(failedGroup(), "Retry task a");
     const onCommand = show(failedGroup(), "problem");

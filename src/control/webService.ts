@@ -1625,7 +1625,7 @@ export class WebControlService {
    * leaves the old behavior too. Any other failure is surfaced rather than reported as a resolution.
    */
   private async settleLostWorkerBeforeRetry(command: RecoveryRetryCommand): Promise<boolean> {
-    if (command.target.kind !== "run" || command.payload.scope !== "run") return false;
+    if (command.target.kind !== "run" || command.payload.scope !== "run" || command.payload.acknowledge !== undefined) return false;
     const row = this.store.db.prepare("SELECT body FROM runs WHERE id=?").get(command.payload.runId);
     if (row === undefined) return false;
     const run = JSON.parse(String(row.body)) as { phase?: unknown; state?: unknown; mode?: unknown; recoveryOf?: unknown; drive?: { blockedAt?: unknown; outcome?: unknown; prepared?: unknown } };

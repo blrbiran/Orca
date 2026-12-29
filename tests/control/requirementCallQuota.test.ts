@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readDraft, readDrafts } from "../../src/control/requirementRecords.js";
 import { draftBodySchema, roundBodySchema } from "../../src/control/requirementSchemas.js";
 import { requirementSummaryOf } from "../../src/panel/controlViews.js";
-import { requirementHarness } from "./fixtures/requirementHarness.js";
+import { requirementHarness, requirementQuote } from "./fixtures/requirementHarness.js";
 
 /**
  * Dogfood finding (1) (session 3ba26002): in `dogfood-20261119-count` (codex) every clarify call failed because the codex
@@ -80,7 +80,7 @@ describe("a quota failure with unknown usage, settled by the person (review I1)"
   type Harness = Awaited<ReturnType<typeof requirementHarness>>;
   const settle = async (x: Harness, runId: string) => {
     const { withCommandContext } = await import("../../src/control/commandClient.js");
-    const command = x.command("recovery-retry", { scope: "run", runId, acknowledge: "charge-remaining-grant" }, { kind: "run", groupId: "r", runId }) as { commandId: string };
+    const command = x.command("recovery-retry", { scope: "run", runId, acknowledge: "charge-remaining-grant", ...requirementQuote(x.store, runId, "charge-remaining-grant") }, { kind: "run", groupId: "r", runId }) as { commandId: string };
     return withCommandContext(command.commandId, OWNER, () => x.service.recoveryRetry(command as never));
   };
 

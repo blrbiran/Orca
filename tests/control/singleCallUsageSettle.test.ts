@@ -9,8 +9,8 @@ import { singleCallHandler } from "../../src/control/singleCallPurposes.js";
 import { applyRecoveryRetry } from "../../src/control/stopIntent.js";
 import { readControlOverview } from "../../src/panel/controlOverview.js";
 import { humanOnlyRefusal, socketTier } from "../../src/panel/humanOnly.js";
-import { readControlGroup, readGroupSummary, readOverviewGroupSource, requirementSummaryOf } from "../../src/panel/controlViews.js";
-import { requirementHarness } from "./fixtures/requirementHarness.js";
+import { readControlGroup, readGroupSummary, readOverviewGroupSource, readRequirementView, readSingleCallRecovery, requirementSummaryOf } from "../../src/panel/controlViews.js";
+import { requirementHarness, requirementQuote } from "./fixtures/requirementHarness.js";
 import { ROUND_ONE, VALID_SPLIT } from "./fixtures/requirementOutputs.js";
 
 // Spec 2026-10-27 single-call unknown usage (tester #62), §9 R1-R4: a single call blocked at C because its usage is unknown
@@ -23,8 +23,8 @@ const GRANT = { tokens: 1_000_000, activeMs: 1_200_000, attempts: 1, sessions: 1
 const STALLED = { outcome: "failed" as const, output: null, tokens: null, errorCode: "omp-stalled", recordExtra: { usageLowerBound: { tokens: 1_234 } } };
 
 type Harness = Awaited<ReturnType<typeof requirementHarness>>;
-const retry = (x: Harness, runId: string, acknowledge?: "charge-remaining-grant") =>
-  x.command("recovery-retry", { scope: "run", runId, ...(acknowledge === undefined ? {} : { acknowledge }) }, { kind: "run", groupId: "r", runId }) as { commandId: string };
+const retry = (x: Harness, runId: string, acknowledge?: "charge-remaining-grant", quote = requirementQuote(x.store, runId, acknowledge)) =>
+  x.command("recovery-retry", { scope: "run", runId, ...(acknowledge === undefined ? {} : { acknowledge, ...quote }) }, { kind: "run", groupId: "r", runId }) as { commandId: string };
 const asOwner = <T>(command: { commandId: string }, fn: () => T): T => withCommandContext(command.commandId, OWNER, fn);
 const refusal = async (promise: Promise<unknown>): Promise<{ code: string; message?: string }> => {
   try {
@@ -244,8 +244,10 @@ describe("what the settlement refuses, by name (§9 R1; Rule 9: one criterion pe
     try {
       await x.until(() => x.runs()[0]?.state === "blocked");
       const [blocked] = x.runs();
-      x.store.db.prepare("INSERT INTO usage_events(run_id,seq,payload_hash,body) VALUES (?,?,?,?)").run(blocked.runId, blocked.highWater + 1, "f".repeat(64), "{}");
       const command = retry(x, blocked.runId, "charge-remaining-grant");
+      x.store.db.prepare("INSERT INTO usage_events(run_id,seq,payload_hash,body) VALUES (?,?,?,?)").run(blocked.runId, blocked.highWater + 1, "f".repeat(64), "{}");
+      expect.soft(readSingleCallRecovery(x.store, "r", blocked.runId).decision)
+        .toEqual({ kind: "unavailable", runId: blocked.runId, refusal: "run-usage-pending" });
       expect(await refusal(asOwner(command, () => x.service.recoveryRetry(command as never)))).toMatchObject({ code: "run-usage-pending" });
     } finally { await x.dispose(); }
   });
@@ -304,9 +306,10 @@ describe("a call a stop closed (re-review S2', m-a, m-b)", () => {
     const x = await requirementHarness({ answers: [{ purpose: "clarify", ...STALLED }] });
     try {
       const closed = await stopAndClose(x, () => x.round(1).state === "interrupted");
+      const quote = requirementQuote(x.store, closed.runId, "charge-remaining-grant");
       const body = JSON.parse(String(x.store.db.prepare("SELECT body FROM groups WHERE id='r'").get()!.body)) as Record<string, unknown>;
       x.store.db.prepare("UPDATE groups SET body=? WHERE id='r'").run(JSON.stringify({ ...body, status: "draft" }));
-      const command = retry(x, closed.runId, "charge-remaining-grant");
+      const command = retry(x, closed.runId, "charge-remaining-grant", quote);
       expect(await refusal(asOwner(command, () => x.service.recoveryRetry(command as never)))).toMatchObject({ code: "succeeded" });
       expect(x.runs()[0]).toMatchObject({ unknown: { work: false }, singleCallSettlement: { disposition: "stopped" } });
       expect(x.store.db.prepare("SELECT 1 FROM scheduler_wakes WHERE id LIKE '%usage-settled%'").get()).toBeUndefined();

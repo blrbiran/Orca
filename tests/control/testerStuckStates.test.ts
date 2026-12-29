@@ -7,7 +7,7 @@ import { requirementSummaryOf } from "../../src/panel/controlViews.js";
 import { routedCommandContext } from "../../src/panel/controlApi.js";
 import { hasValidUsageSettlement } from "../../src/control/usageSettlement.js";
 import { unknownFailure } from "./fixtures/unknownFailure.js";
-import { requirementHarness } from "./fixtures/requirementHarness.js";
+import { requirementHarness, requirementQuote } from "./fixtures/requirementHarness.js";
 import { VALID_SPLIT } from "./fixtures/requirementOutputs.js";
 
 // Tester feedback round 2026-10-28, P0 #98-#104: the states the tester's database showed, rebuilt through the real code
@@ -43,7 +43,7 @@ describe("#98: Retry on a stopped requirement whose call's usage is unknown", ()
       expect(x.store.db.prepare("SELECT 1 FROM stop_intents WHERE group_id='r'").get()).toBeUndefined();
       // The exit the panel shows: the closed call and the amount its settlement charges.
       expect(requirementSummaryOf(x.store, "r")).toMatchObject({ blockedRun: { runId: closedRunId }, blockedRunCharge: { tokens: 1_000_000, usageLowerBound: 1_234 } });
-      const settle = x.command("recovery-retry", { scope: "run", runId: closedRunId, acknowledge: "charge-remaining-grant" }, { kind: "run", groupId: "r", runId: closedRunId }) as { commandId: string };
+      const settle = x.command("recovery-retry", { scope: "run", runId: closedRunId, acknowledge: "charge-remaining-grant", ...requirementQuote(x.store, closedRunId, "charge-remaining-grant") }, { kind: "run", groupId: "r", runId: closedRunId }) as { commandId: string };
       expect(await asOwner(settle, () => x.service.recoveryRetry(settle as never))).toMatchObject({ result: { resolved: true } });
       // Whatever undelivered outbox rows the stop left, they do not hold the draft: it is sent and answered.
       await x.until(() => readDraft(x.store, "r", 2).state === "awaiting-review");

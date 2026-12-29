@@ -57,7 +57,7 @@ import { suiteCountEvidenceBriefOmittedSchema, suiteCountEvidenceViewSchema, sui
 import type { TrustedControlConfig } from "./controlConfig.js";
 import { controlErrorCatalog, sendControlError, sendMappedControlError } from "./controlErrors.js";
 import { registerTranscriptRoutes } from "../agentTranscript/routes.js";
-import { deliveryQuestionView, integrationView, readControlGroup, readControlRecovery, readControlSummary, readGroupSummary, readOpenGroupSummary, readCurrentWorkBlockers, readRequirementView, readRunActivityView, readRunEntry, readRunEvidence, readSelectionPreview, readUnreadableRuns, taskHandoffView, type GroupSourceCache } from "./controlViews.js";
+import { deliveryQuestionView, integrationView, readControlGroup, readControlRecovery, readControlSummary, readGroupSummary, readOpenGroupSummary, readCurrentWorkBlockers, readRequirementView, readRunActivityView, readRunEntry, readRunEvidence, readSelectionPreview, readSingleCallRecovery, readUnreadableRuns, taskHandoffView, type GroupSourceCache } from "./controlViews.js";
 import { readStoredHandoff } from "../control/taskHandoffs.js";
 import { resolveControlIds } from "./idResolution.js";
 import { activeRunsOf, costOutliersOf, phaseEndUsageOf } from "../control/runUsageView.js";
@@ -470,11 +470,20 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
   // N1 spec §11.2: a requirement's details; its group view is refused while it is clarifying (DR25).
   app.get("/api/control/groups/:groupId/requirement", (req, res) => {
     const groupId = String(req.params.groupId);
-    try { res.json(readRequirementView(deps.store, deps.epoch, groupId)); }
+    try { res.json(readRequirementView(deps.store, deps.epoch, groupId, channel === "web" ? "web" : "legacy")); }
     catch (error) {
       if (error instanceof ControlError && error.code === "group-not-found") { sendControlError(res, 404, error.code, "No control group was found."); return; }
       sendMappedControlError(res, error, readErrorContext(deps.store, groupId));
     }
+  });
+
+  if (channel === "web") app.get("/api/control/groups/:groupId/runs/:runId/recovery-quote", (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const groupId = String(req.params.groupId), runId = String(req.params.runId);
+    const principal = res.locals.orcaPrincipal as Principal | undefined;
+    if (principal?.kind !== "user") { sendControlError(res, 401, "login-required", "A signed-in account is required."); return; }
+    try { res.json({ ...readSingleCallRecovery(deps.store, groupId, runId), accountId: principal.userId }); }
+    catch (error) { sendMappedControlError(res, error); }
   });
 
   app.get("/api/control/runs/:runId/saved-result-eligibility",asyncRoute(async(req,res)=>{
@@ -574,7 +583,7 @@ export function registerControlReadRoutes(app: Express, deps: ControlReadApiDeps
 
   app.get("/api/control/groups/:groupId", (req, res) => {
     const groupId = String(req.params.groupId);
-    try { const view = readControlGroup(deps.store, deps.epoch, groupId); res.json({ ...view, ...checkoutPathOf(deps.service, view.plan.repoId, view) }); }
+    try { const view = readControlGroup(deps.store, deps.epoch, groupId, channel === "web" ? "web" : "legacy"); res.json({ ...view, ...checkoutPathOf(deps.service, view.plan.repoId, view) }); }
     catch (error) {
       if (error instanceof ControlError && error.code === "group-not-found") {
         sendControlError(res, 404, error.code, "No control group was found.");
@@ -1148,6 +1157,11 @@ export function registerControlMutationRoutes(app: Express, store: ControlStore,
       const refusal = permissionRefusal(principal, route.verb, (req.body as { payload?: unknown } | undefined)?.payload, service.deps.dirProjectOf);
       if (refusal !== null) { sendControlError(res, 403, refusal.code, refusal.message); return; }
       const envelope = commandEnvelopeSchema.parse(req.body);
+      if (channel === "web" && route.verb === "recovery-retry" && typeof (envelope.payload as { quoteWitness?: unknown } | null)?.quoteWitness === "string"
+        && (principal.kind !== "user" || req.header("x-orca-recovery-account") !== principal.userId)) {
+        sendControlError(res, 403, "owner-required", "The signed-in account changed; open settlement options again.");
+        return;
+      }
       const resolved = route.target(req.params, envelope.payload, store, envelope.commandId);
       id = resolved.groupId;
       const command = rawAuthorityCommandSchema.parse({ schema: "orca-raw-command-v1", ...envelope, actorId, verb: route.verb, target: resolved.target }) as RawAuthorityCommandV1;

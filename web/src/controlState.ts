@@ -14,6 +14,10 @@ import type { CommandSuccessV1, ControlSummaryV1, GroupSummaryV1, GroupViewV1, O
 export interface UncertainCommand {
   groupId: string;
   commandId: string;
+  /** Quoted recovery stores the exact revision and its origin, never a replacement confirmation. */
+  recoveryOrigin?: "requirement" | "group";
+  recoveryRevision?: number;
+  recoveryAccountId?: string;
   /** Known original intent only; legacy entries may have neither field. */
   verb?: string;
   payload?: unknown;

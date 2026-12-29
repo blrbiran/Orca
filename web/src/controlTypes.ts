@@ -14,6 +14,7 @@ import type { BudgetAmount } from "../../src/control/tokenPolicy.js";
 export type { BudgetAmount };
 import type { Amount, WebWorkKind as WorkKind } from "../../src/control/types.js";
 export type { Amount, WorkKind };
+export type { SingleCallRecoveryHintV1, SingleCallRecoveryQuoteV1 } from "../../src/control/webProtocol.js";
 import type {
   AcceptanceEvidenceV1, AcceptanceFailureIdentityV1, AcceptanceIdentityComparisonV1, AcceptanceTestChangesV1,
   ActivityEntryV1, AgentInstallationV1, AgentModelsViewV1, AgentPreferencesViewV1, AgentSelectionPreviewV1,

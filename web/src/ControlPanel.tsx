@@ -79,6 +79,7 @@ export interface ControlPanelProps {
   onOpenDispatch?: (groupId: string) => void;
   onDraft: (key: string, text: string) => void;
   onCommand: (action: ControlAction) => void | Promise<number | null>;
+  onRecoveryRefresh?: (groupId: string) => void;
   /** W5: commands one control sends in order (BudgetEditor's onCommands). */
   onCommands?: (actions: ControlAction[]) => void;
   /** Execution driver spec §3.2: the chosen project's repository workspace mode (project mode only), once read. */
@@ -429,6 +430,7 @@ export function ControlPanel(props: ControlPanelProps): JSX.Element {
           drafts={drafts}
           onDraft={props.onDraft}
           onCommand={props.onCommand}
+          onRecoveryRefresh={props.onRecoveryRefresh === undefined ? undefined : () => props.onRecoveryRefresh?.(view.summary.groupId)}
           onSourceRequirement={props.onSourceRequirement}
           onSelectGroup={props.onSelect}
           onCommands={props.onCommands}

@@ -6,6 +6,7 @@ import { rowKey } from "../src/DecisionList.js";
 import { act } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "../src/App.js";
+import { AccountContext } from "../src/AuthGate.js";
 import { ALPHA, BETA, decisionRow, groupSummary, installFakePanel, planGroupView } from "./fixtures/twoProjects.js";
 import { optionsOf, pickOption, shownText } from "./selectControl.js";
 import type { OverviewV1 } from "../src/controlTypes.js";
@@ -76,6 +77,135 @@ it("All queue navigation reads the live owner and focuses its requested region w
  expect(panel.requests).not.toContain("GET /api/control/groups/ga");
  expect(panel.posts).toHaveLength(0);
  expect(shownText(screen.getByRole("combobox", { name: "Project" }))).toBe("All projects");
+});
+
+it("does not check a receipt while posting and requires a new quote when reopened", async () => {
+  const panel = setup(), group = groupSummary("quoted", ALPHA);
+  const detail = planGroupView(group), witness = "a".repeat(64);
+  detail.runs = [run({ taskId: null, phase: "single-call", purpose: "requirement-review", state: "blocked", blockedReason: "requirement-review-usage-unknown" })];
+  detail.singleCallRecoveries = { "run-a": { kind: "accounting", runId: "run-a" } };
+  let quoteTokens = 600_000;
+  const quotePath = "/api/control/groups/quoted/runs/run-a/recovery-quote";
+  panel.summary.groups = overview.groups = [group];
+  panel.groupViews.quoted = detail;
+  let resolveCharge: ((response: Response) => void) | undefined, failRead = false;
+  const base = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    if (String(input) === quotePath) {
+      panel.requests.push(`GET ${quotePath}`);
+      return json({ groupId: "quoted", runId: "run-a", commandRevision: 3, accountId: "u1", decision: {
+        kind: "accounting", runId: "run-a", closed: false, grant: { tokens: quoteTokens, witness }, floor: null, observedTotal: null, refusal: null,
+      } });
+    }
+    if (String(input).startsWith("/api/control/groups/quoted/commands/")) {
+      panel.requests.push("GET receipt while pending");
+      return json({ error: { code: "command-result-not-found", message: "no receipt yet" } }, 404);
+    }
+    if (String(input) === "/api/control/groups/quoted" && failRead) {
+      panel.requests.push("GET /api/control/groups/quoted failed");
+      return json({ error: { code: "group-not-found", message: "fixture refresh failed" } }, 404);
+    }
+    return base(input, init);
+  };
+  panel.onPost = async () => new Promise<Response>(resolve => { resolveCharge = resolve; });
+  overview.steps = [{ key: "quoted-problem", groupId: "quoted", repoId: ALPHA, taskId: null, runId: "run-a", kind: "task-attention",
+    reason: "review blocked", ownerRequired: false, destination: { kind: "group", groupId: "quoted", region: "problem", taskId: null, runId: "run-a" } }];
+  const owner = { user: { id: "u1", name: "owner", roles: ["owner"] as const, mustChangePassword: false }, expiresAt: 0, sessionDays: 15 };
+  render(<AccountContext.Provider value={owner as never}><App /></AccountContext.Provider>);
+  fireEvent.click(await within(await screen.findByRole("region", { name: "Needs your attention" })).findByRole("button", { name: /quoted/ }));
+  expect(panel.requests).not.toContain(`GET ${quotePath}`);
+  const oldLabel = "Charge 600,000 tokens";
+  fireEvent.click(await screen.findByRole("button", { name: "View settlement options" }));
+  fireEvent.click(await screen.findByRole("button", { name: oldLabel }));
+  await waitFor(() => expect(resolveCharge).toBeTypeOf("function"));
+  const previousReads = panel.requests.filter(request => request.startsWith("GET /api/control/recovery")).length;
+  await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+  await waitFor(() => expect(panel.requests.filter(request => request.startsWith("GET /api/control/recovery")).length).toBeGreaterThan(previousReads));
+  expect(panel.requests).not.toContain("GET receipt while pending");
+  fireEvent.click(screen.getByRole("tab", { name: /^Runs/ }));
+  expect(screen.queryByRole("button", { name: oldLabel })).toBeNull();
+  failRead = true;
+  await act(async () => { resolveCharge!(json({ error: { code: "run-usage-not-settleable", message: "run-usage-not-settleable:quote-stale", commandRevision: 3, evidenceIds: [], retryable: false } }, 409)); });
+  await waitFor(() => expect(panel.requests).toContain("GET /api/control/groups/quoted failed"));
+  expect(screen.queryByRole("button", { name: oldLabel })).toBeNull();
+  failRead = false;
+  quoteTokens = 599_000;
+  fireEvent.click(await screen.findByRole("button", { name: "View settlement options" }));
+  expect(await screen.findByRole("button", { name: "Charge 599,000 tokens" })).toBeDefined();
+  expect(panel.posts).toHaveLength(1);
+});
+
+it("keeps a restored accounting intent through absent and malformed receipts, then resends exactly that intent", async () => {
+  const panel = setup();
+  const payload = { scope: "run", runId: "run-a", acknowledge: "charge-remaining-grant", quoteWitness: "a".repeat(64) };
+  const saved = { groupId: "quoted", commandId: "saved-quoted-charge", verb: "recovery-retry",
+    recoveryRevision: 3, recoveryOrigin: "group", recoveryAccountId: "u1", payload };
+  const { groupId, commandId } = saved;
+  const storageKey = "orca.control.uncertain";
+  window.sessionStorage.setItem(storageKey, JSON.stringify([saved]));
+  const result = { schema: "orca-command-success-v1", commandId, verb: "recovery-retry", actorId: "u1",
+    target: { kind: "run", groupId, runId: "run-a" }, commandRevision: 4, projectionSeq: 7,
+    effectivePayloadHash: "b".repeat(64), authorityCommandHash: "c".repeat(64),
+    result: { kind: "recovery-observed", resolved: true, blockerCodes: [], evidenceIds: [], wakeIds: [] } };
+  let malformed = false;
+  const base = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    if (String(input) === `/api/control/groups/${groupId}/commands/${commandId}`) {
+      panel.requests.push(malformed ? "GET malformed receipt" : "GET missing receipt");
+      return malformed ? json({ schema: "orca-command-lookup-v1", originalStatus: 200 })
+        : json({ error: { code: "command-result-not-found", message: "missing" } }, 404);
+    }
+    return base(input, init);
+  };
+  panel.onPost = async () => json(result);
+  const owner = { user: { id: "u1", name: "owner", roles: ["owner"] as const, mustChangePassword: false }, expiresAt: 0, sessionDays: 15 };
+  render(<AccountContext.Provider value={owner as never}><App /></AccountContext.Provider>);
+  const operations = await screen.findByRole("region", { name: "Uncertain operations" });
+  expect(panel.requests).toContain("GET missing receipt");
+  expect(panel.posts).toHaveLength(0);
+  malformed = true;
+  fireEvent.click(within(operations).getByRole("button", { name: "Check again" }));
+  await waitFor(() => expect(panel.requests).toContain("GET malformed receipt"));
+  expect(window.sessionStorage.getItem(storageKey)).toContain(commandId);
+  fireEvent.click(within(operations).getByRole("button", { name: "Resend the original settlement" }));
+  await waitFor(() => expect(window.sessionStorage.getItem(storageKey)).toBeNull());
+  expect(panel.posts).toEqual([{ url: "/api/control/recovery/retry", body: { commandId, expectedRevision: 3, payload } }]);
+});
+
+it("completes an Overview click even when background detail completes first", async () => {
+  const panel = setup(), requirement = requirementView("awaiting-answers");
+  requirement.epoch = "epoch-a";
+  requirement.summary.repoId = requirement.requirement.repoId = ALPHA;
+  requirement.summary.requirement!.blockedRun = { runId: "run-7", reason: "requirement-usage-unknown:omp-stalled" };
+  const old = { ...requirement, blockedCallRecovery: { kind: "accounting" as const, runId: "run-7" } };
+  panel.requirementViews.r = old;
+  panel.summary.groups = overview.groups = [requirement.summary];
+  overview.steps = [{ key: "requirement-problem", groupId: "r", repoId: ALPHA, taskId: null, runId: "run-7", kind: "requirement-attention", reason: "needed", ownerRequired: false,
+    destination: { kind: "requirement", groupId: "r", region: "problem" } }];
+  render(<App />);
+  const openFromOverview = async () => fireEvent.click(await screen.findByRole("button", { name: /^Review requirement problem/ }));
+  await openFromOverview();
+  expect(await screen.findByRole("button", { name: "View settlement options" })).toBeDefined();
+  fireEvent.click(screen.getByRole("link", { name: "Overview" }));
+  const original = globalThis.fetch;
+  let hold = true, completeOldRead: ((response: Response) => void) | undefined;
+  globalThis.fetch = async (input, init) => {
+    if (hold && String(input) === "/api/control/groups/r/requirement") {
+      hold = false;
+      return new Promise<Response>(resolve => { completeOldRead = resolve; });
+    }
+    return original(input, init);
+  };
+  await openFromOverview();
+  expect(completeOldRead).toBeTypeOf("function");
+  const after = panel.requests.length;
+  panel.requirementViews.r = { ...old };
+  // The normal poll still reads a retained selection while Overview is active. It supersedes the older navigation read.
+  await waitFor(() => expect(panel.requests.slice(after)).toContain("GET /api/control/groups/r/requirement"), { timeout: 4_000 });
+  await act(async () => { completeOldRead!(json(old)); });
+  expect(screen.getByRole("link", { name: /^Requirements/ }).getAttribute("aria-current")).toBe("page");
+  expect(await screen.findByRole("button", { name: "View settlement options" })).toBeDefined();
+  expect(panel.requests.some(request => request.includes("recovery-quote"))).toBe(false);
 });
 
 it.each(["answers", "draft", "problem"] as const)("opens exact requirement owner at %s region without group GET or POST", async (region) => {

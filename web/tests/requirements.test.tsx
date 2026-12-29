@@ -360,7 +360,7 @@ describe("a blocked or stopped requirement (final review findings 4 and 5)", () 
   };
 
   it("names a blocked call's reason and retries that run", () => {
-    const onCommand = mount(withSummary(drafting(), { blockedRun: { runId: "run-7", reason: "repository-path" } }));
+    const onCommand = mount(withSummary({ ...drafting(), blockedCallRecovery: { kind: "retry", runId: "run-7" } }, { blockedRun: { runId: "run-7", reason: "repository-path" } }));
     expect(screen.getByRole("alert").textContent).toMatch(/^repository-path · This step's call is blocked/);
     fireEvent.click(screen.getByRole("button", { name: "Retry this call" }));
     expect(onCommand).toHaveBeenCalledWith({ verb: "recovery-retry", groupId: "r", expectedRevision: 3, payload: { scope: "run", runId: "run-7" } });

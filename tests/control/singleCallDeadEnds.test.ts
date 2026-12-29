@@ -1,4 +1,10 @@
+import { createServer } from "node:http";
+import { join } from "node:path";
+import express from "express";
 import { describe, expect, it } from "vitest";
+import { authMiddleware, registerAuthRoutes } from "../../src/panel/authRoutes.js";
+import { login, quietPanelAuth, seedUser, type Session } from "../panel/fixtures/auth.js";
+import { registerControlReadRoutes, verifyControlJsonBody } from "../../src/panel/controlApi.js";
 import { withCommandContext } from "../../src/control/commandClient.js";
 import { endLeftBehindGroupCalls } from "../../src/control/groupCallEnd.js";
 import { recoverControl } from "../../src/control/recovery.js";
@@ -7,10 +13,10 @@ import { REQUIREMENT_LIMIT_DEFAULT } from "../../src/control/requirementSchemas.
 import { groupStopState } from "../../src/control/stopIntent.js";
 import type { Amount } from "../../src/control/types.js";
 import { readWebGroup } from "../../src/control/webService.js";
-import { readControlRecovery, readOverviewGroupSource, readRequirementView, readRunEntry, readRunEvidence, requirementSummaryOf } from "../../src/panel/controlViews.js";
+import { readControlGroup, readControlRecovery, readOverviewGroupSource, readRequirementView, readRunEntry, readRunEvidence, readSingleCallRecovery, requirementSummaryOf } from "../../src/panel/controlViews.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
 import { quotaProbeWorld } from "./fixtures/quotaProbeWorld.js";
-import { requirementHarness } from "./fixtures/requirementHarness.js";
+import { requirementHarness, requirementQuote } from "./fixtures/requirementHarness.js";
 import { ROUND_ONE } from "./fixtures/requirementOutputs.js";
 import { reviewWorld, type Harness } from "./fixtures/reviewWorld.js";
 import { answerSingleCalls, type SingleCallAnswer } from "./fixtures/singleCallAnswers.js";
@@ -32,8 +38,11 @@ const callRun = (t: Harness, purpose: string) => {
   return row === undefined ? null : { runId: String(row.id), active: Number(row.active), ...JSON.parse(String(row.body)) };
 };
 const settle = async (t: Harness, runId: string, acknowledge?: Acknowledge, as: typeof OWNER = OWNER) => {
-  const command = { ...(t.h.command("recovery-retry" as never, { scope: "run", runId, ...(acknowledge === undefined ? {} : { acknowledge }) } as never) as object), target: { kind: "run", groupId: "g", runId } } as unknown as { commandId: string };
-  return withCommandContext(command.commandId, as, () => t.service.recoveryRetry(command as never));
+  const recovery = as.client === "web" && acknowledge !== undefined ? readSingleCallRecovery(t.h.store, "g", runId).decision : undefined;
+  const quote = recovery?.kind === "accounting" ? (acknowledge === "charge-observed-floor" ? recovery.floor : recovery.grant) : null;
+  const command = t.h.runCommand("recovery-retry", runId, { scope: "run", runId, ...(acknowledge === undefined ? {} : { acknowledge }),
+    ...(quote == null ? {} : { quoteWitness: quote.witness }) });
+  return withCommandContext(command.commandId, as, () => t.service.recoveryRetry(command));
 };
 const listed = (t: Harness, runId: string) => readControlRecovery(t.h.store, "epoch").blockedCalls?.find((row) => row.runId === runId);
 const stopUntilClosed = async (t: Harness, driver: ReturnType<Harness["driver"]>, purpose: string) => {
@@ -50,6 +59,182 @@ async function judged(answer: () => SingleCallAnswer | "pending") {
   answerSingleCalls(t, answer);
   return { t, first: await t.claim(), driver: t.driver() };
 }
+
+async function serveRecovery(t: Harness, channel: "web" | "socket" = "web") {
+  const app = express();
+  let session: Session | null = null;
+  const root = join(t.h.store.stateDir, "quote-test-accounts");
+  app.use(express.json({ verify: verifyControlJsonBody }));
+  if (channel === "web") {
+    seedUser(root, "quote-owner");
+    seedUser(root, "quote-member", "member");
+    const auth = quietPanelAuth(root);
+    app.use("/api", authMiddleware(auth));
+    registerAuthRoutes(app, auth);
+  }
+  registerControlReadRoutes(app, { store: t.h.store, epoch: "epoch", config: { readView: async () => ({}) } as never, service: t.service }, channel);
+  const server = createServer(app);
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("missing HTTP address");
+  const base = `http://127.0.0.1:${address.port}`;
+  let accountId: string | undefined;
+  const selectAccount = async (name: string) => {
+    session = await login(base, name);
+    accountId = (await (await session.fetch("/api/auth/me")).json()).user.id;
+  };
+  if (channel === "web") await selectAccount("quote-owner");
+  const send = (path: string, init?: RequestInit) => session?.fetch(path, init) ?? fetch(`${base}${path}`, init);
+  return {
+    asMember: async () => selectAccount("quote-member"),
+    anonymousStatus: async (path: string) => (await fetch(`${base}/api/control${path}`)).status,
+    async get(path: string) {
+      const response = await send(`/api/control${path}`);
+      return { status: response.status, cacheControl: response.headers.get("cache-control"), body: await response.json().catch(() => null) };
+    },
+    async post(commandId: string, expectedRevision: number, payload: Record<string, unknown>, expectedAccount = accountId) {
+      const response = await send("/api/control/recovery/retry", {
+        method: "POST", headers: { "content-type": "application/json", ...(expectedAccount === undefined ? {} : { "x-orca-recovery-account": expectedAccount }) },
+        body: JSON.stringify({ commandId, expectedRevision, payload }),
+      });
+      return { status: response.status, body: await response.json() };
+    },
+    close: () => new Promise<void>(resolve => server.close(() => resolve())),
+  };
+}
+
+const reviewCharge = (t: Harness, runId: string) => {
+  const { commandRevision, decision: recovery } = readSingleCallRecovery(t.h.store, "g", runId);
+  return { revision: commandRevision, quote: recovery?.kind === "accounting" ? recovery.grant : null };
+};
+
+// Removing either the Web witness requirement or the transactional comparison lets these requests book the grant.
+describe("Web recovery confirms the quote the owner saw", () => {
+  it("serves an on-demand quote without putting witnesses in either Web detail", async () => {
+    const w = await reviewWorld({ tasks: [{ taskId: "a" }], answer: () => ({ ...FAILED, usageLowerBound: { tokens: 500 } }) });
+    const { t } = w;
+    const web = await serveRecovery(t), socket = await serveRecovery(t, "socket");
+    try {
+      await w.runAll();
+      await t.until(w.driver, () => callRun(t, "requirement-review")?.state === "blocked", 120);
+      const run = callRun(t, "requirement-review")!;
+      const [webGroup, webRequirement, socketGroup, socketRequirement] = await Promise.all([
+        web.get("/groups/g"), web.get("/groups/g/requirement"), socket.get("/groups/g"), socket.get("/groups/g/requirement"),
+      ]);
+      expect([webGroup.status, webRequirement.status, socketGroup.status, socketRequirement.status]).toEqual([200, 200, 200, 200]);
+      const { singleCallRecoveries, ...legacyGroup } = webGroup.body;
+      const { blockedCallRecovery, ...legacyRequirement } = webRequirement.body;
+      const path = `/groups/g/runs/${run.runId}/recovery-quote`;
+      expect(await web.anonymousStatus(path)).toBe(401);
+      const selected = await web.get(path);
+      expect(selected.status).toBe(200);
+      expect(selected.cacheControl).toBe("no-store");
+      expect(selected.body).toMatchObject({ groupId: "g", runId: run.runId, decision: { kind: "accounting", runId: run.runId,
+        grant: { tokens: 600_000, witness: expect.stringMatching(/^[a-f0-9]{64}$/) }, floor: { total: 500, additional: 500 } } });
+      expect(blockedCallRecovery).toEqual({ kind: "accounting", runId: run.runId });
+      expect(singleCallRecoveries).toEqual({ [run.runId]: blockedCallRecovery });
+      expect((await web.get(`/groups/wrong/runs/${run.runId}/recovery-quote`)).status).toBe(404);
+      expect((await socket.get(path)).status).toBe(404);
+      expect(socketGroup.body).toEqual(legacyGroup);
+      const { blockedCallSettlement: _legacyQuote, ...socketRequirementDetail } = socketRequirement.body;
+      expect(socketRequirementDetail).toEqual(legacyRequirement);
+      t.h.store.db.prepare("INSERT INTO usage_events(run_id,seq,payload_hash,body) VALUES (?,?,?,?)")
+        .run(run.runId, run.highWater + 1, "f".repeat(64), JSON.stringify({ source: { artifactId: "pending-usage", hash: "a".repeat(64) } }));
+      expect((await web.get(path)).body.decision).toEqual({ kind: "unavailable", runId: run.runId, refusal: "run-usage-pending" });
+      const before = { grantTokens: 600_000, floor: { total: 500, additional: 500 } };
+      expect(socketRequirement.body.blockedCallSettlement).toEqual(before);
+      expect((await socket.get("/groups/g/requirement")).body).toEqual(socketRequirement.body);
+    } finally { await web.close(); await socket.close(); await t.h.dispose(); }
+  }, loadScaledMs(240000));
+  it("refuses the legacy Web acknowledgement before booking", async () => {
+    const w = await reviewWorld({ tasks: [{ taskId: "a" }], answer: () => FAILED });
+    const { t } = w;
+    const http = await serveRecovery(t);
+    try {
+      await w.runAll();
+      await t.until(w.driver, () => callRun(t, "requirement-review")?.state === "blocked", 120);
+      const run = callRun(t, "requirement-review")!, before = groupOf(t);
+      const { revision } = reviewCharge(t, run.runId);
+      const payload = { scope: "run", runId: run.runId, acknowledge: "charge-remaining-grant" };
+      const legacy = await http.post("legacy-charge", revision, payload);
+      expect(legacy.body).toMatchObject({ error: { code: "run-usage-not-settleable", message: expect.stringContaining("quote-required") } });
+      expect(groupOf(t)).toEqual(before);
+      expect(callRun(t, "requirement-review")).toEqual(run);
+      const { quote } = reviewCharge(t, run.runId);
+      expect(quote?.witness).toMatch(/^[a-f0-9]{64}$/);
+      for (const [commandId, invalid] of [["unacknowledged-witness", { scope: "run", runId: run.runId, quoteWitness: quote!.witness }],
+        ["group-witness", { scope: "group", groupId: "g", quoteWitness: quote!.witness }], ["malformed-witness", { ...payload, quoteWitness: "invalid" }]] as const) {
+        expect((await http.post(commandId, revision, invalid)).status).toBeGreaterThanOrEqual(400);
+        expect(groupOf(t)).toEqual(before);
+        expect(callRun(t, "requirement-review")).toEqual(run);
+      }
+      await http.asMember();
+      expect((await http.get(`/groups/g/runs/${run.runId}/recovery-quote`)).status).toBe(200);
+      expect((await http.post("member-charge", revision, { ...payload, quoteWitness: quote!.witness })).status).toBe(403);
+      expect(groupOf(t)).toEqual(before);
+      expect(callRun(t, "requirement-review")).toEqual(run);
+    } finally { await http.close(); await t.h.dispose(); }
+  }, loadScaledMs(240000));
+
+  it("refuses an old witness at the same command revision, then books and replays the fresh quote", async () => {
+    const w = await reviewWorld({ tasks: [{ taskId: "a" }], answer: () => ({ ...FAILED, usageLowerBound: { tokens: 500 } }) });
+    const { t } = w;
+    const http = await serveRecovery(t);
+    try {
+      await w.runAll();
+      await t.until(w.driver, () => callRun(t, "requirement-review")?.state === "blocked", 120);
+      const run = callRun(t, "requirement-review")!;
+      const old = reviewCharge(t, run.runId);
+      t.h.store.db.prepare("UPDATE runs SET body=json_set(body, '$.highWater', ?) WHERE id=?").run(run.highWater + 1, run.runId);
+      const fresh = reviewCharge(t, run.runId);
+      expect(fresh.revision).toBe(old.revision);
+      const before = groupOf(t), changedRun = callRun(t, "requirement-review");
+      const payload = { scope: "run", runId: run.runId, acknowledge: "charge-remaining-grant" } as const;
+      // Enter the real command application with trusted Web context. This lets the RED run reach the writer
+      // even before the HTTP decoder recognizes quoteWitness.
+      const stale = t.h.runCommand("recovery-retry", run.runId, { ...payload, quoteWitness: old.quote?.witness ?? "a".repeat(64) });
+      const refusal = await withCommandContext(stale.commandId, OWNER, () => t.service.recoveryRetry(stale));
+      expect(refusal).toMatchObject({ error: { code: "run-usage-not-settleable", message: expect.stringContaining("quote-stale") } });
+      expect(groupOf(t)).toEqual(before);
+      expect(callRun(t, "requirement-review")).toEqual(changedRun);
+      expect(old.quote?.tokens).toBe(600_000);
+      expect(fresh.quote?.tokens).toBe(600_000);
+      expect(fresh.quote?.witness).not.toBe(old.quote?.witness);
+      const quotedPayload = { ...payload, quoteWitness: fresh.quote!.witness };
+      const usage = () => t.h.store.db.prepare("SELECT * FROM usage_ledger WHERE run_id=?").all(run.runId);
+      const unbooked = usage();
+      const detail = readControlGroup(t.h.store, "epoch", "g", "web");
+      expect(readSingleCallRecovery(t.h.store, "g", run.runId).decision).toMatchObject({ floor: { total: 500, additional: 500, witness: expect.any(String) } });
+      for (const [field, invalid] of [["method", { ...quotedPayload, acknowledge: "charge-observed-floor" }],
+        ["run", { ...quotedPayload, runId: detail.runs.find(candidate => candidate.phase === "work")!.runId }]] as const) {
+        const response = await http.post(`wrong-${field}`, fresh.revision, invalid);
+        expect(response.body).toMatchObject({ error: { code: "run-usage-not-settleable", message: expect.stringContaining(field === "method" ? "quote-stale" : "not-single-call-usage-unknown") } });
+        expect(groupOf(t)).toEqual(before);
+        expect(callRun(t, "requirement-review")).toEqual(changedRun);
+        expect(usage()).toEqual(unbooked);
+      }
+      const corruptRun = t.h.store.db.prepare("UPDATE runs SET body=json_set(body, '$.workItemId', 'different-item') WHERE id=?");
+      corruptRun.run(run.runId);
+      const identityDrift = await http.post("identity-drift", fresh.revision, quotedPayload);
+      expect(identityDrift.status).toBeGreaterThanOrEqual(400);
+      expect(usage()).toEqual(unbooked);
+      const plain = await http.post("identity-drift-retry", fresh.revision, { scope: "run", runId: run.runId });
+      expect(plain.status).toBeGreaterThanOrEqual(400);
+      t.h.store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(JSON.stringify(changedRun), run.runId);
+      const otherAccount = await http.post("fresh-charge", fresh.revision, quotedPayload, "different-account");
+      expect(otherAccount).toMatchObject({ status: 403, body: { error: { code: "owner-required" } } });
+      expect(groupOf(t)).toEqual(before);
+      expect(usage()).toEqual(unbooked);
+      const applied = await http.post("fresh-charge", fresh.revision, quotedPayload);
+      expect(applied.body).toMatchObject({ result: { resolved: true } });
+      expect(await http.post("fresh-charge", fresh.revision, quotedPayload)).toEqual(applied);
+      expect((await http.post("fresh-charge", fresh.revision, { ...quotedPayload, quoteWitness: old.quote!.witness })).body)
+        .toMatchObject({ error: { code: "command-id-conflict" } });
+      expect(groupOf(t).used.tokens - before.used.tokens).toBe(600_000);
+      expect(callRun(t, "requirement-review")).toMatchObject({ singleCallSettlement: { method: "remaining-grant", charged: { tokens: 600_000 } } });
+    } finally { await http.close(); await t.h.dispose(); }
+  }, loadScaledMs(240000));
+});
 
 describe("a group's own call blocked on unknown usage in a token-limited group", () => {
   it("a requirement review: the listed command settles it, the review leaves `reviewing`, the limit is unchanged", async () => {
@@ -97,6 +282,8 @@ describe("a group's own call blocked on unknown usage in a token-limited group",
       expect.soft(listed(t, runId)).toMatchObject({ next: `orca recovery retry --run ${runId} --acknowledge charge-remaining-grant --as-person`, note: expect.stringMatching(/600000.*owner.*invalid/) });
       expect.soft(readRunEntry(t.h.store, "epoch", runId)).toMatchObject({ run: { runId } });
       expect.soft(() => readOverviewGroupSource(t.h.store, "g")).not.toThrow();
+      expect(readSingleCallRecovery(t.h.store, "g", runId).decision).toMatchObject({ kind: "accounting", floorInvalid: true,
+        grant: { tokens: 600_000, witness: expect.any(String) }, floor: null, observedTotal: null });
       await expect.soft(readRunEvidence(t.h.store, runId)).resolves.toMatchObject({ runId });
       expect(await settle(t, runId, "charge-observed-floor")).toMatchObject({ error: { message: expect.stringContaining("observed-floor-invalid") } });
       expect.soft(await settle(t, runId, "charge-remaining-grant", AGENT)).toMatchObject({ error: { message: expect.stringContaining("large-charge-needs-person:600000") } });
@@ -182,7 +369,7 @@ describe("a call a stop closed while it was in flight", () => {
       const command = x.command("recovery-retry", payload, target as never) as { commandId: string };
       return withCommandContext(command.commandId, OWNER, () => x.service.recoveryRetry(command as never));
     };
-    const charge = (acknowledge: Acknowledge) => { const { runId } = x.runs()[0]!; return send({ scope: "run", runId, acknowledge }, { kind: "run", groupId: "r", runId }); };
+    const charge = (acknowledge: Acknowledge) => { const { runId } = x.runs()[0]!; return send({ scope: "run", runId, acknowledge, ...requirementQuote(x.store, runId, acknowledge) }, { kind: "run", groupId: "r", runId }); };
     return { x, charge, lift: () => send({ scope: "group", groupId: "r" }) };
   };
 
@@ -205,6 +392,22 @@ describe("a call a stop closed while it was in flight", () => {
       expect(await charge(acknowledge)).toMatchObject({ error: { code: "run-usage-not-settleable" } });
       expect(readControlRecovery(x.store, "epoch").blockedCalls).toBeUndefined();
       await x.until(() => x.fake.calls.accept.length === 2);
+    } finally { await x.dispose(); }
+  });
+
+  it("refuses a quote when a stopped run's identity no longer agrees with its row", async () => {
+    const { x } = await stopped();
+    try {
+      const { runId } = x.runs()[0]!;
+      const payload = { scope: "run", runId, acknowledge: "charge-remaining-grant", ...requirementQuote(x.store, runId, "charge-remaining-grant") };
+      expect(payload.quoteWitness).toMatch(/^[a-f0-9]{64}$/);
+      x.store.db.prepare("UPDATE runs SET body=json_set(body,'$.workItemId','different-item') WHERE id=?").run(runId);
+      expect(readSingleCallRecovery(x.store, "r", runId).decision.kind).toBe("unavailable");
+      const command = x.command("recovery-retry", payload, { kind: "run", groupId: "r", runId }) as { commandId: string };
+      const before = x.group();
+      expect(await withCommandContext(command.commandId, OWNER, () => x.service.recoveryRetry(command as never)))
+        .toMatchObject({ error: { code: "run-usage-not-settleable" } });
+      expect(x.group()).toEqual(before);
     } finally { await x.dispose(); }
   });
 

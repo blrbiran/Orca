@@ -3,6 +3,7 @@ import { keepReviewReserve, releaseReviewReserve } from "../../src/control/budge
 import { withCommandContext } from "../../src/control/commandClient.js";
 import { readBudgetProposal } from "../../src/control/queries.js";
 import { assertKnownConservation, readWebGroup } from "../../src/control/webService.js";
+import { readSingleCallRecovery } from "../../src/panel/controlViews.js";
 import type { SingleCallAnswer } from "./fixtures/singleCallAnswers.js";
 import { reviewWorld, verdicts, type ReviewWorld } from "./fixtures/reviewWorld.js";
 import { loadScaledMs } from "../helpers/loadScale.js";
@@ -60,7 +61,9 @@ describe("a review spends the reserve kept for it", { timeout: loadScaledMs(240_
       await t.until(w.driver, () => call(w)!.active === 0);
       await t.service.resumeFromHandoff(t.h.command("resume-from-handoff", { selections: [] }));
       const runId = call(w)!.runId;
-      const charge = { ...t.h.command("recovery-retry" as never, { scope: "run", runId, acknowledge: "charge-remaining-grant" } as never) as { commandId: string }, target: { kind: "run", groupId: "g", runId } };
+      const decision = readSingleCallRecovery(t.h.store, "g", runId).decision;
+      if (decision?.kind !== "accounting" || decision.grant === null) throw new Error("closed call must have a grant quote");
+      const charge = t.h.runCommand("recovery-retry", runId, { scope: "run", runId, acknowledge: "charge-remaining-grant", quoteWitness: decision.grant.witness });
       await withCommandContext(charge.commandId, { client: "web", principal: "user:owner" } as never, () => t.service.recoveryRetry(charge as never));
       // mutation: put the unused grant back into the reserve when a call ends -> a deficit of the grant, red
       expect(body(w)).toMatchObject({ reserved: { tokens: 0 }, ledger: { budgetDeficit: { tokens: 0 } } });

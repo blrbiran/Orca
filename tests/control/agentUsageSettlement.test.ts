@@ -7,7 +7,7 @@ import { routedCommandContext } from "../../src/panel/controlApi.js";
 import { humanOnlyRefusal, socketTier } from "../../src/panel/humanOnly.js";
 import { permissionRefusal, type Principal } from "../../src/panel/permissions.js";
 import { driverHarness } from "./fixtures/driverHarness.js";
-import { requirementHarness } from "./fixtures/requirementHarness.js";
+import { requirementHarness, requirementQuote } from "./fixtures/requirementHarness.js";
 import { VALID_SPLIT } from "./fixtures/requirementOutputs.js";
 import { unknownFailure } from "./fixtures/unknownFailure.js";
 import { loadScaledMs } from "../helpers/loadScale.js";
@@ -168,7 +168,7 @@ describe("an agent's settlement is booked to the agent (tester follow-up E §8)"
       expect((await send(AGENT)).error?.message).toContain("large-charge-needs-person:1000000");
       expect(x.runs()[0]).toMatchObject({ state: "blocked", unknown: { work: true } });
       // A person's path still settles it.
-      const person = x.command("recovery-retry", { scope: "run", runId, acknowledge: "charge-remaining-grant" }, { kind: "run", groupId: "r", runId }) as { commandId: string };
+      const person = x.command("recovery-retry", { scope: "run", runId, acknowledge: "charge-remaining-grant", ...requirementQuote(x.store, runId, "charge-remaining-grant") }, { kind: "run", groupId: "r", runId }) as { commandId: string };
       expect(await withCommandContext(person.commandId, { client: "web", principal: "user:owner" }, () => x.service.recoveryRetry(person as never))).toMatchObject({ result: { resolved: true } });
       expect(x.runs()[0]).toMatchObject({ singleCallSettlement: { principal: "user:owner" } });
     } finally { await x.dispose(); }

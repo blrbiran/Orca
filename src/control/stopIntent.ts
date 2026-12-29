@@ -25,7 +25,8 @@ import { continuationWakeBody, rearmFailedContinuation } from "./continuation.js
 import { continueAfterContextHandoff } from "./contextContinuation.js";
 import { nextClaimableTask } from "./webDispatch.js";
 import { isTerminallyFailedRun, landedAnywhere, repairableCeilingBlock, resumableBlockedRun, resumeBlockedDriverRun, type DriveRecord } from "./driveRecord.js";
-import { settleableSingleCallBlock, singleCallPurposeOf, SINGLE_CALL_SETTLE_ACKNOWLEDGE } from "./singleCall.js";
+import { commandClientFor } from "./commandClient.js";
+import { matchesSingleCallRecoveryRow, settleableSingleCallBlock, singleCallPurposeOf, singleCallRecoveryHint } from "./singleCall.js";
 import { hasRequirementBlock, latestDraft, latestRound, newDraft, queueRequirementCall, readRequirementGroup, refuseClarifying, saveRequirementGroup, writeDraft, writeRound } from "./requirementRecords.js";
 import { interruptRequirementCall } from "./requirementCalls.js";
 import { interruptQuotaProbe } from "./quotaProbeCall.js";
@@ -44,7 +45,7 @@ export type { FlowStopMarker, GroupStopState, StopIntentV1, StopMode, StopState 
  * settleSingleCallUsageInTransaction's signature, spelled out so this module does not import that one (#644).
  */
 export type SettleSingleCallUsage = (
-  store: ControlStore, input: { groupId: string; runId: string; commandId: string; at: number; evaluation?: unknown; acknowledge?: "charge-remaining-grant" | "charge-observed-floor" },
+  store: ControlStore, input: { groupId: string; runId: string; commandId: string; at: number; evaluation?: unknown; acknowledge?: "charge-remaining-grant" | "charge-observed-floor"; quoteWitness?: string },
 ) => void;
 export type HandoffDisposition = "settled-recoverable" | "settled-restartable" | "settled-unrecoverable" | "outcome-unknown";
 export interface StopDeps {
@@ -475,9 +476,9 @@ export function applyRecoveryRetry(deps: StopDeps, command: RecoveryRetryCommand
         refuseFlowChild(store, groupId);
         // Issue 91 review fix: a requeued handoff's fresh deadline counts from this instant.
         const now = (deps.now ?? (() => new Date()))().toISOString();
-        const acknowledge = command.payload.scope === "run" ? command.payload.acknowledge : undefined;
+        const charge = command.payload.scope === "run" ? command.payload : undefined;
         const observed = target.kind === "run"
-          ? retryRun(store, groupId, target.runId, context, now, acknowledge, settlement, workerSettled)
+          ? retryRun(store, groupId, target.runId, context, now, charge, settlement, workerSettled)
           : retryGroup(store, groupId, context, outputBound, now);
         const result: CommandSuccessV1["result"] = {
           kind: "recovery-observed", resolved: observed.resolved,
@@ -528,10 +529,25 @@ function repairCommittedCeilingBlock(store: ControlStore, groupId: string, runId
   saveRunBody(store, run, false);
   return true;
 }
-function retryRun(store: ControlStore, groupId: string, runId: string, context: WebCommandContext, now: string, acknowledge?: string, settlement: { settle: SettleSingleCallUsage; evaluation?: unknown } | null = null, workerSettled = false): ObservedRecovery {
-  // A late C visit used to overwrite a committed ceiling run as blocked. Recover only from its verified immutable checkpoint.
+function retryRun(store: ControlStore, groupId: string, runId: string, context: WebCommandContext, now: string,
+  charge: Extract<RecoveryRetryCommand["payload"], { scope: "run" }> | undefined,
+  settlement: { settle: SettleSingleCallUsage; evaluation?: unknown } | null, workerSettled: boolean): ObservedRecovery {
   const target = readRunBody(store, runId);
-  if (target.groupId === groupId && repairCommittedCeilingBlock(store, groupId, runId, target))
+  const acknowledge = charge?.acknowledge;
+  const owned = target.groupId === groupId && target.runId === runId;
+  const web = commandClientFor(context.rawCommand.commandId) === "web";
+  if (web && target.phase === "single-call") {
+    const row = store.db.prepare("SELECT active,generation,work_item_id FROM runs WHERE id=? AND group_id=?").get(runId, groupId);
+    if (row === undefined || !matchesSingleCallRecoveryRow(target, row as { active: unknown; generation: unknown; work_item_id: unknown }, groupId, runId)) {
+      if (acknowledge !== undefined) throw new ControlError("run-usage-not-settleable", "quote-stale");
+      throw new ControlError("recovery-blocked", "run-detail-unavailable");
+    }
+  }
+  if (acknowledge !== undefined && (!owned || target.phase !== "single-call" || settleableSingleCallBlock(target) === null)) {
+    throw new ControlError("run-usage-not-settleable", "not-single-call-usage-unknown");
+  }
+  // A late C visit used to overwrite a committed ceiling run as blocked. Recover only from its verified immutable checkpoint.
+  if (owned && acknowledge === undefined && repairCommittedCeilingBlock(store, groupId, runId, target))
     return { resolved: true, blockerCodes: [], evidenceIds: [], wakeIds: [] };
   if (target.groupId === groupId && target.state === "blocked" && Number(store.db.prepare("SELECT active FROM runs WHERE id=?").get(runId)?.active ?? 0) === 0)
     throw new ControlError("recovery-blocked", "inactive-run");
@@ -540,14 +556,14 @@ function retryRun(store: ControlStore, groupId: string, runId: string, context: 
   // Spec 2026-10-27 single-call unknown usage §9 R1: resuming a single call blocked on unknown usage would only collect the
   // same record and block it again, so its retry is a settlement, and only with the charge acknowledged; the acknowledgement
   // on any other run is refused.
-  if (target.groupId === groupId && settleableSingleCallBlock(target as never) !== null) {
-    // Tester follow-up F §2 (#116): or with the call's observed floor charged instead (singleCallSettlement.ts admits it).
-    if (acknowledge !== SINGLE_CALL_SETTLE_ACKNOWLEDGE && acknowledge !== "charge-observed-floor") throw new ControlError("run-usage-not-settleable", "acknowledge-required");
+  if (acknowledge !== undefined) {
     if (settlement === null) throw new ControlError("run-usage-not-settleable", "settlement-unavailable");
-    settlement.settle(store, { groupId, runId, commandId: context.rawCommand.commandId, at: Date.parse(now), evaluation: settlement.evaluation, acknowledge });
+    settlement.settle(store, { groupId, runId, commandId: context.rawCommand.commandId, at: Date.parse(now), evaluation: settlement.evaluation, acknowledge, quoteWitness: charge?.quoteWitness });
     return { resolved: true, blockerCodes: [], evidenceIds: [], wakeIds: [] };
   }
-  if (acknowledge !== undefined) throw new ControlError("run-usage-not-settleable", "not-single-call-usage-unknown");
+  if (target.groupId === groupId && settleableSingleCallBlock(target) !== null) throw new ControlError("run-usage-not-settleable", "acknowledge-required");
+  if (owned && web && singleCallRecoveryHint(target)?.kind === "unavailable")
+    throw new ControlError("recovery-blocked", "run-detail-unavailable");
   const blockers = clearedBlockers(store, groupId, runId);
   const wakeIds: string[] = [];
   const run = readRunBody(store, runId);

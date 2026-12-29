@@ -45,7 +45,7 @@ import { landingWatchOf, watchHasNothingLeft } from "../control/landingWatchReco
 import { allowancesOf } from "../control/groupAllowances.js";
 import type { ExecutionPort } from "../control/executionPort.js";
 import { z } from "zod";
-import { retiredEstimateIdentity, runRetryCommand, settleableSingleCallBlock, singleCallPurposeOf, singleCallRetryAdvice, singleCallSettlementQuote } from "../control/singleCall.js";
+import { isSingleCallPurpose, matchesSingleCallRecoveryRow, retiredEstimateIdentity, runRetryCommand, settleableSingleCallBlock, singleCallPurposeOf, singleCallRecoveryDecision, singleCallRecoveryHint, singleCallRetryAdvice, singleCallSettlementQuote, type SingleCallQuoteRun } from "../control/singleCall.js";
 import { approximateCommandId } from "../control/softLoopSince.js";
 import { hasValidUsageSettlement, runEvidenceMissing, settlementEvidence } from "../control/usageSettlement.js";
 import { usageSettlementSchema, singleCallSettlementSchema, singleCallUsageLowerBoundSchema } from "../control/usageSettlementSchema.js";
@@ -99,7 +99,7 @@ import { workBranchRef } from "../control/workspace.js";
 import { orchestrationSummary } from "../control/orchestration.js";
 import { liveNotesOf } from "../control/liveNotes.js";
 import { readHandoffRecords, readStoredHandoff, type TaskHandoffRecord } from "../control/taskHandoffs.js";
-import type { LiveNoteViewV1, TaskHandoffViewV1 } from "../control/webProtocol.js";
+import type { LiveNoteViewV1, SingleCallRecoveryQuoteV1, TaskHandoffViewV1 } from "../control/webProtocol.js";
 import { expectationModelApplies, groupTaskExpectations, hardCapOf, previewCostReference, storedExpectationBase } from "../control/expectationModel.js";
 import { costReferenceOf, repoTaskHistory, type CostReference } from "../control/estimateHistory.js";
 import { NO_USE, type GroupForecast, type TaskUse } from "../control/costForecast.js";
@@ -797,12 +797,12 @@ function blockedRequirementRun(store: ControlStore, groupId: string, clarifying:
   // A converted requirement's runs are not read here (its runs are judged by the group view), as before.
   const pick = rows.filter(row => Number(row.active) === 1).map(decode).find(({ run }) => run.phase === "single-call" && run.state === "blocked")
     ?? (!clarifying ? undefined : rows.filter(row => Number(row.active) !== 1).map(decodeOrNull)
-      .find((entry) => entry !== null && entry.run.phase === "single-call" && settleableSingleCallBlock(entry.run as never)?.closed === true) ?? undefined);
+      .find((entry) => entry !== null && entry.run.phase === "single-call" && isSingleCallPurpose(entry.run.purpose) && settleableSingleCallBlock(entry.run as never)?.closed === true) ?? undefined);
   if (pick === undefined) return { blockedRun: null };
   const { runId, run } = pick;
   // Spec 2026-10-27 single-call unknown usage §9 R1, R6: a call blocked on unknown usage is retried by charging its
   // remaining grant; the view names that amount and ccloop's lower bound before the person confirms.
-  const quote = singleCallSettlementQuote(run);
+  const quote = isSingleCallPurpose(run.purpose) ? singleCallSettlementQuote(run) : null;
   const grant = quote?.grant.charge;
   const charge = grant == null ? {} : { blockedRunCharge: { tokens: grant.work.tokens, usageLowerBound: quote?.evidence?.tokens ?? null } };
   // Plan follow-up B, T10: a call blocked on its agent names the verb that re-selects it (the brief, requirement show).
@@ -1969,7 +1969,7 @@ function topUpsView(rows: readonly TopUpRow[], taskId: string): { topUps?: NonNu
   return mine.length === 0 ? {} : { topUps: mine };
 }
 
-function artifactIdsForRun(store: ControlStore, runId: string, run: z.infer<typeof persistedRunSchema>): string[] {
+function runArtifactEvidenceIds(store: ControlStore, runId: string, run: PersistedRun): string[] {
   const row = store.db.prepare("SELECT group_id FROM runs WHERE id=?").get(runId);
   if (!row) return blocked("run-row-missing");
   return evidenceRefs(store, runId, String(row.group_id), run).map(ref => ref.evidenceId);
@@ -2115,7 +2115,8 @@ function runViews(store: ControlStore, groupId: string, graphVersion: number, pr
   return { runs, unreadable };
 }
 
-function runViewBuilder(store: ControlStore, groupId: string, graphVersion: number, proposal: ReturnType<typeof readBudgetProposal> | null, snapshot: GroupReadSnapshot) {
+function runViewBuilder(store: ControlStore, groupId: string, graphVersion: number, proposal: ReturnType<typeof readBudgetProposal> | null,
+  snapshot: GroupReadSnapshot) {
   const activity = readLatestRunActivityByGroup(store, groupId);
   // Off-plan writes spec W3 (#346): the landed runs' records, one read for the group.
   const offPlan = readOffPlanWritesByRun(store, groupId);
@@ -2237,6 +2238,7 @@ function runViewBuilder(store: ControlStore, groupId: string, graphVersion: numb
       }
     }
     const bucket = run.phase === "handoff" ? "handoff" : "work";
+    const evidenceIds = runArtifactEvidenceIds(store, runId, run);
     return {
       runId,...(run.recoveryOf?{recoveryOf:run.recoveryOf,savedResultOrdinaryRetry:validSavedNoDispatch(store,run)}:{}), taskId: run.taskId, estimateId: run.estimateId, generation: run.generation, state, phase: run.phase,
       ...(run.purpose === undefined ? {} : { purpose: run.purpose }),
@@ -2294,7 +2296,7 @@ function runViewBuilder(store: ControlStore, groupId: string, graphVersion: numb
       outcome: run.drive?.outcome ?? null,
       ...settlementPreview(store, run, snapshot),
       continuable: continuableRun(store, run, snapshot),
-      evidenceIds: artifactIdsForRun(store, runId, run),
+      evidenceIds,
       git: run.drive === undefined ? null : { workspaceMode: run.drive.workspaceMode, base: run.drive.base, landedCommit: run.drive.landedCommit },
       // §4.6: the lock A2 recorded. `dir` is a local path of this machine and stays out of the view; omitted for a run without skills.
       ...(run.drive?.skills == null ? {} : { skills: { profile: run.drive.skills.profile, lock: run.drive.skills.lock } }),
@@ -2337,7 +2339,7 @@ function checkpointViews(store: ControlStore, groupId: string, readSnapshot: Gro
     // Tester #348: a checkpoint's evidence is its run's; a run that does not decode is named in unreadableRuns instead.
     const decoded = runDecode(readSnapshot, runId);
     if (!("run" in decoded)) return [];
-    return [{ checkpointId: String(row.id), taskId: raw.taskId, runId, state, snapshotHash: snapshot?.hash ?? null, evidenceIds: artifactIdsForRun(store, runId, decoded.run) }];
+    return [{ checkpointId: String(row.id), taskId: raw.taskId, runId, state, snapshotHash: snapshot?.hash ?? null, evidenceIds: runArtifactEvidenceIds(store, runId, decoded.run) }];
   }).flat();
 }
 
@@ -2397,11 +2399,13 @@ export function deliveryQuestionView(store: ControlStore, groupId: string, body:
   } catch { return {}; }
 }
 
-export function readControlGroup(store: ControlStore, epoch: string, groupId: string): GroupViewV1 {
-  return withReadScope(store, () => readControlGroupScoped(store, epoch, groupId));
+type RecoveryDetailMode = "legacy" | "web";
+
+export function readControlGroup(store: ControlStore, epoch: string, groupId: string, mode: RecoveryDetailMode = "legacy"): GroupViewV1 {
+  return withReadScope(store, () => readControlGroupScoped(store, epoch, groupId, mode));
 }
 
-function readControlGroupScoped(store: ControlStore, epoch: string, groupId: string): GroupViewV1 {
+function readControlGroupScoped(store: ControlStore, epoch: string, groupId: string, mode: RecoveryDetailMode): GroupViewV1 {
   // N1 spec §4.1 (DR25): the group view reads a plan; a clarifying group has its own view (requirement view).
   refuseClarifying(store, groupId);
   const body = groupBody(store, groupId);
@@ -2419,6 +2423,15 @@ function readControlGroupScoped(store: ControlStore, epoch: string, groupId: str
   const commandIds = store.db.prepare("SELECT id FROM commands WHERE group_id=? AND original_status IS NOT NULL ORDER BY rowid DESC LIMIT 20").all(groupId).map(row => String(row.id));
   // Read-degrade spec D2: one per-run verdict for the runs, the group's unreadableRuns and each task's.
   const runRead = runViews(store, groupId, archived.graphVersion, proposal, readSnapshot);
+  const stop = stopView(store, groupId, body.stopped);
+  const singleCallRecoveries: NonNullable<GroupViewV1["singleCallRecoveries"]> = Object.create(null);
+  if (mode === "web") for (const run of runRead.runs) {
+    if (run.phase !== "single-call" || (run.state !== "blocked" && !run.state.startsWith("settled-"))) continue;
+    // The run view already validated the identity. No executable quote is built here.
+    const decoded = decodedValue(readSnapshot.decodeRun(run.runId)) as SingleCallQuoteRun;
+    const decision = singleCallRecoveryHint(decoded);
+    if (decision !== null) singleCallRecoveries[run.runId] = decision;
+  }
   const allocations = [...proposal.allocations]
     .sort((left, right) => compareText(`${left.ownerKind}\0${left.ownerId}\0${left.bucket}`, `${right.ownerKind}\0${right.ownerId}\0${right.bucket}`));
   // Before confirm: this repository's history, walked once for the preview reference.
@@ -2444,9 +2457,10 @@ function readControlGroupScoped(store: ControlStore, epoch: string, groupId: str
     // validateExecutionSnapshot has already proved the group record's reconcile slot equals the snapshot's.
     agents: { reconcile: snapshot?.agents.reconcile ?? null },
     runs: runRead.runs,
+    ...(Object.keys(singleCallRecoveries).length === 0 ? {} : { singleCallRecoveries }),
     checkpoints: checkpointViews(store, groupId, readSnapshot),
     handoffRequests: handoffViews(store, groupId, readSnapshot, runRead.unreadable),
-    stop: stopView(store, groupId, body.stopped),
+    stop,
     recoveryBlockers: blockers,
     recentCommandIds: sortedUnique(commandIds),
     // Accounts spec §6.3.1, D9: a claim waiting on a spend cap (schema-checked with the rest of the view).
@@ -2611,8 +2625,47 @@ function draftingSince(store: ControlStore, groupId: string): number | null {
   return row ? Number(row.at) : null;
 }
 
+type BlockedCallProjection = Pick<RequirementViewV1, "blockedCallSettlement" | "blockedCallRecovery">;
+
+const unavailableCall = (runId: string) => ({ kind: "unavailable", runId, refusal: "run-detail-unavailable" } as const);
+const singleCallRecoveryIdentity = persistedRunSchema.pick({ runId: true, groupId: true, workItemId: true, generation: true,
+  providerAttemptOrdinal: true, highWater: true, phase: true, purpose: true, state: true, unknown: true, drive: true, endedAt: true }).passthrough();
+
+type QuoteRunRow = { body: unknown; active: unknown; generation: unknown; work_item_id: unknown };
+function quoteRunOf(row: QuoteRunRow, groupId: string, runId: string): SingleCallQuoteRun | null {
+  let body: unknown;
+  try { body = JSON.parse(String(row.body)); } catch { return null; }
+  const identity = singleCallRecoveryIdentity.safeParse(body);
+  if (!identity.success || !matchesSingleCallRecoveryRow(identity.data, row, groupId, runId)) return null;
+  return identity.data;
+}
+
+export function readSingleCallRecovery(store: ControlStore, groupId: string, runId: string): SingleCallRecoveryQuoteV1 {
+  const row = store.db.prepare(`SELECT r.body,r.active,r.generation,r.work_item_id,g.revision,
+    CASE WHEN json_valid(g.body) THEN json_extract(g.body,'$.stopped') END AS stopped,
+    EXISTS (SELECT 1 FROM stop_intents s WHERE s.group_id=g.id) AS stop_intent,
+    CASE WHEN json_valid(r.body) THEN EXISTS (SELECT 1 FROM usage_events e WHERE e.run_id=r.id AND e.seq>json_extract(r.body,'$.highWater')) ELSE 0 END AS usage_pending
+    FROM runs r JOIN groups g ON g.id=r.group_id WHERE r.id=? AND r.group_id=?`).get(runId, groupId);
+  if (row === undefined) throw new ControlError("run-not-found");
+  const run = quoteRunOf(row as QuoteRunRow, groupId, runId);
+  const decision = run === null || (row.stopped !== 0 && row.stopped !== 1) ? unavailableCall(runId)
+    : singleCallRecoveryDecision(run, row.stopped === 1 || row.stop_intent === 1, row.usage_pending === 1) ?? unavailableCall(runId);
+  return { groupId, runId, commandRevision: Number(row.revision), decision };
+}
+
+function blockedCallDetails(store: ControlStore, groupId: string, runId: string, mode: RecoveryDetailMode): BlockedCallProjection {
+  if (mode === "web") {
+    const row = store.db.prepare("SELECT body,active,generation,work_item_id FROM runs WHERE id=? AND group_id=?").get(runId, groupId);
+    const run = row === undefined ? null : quoteRunOf(row as QuoteRunRow, groupId, runId);
+    return { blockedCallRecovery: (run === null ? null : singleCallRecoveryHint(run)) ?? unavailableCall(runId) };
+  }
+  const row = store.db.prepare("SELECT body FROM runs WHERE id=? AND group_id=?").get(runId, groupId);
+  const quote = row === undefined ? null : singleCallSettlementQuote(JSON.parse(String(row.body)));
+  return quote === null ? {} : { blockedCallSettlement: { grantTokens: quote.grant.charge?.work.tokens ?? null, floor: quote.floor.charge } };
+}
+
 /** N1 spec §11.2: one requirement in full; the live document until accept, the frozen one after. */
-export function readRequirementView(store: ControlStore, epoch: string, groupId: string): RequirementViewV1 {
+export function readRequirementView(store: ControlStore, epoch: string, groupId: string, mode: RecoveryDetailMode = "legacy"): RequirementViewV1 {
   const group = readRequirementGroup(store, groupId);
   const rounds = readRounds(store, groupId), drafts = readDrafts(store, groupId);
   const requirement = group.requirement;
@@ -2625,11 +2678,9 @@ export function readRequirementView(store: ControlStore, epoch: string, groupId:
   const { chain } = activeChain(rounds);
   const summary = readGroupSummary(store, groupId);
   const blockedCall = summary.requirement?.blockedRun;
-  const blockedRow = blockedCall ? store.db.prepare("SELECT body FROM runs WHERE id=? AND group_id=?").get(blockedCall.runId, groupId) : undefined;
-  const quote = blockedRow === undefined ? null : singleCallSettlementQuote(JSON.parse(String(blockedRow.body)));
   const view = {
     schema: "orca-requirement-view-v1" as const, epoch, changeSeq: readProjectionState(store).changeSeq, summary,
-    ...(quote === null ? {} : { blockedCallSettlement: { grantTokens: quote.grant.charge?.work.tokens ?? null, floor: quote.floor.charge } }),
+    ...(blockedCall == null ? {} : blockedCallDetails(store, groupId, blockedCall.runId, mode)),
     requirement: { requirementId: requirement.requirementId, repoId: requirement.repoId, slug: requirement.slug, contentLanguage: requirement.contentLanguage,
       createdOn: requirement.createdOn, idea: requirement.idea, consensus: requirement.consensus, acceptedDraftNo: requirement.acceptedDraftNo,
       document: requirement.document === null ? null : { sha256: requirement.document.sha256, frozenAt: requirement.document.frozenAt }, export: requirement.export,
@@ -3121,7 +3172,7 @@ function artifactById(evidenceId: string, kind: string): EvidenceRef {
   return { evidenceId, kind, sha256: null };
 }
 
-function evidenceRefs(store: ControlStore, runId: string, groupId: string, run: z.infer<typeof persistedRunSchema>): EvidenceRef[] {
+function evidenceRefs(store: ControlStore, runId: string, groupId: string, run: PersistedRun): EvidenceRef[] {
   const refs = new Map<string, EvidenceRef>();
   const remember = (ref: EvidenceRef): void => {
     const prior = refs.get(ref.evidenceId);
@@ -3140,7 +3191,7 @@ function evidenceRefs(store: ControlStore, runId: string, groupId: string, run: 
   };
   if (run.runId !== runId || run.groupId !== groupId) return blocked("run-evidence-owner");
   for (const { kind, ref } of savedFormatFailureEvidence(store, run)?.refs ?? []) add(ref, kind, true);
-  for (const row of store.db.prepare("SELECT body FROM usage_events WHERE run_id=? ORDER BY seq").all(runId)) {
+  for (const row of store.db.prepare("SELECT body,seq FROM usage_events WHERE run_id=? ORDER BY seq").all(runId)) {
     add((parseJson(row.body, "usage-event-invalid") as { source?: unknown }).source, "usage", true);
   }
   for (const row of store.db.prepare("SELECT body FROM checkpoints WHERE run_id=? ORDER BY id").all(runId)) {

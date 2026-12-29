@@ -239,10 +239,16 @@ function retryTaskAction(view: GroupViewV1, run: RunViewV1): ControlAction {
 }
 
 /** A run's retry, as the Runs table offers it; the Problems row and the work item row offer this same one (feedback #56/#57). */
-function RunRetry({ view, run, archived, onCommand, active = true }: { view: GroupViewV1; run: RunViewV1; archived: boolean; onCommand: (action: ControlAction) => void; active?: boolean }): JSX.Element | null {
+function RunRetry({ view, run, archived, onCommand, onRefresh, roles, active = true }: { view: GroupViewV1; run: RunViewV1; archived: boolean; onCommand: (action: ControlAction) => void; onRefresh?: () => void; roles?: ControlGroupViewProps["roles"]; active?: boolean }): JSX.Element | null {
   const { t } = useTranslation();
   const groupId = view.summary.groupId;
   const revision = view.summary.commandRevision;
+  if (archived) return null;
+  const singleCallRecovery = view.singleCallRecoveries?.[run.runId];
+  if (run.phase === "single-call" && (run.state === "blocked" || singleCallRecovery !== undefined)) {
+    return <SingleCallRecovery decision={singleCallRecovery} groupId={groupId} revision={revision} runId={run.runId}
+      retryLabel={t("control.group.retryRun", { id: run.runId })} mayCharge={roles?.includes("owner")} onCommand={onCommand} onRefresh={onRefresh} />;
+  }
   // Execution driver final review I5: a run the driver blocked carries its reason on the run, not as a
   // recovery blocker, so its one remedy (spec §2.3, the run-scope recovery-retry) is offered here.
   // Issue fixes spec §4.2(5): a run ccloop ended failed is retried as a task (a new run), and only where the
@@ -265,11 +271,12 @@ function RunRetry({ view, run, archived, onCommand, active = true }: { view: Gro
       {t("control.group.retryRun", { id: run.taskId ?? run.runId })}
     </button>
   ) : null;
-  return archived ? null : <>{active && retryRunOpen(view, run) && <><p>{t("control.group.retryFromHead")}</p><p>{t("control.group.retryKeepsPaths")}</p></>}{button}{active && retryRunOpen(view, run) && <ObservedPathRetry view={view} run={run} onCommand={onCommand} />}</>;
+  return <>{active && retryRunOpen(view, run) && <><p>{t("control.group.retryFromHead")}</p><p>{t("control.group.retryKeepsPaths")}</p></>}{button}{active && retryRunOpen(view, run) && <ObservedPathRetry view={view} run={run} onCommand={onCommand} />}</>;
 }
 
 import { overviewRegionId } from "./overviewNavigation.js";
 import { AbandonRun, abandonUnresolved } from "./AbandonRun.js";
+import { SingleCallRecovery } from "./ChargeRetry.js";
 import { GroupResults } from "./GroupResults.js";
 import { ResultsConclusion } from "./ResultsConclusion.js";
 import { DeliveryChoice, type ProjectDeliverySender } from "./DeliveryChoice.js";
@@ -296,6 +303,7 @@ export interface ControlGroupViewProps {
   drafts: Record<string, string>;
   onDraft: (key: string, text: string) => void;
   onCommand: (action: ControlAction) => void | Promise<number | null>;
+  onRecoveryRefresh?: () => void;
   onSourceRequirement?: (groupId: string) => void;
   /** Open another group (a prerequisite's row) with the existing group navigator. */
   onSelectGroup?: (groupId: string) => void;
@@ -609,7 +617,9 @@ export function ControlGroupView(props: ControlGroupViewProps): JSX.Element {
   const decisions = read !== null && !("failed" in read) && read.groupId === groupId ? read : null;
   const decisionsFailed = read !== null && "failed" in read ? read.failed : null;
   // The Problems tab's count; the Results conclusion card says the same number (#319).
-  const problemCount = view.recoveryBlockers.length + view.runs.filter(isProblemRun).length + (props.refusal ? 1 : 0) + (view.summary.acceptance?.result === "failed" ? 1 : 0) + (view.summary.landingWatch?.supersededBy === undefined ? view.summary.landingWatch?.regressions.length ?? 0 : 0) + budgetWaiting(view).length + (view.unreadableRuns?.length ?? 0);
+  const hasProblem = (run: RunViewV1) => isProblemRun(run) || view.singleCallRecoveries?.[run.runId] !== undefined;
+  const problemRuns = view.runs.filter(hasProblem);
+  const problemCount = view.recoveryBlockers.length + problemRuns.length + (props.refusal ? 1 : 0) + (view.summary.acceptance?.result === "failed" ? 1 : 0) + (view.summary.landingWatch?.supersededBy === undefined ? view.summary.landingWatch?.regressions.length ?? 0 : 0) + budgetWaiting(view).length + (view.unreadableRuns?.length ?? 0);
   const workspaceMode = workspace === undefined ? undefined
     : workspace !== null && workspace.repoId === view.plan.repoId ? workspace.workspaceMode : null;
 
@@ -620,7 +630,7 @@ export function ControlGroupView(props: ControlGroupViewProps): JSX.Element {
   const remedies = (run: RunViewV1, active: boolean): JSX.Element => {
     const item = view.workItems.find((candidate) => candidate.taskId === run.taskId && candidate.currentRunId === run.runId);
     return <div key={`remedies-${run.runId}`}>
-      <RunRetry view={view} run={run} archived={archived} onCommand={onCommand} active={active} />
+      <RunRetry view={view} run={run} archived={archived} roles={props.roles} onCommand={onCommand} onRefresh={props.onRecoveryRefresh} active={active} />
       {/* Stuck-runs spec 2026-11-17 S2: a running attempt may be abandoned by an owner; a request is said where it was made. */}
       <AbandonRun run={run} roles={props.roles} archived={archived} groupId={groupId} revision={revision} onCommand={onCommand} />
       <UsageSettlement compact active={active} key={JSON.stringify([revision, run.unknownUsageSettlement, props.roles])} run={run} roles={props.roles} archived={archived} groupId={groupId} revision={revision} onCommand={onCommand} onCommands={props.onCommands} />
@@ -968,7 +978,9 @@ export function ControlGroupView(props: ControlGroupViewProps): JSX.Element {
       <CostOutlierRows costs={costOutliers} view={view} />
       {/* Tester #349: a Codex session ccloop could not delete; listed here, not counted as a problem (as the cost notice). */}
       <SessionCleanupRows runs={view.runs} />
-      {view.runs.filter(run => isProblemRun(run) || run.runId === props.focus?.runId).map(run => <div key={run.runId} data-problem-run-id={run.runId} tabIndex={-1}>
+      {(props.focus?.runId === undefined || props.focus.runId === null ? problemRuns
+        : view.runs.filter(run => run.runId === props.focus?.runId || hasProblem(run)))
+        .map(run => <div key={run.runId} data-problem-run-id={run.runId} tabIndex={-1}>
         <p>{run.taskId ?? run.runId} · {enumText("runState", run.state)} <RunReason run={run} /></p>
         <RunOutputBound run={run} />
         {remedies(run, props.active !== false && region === "problem")}
@@ -1038,7 +1050,7 @@ export function ControlGroupView(props: ControlGroupViewProps): JSX.Element {
                 <UsageSettlement key={JSON.stringify([revision, run.unknownUsageSettlement, props.roles])} run={run} roles={props.roles} archived={archived} groupId={groupId} revision={revision} onCommand={onCommand} onCommands={props.onCommands} />
                 {run.failureCode !== null && <div><code>{run.failureCode}</code></div>}
                 <div>{t("control.group.attempt", { attempt: run.providerAttemptOrdinal, claim: run.claimOrdinal ?? t("common.na") })}{runNumberOf(view, run, orderedRuns.slice(0, index + 1)) > 0 ? t("control.group.taskRun", { n: runNumberOf(view, run, orderedRuns.slice(0, index + 1)) }) : ""}</div>
-                <RunRetry view={view} run={run} archived={archived} onCommand={onCommand} />
+                <RunRetry view={view} run={run} archived={archived} roles={props.roles} onCommand={onCommand} onRefresh={props.onRecoveryRefresh} />
                 <AbandonRun run={run} roles={props.roles} archived={archived} groupId={groupId} revision={revision} onCommand={onCommand} />
               </td>
               <td><details><summary>{run.profile.profileId}</summary><code>{run.profile.profileHash}</code></details></td>

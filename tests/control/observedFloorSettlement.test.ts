@@ -13,7 +13,7 @@ import { routedCommandContext } from "../../src/panel/controlApi.js";
 import { readControlGroup, readRequirementView, requirementSummaryOf } from "../../src/panel/controlViews.js";
 import { socketTier } from "../../src/panel/humanOnly.js";
 import { permissionRefusal, type Principal } from "../../src/panel/permissions.js";
-import { requirementHarness } from "./fixtures/requirementHarness.js";
+import { requirementHarness, requirementQuote } from "./fixtures/requirementHarness.js";
 import { ROUND_ONE } from "./fixtures/requirementOutputs.js";
 import { groupBody, loopUnknown, settledActivity, stoppedUnknown, workLedger, type Harness } from "./fixtures/softLoop.js";
 import { loadScaledMs } from "../helpers/loadScale.js";
@@ -170,7 +170,8 @@ describe("charge-observed-floor on a single call (tester follow-up F §2)", { ti
   const STALLED = { outcome: "failed" as const, output: null, tokens: null, errorCode: "omp-stalled", recordExtra: { usageLowerBound: { tokens: 1_234 } } };
   type X = Awaited<ReturnType<typeof requirementHarness>>;
   const retry = (x: X, runId: string, acknowledge: string, who: Principal) => {
-    const command = x.command("recovery-retry", { scope: "run", runId, acknowledge }, { kind: "run", groupId: "r", runId }) as { commandId: string };
+    const quote = who.kind === "user" ? requirementQuote(x.store, runId, acknowledge) : {};
+    const command = x.command("recovery-retry", { scope: "run", runId, acknowledge, ...quote }, { kind: "run", groupId: "r", runId }) as { commandId: string };
     const context = who.kind === "user" ? { client: "web", principal: `user:${who.userId}` } : routedCommandContext(who.client, who, BY);
     return withCommandContext(command.commandId, context as never, () => x.service.recoveryRetry(command as never)) as Promise<{ error?: { code: string; message?: string }; result?: unknown }>;
   };

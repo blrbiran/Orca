@@ -33,6 +33,11 @@ export function planItemText(item: string): string {
 export function explainRefusal(refusal: ControlRefusal): { text: string; items: string[] } {
   // ccloop error codes spec (2026-10-15) §4.6: a ccloop failure is explained by ccloop's own code.
   if (refusal.code === "ccloop-failed") { const { code, detail } = codeAndDetail(refusalDetail(refusal)); return { text: explainCcloopCode(code, detail), items: [] }; }
+  if (refusal.code === "run-usage-not-settleable") {
+    const detail = refusalDetail(refusal);
+    if (detail === "quote-stale") return { text: i18n.t("chargeRetry.quoteStale"), items: [] };
+    if (detail === "quote-required") return { text: i18n.t("chargeRetry.quoteRequired"), items: [] };
+  }
   const detail = refusal.code === PLAN_REJECTED ? refusalDetail(refusal) : "";
   if (detail === "") return { text: refusalText(refusal), items: [] };
   return { text: i18n.t("refusal.planRejected"), items: detail.split("\n").map(planItemText) };

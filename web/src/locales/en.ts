@@ -1664,6 +1664,10 @@ export const en = {
   // N1 spec §11.2: the Requirements section.
   // Spec 2026-10-27 single-call unknown usage §9 R1, R6: the retry of a single call whose usage is unknown charges its grant.
   chargeRetry: {
+    openOptions: "View settlement options",
+    loadingQuote: "Reading the current settlement quote…",
+    pending: "Waiting for the original settlement receipt.",
+    resend: "Resend the original settlement",
     open: "Charge the call's grant ({{tokens}} tokens) and retry",
     lowerBound: "At least {{tokens}} tokens were observed before the call stopped.",
     confirmText: "This books the call's remaining grant, {{tokens}} tokens, as spent (its real usage is not known), then retries the call. The retry reserves another grant, so a finite limit or a spend cap may hold it.",
@@ -1676,6 +1680,21 @@ export const en = {
     floorLegacyOpen: "Charge the observed floor and retry",
     floorLegacyConfirmText: "The additional charge is unknown. This method does not charge unobserved usage. The retry reserves another grant, so a budget limit may hold it.",
     noQuote: "No charge can be quoted for this call. Inspect the run in Recovery.",
+    detailMissing: "Recovery details for this call are unavailable. Refresh the detail or inspect the run in Recovery.",
+    quoteRefresh: "Waiting for updated recovery details.",
+    refresh: "Refresh recovery details",
+    quoteRequired: "This charge was not booked. Refresh the detail and confirm the quoted amount.",
+    quoteStale: "The quote changed before it was booked. Review the updated details and confirm again.",
+    usagePending: "Usage is still being recorded; no charge can be confirmed yet.",
+    floorInvalid: "The recorded usage floor is invalid.",
+    closedOpen: "Charge the closed call's grant ({{tokens}} tokens)",
+    settleOpen: "Charge the call's grant ({{tokens}} tokens)",
+    settleConfirmText: "This books {{tokens}} tokens as spent for the call.",
+    settleConfirm: "Charge {{tokens}} tokens",
+    settleOwner: "Only an owner can settle this call's usage.",
+    settleFloorOpen: "Charge observed usage ({{tokens}} tokens, approximate)",
+    settleFloorText: "This books {{tokens}} additional tokens as approximate usage for the call.",
+    settleFloorConfirm: "Charge {{tokens}} tokens (approximate)",
     floorConfirm: "Charge {{tokens}} tokens (approximate) and retry",
   },
   requirements: {
@@ -1865,7 +1884,7 @@ export const en = {
       "split-validation-exhausted": "The split failed code's checks three times; the last reasons are shown.",
       "requirement-budget-exhausted": "The next call does not fit the limit; raise the limit to go on.",
       "requirement-agent-quota": "The agent's usage quota ran out, so Orca did not retry the call. Switch the requirement's agent, or wait until the quota resets, then retry.",
-      "requirement-usage-unknown": "Some of this requirement's usage is unknown, so no further call is made. Settle the blocked call's usage (charge its grant), then it retries.",
+      "requirement-usage-unknown": "Some usage is unknown, so no further call can start. Check the blocked call's settlement options.",
       "requirement-export-conflict": "orca/{{groupId}} already exists with other commits; it was not touched.",
       "requirement-export-path-blocked": "A file named .orca or .orca/requirements in HEAD blocks the document's export; nothing was written.",
       "requirement-export-pending": "The requirement document is not on orca/{{groupId}} yet; the group starts once it is.",
@@ -3256,7 +3275,7 @@ export const enErrors: Record<string, string> = {
   "requirement-call-target-moved": "The requirement moved on before this call started, so it was not sent.",
   "estimate-request-missing": "This estimate has no frozen request, so it cannot run.",
   // Spec 2026-10-27 single-call unknown usage §5 O4: the call is settled by charging its grant, then it retries.
-  "requirement-usage-unknown": "This requirement call's usage is unknown; charge the call's grant to settle it, then it retries.",
+  "requirement-usage-unknown": "This requirement call's usage is unknown.",
   "estimate-usage-unknown": "This estimate call's usage was left unknown; the estimate step is retired, so it is not retried.",
   "repository-path": "The group's repository path could not be resolved. Check that the repository is still registered and exists, then choose \"Retry run\".",
   // Dir-requirements spec §9.3: a dir group's A2 found no work branch in the vault.
@@ -3270,9 +3289,9 @@ export const enErrors: Record<string, string> = {
   "no-change-twice": "The task changed nothing again after Orca re-ran it with the goal judge's finding. Accept it as no change, or reopen it with a note saying what to change.",
   "no-change-judge-failed": "Orca's goal judge call failed ({{detail}}), so nobody decided whether the unchanged tree meets the goal. Accept it as no change, or reopen it with a note.",
   "no-change-judge-unfunded": "The group cannot fund the goal judge ({{detail}}), so nobody decided whether the unchanged tree meets the goal. Accept it as no change, or reopen it with a note.",
-  "no-change-judge-usage-unknown": "The goal judge call's usage is unknown; charge the call's grant to settle it.",
-  "requirement-review-usage-unknown": "The requirement review call's usage is unknown; charge the call's grant to settle it, then the review ends and can be run again.",
-  "quota-probe-usage-unknown": "The quota check call's usage is unknown; charge the call's grant to settle it.",
+  "no-change-judge-usage-unknown": "The goal judge call's usage is unknown.",
+  "requirement-review-usage-unknown": "The requirement review call's usage is unknown.",
+  "quota-probe-usage-unknown": "The quota check call's usage is unknown.",
   "no-change-judge-base-missing": "The run's base commit is missing, so the goal judge could not be asked.",
   "no-change-not-met": "The goal judge said the goal is not met, but the re-run could not start ({{detail}}). Reopen it with a note, or accept it as no change.",
   // Worker-lost recovery spec 2026-11-12 §5.2-§5.5: a run whose ccloop worker is gone or cannot be checked.

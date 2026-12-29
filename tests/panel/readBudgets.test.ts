@@ -14,7 +14,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { advanceGroupMembership } from "../../src/control/groupMembershipBackfill.js";
 import { acceptanceCommands } from "../../src/control/groupAcceptance.js";
 import { registerControlReadRoutes } from "../../src/panel/controlApi.js";
-import { readControlGroup } from "../../src/panel/controlViews.js";
+import { readControlGroup, readOpenGroupSummary, readRunEntry, readSingleCallRecovery } from "../../src/panel/controlViews.js";
+import { reviewWorld } from "../control/fixtures/reviewWorld.js";
 import { readQueueHealth, readStoreHealth } from "../../src/panel/panelHealth.js";
 import { buildControlPollFixture, type ControlPollFixture } from "../control/fixtures/controlPollPerformance.js";
 import { installControlReadCounters } from "../control/fixtures/controlReadCounters.js";
@@ -95,6 +96,61 @@ describe("read budgets: one group's reads are linear in its tasks", () => {
     expect(accept60.sql).toBeLessThanOrEqual(4 * accept15.sql);
     expect(accept60.parses).toBeLessThanOrEqual(4 * accept15.parses);
   }, loadScaledMs(120_000));
+});
+
+describe("single-call quotes reuse the group's existing run read", () => {
+  it("adds no SQL or row JSON parses to detail or polling, and stays out of generic run and list DTOs", async () => {
+    const w = await reviewWorld({ tasks: [{ taskId: "a" }, { taskId: "b" }],
+      answer: () => ({ outcome: "failed", errorCode: "codex-exit-error", tokens: null }) });
+    const { store } = w.t.h;
+    let counter: ReturnType<typeof installControlReadCounters> | undefined;
+    try {
+      await w.runAll();
+      const row = () => store.db.prepare("SELECT id,body FROM runs WHERE group_id='g' AND json_extract(body,'$.purpose')='requirement-review'").get();
+      await w.t.until(w.driver, () => JSON.parse(String(row()?.body ?? "null"))?.state === "blocked", 120);
+      const before = row()!, runId = String(before.id);
+      const reads = counter = installControlReadCounters(store);
+      const capture = <T>(fn: () => T) => {
+        reads.reset();
+        const value = fn(), counters = reads.snapshot();
+        return { value, sql: counters.executions.map(({ sql }) => sql), parses: counters.parses };
+      };
+      const detail = () => capture(() => readControlGroup(store, "epoch", "g", "web"));
+      const poll = () => capture(() => readOpenGroupSummary(store, "epoch", null, new Map()).summary);
+      // Prime the existing per-store statement caches and one-time index verification with the counter installed.
+      detail();
+      poll();
+      const charged = detail(), listed = poll();
+      expect(charged.value.runs.length).toBeGreaterThan(1);
+      expect(charged.value.singleCallRecoveries).toEqual({ [runId]: { kind: "accounting", runId } });
+      const selected = capture(() => readSingleCallRecovery(store, "g", runId));
+      expect(selected.sql).toHaveLength(1);
+      expect(selected.value.decision).toMatchObject({ kind: "accounting", grant: { witness: expect.stringMatching(/^[a-f0-9]{64}$/) } });
+      expect(readRunEntry(store, "epoch", runId).run).not.toHaveProperty("singleCallRecovery");
+      expect(listed.value.groups.length).toBeGreaterThan(0);
+      expect(listed.value.groups[0]).not.toHaveProperty("singleCallRecoveries");
+      expect(poll()).toEqual(listed);
+      // Same group/load, but no quote. Extra keyed or per-run SQL, or decoding JSON again to quote, changes one of these costs.
+      store.db.prepare("UPDATE runs SET body=json_set(body,'$.drive.blockedReason','single-call-record-invalid','$.unknown.work',json('false'),'$.unknown.handoff',json('false')) WHERE id=?").run(runId);
+      const unquoted = detail(), ordinaryList = poll();
+      expect(unquoted.value.singleCallRecoveries?.[runId]).toEqual({ kind: "retry", runId });
+      expect(charged.parses).toEqual(unquoted.parses);
+      const pending = store.db.prepare("INSERT INTO usage_events(run_id,seq,payload_hash,body) VALUES (?,?,?,?)");
+      const { highWater } = JSON.parse(String(before.body));
+      store.db.prepare("UPDATE runs SET body=? WHERE id=?").run(before.body, runId);
+      pending.run(runId, highWater + 1, "f".repeat(64), JSON.stringify({ source: { artifactId: "pending-usage", hash: "a".repeat(64) } }));
+      const pendingDetail = detail();
+      expect(pendingDetail.value.singleCallRecoveries?.[runId]).toEqual({ kind: "accounting", runId });
+      expect(readSingleCallRecovery(store, "g", runId).decision).toEqual({ kind: "unavailable", runId, refusal: "run-usage-pending" });
+      expect(pendingDetail.sql).toEqual(charged.sql);
+      expect(pendingDetail.parses).toEqual(charged.parses);
+      const ordinaryLegacy = capture(() => readControlGroup(store, "epoch", "g", "legacy"));
+      expect(pendingDetail.sql).not.toContainEqual(expect.stringContaining("AS usage_pending"));
+      expect(ordinaryLegacy.sql).not.toContainEqual(expect.stringContaining("AS usage_pending"));
+      expect(listed.sql).toEqual(ordinaryList.sql);
+      expect(listed.parses).toEqual(ordinaryList.parses);
+    } finally { counter?.restore(); await w.t.h.dispose(); }
+  }, loadScaledMs(240_000));
 });
 
 describe("read budgets: what the panel and the CLI poll never grows with archived history (#646, #716)", () => {

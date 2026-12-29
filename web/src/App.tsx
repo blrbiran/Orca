@@ -110,6 +110,7 @@ import { initialControlState, reduceControlState, startQueuedEvent, keptForDeliv
 import type { ControlAnswer } from "./controlApi.js";
 import type { ControlRefusal, UncertainCommand } from "./controlState.js";
 import { UncertainOperations } from "./UncertainOperations.js";
+import { RecoveryPendingContext } from "./ChargeRetry.js";
 import type {
   AgentPreferencesViewV1, AgentInstallationStateV1, AgentSelectionPreviewV1, AgentsViewV1, CommandSuccessV1, ControlConfigV1, ControlSummaryV1, GroupDecisionsViewV1, IntegrationSchemeV1, ModelListState, OperatorPreferencesV1, RepositoryIntegrationV1,
   RepositoryWorkspaceV1, RequirementViewV1, OverviewV1, RecoveryViewV1, GroupSummaryV1,
@@ -238,6 +239,14 @@ const withoutRetry = ({ retry_field: _dropped, ...rest }: PanelRefusal): PanelRe
 const NO_TERMINAL_ROWS = {};
 const SCOPED_POLL_REQUEST_MS = 15_000;
 const isTerminalCardVerb = (verb: string | undefined): boolean => verb === "archive-group" || verb === "unarchive-group" || verb === "close-group" || verb === "unclose-group";
+
+// Also recognizes the known intent restored from sessionStorage, whose payload is untrusted JSON.
+function quotedRecoveryRun(action: { verb?: string; payload?: unknown }): string | undefined {
+  if (action.verb !== "recovery-retry" || typeof action.payload !== "object" || action.payload === null) return undefined;
+  const { scope, runId, acknowledge, quoteWitness } = action.payload as Record<string, unknown>;
+  return scope === "run" && typeof runId === "string" && (acknowledge === "charge-remaining-grant" || acknowledge === "charge-observed-floor")
+    && typeof quoteWitness === "string" && /^[a-f0-9]{64}$/.test(quoteWitness) ? runId : undefined;
+}
 
 export function App(): JSX.Element {
   const account = useContext(AccountContext);
@@ -454,13 +463,19 @@ export function App(): JSX.Element {
   // effect: the effect that mirrors the reducer's list back into sessionStorage runs
   // on the very same mount commit, and would clear the key before anything read it.
   const [control, dispatchControl] = useReducer(reduceControlState, undefined, () => ({
-    ...initialControlState(), uncertainCommandIds: readUncertainCommands(browserSession()),
+    ...initialControlState(), uncertainCommandIds: readUncertainCommands(browserSession()).filter(command =>
+      quotedRecoveryRun(command) === undefined || command.recoveryAccountId === account?.user.id),
   }));
   const [selectedGroup, setSelectedGroupState] = useState<string | null>(null);
   const groupSelection = useRef(0);
   const setSelectedGroup = (id: string | null): void => { groupSelection.current++; setSelectedGroupState(id); };
   /** N1 spec §11.2: each requirement's view as last read, and the one open in Requirements. */
   const [requirementViews, setRequirementViews] = useState<Record<string, RequirementViewV1>>({});
+  const requirementViewsNow = useRef(requirementViews); requirementViewsNow.current = requirementViews;
+  const storeRequirement = (value: RequirementViewV1) => {
+    const { groupId } = value.summary;
+    setRequirementViews(all => all[groupId]?.epoch === value.epoch && all[groupId]!.changeSeq > value.changeSeq ? all : { ...all, [groupId]: value });
+  };
   const [selectedRequirement, setSelectedRequirementState] = useState<string | null>(null);
   const requirementSelection = useRef(0);
   const setSelectedRequirement = (id: string | null): void => { requirementSelection.current++; setSelectedRequirementState(id); };
@@ -475,6 +490,14 @@ export function App(): JSX.Element {
   }, []);
   /** The last refusal of a command sent from Requirements, shown there (Task control shows a group's at the top of its view). */
   const [requirementRefusal, setRequirementRefusal] = useState<ControlRefusal | null>(null);
+  const [requirementRefusalsByGroup, setRequirementRefusalsByGroup] = useState<Record<string, ControlRefusal | null>>({});
+  const lastGroupIntent = useRef<Map<string, string> | null>(null);
+  const feedbackOwners = lastGroupIntent.current ??= new Map(control.uncertainCommandIds.map(command => [command.groupId, command.commandId]));
+  const ownsFeedback = (command: UncertainCommand) => (feedbackOwners.get(command.groupId) ?? command.commandId) === command.commandId;
+  const recordRequirementRefusal = (command: UncertainCommand, refusal: ControlRefusal | null, fallback = false) => {
+    setRequirementRefusalsByGroup(all => !ownsFeedback(command) || (fallback && all[command.groupId] != null)
+      ? all : { ...all, [command.groupId]: refusal });
+  };
   // #548/#617: the edges the last draft edit kept for delivery (null: none, or another requirement command came since).
   const [requirementKept, setRequirementKept] = useState<KeptForDelivery | null>(null);
   /** The open requirement, for the poll tick, which outlives the render it was built in. */
@@ -569,6 +592,34 @@ export function App(): JSX.Element {
     for (const command of controlNow.current.uncertainCommandIds) void resolveUncertain(command);
   };
 
+  const pendingQuotes = useRef<Map<string, Map<string, string>> | null>(null);
+  const seedQuotes = pendingQuotes.current === null;
+  const quotedCommands = pendingQuotes.current ??= new Map();
+  const setPendingQuote = (command: UncertainCommand, runId: string) => {
+    const pending = quotedCommands.get(command.groupId) ?? new Map<string, string>();
+    pending.set(runId, command.commandId);
+    quotedCommands.set(command.groupId, pending);
+  };
+  const releasePendingQuote = (command: UncertainCommand) => {
+    const runId = quotedRecoveryRun(command);
+    if (runId === undefined) return;
+    const pending = quotedCommands.get(command.groupId);
+    if (pending?.get(runId) !== command.commandId) return;
+    pending.delete(runId);
+    if (pending.size === 0) quotedCommands.delete(command.groupId);
+  };
+  if (seedQuotes) for (const command of control.uncertainCommandIds) {
+    const runId = quotedRecoveryRun(command);
+    if (runId !== undefined) setPendingQuote(command, runId);
+  }
+  const pendingQuote = (groupId: string, runId: string) => quotedCommands.get(groupId)?.has(runId) === true;
+  const postingRecovery = useRef(new Set<string>());
+  const receiptKey = (command: UncertainCommand) => `${command.groupId}\0${command.commandId}`;
+  const persistRecovery = (command: UncertainCommand, present: boolean) => {
+    const storage = browserSession();
+    const others = readUncertainCommands(storage).filter(entry => receiptKey(entry) !== receiptKey(command));
+    writeUncertainCommands(storage, present ? [...others, command] : others);
+  };
   const detailGuard = (selection: { current: number }, stillCurrent?: (epoch?: string) => boolean): ((epoch?: string) => boolean) | undefined => {
     const epoch = controlNow.current.epoch, version = selection.current, scope = scopeKeyNow.current;
     // A section change can retain the very same selection; it does not invalidate that detail read.
@@ -586,13 +637,17 @@ export function App(): JSX.Element {
     }
   };
 
-  const readRequirement = async (groupId: string, stillCurrent?: (epoch?: string) => boolean): Promise<void> => {
+  const readRequirement = async (groupId: string, stillCurrent?: (epoch?: string) => boolean, onFailure?: (error: ControlRefusal) => void): Promise<void> => {
     const current = detailGuard(requirementSelection, stillCurrent);
     try {
       const value = await (current === undefined ? fetchRequirement(groupId) : fetchRequirement(groupId, () => current()));
-      if (value !== STALE_CONTROL_READ && current?.(value.epoch) !== false) setRequirementViews((all) => ({ ...all, [groupId]: value }));
+      if (value !== STALE_CONTROL_READ && current?.(value.epoch) !== false) storeRequirement(value);
     } catch (err) {
-      if (current?.() !== false) dispatchControl({ type: "refusal", place: "panel", groupId, value: controlFailureFrom(err) });
+      if (current?.() !== false) {
+        const value = controlFailureFrom(err);
+        if (onFailure === undefined) dispatchControl({ type: "refusal", place: "panel", groupId, value });
+        else onFailure(value);
+      }
     }
   };
 
@@ -622,7 +677,7 @@ export function App(): JSX.Element {
         try {
           const value = activeLogin === null ? await fetchRequirement(groupId) : await fetchRequirement(groupId, activeLogin);
           if (value === STALE_CONTROL_READ || !stillCurrent(value.epoch)) return undefined;
-          setRequirementViews((all) => ({ ...all, [groupId]: value }));
+          storeRequirement(value);
           summary = value.summary; valueEpoch = value.epoch;
         } catch (requirementErr) {
           // Review 1: only a group both reads say does not exist is remembered as missing; a blip, a 5xx or a 423 is not,
@@ -642,17 +697,33 @@ export function App(): JSX.Element {
     return read;
   };
 
+  const finishQuotedRecovery = async (command: UncertainCommand, answer: Extract<ControlAnswer, { kind: "answered" }>): Promise<number | null> => {
+    const refusal = answer.status < 400 ? null : refusalFromAnswer(answer);
+    releasePendingQuote(command);
+    persistRecovery(command, false);
+    dispatchControl({ type: "command-resolved", value: command });
+    if (ownsFeedback(command)) dispatchControl(refusal === null ? { type: "command-succeeded", place: "group", groupId: command.groupId }
+      : { type: "refusal", place: "group", groupId: command.groupId, value: refusal });
+    if (command.recoveryOrigin === "requirement") {
+      recordRequirementRefusal(command, refusal);
+      await readRequirement(command.groupId, undefined, error => recordRequirementRefusal(command, error, true));
+    } else await readControlGroup(command.groupId);
+    return refusal === null ? (answer.body as CommandSuccessV1).commandRevision : null;
+  };
+
   /**
    * A command the browser lost the answer to is looked up, never re-issued: the
    * ledger dedupes on the whole raw envelope, so a fresh id would be a second
    * intent -- possibly a second execution -- rather than a retry of this one.
    */
   const resolveUncertain = async (command: UncertainCommand, explicit = false): Promise<void> => {
-    const id = `${command.groupId}\0${command.commandId}`;
-    if ((!explicit && (command.parked || closedLookups.current.has(id))) || resolving.current.has(id)) return;
+    const id = receiptKey(command);
+    const quotedRunId = quotedRecoveryRun(command), quoted = quotedRunId !== undefined;
+    if ((!explicit && (command.parked || closedLookups.current.has(id))) || resolving.current.has(id)
+      || postingRecovery.current.has(id) || (quoted && command.recoveryAccountId !== undefined && command.recoveryAccountId !== authNow.current?.user.id)) return;
     resolving.current.add(id);
     const lookupAuth = authNow.current, lookupScope = scopeKeyNow.current;
-    const result = await recoverUncertainCommand(command.groupId, command.commandId, activeLogin ?? undefined);
+    const result = await recoverUncertainCommand(command.groupId, command.commandId, activeLogin ?? undefined, quotedRunId);
     resolving.current.delete(id);
     if (activeLogin?.() === false || (activeLogin === null && lookupAuth !== authNow.current)) return;
     if (result.kind === "missing-group") {
@@ -660,8 +731,8 @@ export function App(): JSX.Element {
       dispatchControl({ type: "command-parked", value: command, reason: "group-missing" });
       return;
     }
-    if (result.kind === "unresolved") {
-      // The lookup told us nothing, so the command is still unresolved: keep the id
+    if (result.kind === "unresolved" || (quoted && result.kind === "absent")) {
+      // Missing is not proof that a submitted accounting command cannot still arrive., so the command is still unresolved: keep the id
       // for the next tick and show why this round could not conclude.
       closedLookups.current.delete(id);
       if (explicit) dispatchControl({ type: "command-resumed", value: command });
@@ -669,6 +740,10 @@ export function App(): JSX.Element {
       return;
     }
     closedLookups.current.add(id);
+    if (quoted && result.kind === "found") {
+      await finishQuotedRecovery(command, { kind: "answered", status: result.lookup.originalStatus, body: result.lookup.body });
+      return;
+    }
     // A retained answer resolves the original identity even after its owner leaves the list. A detail refresh
     // must not gate the receipt or require a full list read. An absent result is typed only for an existing group.
     dispatchControl({ type: "command-resolved", value: command });
@@ -703,18 +778,51 @@ export function App(): JSX.Element {
     const stored = group.storedState ?? group.state;
     const requirement = stored === "clarifying" || group.requirement !== undefined;
     if (requirement) {
-      setRequirementRefusal(refusal);
+      if (requirementNow.current === null && ownsFeedback(command)) setRequirementRefusal(refusal); // Legacy unselected lookup feedback.
+      recordRequirementRefusal(command, refusal);
       await readRequirement(command.groupId, current);
     }
     // A group just read by id (after the lookup) is already the view this read would bring.
-    if (current() && !readById && stored !== "clarifying" && (succeeded || requirement)) await readControlGroup(command.groupId, current);
+    if (current() && !readById && stored !== "clarifying" && (succeeded || requirement || command.verb === "recovery-retry")) await readControlGroup(command.groupId, current);
+  };
+
+  const postQuotedRecovery = async (command: UncertainCommand, replay: boolean): Promise<number | null> => {
+    const runId = quotedRecoveryRun(command), revision = command.recoveryRevision, id = receiptKey(command);
+    if (runId === undefined || revision === undefined || !Number.isSafeInteger(revision) || revision < 0 || postingRecovery.current.has(id)
+      || resolving.current.has(id) || activeLogin?.() === false || command.recoveryAccountId !== authNow.current?.user.id
+      || (replay && quotedCommands.get(command.groupId)?.get(runId) !== command.commandId)) return null;
+    postingRecovery.current.add(id);
+    setPendingQuote(command, runId);
+    persistRecovery(command, true);
+    if (!replay) dispatchControl({ type: "command-uncertain", value: command });
+    const action = { verb: "recovery-retry", groupId: command.groupId, expectedRevision: revision, payload: command.payload } as ControlAction;
+    const auth = authNow.current;
+    const answer = await sendControlCommand(controlCommandPath(action), commandEnvelope(command.commandId, action), activeLogin ?? undefined, { groupId: command.groupId, runId, accountId: command.recoveryAccountId })
+      .finally(() => postingRecovery.current.delete(id));
+    if (activeLogin?.() === false || (activeLogin === null && auth !== authNow.current)) return null;
+    if (replay && (answer.kind === "uncertain" || answer.status >= 400)) {
+      // A transit refusal to a replay cannot disprove the original write. Read its retained result.
+      await resolveUncertain(command, true);
+      return null;
+    }
+    if (answer.kind === "answered") return finishQuotedRecovery(command, answer);
+    dispatchControl({ type: "command-lookup-failed", value: command, refusal: answer.refusal });
+    return null;
   };
 
   /**
    * Send one intent. Whatever the ledger says afterwards is read, not inferred here. Answers the commandRevision a
    * success carries, or null when the command did not succeed (refused, or its outcome unknown).
    */
-  const sendControl = async (action: ControlAction, sent?: { uncertain: boolean }, checkedOwner?: GroupSummaryV1): Promise<number | null> => {
+  const sendControl = async (action: ControlAction, sent?: { uncertain: boolean }, checkedOwner?: GroupSummaryV1, origin?: "requirement"): Promise<number | null> => {
+    const runId = quotedRecoveryRun(action);
+    if (activeLogin?.() === false || (runId !== undefined && pendingQuote(action.groupId, runId))) return null;
+    const commandId = nextCommandId();
+    const command: UncertainCommand = { groupId: action.groupId, commandId, verb: action.verb, payload: action.payload,
+      ...(action.verb === "import-plan" ? { importPlan: true } : {}) };
+    feedbackOwners.set(action.groupId, commandId);
+    if (runId !== undefined) return postQuotedRecovery({ ...command, recoveryRevision: action.expectedRevision,
+      recoveryOrigin: origin ?? "group", recoveryAccountId: authNow.current?.user.id }, false);
     // N1 spec §11.2: a requirement's details come from its own view; a clarifying group has no group view (DR25).
     const archiveVerb = action.verb === "archive-group" || action.verb === "unarchive-group" || action.verb === "close-group" || action.verb === "unclose-group";
     // #646e spec §3 item 4: open ∪ terminal; the verbs that judge their owner read it by id when both miss.
@@ -724,12 +832,12 @@ export function App(): JSX.Element {
     const requirementArchive = (action.verb === "archive-group" || action.verb === "unarchive-group" || action.verb === "close-group" || action.verb === "unclose-group") && owner?.requirement !== undefined;
     const requirementVerb = action.verb.startsWith("requirement-") || requirementArchive
       || ((action.verb === "recovery-retry" || action.verb === "handoff-stop" || action.verb === "set-limit") && owner?.state === "clarifying");
-    const commandId = nextCommandId();
     // Spec 2026-10-08 §2.2(d): an import's refusal is shown in the import form, every other command's in its group.
-    const place = action.verb === "import-plan" ? ("import" as const) : ("group" as const);
-    const command: UncertainCommand = place === "import"
-      ? { groupId: action.groupId, commandId, importPlan: true, verb: action.verb, payload: action.payload }
-      : { groupId: action.groupId, commandId, verb: action.verb, payload: action.payload };
+    const requirementFeedback = (refusal: ControlRefusal | null) => {
+      if (action.verb === "requirement-open") setRequirementRefusal(refusal);
+      else recordRequirementRefusal(command, refusal);
+    };
+    const place = command.importPlan === true ? ("import" as const) : ("group" as const);
     dispatchControl({ type: "command-uncertain", value: command });
     // Spec §5: an answer that arrives after the scope changed may fill the cache, but must not reopen a detail.
     const scopeAtSend = scopeKeyNow.current;
@@ -741,7 +849,7 @@ export function App(): JSX.Element {
       // The id stays where it is: sessionStorage keeps it across a reload, and the
       // next tick looks it up. The page shows that the outcome is unknown.
       dispatchControl({ type: "refusal", place, groupId: action.groupId, value: answer.refusal });
-      if (requirementVerb) setRequirementRefusal(answer.refusal);
+      if (requirementVerb) requirementFeedback(answer.refusal);
       // #355 review (minor 4): the caller that asks is told the null is an unknown outcome, not a refusal.
       if (sent !== undefined) sent.uncertain = true;
       return null;
@@ -764,7 +872,7 @@ export function App(): JSX.Element {
       // (rejected, wave 4 M-1): either way the preview on screen is void and must not be sent again.
       if (refusal.code === "agent-selection-changed" || refusal.code === "agent-selection-rejected") rereadPreview(action.groupId, 0);
     }
-    if (requirementVerb) setRequirementRefusal(answer.status >= 400 ? refusalFromAnswer(answer) : null);
+    if (requirementVerb) requirementFeedback(answer.status >= 400 ? refusalFromAnswer(answer) : null);
     if (requirementVerb) setRequirementKept(keptForDeliveryOf(action.groupId, answer.status, answer.body));
     // Tester #63: an archived group or requirement leaves the list it was opened from, so its open detail closes with it;
     // "Show archived" brings both back. Not after a scope change: that already closed every detail (scopeKey effect).
@@ -839,7 +947,7 @@ export function App(): JSX.Element {
       if (detail.epoch !== epoch || detail.summary.groupId !== card.groupId || detail.summary.repoId !== card.repoId) return;
       setOverviewFocus(null);
       if (detail.schema === "orca-requirement-view-v1") {
-        setRequirementViews(all => ({ ...all, [card.groupId]: detail }));
+        storeRequirement(detail);
         setSelectedRequirement(card.groupId);
         navigate({ kind: "requirement", section: "requirements", groupId: card.groupId });
       } else {
@@ -880,7 +988,7 @@ export function App(): JSX.Element {
       if (already) return "skipped";
       // A project/auth/epoch change during the GET invalidates this click. The ledger judges all remaining archive guards.
       if (historyCard === undefined && ownerOf()?.repoId !== repoId) return "skipped";
-      if (fresh.schema === "orca-requirement-view-v1") setRequirementViews((all) => ({ ...all, [groupId]: fresh }));
+      if (fresh.schema === "orca-requirement-view-v1") storeRequirement(fresh);
       else dispatchControl({ type: "group", value: fresh });
       const sent = { uncertain: false };
       const revision = await sendControl({ verb, groupId, expectedRevision: fresh.summary.commandRevision, payload: {} }, sent, fresh.summary);
@@ -1456,7 +1564,7 @@ export function App(): JSX.Element {
   const openOverviewTarget = (target: OverviewTarget, fromRoute: Route | null = null): void => {
     const request = ++navigationSeq.current, identity = sourceIdentityNow.current;
     setOverviewNavigationFailure(null);
-    const current = (): boolean => navigationSeq.current === request && identity === sourceIdentityNow.current;
+    const current = (): boolean => navigationSeq.current === request && identity === sourceIdentityNow.current && activeLogin?.() !== false;
     const missing = (): void => {
       if (!current() || fromRoute === null) return;
       const bare: Route = { kind: "section", section: fromRoute.section };
@@ -1512,15 +1620,29 @@ export function App(): JSX.Element {
       try {
         if (target.kind === "requirement") {
           const requirement = owner;
-          const value = await fetchRequirement(target.groupId);
-          if (!current()) return;
+          const requested = await fetchRequirement(target.groupId, current);
+          if (requested === STALE_CONTROL_READ || !current()) return;
+          const newer = requirementViewsNow.current[target.groupId];
+          let value = newer?.epoch === requested.epoch && newer.changeSeq > requested.changeSeq ? newer : requested;
+          if (value.changeSeq < Math.max(overviewNow.current.data?.changeSeq ?? 0, controlNow.current.changeSeq)) {
+            const latest = await fetchRequirement(target.groupId, current);
+            if (latest === STALE_CONTROL_READ || !current()) return;
+            value = latest;
+          }
           if (value.summary.groupId !== target.groupId || value.summary.repoId !== requirement.repoId || value.summary.archived === true
             || value.epoch !== overviewNow.current.data?.epoch || value.changeSeq < Math.max(overviewNow.current.data?.changeSeq ?? 0, controlNow.current.changeSeq)) { unavailable(); return; }
           if (fromRoute === null && !overviewModelNow.current.progress.some((p) => p.group.groupId === target.groupId)) { unavailable(); return; }
-          setRequirementViews((all) => ({ ...all, [target.groupId]: value })); setSelectedRequirement(target.groupId); finish("requirements");
+          storeRequirement(value); setSelectedRequirement(target.groupId); finish("requirements");
         } else {
-          const value = await fetchControlGroup(target.groupId);
-          if (!current()) return;
+          const requested = await fetchControlGroup(target.groupId, current);
+          if (requested === STALE_CONTROL_READ || !current()) return;
+          const newer = controlNow.current.canonical[target.groupId];
+          let value = newer?.epoch === requested.epoch && newer.changeSeq > requested.changeSeq ? newer : requested;
+          if (value.changeSeq < Math.max(overviewNow.current.data?.changeSeq ?? 0, controlNow.current.changeSeq)) {
+            const latest = await fetchControlGroup(target.groupId, current);
+            if (latest === STALE_CONTROL_READ || !current()) return;
+            value = latest;
+          }
           if (value.summary.groupId !== target.groupId || value.summary.repoId !== owner.repoId || value.summary.archived === true
             || value.epoch !== overviewNow.current.data?.epoch || value.changeSeq < Math.max(overviewNow.current.data?.changeSeq ?? 0, controlNow.current.changeSeq)
             || (target.taskId !== null && !value.workItems.some((item) => item.taskId === target.taskId))
@@ -1672,7 +1794,9 @@ export function App(): JSX.Element {
   }, [controlConfig, openRepoId]);
 
   useEffect(() => {
-    writeUncertainCommands(browserSession(), control.uncertainCommandIds);
+    const storage = browserSession();
+    const otherAccounts = readUncertainCommands(storage).filter(command => quotedRecoveryRun(command) !== undefined && command.recoveryAccountId !== account?.user.id);
+    writeUncertainCommands(storage, [...otherAccounts, ...control.uncertainCommandIds]);
   }, [control.uncertainCommandIds]);
 
   // Agent selection spec §6.8. An unconfigured port is asked too: its refusal code is what the proposal view shows.
@@ -2033,6 +2157,7 @@ export function App(): JSX.Element {
   return (
     <ProjectNames.Provider value={nameOf}>
     <SavedRunAuthorityContext.Provider value={savedRunAuthority.current}>
+    <RecoveryPendingContext.Provider value={pendingQuote}>
     <Shell
       active={section}
       showAdvanced={showAdvanced}
@@ -2097,6 +2222,9 @@ export function App(): JSX.Element {
             }); }}>{t("chains.stop")}</button>
           </div>)}
           <UncertainOperations commands={control.uncertainCommandIds}
+            canResend={(command) => quotedRecoveryRun(command) !== undefined && command.recoveryRevision !== undefined
+              && command.recoveryAccountId === authNow.current?.user.id && !postingRecovery.current.has(receiptKey(command))}
+            onResend={(command) => { void postQuotedRecovery(command, true); }}
             onCheck={(command) => { void resolveUncertain(command, true); }}
             onDismiss={(command) => dispatchControl({ type: "command-dismissed", value: command })} />
           <DecisionOperations
@@ -2323,13 +2451,13 @@ export function App(): JSX.Element {
             onGroupAction={(groupId, verb, repoId) => { void sendGroupCardAction(groupId, verb, repoId); }}
             groupRefusals={control.refusals}
             focus={overviewFocus?.target.kind === "requirement" ? overviewFocus.target : null}
-            language={currentLanguage()} refusal={requirementRefusal} kept={requirementKept}
+            language={currentLanguage()} refusal={selectedRequirement === null ? requirementRefusal : Object.hasOwn(requirementRefusalsByGroup, selectedRequirement) ? requirementRefusalsByGroup[selectedRequirement] ?? null : requirementRefusal} kept={requirementKept}
             scope={scope} repoLabel={repoLabel} targets={targets} drafts={detailDrafts} onDraft={onDetailDraft}
             repoId={controlRepoId} onRepo={(repoId) => { const entry = projects?.find((p) => p.controlRepoId === repoId); if (entry) chooseProject(entry.projectKey); }}
             onSelect={(groupId) => { navigationSeq.current++; setOverviewFocus(null); setSelectedRequirement(groupId); void readRequirement(groupId); }}
             onCommand={(action, submitted) => {
               void (async () => {
-                const revision = await sendControl(action);
+                const revision = await sendControl(action, undefined, undefined, "requirement");
                 // Spec §11 R2: a success clears the submitted draft only if it is unchanged since; a failure keeps it.
                 if (revision !== null && submitted) setDetailDrafts((all) => clearIfUnchanged(all, submitted.slot, submitted.key, submitted.value as DetailDrafts[DraftSlot][string]));
               })();
@@ -2385,6 +2513,7 @@ export function App(): JSX.Element {
         <UsagePanel project={controlRepoId ?? null} active={section === "metrics"} />
       </SectionPane>
     </Shell>
+    </RecoveryPendingContext.Provider>
     </SavedRunAuthorityContext.Provider>
     </ProjectNames.Provider>
   );

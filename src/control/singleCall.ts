@@ -1,4 +1,6 @@
 import { recoveryRetryCommand } from "./driveRecord.js";
+import { sha256Canonical } from "./canonicalJson.js";
+import type { SingleCallRecoveryHintV1, SingleCallRecoveryV1 } from "./webProtocol.js";
 import { ControlError } from "./errors.js";
 import { amountSchema, budgetAmountSchema } from "./schema.js";
 import { remainingBudget } from "./tokenPolicy.js";
@@ -145,6 +147,52 @@ export function singleCallSettlementQuote(run: SettleableRun) {
     : evidence === null || !booked.success ? unavailable("observed-floor-unknown")
     : available({ total: evidence.tokens, additional: incrementalFloorCharge(evidence.tokens, booked.data.tokens) });
   return { block, evidence, grant, floor };
+}
+
+type SettlementQuote = NonNullable<ReturnType<typeof singleCallSettlementQuote>>;
+export type SingleCallQuoteRun = SettleableRun & { runId: string; groupId: string; workItemId: string; generation: number; providerAttemptOrdinal: number; highWater: number; endedAt?: number };
+
+export function matchesSingleCallRecoveryRow(run: Pick<SingleCallQuoteRun, "runId" | "groupId" | "workItemId" | "generation" | "state">,
+  row: { work_item_id: unknown; active: unknown; generation: unknown }, groupId: string, runId: string): boolean {
+  return run.runId === runId && run.groupId === groupId && run.workItemId === row.work_item_id && run.generation === row.generation
+    && (run.state === "blocked") === (row.active === 1);
+}
+
+/** Equality witness only. The command still checks authority, blockers and the selected amount in its transaction. */
+export function singleCallQuoteWitness(run: SingleCallQuoteRun, quote: SettlementQuote, method: "observed-floor" | "remaining-grant", charge: FloorCharge | GrantCharge): string {
+  return sha256Canonical({ schema: "orca-single-call-quote-v1", runId: run.runId, groupId: run.groupId, workItemId: run.workItemId,
+    generation: run.generation, attempt: run.providerAttemptOrdinal, highWater: run.highWater, unknown: run.unknown ?? null,
+    state: run.state, blockedAt: run.drive?.blockedAt ?? null, block: quote.block, endedAt: run.endedAt ?? null,
+    evidence: quote.evidence, floorRefusal: quote.floor.refusal, method, charge });
+}
+
+/** An accounting block is never rendered as an ordinary retry, including inconsistent stored evidence. */
+export function singleCallRecoveryHint(run: SettleableRun & { runId: string }): SingleCallRecoveryHintV1 | null {
+  if (run.phase !== "single-call" || run.flowCall !== undefined) return null;
+  const { runId } = run;
+  if (!isSingleCallPurpose(run.purpose)) return { kind: "unavailable", runId, refusal: "run-detail-unavailable" };
+  if (settleableSingleCallBlock(run) !== null) return { kind: "accounting", runId };
+  if (run.state !== "blocked") return null;
+  const reason = run.drive?.blockedReason;
+  // A run whose usage has since been proved can keep the old block reason until the ordinary retry clears it.
+  return typeof reason === "string" && reason.length > 0 && run.unknown?.work === false && run.unknown.handoff === false
+    ? { kind: "retry", runId } : { kind: "unavailable", runId, refusal: "run-detail-unavailable" };
+}
+
+export function singleCallRecoveryDecision(run: SingleCallQuoteRun, stopped: boolean, usagePending: boolean): SingleCallRecoveryV1 | null {
+  const hint = singleCallRecoveryHint(run);
+  if (hint?.kind !== "accounting") return hint;
+  const { runId } = run;
+  const quote = singleCallSettlementQuote(run);
+  if (quote === null) return { kind: "unavailable", runId, refusal: "run-detail-unavailable" };
+  if (usagePending) return { kind: "unavailable", runId, refusal: "run-usage-pending" };
+  const held = !quote.block.closed && stopped;
+  const { grant, floor } = quote;
+  return { kind: "accounting", runId, closed: quote.block.closed, observedTotal: quote.evidence?.tokens ?? null,
+    grant: held || grant.charge === null ? null : { tokens: grant.charge.work.tokens, witness: singleCallQuoteWitness(run, quote, "remaining-grant", grant.charge) },
+    floor: held || floor.charge === null ? null : { ...floor.charge, witness: singleCallQuoteWitness(run, quote, "observed-floor", floor.charge) },
+    ...(floor.refusal === "observed-floor-invalid" ? { floorInvalid: true } : {}),
+    refusal: held ? "stop-mode-conflict" : floor.charge === null ? grant.refusal : null };
 }
 
 export function settlementRetryCommand(runId: string, acknowledge: typeof SINGLE_CALL_SETTLE_ACKNOWLEDGE | "charge-observed-floor", owner = false): string {
