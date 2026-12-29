@@ -51,7 +51,7 @@ node_modules/.bin/tsx src/cli.ts dev resume       # 从最近的检查点接手
 ### 3.最新（2026-12-29）—— 回收扫描与单次调用结账
 
 - **#823 已本地合**：一次规划共享稳定证据的引用匹配，不缓存正文；索引前缀匹配保持旧顺序，文件/制品效果前重验。冻结预演含 `ifPlan` 字节一致；干净副本门 228 条无延后。72 MB 隔离面板最慢请求仍 0.54–0.64 秒；后续量多文件效果与大库，未做离线程。见 `2026-12-29-orphan-reference-observation-design.md` 和同名 SDD。
-- **#822**：坏下界只禁下界法；grant 须与额度及已记账量一致，非 flow 大额仍需本人。坏证据留原记录，不进报价／收据，观测总量与补记分开；列表、预算、pin 不变。Web 两处按需报价候选见 §八。
+- **#822**：坏下界只禁下界法；grant 须与额度及已记账量一致，非 flow 大额仍需本人。坏证据留原记录，不进报价／收据；列表、预算、pin 不变。**Web 按需报价已本地合**，验证见 §八。
 - **#670**：共享行/成环同批，单向先引用方；日计数与删组同事务。空暂停/已清交接随组导出，活交接/失败/未知用量/坏证据/活引用保留。`doctor --storage` 报日期下界与行级理由，详细预演走同库 `gc --orphans --json`；权限不变。测试者已切诊断，本机未执行真实回收。
 
 ### 3.2026-12-27 早一轮（会话 `bb37f3c7`）—— 收结果加速；接受失败的 run 也排队
@@ -233,7 +233,7 @@ Board 预算回退、#764 剩下的可信启动没有真实需要（普通检查
 - 更早：记忆直接进对话且 20 条 prompt 内不重复；置顶记忆在检索里不再优先；撤回的过期标记永久不再自动标；没有 embedding 时不设下限；停放的续跑优先于新任务；撤销命令由 Orca 写；ccmem 参数错误 exit 64；syncskill 的 `--json` 从不提问、要人决定时 exit 4；#766 判据放宽；水位 hook 用同系列模型的窗口估算。
 
 **要人动手或点头**
-- #822 见 `2026-12-29-independent-single-call-settlement` SDD。Web 候选 `worktree-single-call-recovery-action` 按需取价，事务核价与身份；POST 在途不查回执，未知只追原命令。见 `2026-12-29-on-demand-single-call-quote` SDD。未部署或推送。ccmem §6.2 的更新被自动审批拦。
+- Web 按需报价已合：事务比报价及身份；POST 在途不查回执，未知只追原命令。影响门 5,866 条；23 个延后文件首跑 `taskResultPaired` 红，基线同红，复原副本重跑 2/2。旧 WIP 只留证据，勿再合。未部署或推送。ccmem §6.2 更新被自动审批拦。
 - 真面板上改组的合入方案（`orca group set-integration`）要人的令牌，agent 没有绕过；所以真跑都在隔离目录做。
 - **残留**：`~/.Trash/orca-*-20261225`（`Orca/.worktrees`、三个旧克隆、5 个草稿目录）、`~/.Trash/ccmem-backup-1796226062160`（可能有凭据，别打开）要不要清空；`branch-backups-20261224/`（四仓已删分支的 bundle）建议留一两周；ccmem 的 7 份 plist 备份、`~/.codex/worktrees/` 下多支没问过人，先放着。`/private/tmp/claude-501` 里约 21 GB 是别的项目的，没动。
 - **没合入的分支**：ccmem `work/2026-12-24-batch-extraction`（留；没过付费对照，不要合入）；syncskill `design/link-editor-grouping`、`prototype/link-editor-on-q1`（设计稿，留）、`fix/source-move-owner-relocate`（可删，备份里有；要人 `git branch -D`）。

@@ -376,3 +376,7 @@ ccloop：`tests/runtime/codex/stalledCauseAndFloor.test.ts`「throws the stall i
 ### 会话 `83785f19` 2026-12-25：`driverPostMergeRecord` 不是负载 flake，已修
 
 旧条目把它记成「单跑能过」。根因在夹具：「第一次红、第二次绿」靠一个共享计数器，先落地的任务触发的落地观察（`landing-watch-*`）也跑同一条检查，负载高时抢先推进计数。同样 12 路并发，修前 48 次红 10 次，修后 0 次。**再红就当新问题查。**
+
+### 2026-12-29：`taskResultPaired` 的 live verifier 未到达
+
+- Web 按需报价合入前，精确 pin 的 23 文件补跑中，`proves live saved results before a terminal candidate using the exact selected CLI` 等满 120 秒；执行清单已存，只有 `plan/execute` 重复，没有 verifier 证据，run 在 C `terminal:failed`。候选和未改 Web 的 #823 基线各单跑一次同形失败（等待开始时负载约 56／71）；候选原样复跑整文件 2/2 过（同期负载约 29）。细节在 `2026-12-29-on-demand-single-call-quote` SDD。尚未找到触发机制，不把超时当解释、不豁免，也未改判据。再次发生先抓 ccloop 停在 verifier 之前的证据。
